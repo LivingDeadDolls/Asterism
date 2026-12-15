@@ -78,6 +78,7 @@ dependencies = [
  "asterism-kernel",
  "asterism-session",
  "asterism-task",
+ "asterism-worktree",
  "rusqlite",
  "serde_json",
  "tempfile",

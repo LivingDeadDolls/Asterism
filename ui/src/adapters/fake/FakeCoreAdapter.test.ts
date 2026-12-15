@@ -29,6 +29,8 @@ test('Rust が書き出した core のコマンドを、偽の core がすべて
     'session.events': { session: 'p/a' },
     'session.list': {},
     'worktree.create': { repoRoot: '/r', path: '/w/a', branch: 'asterism/a' },
+    'worktree.attach': { task: 'p/a', repoRoot: '/r', path: '/w/a', branch: 'asterism/a' },
+    'worktree.get': { task: 'p/a' },
     'worktree.status': { repoRoot: '/r', path: '/w/a', branch: 'asterism/a' },
     'worktree.remove': { repoRoot: '/r', path: '/w/a' },
     'worktree.deleteBranch': { repoRoot: '/r', branch: 'asterism/b' },

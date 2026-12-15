@@ -95,7 +95,7 @@ uses = ["asterism-kernel", "asterism-config"]
 
 [crates.asterism-adapter-sqlite]
 role = "adapter"
-uses = ["asterism-kernel", "asterism-task", "asterism-session"]
+uses = ["asterism-kernel", "asterism-task", "asterism-session", "asterism-worktree"]
 
 [crates.asterism-adapter-repo-fs]
 role = "adapter"

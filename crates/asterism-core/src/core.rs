@@ -4,7 +4,9 @@ use std::{
 };
 
 use asterism_adapter_git::cli::GitCli;
-use asterism_adapter_sqlite::{session_log::SqliteSessionLog, task_repository::SqliteTaskRepository};
+use asterism_adapter_sqlite::{
+    session_log::SqliteSessionLog, task_repository::SqliteTaskRepository, worktree_store::SqliteWorktreeStore,
+};
 use asterism_command::{
     registry::{Handler, RegisterError, Registry},
     when::Context,
@@ -12,8 +14,8 @@ use asterism_command::{
 use asterism_kernel::command::{CommandOutcome, CommandSpec};
 use asterism_session::log::{MemorySessionLog, SessionLog};
 use asterism_task::persistent::PersistentBoard;
-use asterism_worktree::git::Git;
-use serde_json::Value;
+use asterism_worktree::{git::Git, records::MemoryRecordStore, service::Worktrees};
+use serde_json::{Value, json};
 
 use crate::dispatch::{Dispatcher, Subscriber};
 
@@ -29,10 +31,15 @@ impl Default for Core {
     }
 }
 
+fn git() -> Arc<dyn Git> {
+    Arc::new(GitCli::new())
+}
+
 impl Core {
     /// 保存しない core（テスト・ブラウザ用の書き出しなど）。
     pub fn new() -> Self {
-        Self::with_parts(PersistentBoard::in_memory(), Box::new(MemorySessionLog::default()))
+        let worktrees = Worktrees::open(git(), Box::new(MemoryRecordStore)).expect("メモリの記録は読める");
+        Self::with_parts(PersistentBoard::in_memory(), Box::new(MemorySessionLog::default()), worktrees)
     }
 
     /// タスクの状態と会話の記録を SQLite（`path`）に保存する core。パスは呼び出し側（ADE）が決める（core は環境変数を読まない）。
@@ -40,11 +47,13 @@ impl Core {
         let repo = SqliteTaskRepository::open(path).map_err(|e| e.to_string())?;
         let board = PersistentBoard::open(Box::new(repo)).map_err(|e| e.to_string())?;
         let log = SqliteSessionLog::open(path).map_err(|e| e.to_string())?;
-        Ok(Self::with_parts(board, Box::new(log)))
+        let worktrees = Worktrees::open(git(), Box::new(SqliteWorktreeStore::open(path)?))?;
+        Ok(Self::with_parts(board, Box::new(log), worktrees))
     }
 
-    fn with_parts(board: PersistentBoard, log: Box<dyn SessionLog>) -> Self {
-        let dispatcher = Arc::new(Dispatcher::default());
+    fn with_parts(board: PersistentBoard, log: Box<dyn SessionLog>, worktrees: Worktrees) -> Self {
+        let worktrees = Arc::new(worktrees);
+        let dispatcher = Arc::new(Dispatcher::new(worktrees.clone()));
         let mut registry = Registry::default();
         // 並びと保存を 1 つのロックで守る（分けると、2 つのスレッドの保存が前後してディスクが古くなりうる）
         let board = Arc::new(Mutex::new(board));
@@ -52,8 +61,13 @@ impl Core {
             let (board, dispatcher, id) = (board.clone(), dispatcher.clone(), spec.id.clone());
             let handler: Handler = Arc::new(move |args| {
                 let (value, events) = board.lock().unwrap_or_else(|e| e.into_inner()).run(&id, args)?;
-                events.iter().for_each(|e| dispatcher.dispatch(e));
-                Ok(value)
+                // 受け手（ワークツリーの片付けなど）の失敗は黙って捨てない: stderr と、コマンドの戻り値に出す
+                let failures: Vec<String> = events.iter().flat_map(|e| dispatcher.dispatch(e)).collect();
+                if failures.is_empty() {
+                    return Ok(value);
+                }
+                failures.iter().for_each(|f| eprintln!("asterism: {f}"));
+                Ok(json!({ "value": value, "receiverErrors": failures }))
             });
             registry.register(spec, handler).expect("asterism-task のコマンドは正しい ID を持つ");
         }
@@ -66,11 +80,10 @@ impl Core {
             });
             registry.register(spec, handler).expect("asterism-session のコマンドは正しい ID を持つ");
         }
-        // ワークツリー: 状態を持たない（git から読む）ので、ロックなしで呼ぶ。git は長く走りうるので、呼ぶ側は別スレッドで
-        let git: Arc<dyn Git> = Arc::new(GitCli::new());
+        // ワークツリー: git は長く走りうるので、呼ぶ側（ADE）は別スレッドで呼ぶ
         for spec in asterism_worktree::commands::specs() {
-            let (git, id) = (git.clone(), spec.id.clone());
-            let handler: Handler = Arc::new(move |args| asterism_worktree::commands::run(git.as_ref(), &id, args));
+            let (worktrees, id) = (worktrees.clone(), spec.id.clone());
+            let handler: Handler = Arc::new(move |args| worktrees.run(&id, args));
             registry.register(spec, handler).expect("asterism-worktree のコマンドは正しい ID を持つ");
         }
         Self { registry: RwLock::new(registry), dispatcher }

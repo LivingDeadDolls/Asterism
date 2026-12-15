@@ -29,6 +29,11 @@ export class TauriWorktreeAdapter implements WorktreePort {
     return { ...out, path: where.path };
   }
 
+  async attach(task: Task): Promise<void> {
+    const l = worktreeLaunch(task);
+    if (l) await this.run('worktree.attach', { task: task.id, ...(await this.where(task.repo, l)) });
+  }
+
   async status(task: Task): Promise<WorktreeStatus> {
     const l = worktreeLaunch(task);
     return l ? this.run('worktree.status', await this.where(task.repo, l)) : NONE;

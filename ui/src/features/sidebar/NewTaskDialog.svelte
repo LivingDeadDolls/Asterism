@@ -6,7 +6,7 @@
   import ProviderLogo from '../../components/icons/ProviderLogo.svelte';
   import type { Issue } from '../../domain/issue';
   import { slugify } from '../../domain/slug';
-  import { configContextOf, EFFORTS, terminalCommandLine, type Effort, type RepoRef, type TaskLaunch } from '../../domain/task';
+  import { configContextOf, EFFORTS, terminalCommandLine, type Effort, type RepoRef, type Task, type TaskLaunch } from '../../domain/task';
   import { dateStamp, expandTemplate } from '../../domain/template';
   import IssuePicker from './IssuePicker.svelte';
   import ModelPicker from './ModelPicker.svelte';
@@ -85,7 +85,7 @@
       issue: source === 'issue' ? (issue?.number ?? null) : null,
       mode,
     };
-    let task;
+    let task: Task;
     try {
       launchError = null;
       // git のプロジェクトなら、先にワークツリーとブランチを作る（作れなければタスクも作らない）。
@@ -97,6 +97,8 @@
         if (made.setup.error) console.error(`ワークツリーの準備が失敗しました（${made.path}）: ${made.setup.error}`, made.setup.ran);
       }
       task = await tasks.add(repo, title.trim(), agent, l, slug, source === 'issue' && issue ? [issue] : undefined);
+      // 片付けに使うので、作ったワークツリーをタスクに結び付ける（失敗してもタスクは使える。画面からの片付けは場所を自分で知っている）
+      if (!noGit) await ports.worktrees.attach(task).catch((e) => console.error(`ワークツリーをタスク ${task.id} に結び付けられません`, e));
     } catch (e) {
       // 作れなかったらダイアログを閉じずに理由を出す
       launchError = e instanceof Error ? e.message : String(e);

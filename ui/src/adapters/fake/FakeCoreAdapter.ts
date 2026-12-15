@@ -19,6 +19,7 @@ export class FakeCoreAdapter implements CorePort {
   /** ワークツリー（パス → リポジトリとブランチ）とブランチ（`<リポジトリ>#<ブランチ>`）。git は呼ばず、作った・消したことを覚えるだけ */
   private worktrees = new Map<string, { root: string; branch: string }>();
   private branches = new Set<string>();
+  private attached = new Map<string, { root: string; path: string; branch: string }>();
   private listeners = new Set<(e: CoreEvent) => void>();
 
   async commands(): Promise<CommandInfo[]> {
@@ -149,6 +150,15 @@ export class FakeCoreAdapter implements CorePort {
         this.worktrees.set(path, { root, branch });
         this.branches.add(`${root}#${branch}`);
         return { base: { kind: 'head' }, setup: { copied: [], linked: [], ran: [], error: null } };
+      }
+      case 'worktree.attach':
+        abs(a.repoRoot);
+        abs(a.path);
+        this.attached.set(String(a.task), { root: String(a.repoRoot), path: String(a.path), branch: branchName(a.branch) });
+        return null;
+      case 'worktree.get': {
+        const r = this.attached.get(String(a.task));
+        return r ? { repoRoot: r.root, path: r.path, branch: r.branch } : null;
       }
       case 'worktree.status': {
         const [root, branch] = [abs(a.repoRoot), branchName(a.branch)];

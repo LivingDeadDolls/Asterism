@@ -83,6 +83,11 @@ pub fn specs() -> Vec<CommandSpec> {
         spec::<StatusArgs>("worktree.status", "ワークツリーとブランチの、失われるかもしれない変更を数える"),
         spec::<RemoveArgs>("worktree.remove", "ワークツリーを消す（git worktree remove）"),
         spec::<DeleteBranchArgs>("worktree.deleteBranch", "ローカルブランチを消す（git branch -d）"),
+        spec::<crate::service::AttachArgs>(
+            "worktree.attach",
+            "タスクにワークツリーを結び付けて覚える（対応済みにしたときの片付けに使う）",
+        ),
+        spec::<crate::service::GetArgs>("worktree.get", "タスクに結び付けたワークツリー（無ければ null）"),
     ]
 }
 

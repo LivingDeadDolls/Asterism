@@ -15,6 +15,8 @@ export class FakeWorktreeAdapter implements WorktreePort {
     return { path: `${launch.location}/${launch.worktreeName}`, base: { kind: 'head' }, setup: { copied: [], linked: [], ran: [], error: null } };
   }
 
+  async attach(): Promise<void> {}
+
   async status(task: Task): Promise<WorktreeStatus> {
     const changed = (DIFFS_BY_SLUG[task.slug] ?? []).length;
     return {

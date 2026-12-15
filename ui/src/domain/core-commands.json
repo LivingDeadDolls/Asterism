@@ -453,6 +453,38 @@
     "hidden": true
   },
   {
+    "id": "worktree.attach",
+    "title": "タスクにワークツリーを結び付けて覚える（対応済みにしたときの片付けに使う）",
+    "args": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`worktree.attach` の引数: タスクにワークツリーを結び付けて覚える（タスクを足した後に画面が呼ぶ）。",
+      "properties": {
+        "branch": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "repoRoot": {
+          "type": "string"
+        },
+        "task": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "task",
+        "repoRoot",
+        "path",
+        "branch"
+      ],
+      "title": "AttachArgs",
+      "type": "object"
+    },
+    "hidden": true
+  },
+  {
     "id": "worktree.create",
     "title": "ワークツリーとブランチを作り、準備（worktree.setup）を流す",
     "args": {
@@ -560,6 +592,26 @@
         "branch"
       ],
       "title": "DeleteBranchArgs",
+      "type": "object"
+    },
+    "hidden": true
+  },
+  {
+    "id": "worktree.get",
+    "title": "タスクに結び付けたワークツリー（無ければ null）",
+    "args": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`worktree.get` の引数。",
+      "properties": {
+        "task": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "task"
+      ],
+      "title": "GetArgs",
       "type": "object"
     },
     "hidden": true

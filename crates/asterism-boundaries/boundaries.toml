@@ -57,6 +57,18 @@ uses = ["asterism-kernel", "asterism-approval"]
 # そのまま持ち、スキーマの生成にも使っている。消し方（型の複製か、スキーマの合成か）は未決。
 exceptions = ["asterism-approval"]
 
+[crates.asterism-command]
+role = "responsibility"
+uses = ["asterism-kernel"]
+
+[crates.asterism-task]
+role = "responsibility"
+uses = ["asterism-kernel"]
+
+[crates.asterism-core]
+role = "core"
+uses = ["asterism-kernel", "asterism-command", "asterism-task"]
+
 [crates.asterism-adapter-config-fs]
 role = "adapter"
 uses = ["asterism-kernel", "asterism-config"]

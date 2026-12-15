@@ -1,7 +1,7 @@
 // node --test で実行する（Node の型除去で TS のまま動かす）
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { eventToKey, evalWhen, resolveCommand } from './keybinding.ts';
+import { eventToKey, resolveCommand } from './keybinding.ts';
 
 const ev = (key: string, mods: Partial<Record<'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey', boolean>> = {}) => ({
   key,
@@ -15,13 +15,6 @@ const ev = (key: string, mods: Partial<Record<'metaKey' | 'ctrlKey' | 'altKey' |
 test('eventToKey', () => {
   assert.equal(eventToKey(ev('T', { metaKey: true, shiftKey: true })), 'cmd+shift+t');
   assert.equal(eventToKey(ev('Enter', { metaKey: true })), 'cmd+enter');
-});
-
-test('evalWhen', () => {
-  assert.equal(evalWhen(undefined, {}), true);
-  assert.equal(evalWhen('a && !b', { a: true, b: false }), true);
-  assert.equal(evalWhen('a && !b', { a: true, b: true }), false);
-  assert.equal(evalWhen('x || a && b', { a: true, b: true }), true);
 });
 
 test('resolveCommand: 後の割り当てが勝ち、- で外せる', () => {

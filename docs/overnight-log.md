@@ -30,6 +30,21 @@
     - 案 C: 例外として認める（DESIGN §3.2 の 1 に但し書きを足す）
     - 避けた案: 承認の型を kernel に置く（§3.1「ID・イベント・エラーの型だけ」に合わない）。
 
+- **K4. コマンドの説明の型（`CommandSpec`）とエラーの型（`CommandError`）を kernel に置いた。**
+  - 理由: DESIGN §3.2 の 4（各責務の crate が自分のコマンドを提供し、asterism-command は中身を知らずに受け取る）と 1（責務の crate どうしは依存しない）を両立するには、task などが asterism-command に依存せずにコマンドを差し出す必要がある。§3.1 の kernel は「ID・イベント・エラーの型」で、コマンドの説明は約束の型なのでここに含めた。
+  - 責務の crate の差し出し方は `specs() -> Vec<CommandSpec>` と `run(状態, id, 引数の JSON) -> (結果の JSON, イベント)`。登録簿への載せ替えは core が行う。
+  - 別の案: asterism-command を「kernel に近い特別な crate」として、責務の crate からの依存を許す（表に役割を 1 つ足す）。
+- **K5. `when` 式の、VS Code の文書に書かれていない部分を次のように決めた**（文書で確かめたこと: 演算子の一覧、`!` > `&&` > `||` の優先順位、右辺は文脈から引かない値で、空白を含むなら `'...'`、`=~` のフラグ i・s・m・u と無視する g・y、`in` は配列の要素かオブジェクトのキー）。
+  - 比較（`==` `!=` `>` など、`=~`、`in`）は 1 つの項で、`!` より強い。`!a == b` は `!(a == b)`。
+  - 右辺の引用符なしの `true` / `false` は真偽値、それ以外は文字列。文脈の数値 1 と右辺の `1` は等しい。
+  - キーだけの項は JavaScript の真偽（null・false・0・空文字が偽）。キーがない・型が合わない比較は偽。ただし `!=` と `not in` は真。
+  - `>` などは、両辺を数値として読めなければ偽。比較演算子の前後の空白は必須にしていない（VS Code は必須）。
+  - 読めない式は、評価では偽（キー割り当てが暴発しないように）、登録時は誤り。
+  - `=~` は Rust の `regex` と JS の `RegExp` で書ける範囲が違う（後読み・後方参照は JS だけ）。共有の期待値には両方で書ける式だけを入れた。
+  - Rust（`crates/asterism-command/src/when/`）と TS（`ui/src/domain/when.ts`）の 2 つを持つ。キー入力のたびに同期で評価する必要があるため。期待値は `crates/asterism-command/tests/when-cases.json` を両方のテストが読む。
+- **K6. 引数の検証は、受け取る crate が型つきの struct に serde で読むこと（`deny_unknown_fields`）にした。** JSON Schema は schemars で出すが、説明（パレット・CLI・プラグイン向け）にだけ使う。
+  - 別の案: `jsonschema` crate でスキーマに対して検証する（依存が大きい）。
+
 ## 朝に直してほしい文書の箇所
 
 - DESIGN.md §5「実装は `asterism-domain/src/approval/evaluate.rs` の純粋関数」→ 今は `crates/asterism-approval/src/evaluate.rs`。DESIGN の文面は決定を含むので書き換えていない。
@@ -46,3 +61,11 @@
   - 事実: `pnpm tauri dev` で `target/debug/asterism-ade` が起動し、ウィンドウ「Asterism」が出た（list_windows で確認）。
   - 事実: cua-driver は `screen_locked` のまま。`caffeinate -u` で画面を起こしても変わらず、スクリーンセーバーのプロセスも無いので、パスワード付きのロックと判断して解除は試していない。中身の描画と操作は確かめられていない。
   - 事実: 同じフロントをブラウザ（Playwright、vite の dev サーバー）で開き、サイドバーにプロジェクト（web-app、cli-tool）とタスクのカードが出ることを見た。ただしブラウザでは fake / static の adapter しか通らないので、Rust しか触っていない 1 段目の確認にはならない。1 段目の証拠は、起動したことと `cargo test` だけ。
+
+### 2 段目: asterism-command・asterism-task・asterism-core
+
+- `asterism-kernel` に `TaskId`、`Event`（TaskAdded / TaskMarkedDone / TaskReopened / TaskOrderChanged）、`Cleanup`、`CommandSpec`、`CommandError` を足した（K4）。
+- `asterism-command`: 名前空間つきの ID の検査、登録簿（重複・ID・when の構文を登録時に拒む。`when` が成り立たなければ Disabled）、`when` 式（K5）。
+- `asterism-task`: 一覧・並び順・対応済み（メモリ）。コマンド `task.list` / `task.add` / `task.markDone` / `task.reopen` / `task.move` と、画面が手持ちのタスクを載せるための `task.seed`（パレットに出さない。同じものを何度渡しても並び順と対応済みは変わらない）。
+- `asterism-core`: 登録簿への載せ替え、イベントと受け手の対応表（`routes.rs`。受け手は今は「購読者」だけ。網羅の match とテストで固定）、外からの登録（core の中と同じ「ID + JSON → JSON」の形）。
+- フロントの `when` 評価を `ui/src/domain/when.ts` に置き換えた。今ある割り当て（`approvalPending`、`terminalFocus`）も共有の期待値に入れた。値を import するために tsconfig に `allowImportingTsExtensions`（と `noEmit`）を足した。

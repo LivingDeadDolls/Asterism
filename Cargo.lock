@@ -98,6 +98,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "asterism-command"
+version = "0.1.0"
+dependencies = [
+ "asterism-kernel",
+ "regex",
+ "serde_json",
+]
+
+[[package]]
 name = "asterism-config"
 version = "0.1.0"
 dependencies = [
@@ -110,11 +119,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "asterism-core"
+version = "0.1.0"
+dependencies = [
+ "asterism-command",
+ "asterism-kernel",
+ "asterism-task",
+ "serde_json",
+]
+
+[[package]]
 name = "asterism-kernel"
 version = "0.1.0"
 dependencies = [
  "schemars 1.2.3",
  "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "asterism-task"
+version = "0.1.0"
+dependencies = [
+ "asterism-kernel",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

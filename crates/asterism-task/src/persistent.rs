@@ -98,17 +98,18 @@ mod tests {
     }
 
     #[test]
-    fn project_changes_are_saved_without_events_and_unchanged_seeds_are_not_written() {
+    fn project_changes_are_saved_and_announced_and_unchanged_seeds_are_not_written() {
         let mem = Memory::default();
         let mut b = PersistentBoard::open(Box::new(mem.clone())).unwrap();
         let demo = json!({"projects": [{"name": "web-app", "root": "/d/web-app"}, {"name": "cli-tool", "root": "/d/cli-tool"}]});
         b.run("project.seed", demo.clone()).unwrap();
         let (_, events) = b.run("project.add", json!({"root": "/w/extra"})).unwrap();
-        assert!(events.is_empty(), "プロジェクトの変更はイベントを出さない");
+        assert_eq!(events, vec![Event::ProjectsChanged], "一覧が変わったら知らせる");
         b.run("project.remove", json!({"project": "cli-tool"})).unwrap();
         let writes = mem.saved.lock().unwrap().len();
         assert_eq!(writes, 3);
-        b.run("project.seed", demo.clone()).unwrap();
+        let (_, quiet) = b.run("project.seed", demo.clone()).unwrap();
+        assert!(quiet.is_empty(), "何も足さない seed では知らせない");
         assert_eq!(mem.saved.lock().unwrap().len(), writes, "変わらない seed では書かない");
 
         let mut again = PersistentBoard::open(Box::new(mem.clone())).unwrap();

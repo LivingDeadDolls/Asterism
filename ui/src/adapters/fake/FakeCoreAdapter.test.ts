@@ -70,3 +70,15 @@ test('Rust と同じ動き: プロジェクトの seed・add・remove（外し�
   await assert.rejects(core.run('project.add', { root: 'relative' }), /絶対パス/);
   await assert.rejects(core.run('project.seed', { projects: [{ name: 'a/b', root: '/x' }] }), /使えない/);
 });
+
+test('Rust と同じ動き: プロジェクトの一覧が変わったときだけ projectsChanged を出す', async () => {
+  const core = new FakeCoreAdapter();
+  const seen: string[] = [];
+  core.onEvent((e) => seen.push(e.type));
+  const demo = { projects: [{ name: 'web-app', root: '/d/web-app' }] };
+  await core.run('project.seed', demo);
+  await core.run('project.seed', demo);
+  await core.run('project.list', {});
+  await core.run('project.remove', { project: 'web-app' });
+  assert.deepEqual(seen, ['projectsChanged', 'projectsChanged']);
+});

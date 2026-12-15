@@ -47,7 +47,7 @@ export class TaskStore {
     const [repos, known] = await Promise.all([this.projects.list(), this.port.list()]);
     this.repos = repos;
     this.details = Object.fromEntries(known.map((t) => [t.id, t]));
-    this.stop ??= this.core.onEvent(() => void this.refresh());
+    this.stop ??= this.core.onEvent((e) => void (e.type === 'projectsChanged' ? this.syncRepos() : this.refresh()));
     // 手持ちのタスクを core に載せる（知らないものだけが足される。ウィンドウごとに呼んでも並びと対応済みは変わらない）
     await this.core.run('task.seed', { tasks: known.map(summaryOf) });
     await this.refresh();
@@ -119,6 +119,19 @@ export class TaskStore {
     if (!this.repos.some((r) => r.name === repo.name)) this.repos.push(repo);
     if (git) await this.refreshGit(repo);
     return repo;
+  }
+
+  /**
+   * プロジェクトの一覧を取り直す（別のウィンドウや CLI で足した・外したとき）。今ある RepoRef は git の状態ごと使い回し、
+   * 新しく見えたものだけ git の状態を調べる。開いていたものが消えたら、残りの先頭のタスクを開く。
+   */
+  async syncRepos() {
+    const latest = await this.projects.list();
+    const fresh = latest.filter((r) => !this.repos.some((x) => x.name === r.name));
+    this.repos = latest.map((r) => this.repos.find((x) => x.name === r.name) ?? r);
+    this.repoWorkspaces = this.repoWorkspaces.filter((t) => this.repos.some((r) => r.name === t.repo.name));
+    if (!this.byId(this.activeId ?? '')) this.activeId = this.list[0]?.id ?? null;
+    await Promise.all(fresh.map((r) => this.refreshGit(r)));
   }
 
   /** プロジェクトを一覧から外す（そのタスクも一覧から消える）。開いていたものが消えたら、残りの先頭のタスクを開く。 */

@@ -22,7 +22,11 @@ export class FakeCoreAdapter implements CorePort {
 
   async run(id: string, args: CommandArgs): Promise<unknown> {
     const events: CoreEvent[] = [];
+    // Rust と同じく、プロジェクトの一覧（外したものを除く）が変わったときだけ知らせる
+    const visible = () => JSON.stringify(this.projects.filter((p) => !p.removed).map(({ name, root }) => [name, root]));
+    const before = visible();
     const result = this.exec(id, args ?? {}, events);
+    if (visible() !== before) events.push({ type: 'projectsChanged' });
     events.forEach((e) => this.listeners.forEach((l) => l(e)));
     return result;
   }

@@ -193,7 +193,7 @@
 - **K51. タスク階層の設定の置き場所（DESIGN §9-1）は `~/.asterism/tasks/<repo>/<task>.toml` のまま（今の作り）。** ワークツリーが本物になっても、ワークツリーの中には置かない（エージェントが書き換えられるため。DESIGN §9-1 の理由のとおり）。決定は DESIGN にあるとおり未決のまま。
 
 - **K52. 情報の区画の画面のコマンドを `worktree.confirmRemove`・`branch.confirmDelete` に改名した**（前は `worktree.remove`・`branch.delete`）。core の `worktree.remove` とぶつかって画面の初期化が止まったため（K31 の `project.confirmRemove` と同じ名前の付け方: 確認を出す画面のコマンドは `confirm…`）。設定のキー割り当てに古い ID を書いていたら、`worktree.remove` は core のコマンド（引数が要る）に当たる。
-- **K53. `core_run` は同期（メインスレッドで送った順に動く）のままにし、git を呼ぶ `worktree.*` だけ別スレッドの窓口（`core_run_slow`）に送る**（画面の `TauriCoreAdapter` が ID で分ける）。P3-1 で一度 `core_run` 全体を async にしたが、画面が待たずに続けて送る操作（並べ替え・対応済みなど）の順が保証されなくなるので戻した。事実: 対応済みにしたときのワークツリーの片付け（`TaskMarkedDone` の受け手）は、`task.markDone` を送った同期の `core_run` の中（メインスレッド）で git を呼ぶ。画面から片付けを選んだときは画面が先に消すので、受け手は状態を読むだけ（git を数回）。
+- **K53. `core_run` は同期（メインスレッドで送った順に動く）のままにし、git を呼ぶ `worktree.*` だけ別スレッドの窓口（`core_run_slow`）に送る**（画面の `TauriCoreAdapter` が ID で分ける）。P3-1 で一度 `core_run` 全体を async にしたが、画面が待たずに続けて送る操作（並べ替え・対応済みなど）の順が保証されなくなるので戻した。事実: 対応済みにしたときのワークツリーの片付け（`TaskMarkedDone` の受け手）は、`task.markDone` を送った同期の `core_run` の中（メインスレッド）で git を呼ぶ。画面から片付けを選んだときは画面が先に消すので、受け手は状態を読むだけ（git を数回）。 → **cd30caf で直した**: `core_run` もメインスレッドで動かさない（別スレッド）にし、画面が続けて送ったコマンドの順は、画面の adapter（`TauriCoreAdapter`）が前のコマンドが終わってから次を送って守る（`serialQueue`、テストあり）。`worktree.*`・`scm.*`・`forge.*` は今までどおり待ち行列に入れない。CLI（ソケット）からのコマンドは前から別スレッド。確かめた: dev で画面の初期化（タスク 22 件・配置・シェル）が通り、JS の誤り・panicked は 0（`k53-smoke.sh`）。画面からの「対応済み → 片付け」の操作は、画面のロックで押していない。
   - 既知の限界: 準備のコマンド（`worktree.setup.commands`）は `sh -c` でアプリの環境のまま動く。Finder から起動した .app は PATH が短く（`/usr/bin:/bin` など）、`pnpm` や `node` が見つからない（`env -i PATH=/usr/bin:/bin` で再現した。`zsh -l` でもこの PC では見つからなかった）。別の案: 起動時に利用者のログインシェル（`$SHELL -ilc env`）から環境を読んで使う（VS Code と同じ）。
 
 - **K54. ターミナルの責務の crate `asterism-terminal` を作り、PTY は adapter `asterism-adapter-pty`（portable-pty 0.9、新しい依存）にした。** DESIGN §3.1 の図に「ターミナル」の責務の crate は無い（`asterism-adapter-pty` だけがある）。adapter は責務の crate の port を実装する決まり（§3.2）なので、port を持つ crate を足した。
@@ -236,6 +236,40 @@
 - DESIGN.md §8「モック（現状）」: タスクの並び順と対応済みは core（Rust）が持つようになった。CLI の口がある。
 - DESIGN.md §3.1 の図に、ターミナルの責務の crate `asterism-terminal`（K54）が無い。P3 で作った `asterism-worktree` と `asterism-adapter-git` は図のとおり。
 - DESIGN.md §3.1 の図に、P4〜P6 で足した crate が無い: 責務の `asterism-scm`（ソース管理）・`asterism-forge`（PR と Issue）、adapter の `asterism-adapter-pty`・`asterism-adapter-acp`・`asterism-adapter-gh`（K62・K63）。§3.1 の「Diff」の行（worktree のベースに対する git diff）の「ベース」は、作ったときの分岐元を記録に覚える形にした（K64）。
+- DESIGN.md §3.1 の図を今の構成に合わせる案（DESIGN.md は書き換えていない。依存の向きは `crates/asterism-boundaries/boundaries.toml` のとおり。K3 の例外 config → approval はそのまま書いた）:
+
+  ```diff
+   責務の crate（互いに依存しない。I/O なし。自分の port を trait として持つ）
+     asterism-task        タスク・プロジェクト・並び順・対応済み
+     asterism-worktree    ワークツリーとブランチの作成・状態・片付け
+  +  asterism-scm         ワークツリーのベースに対する差分・状態・コミット・push
+  +  asterism-forge       リポジトリのホスト（GitHub）: PR の作成と状態・Issue の一覧
+     asterism-session     エージェントとの会話（ACP のセッション）
+  +  asterism-terminal    ターミナル（PTY）のセッション: タスクとパネルごと、付け直し、前面のコマンド
+     asterism-approval    承認の判定
+  -  asterism-config      設定のモデル・階層の合成・検証・JSON Schema
+  +  asterism-config      設定のモデル・階層の合成・検証・JSON Schema（例外: asterism-approval のルールの型を使う。K3）
+     asterism-command     コマンドの登録・引数・when 式
+     ↑
+   adapter の crate（責務の crate の port を実装する。外の世界と話すのはここだけ）
+  -  asterism-adapter-git / -sqlite / -pty / -acp / -config-fs / -repo-fs …
+  +  asterism-adapter-git       git（worktree と scm の port）
+  +  asterism-adapter-sqlite    状態の DB（task・session・worktree の記録）
+  +  asterism-adapter-pty       PTY（portable-pty）
+  +  asterism-adapter-acp       ACP の公式 SDK でエージェントを起動・会話
+  +  asterism-adapter-gh        gh コマンド（forge の port。トークンは持たない）
+  +  asterism-adapter-hooks     フックの run（sh）と webhook（curl）
+  +  asterism-adapter-config-fs 設定ファイルの読み書き・監視・テーマ・プロファイル
+  +  asterism-adapter-repo-fs   リポジトリのファイル（エクスプローラー）
+     ↑
+   asterism-core          組み立て役。責務の crate と adapter をつなぎ、イベントを配る。自分ではロジックを持たない
+     ↑
+   asterism-protocol      CLI と ADE の間の約束（ソケットでやり取りする要求と応答の型）。core の中身は見せない
+     ↑
+   asterism-ade（GUI。Tauri。core を中で動かし、ソケットを開く）   asterism-cli（`asterism` コマンド）
+  +
+  +検査だけの crate: asterism-boundaries（依存の表と cargo metadata を突き合わせる。cargo test で動く）
+  ```
 - DESIGN.md §3.1 の図の `asterism-adapter-config-fs` などの名前は合っている。`asterism-boundaries`（依存の表の検査）は図にない。
 - DESIGN.md §6 の表に無い、P2 で足した設定のキー: `layout.menus`（`tab_new`・`task_context`・`project_context`・`toolbar`）、`layout.sidebar`（`width`・`done_collapsed`）、`layout.right_panel.views`、`appearance.task_card_meta`、`terminal.tab_title`、`terminal.commands`（ユーザーコマンド）、`agents.profiles.<名前>.overrides`（エージェント別の上書き）、`appearance.color_theme`・`theme_overrides`・`file_icons`（テーマ）。DESIGN §6 の表の「テーマ」の行（`custom_css` はスキーマのみ）も古い。DESIGN §4 の階層の表に、グローバル階層のファイルが設定プロファイルで `profiles/<名前>.toml` に替わることと、`profiles.toml`・`themes/` を足すとよい。PLAN §3 の表の「設定にする」の列にキーの名前を足すとよい。
 
@@ -631,7 +665,7 @@ P2 の後、advisor の判断で P3 に進んだ。git の操作は、テスト�
   - アプリ（dev、`target/p52app`）と CLI で確かめた（`p7-mcp.sh`）: 設定に `web`（全部のエージェント）と `codexonly`（codex だけ）を書き、`claude` のチャットのタスクを最初の指示 `mcp` で足す → 偽のエージェントの返事が「受け取りました: mcp / MCP: web」（`codexonly` は渡っていない）。MCP サーバー自体は起動していない（偽のエージェントは名前を見るだけ）。
   - 確かめていないこと: 本物のエージェントが MCP サーバーを起動して使うこと（P7 の「できたら次へ」の前半。実物のエージェントの判断待ち）。
 - **P7-1 の直し**（223c3b8。advisor の指摘）: 起動するエージェントの設定（`agents.profiles`・`mcp.servers`・エージェント別の上書き）を、開いているタスクの設定（設定の store は開いているタスクの文脈で読む）ではなく、起こすタスクの文脈で読むようにした。前は、別のリポジトリのタスクを開いたままチャットのタスクを足すと、開いている方のリポジトリの階層で起動していた。確かめた（`p7-repo.sh`）: shop の `.asterism.toml` に `shoponly` を書き、shop と web-app のチャットのタスクを足す → shop は「MCP: shoponly,web」、web-app は「MCP: web」。
-- 記録だけ: MCP は stdio のサーバーだけ（HTTP・SSE は無い）。リポジトリの階層（`.asterism.toml`）にも `mcp.servers` を書けるので、clone したリポジトリが、エージェントに起動させるコマンドを書けることになる（`worktree.setup.commands` と同じ信頼の置き方。決めてほしいことに入れた）。
+- 記録だけ: MCP は stdio のサーバーだけ（HTTP・SSE は無い）。リポジトリの階層（`.asterism.toml`）にも `mcp.servers` を書けるので、clone したリポジトリが、エージェントに起動させるコマンドを書けることになる（`worktree.setup.commands` と同じ。PLAN §4 Q2 の決定「他人のリポジトリの設定も信頼する」のとおり）。
 - **P7-2 Preview タブ**（19205cc。前に「飛ばした」と書いたが、advisor の指摘で試した）: Tauri の `unstable` を入れ、子 WebView をタブの場所に重ねる（`preview_show`・`preview_hide`・`preview_close`）。開けるのは localhost・127.0.0.1 の http・https だけで、Asterism 自身の開発サーバー（1420）は開かない（アプリと同じ出どころになり IPC を呼べてしまうため。Rust のテストあり）。タブが見えない（大きさ 0）・パレットや `dialog[open]` があるときは隠し、大きさの変化で置き直し、タブを閉じたら閉じる。URL は配置と一緒に保存する。ブラウザ版は「アプリでだけ使えます」と出す。パレットに「Preview タブを開く」（`panel.openPreview`）。設定の `PanelKind` に `preview` を足した。
   - 入力なしで確かめた（`p7-preview.sh`。画面のロック中）: 確認用のホームの DB の配置に Preview タブ（`http://127.0.0.1:3999/probe.html`）を書き込んでから起動 → スクラッチパッドの HTTP サーバーのアクセスログに `GET /probe.html`（子 WebView がページを読んだ）、`/report?tauri=present`（ページに `__TAURI_INTERNALS__` はある）、`/report?ipc=err:core_run not allowed. Plugin not found`（**プレビューのページから `core_run` は呼べない**）。JS の誤り・panicked は 0。
   - 締め（P7-2 の後）: クリーンな clone で CI の手順（1b6fd79。`unstable` 入り）が全部通った（`CI_ALL_OK`）。release の .app を作り直し、起動・起動し直しを確かめた（`RELEASE_SAME_AFTER_RESTART`、中の CLI のハッシュが一致）。
@@ -802,6 +836,9 @@ P2 の後、advisor の判断で P3 に進んだ。git の操作は、テスト�
 | f8d9225 | ログ（朝の報告を今に合わせる） |
 | 19205cc | P7-2: Preview タブ（子 WebView、localhost だけ） |
 | 1b6fd79 | ログ（P7-2） |
+| a025bcb | ログ（P7-2 の後の CI と release） |
+| cd30caf | K53 の直し: core_run をメインスレッドで動かさない、順は画面の adapter が守る |
+| 5c4e64e | テスト: 2 つのウィンドウで同じ会話、片方で答えた承認（by: user）が両方に届く |
 
 ### 画面と CLI で確かめたこと
 
@@ -834,7 +871,7 @@ P2 の後、advisor の判断で P3 に進んだ。git の操作は、テスト�
 ### 確かめられなかったこと
 
 - 実物の画面で見たのは 6 時 40 分〜7 時 50 分ごろだけ（そのあいだに確かめたものは「P5」の節。会話・承認カード・`by: user` の行・タスク作成でワークツリーができる・片付けで消える・CLI で足したタスクがサイドバーに出る・パレット・⌘P・⌘K ⌘S・別ウィンドウ・ターミナルのタブ名と × の確認）。それ以外の時間は画面のロック。
-- 実物の画面でまだ見ていないもの: P6 の Diff・ソース管理の区画（ブラウザ版の見本のタスクでは見た）、PR の確認のダイアログ、「止める」のボタン、通知（OS の通知・音・バッジ）、Preview タブ（作っていない）、IME（日本語の変換・確定。ターミナルとパレット）、カードのドラッグ、設定画面の各欄（ブラウザ版で確かめた）、2 つのウィンドウでの状態の一致。
+- 実物の画面でまだ見ていないもの: P6 の Diff・ソース管理の区画（ブラウザ版の見本のタスクでは見た）、PR の確認のダイアログ、「止める」のボタン、通知（OS の通知・音・バッジ）、Preview タブ（作っていない）、IME（日本語の変換・確定。ターミナルとパレット）、カードのドラッグ、設定画面の各欄（ブラウザ版で確かめた）、2 つのウィンドウでの状態の一致。 2 つのウィンドウ（受け口 2 つ）で同じ会話の行と、片方で答えた承認（`by: user`）が両方に届くことは、Rust のテストで確かめた（5c4e64e。画面では、別ウィンドウで開いたタスクは元のウィンドウに出ない作り）。
 - CI は GitHub では 1 度も走っていない（push していないため）。代わりにクリーンな clone で同じ手順を何度か回した（最後は 0b0cd63 で `CI_ALL_OK`）。
 - 本物のエージェント（Claude Code・Codex）・本物の GitHub（PR・Issue）・MCP サーバーの起動・キーチェーン（いずれも利用者のアカウントに触るので判断待ち）。
 - PATH へのリンク（未実施）。
@@ -844,7 +881,7 @@ P2 の後、advisor の判断で P3 に進んだ。git の操作は、テスト�
 
 詳しくは上の「仮決め」。特に決めてほしいもの:
 
-- **K65**（P6）準備がコピー・リンクしたものをリポジトリの `info/exclude`（本体と共有）に足す。**リポジトリの階層（`.asterism.toml`）の `mcp.servers` と `worktree.setup.commands` を、clone したリポジトリに書かせてよいか**（どちらも、そのリポジトリが決めたコマンドが動く）。
+- **K65**（P6）準備がコピー・リンクしたものをリポジトリの `info/exclude`（本体と共有）に足す。リポジトリの階層（`.asterism.toml`）の `mcp.servers` と `worktree.setup.commands` に、clone したリポジトリがコマンドを書けることは、PLAN §4 Q2 の決定「他人のリポジトリの設定も信頼する」（DESIGN §2「リポジトリの設定」、7cfa06c）で決まっているので、問いからは外した（作りもその決定のとおり）。
 - **K62〜K64**（P6）ソース管理と PR・Issue を別の責務の crate に、GitHub は `gh`（トークンを持たない。PR の状態はメモリだけ）、差分のベースを記録に覚える（DB の版 7）。**本物の GitHub で PR を作って確かめるかどうかも決めてほしい。**
 - **K61**（P5-2）本物のエージェントで動かすのは、画面で「チャット」で作ったタスクだけ（デモ・プロジェクトのチャット・サイドチャットは偽のまま）。古い承認待ちは画面で取り消しとして見せる。**実物のエージェントで試すかどうか（アカウント・課金）も決めてほしい。**
 - **K57〜K60**（P5-1）ACP は公式の Rust SDK を adapter のスレッドで動かす、承認の取り出し方（`command`・`cmd` だけ、読めない execute は人に聞く）、`paths` は作業フォルダからの相対、キーチェーンはまだ読まない。

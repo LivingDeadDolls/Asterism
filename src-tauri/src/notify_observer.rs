@@ -4,27 +4,27 @@
 use std::{
     process::{Command, Stdio},
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicBool, Ordering},
+        mpsc::{Sender, channel},
     },
     thread,
-    time::Duration,
 };
 
 use asterism_adapter_config_fs::{context::ConfigContext, load::load_snapshot, paths::ConfigPaths};
 use asterism_approval::matcher::text_matches;
 use asterism_config::model::notifications::{AgentEvent, Delivery};
-use asterism_session::conversations::{Conversations, Happening, Observer};
+use asterism_session::conversations::{ConvMessage, Conversations, Happening, Observer};
 use serde_json::Value;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_notification::NotificationExt;
 
 pub fn observer(app: AppHandle, paths: ConfigPaths, conversations: Arc<Conversations>) -> Observer {
     let badge_on = Arc::new(AtomicBool::new(false));
-    keep_badge(app.clone(), conversations, badge_on.clone());
+    let badge = Arc::new(Mutex::new(keep_badge(app.clone(), conversations, badge_on.clone())));
     Arc::new(move |what: Happening, session: &str, context: &Value, detail: &Value| {
         // 別のスレッドで出す（ウィンドウが前面かを聞くのはメインスレッドを待つので、エージェントのスレッドで待たない）
-        let (app, paths, badge_on) = (app.clone(), paths.clone(), badge_on.clone());
+        let (app, paths, badge_on, badge) = (app.clone(), paths.clone(), badge_on.clone(), badge.clone());
         let (session, context, detail) = (session.to_string(), context.clone(), detail.clone());
         thread::spawn(move || {
             let ctx: ConfigContext = serde_json::from_value(context).unwrap_or_default();
@@ -49,7 +49,10 @@ pub fn observer(app: AppHandle, paths: ConfigPaths, conversations: Arc<Conversat
                         }
                     }
                     Delivery::Sound(name) => play(name),
-                    Delivery::Badge => badge_on.store(true, Ordering::SeqCst),
+                    Delivery::Badge => {
+                        badge_on.store(true, Ordering::SeqCst);
+                        let _ = badge.lock().unwrap_or_else(|e| e.into_inner()).send(());
+                    }
                 }
             }
         });
@@ -78,12 +81,22 @@ fn play(name: Option<String>) {
     }
 }
 
-/// バッジを出したら、承認待ちの数に合わせ続ける（答えて 0 になったら消す）。
-fn keep_badge(app: AppHandle, conversations: Arc<Conversations>, on: Arc<AtomicBool>) {
+/// バッジを出したら、承認待ちの数に合わせ続ける（答えて 0 になったら消す）。数え直すのは、承認の要求・答えの行が書かれたとき、
+/// 会話の状態が変わったとき（止めて取り消したなど）、バッジを出すと決めたときだけ（ずっと起きて見張らない。DESIGN §7）。
+/// 戻り値は「数え直して」の合図を送る口。
+fn keep_badge(app: AppHandle, conversations: Arc<Conversations>, on: Arc<AtomicBool>) -> Sender<()> {
+    let (tx, rx) = channel::<()>();
+    let signal = Mutex::new(tx.clone());
+    // 会話の受け口に付く（ウィンドウの受け口と同じ口なので、agent.status の受け口の数に 1 つ入る）。合図を送るだけで、ここでは数えない
+    conversations.attach(Arc::new(move |m: &ConvMessage| {
+        if matches!(m, ConvMessage::Row { kind: "permission" | "resolve", .. } | ConvMessage::Status { .. }) {
+            let _ = signal.lock().unwrap_or_else(|e| e.into_inner()).send(());
+        }
+        true
+    }));
     thread::spawn(move || {
         let mut shown: Option<i64> = None;
-        loop {
-            thread::sleep(Duration::from_millis(700));
+        while rx.recv().is_ok() {
             if !on.load(Ordering::SeqCst) {
                 continue;
             }
@@ -100,4 +113,5 @@ fn keep_badge(app: AppHandle, conversations: Arc<Conversations>, on: Arc<AtomicB
             }
         }
     });
+    tx
 }

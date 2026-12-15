@@ -72,6 +72,11 @@ body {
 .dockview-theme-asterism .dv-tabs-container {
   min-width: 0;
 }
+/* タブの幅はアイコンと文字に合わせる（dockview の既定は余白を埋めるまで伸びる） */
+.dockview-theme-asterism .dv-tabs-container .dv-tab {
+  flex-grow: 0;
+  min-width: 0;
+}
 .dockview-theme-asterism .dv-right-actions-container {
   flex-shrink: 0;
   margin-left: auto;

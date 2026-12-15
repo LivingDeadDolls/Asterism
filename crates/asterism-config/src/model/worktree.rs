@@ -27,11 +27,11 @@ pub struct Setup {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Worktree {
-    /// 置き場所
+    /// 置き場所（タスク作成の「場所」の初期値）。変数: {repo} {slug} {agent} {date} {issue}
     pub root: String,
-    /// ディレクトリ名のテンプレート。変数: {repo} {slug} {agent} {date} {issue}
-    pub dir_template: String,
-    /// ブランチ名のテンプレート。変数は dir_template と同じ
+    /// ワークツリー名（置き場所の下のディレクトリ名）のテンプレート。変数は root と同じ
+    pub name_template: String,
+    /// ブランチ名のテンプレート。変数は root と同じ
     pub branch_template: String,
     /// 分岐元の ref
     pub base_ref: String,
@@ -45,8 +45,8 @@ pub struct Worktree {
 impl Default for Worktree {
     fn default() -> Self {
         Self {
-            root: "~/.asterism/worktrees".into(),
-            dir_template: "{repo}/{slug}".into(),
+            root: "~/.asterism/worktrees/{repo}".into(),
+            name_template: "{slug}".into(),
             branch_template: "asterism/{slug}".into(),
             base_ref: "origin/HEAD".into(),
             setup: Setup::default(),

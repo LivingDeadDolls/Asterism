@@ -10,4 +10,8 @@ export const PANEL_TITLES: Record<PanelKind, string> = {
 export interface PanelParams {
   kind: PanelKind;
   taskId: string;
+  /** Terminal: terminal.profiles のキー */
+  profile?: string;
+  /** Terminal: 起動直後に実行するコマンド */
+  command?: string;
 }

@@ -13,22 +13,38 @@ export function openPanel(api: DockviewApi, kind: PanelKind, taskId: string, gro
   addPanel(api, panelId(kind), kind, taskId, group);
 }
 
-/** 同じ種類でも、もう 1 つタブを足す（Terminal を複数開くときなど）。 */
-export function openAnotherPanel(api: DockviewApi, kind: PanelKind, taskId: string, group?: DockviewGroupPanel) {
-  let n = 1;
-  while (api.getPanel(n === 1 ? panelId(kind) : `${kind}-${n}`)) n++;
-  addPanel(api, n === 1 ? panelId(kind) : `${kind}-${n}`, kind, taskId, group);
+export interface AnotherPanelOptions {
+  group?: DockviewGroupPanel;
+  /** within（既定）はそのグループのタブとして、right / below はそのグループの横・下に分割して開く */
+  direction?: 'within' | 'right' | 'below';
+  /** Terminal の起動するもの・コマンド */
+  extra?: Pick<PanelParams, 'profile' | 'command'>;
 }
 
-function addPanel(api: DockviewApi, id: string, kind: PanelKind, taskId: string, group?: DockviewGroupPanel) {
-  const params: PanelParams = { kind, taskId };
+/** 同じ種類でも、もう 1 つタブを足す（Terminal を複数開くときなど）。 */
+export function openAnotherPanel(api: DockviewApi, kind: PanelKind, taskId: string, opts: AnotherPanelOptions = {}) {
+  let n = 1;
+  while (api.getPanel(n === 1 ? panelId(kind) : `${kind}-${n}`)) n++;
+  addPanel(api, n === 1 ? panelId(kind) : `${kind}-${n}`, kind, taskId, opts.group, opts.direction, opts.extra);
+}
+
+function addPanel(
+  api: DockviewApi,
+  id: string,
+  kind: PanelKind,
+  taskId: string,
+  group?: DockviewGroupPanel,
+  direction: 'within' | 'right' | 'below' = 'within',
+  extra: Pick<PanelParams, 'profile' | 'command'> = {},
+) {
+  const params: PanelParams = { kind, taskId, ...extra };
   const ref = group ?? api.activeGroup;
   api.addPanel({
     id,
     component: kind,
     title: PANEL_TITLES[kind],
     params,
-    ...(ref ? { position: { referenceGroup: ref, direction: 'within' as const } } : {}),
+    ...(ref ? { position: { referenceGroup: ref, direction } } : {}),
   });
 }
 

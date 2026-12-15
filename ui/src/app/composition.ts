@@ -1,11 +1,13 @@
 import { AskAlwaysApprovalAdapter } from '../adapters/browser/AskAlwaysApprovalAdapter';
 import { StaticConfigAdapter } from '../adapters/browser/StaticConfigAdapter';
+import { NoFolderPickerAdapter } from '../adapters/browser/NoFolderPickerAdapter';
 import { NoRepoIconAdapter } from '../adapters/browser/NoRepoIconAdapter';
 import { StaticRepoAdapter } from '../adapters/browser/StaticRepoAdapter';
 import { EchoTerminalAdapter } from '../adapters/fake/EchoTerminalAdapter';
 import { FakeAgentAdapter } from '../adapters/fake/FakeAgentAdapter';
 import { FakeDiffAdapter } from '../adapters/fake/FakeDiffAdapter';
 import { FakeFileTreeAdapter } from '../adapters/fake/FakeFileTreeAdapter';
+import { FakeIssueAdapter } from '../adapters/fake/FakeIssueAdapter';
 import { FakeScmAdapter } from '../adapters/fake/FakeScmAdapter';
 import { FakeSubagentAdapter } from '../adapters/fake/FakeSubagentAdapter';
 import { FakeTaskAdapter } from '../adapters/fake/FakeTaskAdapter';
@@ -14,6 +16,7 @@ import { LocalStorageLayoutAdapter } from '../adapters/local/LocalStorageLayoutA
 import { TauriApprovalAdapter } from '../adapters/tauri/TauriApprovalAdapter';
 import { TauriConfigAdapter } from '../adapters/tauri/TauriConfigAdapter';
 import { TauriDemoRepoAdapter } from '../adapters/tauri/TauriDemoRepoAdapter';
+import { TauriFolderPickerAdapter } from '../adapters/tauri/TauriFolderPickerAdapter';
 import { TauriRepoIconAdapter } from '../adapters/tauri/TauriRepoIconAdapter';
 import { isTauri } from '../adapters/tauri/isTauri';
 import type { Ports } from '../ports';
@@ -38,5 +41,7 @@ export function createPorts(): Ports {
     scm: new FakeScmAdapter(),
     subagents: new FakeSubagentAdapter(),
     taskInfo: new FakeTaskInfoAdapter(),
+    issues: new FakeIssueAdapter(),
+    folderPicker: tauri ? new TauriFolderPickerAdapter() : new NoFolderPickerAdapter(),
   };
 }

@@ -5,7 +5,7 @@
   import { useApp } from '../../app/context';
   import type { PanelParams } from '../../domain/panel';
 
-  let { taskId }: PanelParams = $props();
+  let { taskId, profile, command }: PanelParams = $props();
   const { ports, tasks, config } = useApp();
 
   let host: HTMLDivElement;
@@ -27,7 +27,7 @@
     term.loadAddon(fit);
     term.open(host);
     fit.fit();
-    const shell = ports.terminal.open(task, (data) => term.write(data));
+    const shell = ports.terminal.open(task, (data) => term.write(data), { profile, command });
     const input = term.onData((d) => shell.write(d));
     const selection = term.onSelectionChange(() => {
       if (config.snapshot?.config.terminal.copy_on_select && term.hasSelection()) void navigator.clipboard.writeText(term.getSelection());

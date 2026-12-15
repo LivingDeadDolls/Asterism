@@ -3,6 +3,8 @@ import type { ApprovalPort } from './ApprovalPort';
 import type { ConfigPort } from './ConfigPort';
 import type { DiffPort } from './DiffPort';
 import type { FileTreePort } from './FileTreePort';
+import type { FolderPickerPort } from './FolderPickerPort';
+import type { IssuePort } from './IssuePort';
 import type { LayoutStatePort } from './LayoutStatePort';
 import type { RepoIconPort } from './RepoIconPort';
 import type { ScmPort } from './ScmPort';
@@ -25,4 +27,6 @@ export interface Ports {
   scm: ScmPort;
   subagents: SubagentPort;
   taskInfo: TaskInfoPort;
+  issues: IssuePort;
+  folderPicker: FolderPickerPort;
 }

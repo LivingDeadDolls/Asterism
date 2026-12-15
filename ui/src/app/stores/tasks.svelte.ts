@@ -1,5 +1,5 @@
 import { slugify, uniqueSlug } from '../../domain/slug';
-import type { Task } from '../../domain/task';
+import type { Task, TaskLaunch } from '../../domain/task';
 import type { TaskPort } from '../../ports/TaskPort';
 
 export class TaskStore {
@@ -24,12 +24,12 @@ export class TaskStore {
     if (t) this.activeId = t.id;
   }
 
-  /** プロジェクトにタスクを足して開く。slug はタスク名から作り、英数字がなければ task-N にする。 */
+  /** プロジェクトにタスクを足して開く。slug は指定（Issue なら issue-N）か、タスク名の英数字から作る。 */
   // shortcut: 一覧に足すだけ。worktree を作る処理ができたら TaskPort 経由にする
-  add(repo: Task['repo'], title: string, agent: string): Task {
+  add(repo: Task['repo'], title: string, agent: string, launch?: TaskLaunch, preferredSlug?: string): Task {
     const taken = this.list.filter((t) => t.repo.name === repo.name).map((t) => t.slug);
-    const slug = uniqueSlug(slugify(title) || 'task', taken);
-    const task: Task = { id: `${repo.name}/${slug}`, repo, slug, title, agent };
+    const slug = uniqueSlug(preferredSlug || slugify(title) || 'task', taken);
+    const task: Task = { id: `${repo.name}/${slug}`, repo, slug, title, agent, launch };
     this.list.push(task);
     this.activeId = task.id;
     return task;

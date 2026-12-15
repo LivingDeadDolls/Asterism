@@ -3,14 +3,28 @@ import { moveItem } from '../../domain/reorder';
 /** 右パネルで切り替える表示。 */
 export type RightView = 'explorer' | 'scm' | 'sidechat' | 'subagents';
 
+/** タスクを開いた直後に、そのタスクのタブとして開くターミナル（「ターミナルで起動」）。 */
+export interface PendingTerminal {
+  taskId: string;
+  command: string;
+}
+
 /** 画面の開閉状態や並び順（保存はしない）。 */
 export class UiStore {
   leftOpen = $state(true);
   rightOpen = $state(true);
   rightView = $state<RightView>('explorer');
   settingsOpen = $state(false);
+  /** 設定を開いたときに最初に出すカテゴリ（null なら前回のまま） */
+  settingsCategory = $state<string | null>(null);
+  pendingTerminal = $state<PendingTerminal | null>(null);
   /** サイドバーでのプロジェクトの並び（リポジトリ名）。ここにないものは後ろに付く */
   repoOrder = $state<string[]>([]);
+
+  openSettings(category: string | null = null) {
+    this.settingsCategory = category;
+    this.settingsOpen = true;
+  }
 
   sortRepos<T>(groups: [string, T][]): [string, T][] {
     const rank = (name: string) => {

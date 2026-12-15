@@ -54,7 +54,7 @@ ui/src/
 ```
 
 - 依存は外側から内側への一方向に限る。Rust 側の向きはコンパイラが、フロント側は dependency-cruiser が強制する。
-- `@tauri-apps/api` を import してよいのは `ui/src/adapters/tauri/` だけ。
+- `@tauri-apps/*`（api と plugin）を import してよいのは `ui/src/adapters/tauri/` だけ。
 - 実装が増えたら `asterism-adapter-{acp,git,sqlite,pty}` を追加する。空の crate は先に作らない。
 - フロントの設定の型は、Rust が出力した JSON Schema から生成する（`ui/scripts/gen-config-types.mjs`）。IPC の型を作る `tauri-specta` は、まだ Tauri v2 用が rc（2026-12 時点で `2.0.0-rc.30`）なので、バックエンドに着手するときに採否を決める。
 
@@ -119,7 +119,7 @@ locked  = false        # true にできるのはグローバルの deny だけ
 | 2 | タスク単位で上書きできない | 4 つ目の階層（タスク） | 実装済み |
 | 3 | イベントにユーザーのフックを付けられない | `hooks` | スキーマと画面のみ |
 | 4 | 通知を条件で分けられない | `notifications.rules` | スキーマと画面のみ |
-| 5 | worktree の命名にテンプレートがない | `worktree.branch_template` / `dir_template` | スキーマと画面のみ |
+| 5 | worktree の命名にテンプレートがない | `worktree.root` / `name_template` / `branch_template` | タスク作成の初期値に使う |
 | 6 | ホットリロードとスキーマ公開が揃っていない | ファイル監視 + JSON Schema | 実装済み |
 | 7 | 外部の diff ツールを使えない | `diff.external_tool` | スキーマと画面のみ |
 | 8 | ACP の mode / model の既定値を宣言できない | `agents.profiles.<名前>.default_mode` など | スキーマと画面のみ |

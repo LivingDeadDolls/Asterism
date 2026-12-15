@@ -41,7 +41,7 @@
           ]
         },
         "default_model": {
-          "description": "既定のモデル（ACP の config option `model`）",
+          "description": "既定のモデル。省略するとエージェント側の既定",
           "type": [
             "string",
             "null"
@@ -64,12 +64,25 @@
           "description": "表示名",
           "type": "string"
         },
+        "models": {
+          "default": [],
+          "description": "タスク作成で選べるモデルの候補（ACP の config option `model` に渡す値）",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "provider": {
           "description": "ロゴの表示に使うプロバイダー（anthropic / openai / google など）",
           "type": [
             "string",
             "null"
           ]
+        },
+        "terminal_command": {
+          "default": "",
+          "description": "ターミナルで起動するときのコマンド（エージェントの CLI をそのまま動かす）",
+          "type": "string"
         }
       },
       "type": "object"
@@ -98,7 +111,13 @@
               "enabled": true,
               "env": {},
               "label": "Claude Code",
-              "provider": "anthropic"
+              "models": [
+                "claude-opus-5-5",
+                "claude-sonnet-5-5",
+                "claude-haiku-5-5"
+              ],
+              "provider": "anthropic",
+              "terminal_command": "claude"
             },
             "codex": {
               "args": [
@@ -110,7 +129,12 @@
               "enabled": true,
               "env": {},
               "label": "Codex",
-              "provider": "openai"
+              "models": [
+                "gpt-5-codex",
+                "gpt-5"
+              ],
+              "provider": "openai",
+              "terminal_command": "codex"
             },
             "gemini": {
               "args": [
@@ -121,7 +145,12 @@
               "enabled": true,
               "env": {},
               "label": "Gemini CLI",
-              "provider": "google"
+              "models": [
+                "gemini-2.5-pro",
+                "gemini-2.5-flash"
+              ],
+              "provider": "google",
+              "terminal_command": "gemini"
             }
           },
           "description": "エージェントの定義。キーがエージェント名",
@@ -782,6 +811,11 @@
           "$ref": "#/$defs/CursorStyle",
           "default": "block"
         },
+        "default_profile": {
+          "default": "zsh",
+          "description": "+ で開くターミナル（profiles のキー）",
+          "type": "string"
+        },
         "font_family": {
           "description": "省略すると appearance.font_mono",
           "type": [
@@ -796,30 +830,64 @@
           "minimum": 0,
           "type": "integer"
         },
+        "profiles": {
+          "additionalProperties": {
+            "$ref": "#/$defs/TerminalProfile"
+          },
+          "default": {
+            "bash": {
+              "args": [
+                "-l"
+              ],
+              "command": "/bin/bash"
+            },
+            "tmux": {
+              "args": [
+                "new-session",
+                "-A",
+                "-s",
+                "asterism"
+              ],
+              "command": "tmux"
+            },
+            "zsh": {
+              "args": [
+                "-l"
+              ],
+              "command": "/bin/zsh"
+            }
+          },
+          "description": "起動するものの一覧。キーが表示名",
+          "type": "object"
+        },
         "scrollback": {
           "default": 5000,
           "description": "保持する行数",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
-        },
-        "shell": {
-          "description": "起動するシェル。省略すると $SHELL",
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "shell_args": {
-          "default": [
-            "-l"
-          ],
+        }
+      },
+      "type": "object"
+    },
+    "TerminalProfile": {
+      "additionalProperties": false,
+      "description": "新しいターミナルで起動するもの（タブ列の ⌄ →「新しいターミナル」で選ぶ）",
+      "properties": {
+        "args": {
+          "default": [],
           "items": {
             "type": "string"
           },
           "type": "array"
+        },
+        "command": {
+          "type": "string"
         }
       },
+      "required": [
+        "command"
+      ],
       "type": "object"
     },
     "ThemeMode": {
@@ -892,7 +960,7 @@
         },
         "branch_template": {
           "default": "asterism/{slug}",
-          "description": "ブランチ名のテンプレート。変数は dir_template と同じ",
+          "description": "ブランチ名のテンプレート。変数は root と同じ",
           "type": "string"
         },
         "cleanup": {
@@ -900,14 +968,14 @@
           "default": "ask",
           "description": "マージ後の片付け"
         },
-        "dir_template": {
-          "default": "{repo}/{slug}",
-          "description": "ディレクトリ名のテンプレート。変数: {repo} {slug} {agent} {date} {issue}",
+        "name_template": {
+          "default": "{slug}",
+          "description": "ワークツリー名（置き場所の下のディレクトリ名）のテンプレート。変数は root と同じ",
           "type": "string"
         },
         "root": {
-          "default": "~/.asterism/worktrees",
-          "description": "置き場所",
+          "default": "~/.asterism/worktrees/{repo}",
+          "description": "置き場所（タスク作成の「場所」の初期値）。変数: {repo} {slug} {agent} {date} {issue}",
           "type": "string"
         },
         "setup": {
@@ -941,7 +1009,13 @@
             "enabled": true,
             "env": {},
             "label": "Claude Code",
-            "provider": "anthropic"
+            "models": [
+              "claude-opus-5-5",
+              "claude-sonnet-5-5",
+              "claude-haiku-5-5"
+            ],
+            "provider": "anthropic",
+            "terminal_command": "claude"
           },
           "codex": {
             "args": [
@@ -953,7 +1027,12 @@
             "enabled": true,
             "env": {},
             "label": "Codex",
-            "provider": "openai"
+            "models": [
+              "gpt-5-codex",
+              "gpt-5"
+            ],
+            "provider": "openai",
+            "terminal_command": "codex"
           },
           "gemini": {
             "args": [
@@ -964,7 +1043,12 @@
             "enabled": true,
             "env": {},
             "label": "Gemini CLI",
-            "provider": "google"
+            "models": [
+              "gemini-2.5-pro",
+              "gemini-2.5-flash"
+            ],
+            "provider": "google",
+            "terminal_command": "gemini"
           }
         }
       }
@@ -1148,11 +1232,32 @@
         "copy_on_select": false,
         "cursor_blink": true,
         "cursor_style": "block",
+        "default_profile": "zsh",
         "font_size": 12,
-        "scrollback": 5000,
-        "shell_args": [
-          "-l"
-        ]
+        "profiles": {
+          "bash": {
+            "args": [
+              "-l"
+            ],
+            "command": "/bin/bash"
+          },
+          "tmux": {
+            "args": [
+              "new-session",
+              "-A",
+              "-s",
+              "asterism"
+            ],
+            "command": "tmux"
+          },
+          "zsh": {
+            "args": [
+              "-l"
+            ],
+            "command": "/bin/zsh"
+          }
+        },
+        "scrollback": 5000
       }
     },
     "timeline": {
@@ -1171,8 +1276,8 @@
         "block_if_unpushed": true,
         "branch_template": "asterism/{slug}",
         "cleanup": "ask",
-        "dir_template": "{repo}/{slug}",
-        "root": "~/.asterism/worktrees",
+        "name_template": "{slug}",
+        "root": "~/.asterism/worktrees/{repo}",
         "setup": {
           "commands": [],
           "copy": [],

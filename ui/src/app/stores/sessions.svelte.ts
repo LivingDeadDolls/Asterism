@@ -20,7 +20,8 @@ export class SessionStore {
   ) {}
 
   start(task: Task) {
-    this.open(task.id, task, task, task.title);
+    // タスク作成で「最初の指示」があればそれを、なければタスク名を最初の発言にする
+    this.open(task.id, task, task, task.launch?.prompt.trim() || task.title);
   }
 
   /** 本筋とは別のサイドチャット。同じ worktree・同じ設定の文脈で、別のセッションとして動く。 */

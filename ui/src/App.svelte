@@ -30,7 +30,7 @@
       ready = true;
     })();
     commands.registerPrefix('task.focus.', (n) => tasks.focusNth(Number(n)));
-    commands.register('settings.open', () => (ui.settingsOpen = true));
+    commands.register('settings.open', () => ui.openSettings());
     commands.register('approval.allow', () => tasks.activeId && sessions.resolveOldest(tasks.activeId, true));
     commands.register('approval.deny', () => tasks.activeId && sessions.resolveOldest(tasks.activeId, false));
     return installKeybindings(

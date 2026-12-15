@@ -15,7 +15,9 @@
   const { config, tasks } = useApp();
 
   const ORDER = ['appearance', 'keybindings', 'layout', 'project', 'agents', 'approval', 'worktree', 'notifications', 'terminal', 'diff', 'hooks', 'timeline'];
-  let category = $state('approval');
+  const { ui } = useApp();
+  // 「ターミナルの設定...」のように、開く場所の指定があればそのカテゴリから始める
+  let category = $state(ui.settingsCategory ?? 'approval');
   let layer = $state<EditableLayer>('global');
   let openedPath = $state<string | null>(null);
   let query = $state('');

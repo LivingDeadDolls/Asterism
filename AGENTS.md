@@ -6,7 +6,7 @@
 
 - **密結合を禁止する。** 依存は外側から内側への一方向に限る。
   - Rust: `asterism-domain` ← `asterism-config` ← `asterism-config-fs` ← `src-tauri`。domain と config の crate に I/O（fs、tauri、DB）を入れない。
-  - フロント: `features` → `ports` ← `adapters`。`features` と `app` から `adapters` を直接 import するのは禁止で、例外は `app/composition.ts` だけ。`@tauri-apps/api` を import してよいのは `ui/src/adapters/tauri/` だけ。
+  - フロント: `features` → `ports` ← `adapters`。`features` と `app` から `adapters` を直接 import するのは禁止で、例外は `app/composition.ts` だけ。`@tauri-apps/*`（api と plugin）を import してよいのは `ui/src/adapters/tauri/` だけ。
 - **1 ファイルには 1 つの責務だけを持たせる。** ファイルの数は増えてよい。1 つのファイルに複数の役割が混ざったら分割する。
 - `src-tauri` には、組み立て（composition root）と Tauri コマンドの薄い窓口だけを置く。ロジックは crate 側に書く。
 

@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -10,14 +12,23 @@ pub enum CursorStyle {
     Underline,
 }
 
+/// 新しいターミナルで起動するもの（タブ列の ⌄ →「新しいターミナル」で選ぶ）
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TerminalProfile {
+    pub command: String,
+    #[serde(default)]
+    pub args: Vec<String>,
+}
+
 /// ターミナル
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Terminal {
-    /// 起動するシェル。省略すると $SHELL
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub shell: Option<String>,
-    pub shell_args: Vec<String>,
+    /// 起動するものの一覧。キーが表示名
+    pub profiles: BTreeMap<String, TerminalProfile>,
+    /// + で開くターミナル（profiles のキー）
+    pub default_profile: String,
     /// 省略すると appearance.font_mono
     #[serde(skip_serializing_if = "Option::is_none")]
     pub font_family: Option<String>,
@@ -29,11 +40,19 @@ pub struct Terminal {
     pub copy_on_select: bool,
 }
 
+fn shell(command: &str, args: &[&str]) -> TerminalProfile {
+    TerminalProfile { command: command.into(), args: args.iter().map(|a| a.to_string()).collect() }
+}
+
 impl Default for Terminal {
     fn default() -> Self {
         Self {
-            shell: None,
-            shell_args: vec!["-l".into()],
+            profiles: BTreeMap::from([
+                ("zsh".into(), shell("/bin/zsh", &["-l"])),
+                ("bash".into(), shell("/bin/bash", &["-l"])),
+                ("tmux".into(), shell("tmux", &["new-session", "-A", "-s", "asterism"])),
+            ]),
+            default_profile: "zsh".into(),
             font_family: None,
             font_size: 12,
             cursor_style: CursorStyle::Block,

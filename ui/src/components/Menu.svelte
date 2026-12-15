@@ -1,17 +1,25 @@
 <script lang="ts" module>
-  export interface MenuItem {
-    label: string;
-    run: () => void;
-    disabled?: boolean;
-  }
+  import type { IconName } from './icons/Icon.svelte';
+
+  /** メニューの 1 行。submenu があればカーソルを乗せると横に開く。'separator' は区切り線 */
+  export type MenuItem =
+    | 'separator'
+    | {
+        label: string;
+        icon?: IconName;
+        run?: () => void;
+        disabled?: boolean;
+        submenu?: MenuItem[];
+      };
 </script>
 
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import MenuList from './MenuList.svelte';
 
   /**
-   * ボタンを押すと開くメニュー。位置は fixed で決めるので、overflow の中（タブ列など）でも切れない。
-   * 外側のクリックか Esc で閉じる。
+   * ボタンを押すと開くメニュー（VS Code の「新規作成」のような形）。
+   * 位置は fixed で決め、body の直下に出すので、overflow の中（タブ列など）でも切れない。外側のクリックか Esc で閉じる。
    */
   let {
     label,
@@ -29,15 +37,9 @@
   function toggle(e: MouseEvent) {
     e.stopPropagation();
     const r = trigger.getBoundingClientRect();
-    pos = { top: r.bottom + 4, left: Math.min(r.left, window.innerWidth - 220) };
+    pos = { top: r.bottom + 4, left: Math.min(r.left, window.innerWidth - 240) };
     shown = typeof items === 'function' ? items() : items;
     open = !open;
-  }
-
-  /** 親に transform や overflow があっても切れないよう、メニューは body の直下に出す */
-  function portal(node: HTMLElement) {
-    document.body.appendChild(node);
-    return { destroy: () => node.remove() };
   }
 
   $effect(() => {
@@ -57,19 +59,5 @@
   {@render button()}
 </button>
 {#if open}
-  <div use:portal role="menu" class="fixed z-50 min-w-48 rounded-md border border-line bg-panel py-1 text-xs shadow-xl" style:top="{pos.top}px" style:left="{pos.left}px">
-    {#each shown as item (item.label)}
-      <button
-        role="menuitem"
-        class="block w-full px-3 py-1.5 text-left hover:bg-raised disabled:opacity-50"
-        disabled={item.disabled}
-        onclick={() => {
-          open = false;
-          item.run();
-        }}
-      >
-        {item.label}
-      </button>
-    {/each}
-  </div>
+  <MenuList items={shown} {pos} onDone={() => (open = false)} />
 {/if}

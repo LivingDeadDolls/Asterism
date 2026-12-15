@@ -3,10 +3,10 @@ module.exports = {
   forbidden: [
     {
       name: 'tauri-only-in-tauri-adapters',
-      comment: '@tauri-apps/api を使ってよいのは adapters/tauri だけ',
+      comment: '@tauri-apps/*（api と plugin）を使ってよいのは adapters/tauri だけ',
       severity: 'error',
       from: { pathNot: '^src/adapters/tauri/' },
-      to: { path: '@tauri-apps/api' },
+      to: { path: '@tauri-apps/' },
     },
     {
       name: 'domain-is-pure',

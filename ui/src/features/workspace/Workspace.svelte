@@ -4,7 +4,7 @@
   import { getAllContexts, onMount, untrack } from 'svelte';
   import { useApp } from '../../app/context';
   import type { PanelKind } from '../../domain/config/types.gen';
-  import { applyPreset, hasPanels, openPanel, retarget } from './layout-ops';
+  import { applyPreset, hasPanels, openAnotherPanel, openPanel, retarget } from './layout-ops';
   import { PANELS } from './panel-registry';
   import { SvelteHeaderActions } from './SvelteHeaderActions';
   import TabActions from './TabActions.svelte';
@@ -13,7 +13,7 @@
   import { SvelteTabRenderer } from './SvelteTabRenderer';
   import { SvelteWatermark } from './SvelteWatermark';
 
-  const { tasks, config, commands, ports } = useApp();
+  const { tasks, config, commands, ports, ui } = useApp();
   const contexts = getAllContexts();
 
   let host: HTMLDivElement;
@@ -94,6 +94,16 @@
     const id = tasks.activeId;
     const ready = api && config.snapshot;
     if (id && ready && id !== shownTask) untrack(() => show(id));
+  });
+
+  // 「ターミナルで起動」で作ったタスク: そのタスクを開いたら、エージェントの CLI を動かすターミナルを足す
+  $effect(() => {
+    const pending = ui.pendingTerminal;
+    if (!api || !pending || tasks.activeId !== pending.taskId) return;
+    untrack(() => {
+      ui.pendingTerminal = null;
+      openAnotherPanel(api!, 'terminal', pending.taskId, { extra: { command: pending.command } });
+    });
   });
 </script>
 

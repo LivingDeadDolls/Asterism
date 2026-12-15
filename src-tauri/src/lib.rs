@@ -11,6 +11,7 @@ use tauri::Manager;
 pub fn run() {
     let paths = ConfigPaths::from_env().expect("HOME か ASTERISM_HOME が必要");
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .setup(move |app| {
             demo::seed(&paths)?;
             let state = state::AppState::new(paths.clone());

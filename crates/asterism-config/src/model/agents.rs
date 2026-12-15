@@ -15,9 +15,13 @@ pub struct AgentProfile {
     /// ACP サーバとして起動するコマンド
     pub command: String,
     pub args: Vec<String>,
+    /// ターミナルで起動するときのコマンド（エージェントの CLI をそのまま動かす）
+    pub terminal_command: String,
     /// 環境変数。値に `keychain:<名前>` と書くとキーチェーンから読む
     pub env: BTreeMap<String, String>,
-    /// 既定のモデル（ACP の config option `model`）
+    /// タスク作成で選べるモデルの候補（ACP の config option `model` に渡す値）
+    pub models: Vec<String>,
+    /// 既定のモデル。省略するとエージェント側の既定
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default_model: Option<String>,
     /// 既定のセッションモード（ACP の mode id）
@@ -35,7 +39,9 @@ impl Default for AgentProfile {
             provider: None,
             command: String::new(),
             args: vec![],
+            terminal_command: String::new(),
             env: BTreeMap::new(),
+            models: vec![],
             default_model: None,
             default_mode: None,
             config_options: BTreeMap::new(),
@@ -54,32 +60,42 @@ pub struct Agents {
     pub profiles: BTreeMap<String, AgentProfile>,
 }
 
-fn npx(label: &str, provider: &str, package: &str) -> AgentProfile {
+fn profile(label: &str, provider: &str, command: &str, args: &[&str], terminal: &str, models: &[&str]) -> AgentProfile {
     AgentProfile {
         label: label.into(),
         provider: Some(provider.into()),
-        command: "npx".into(),
-        args: vec!["-y".into(), package.into()],
+        command: command.into(),
+        args: args.iter().map(|a| a.to_string()).collect(),
+        terminal_command: terminal.into(),
+        models: models.iter().map(|m| m.to_string()).collect(),
         ..Default::default()
     }
 }
 
 impl Default for Agents {
     fn default() -> Self {
-        let gemini = AgentProfile {
-            label: "Gemini CLI".into(),
-            provider: Some("google".into()),
-            command: "gemini".into(),
-            args: vec!["--acp".into()],
-            ..Default::default()
-        };
+        // モデルの候補は例。各エージェントで使えるものに設定で書き換える
+        let claude = profile(
+            "Claude Code",
+            "anthropic",
+            "npx",
+            &["-y", "@agentclientprotocol/claude-agent-acp"],
+            "claude",
+            &["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"],
+        );
+        let codex = profile(
+            "Codex",
+            "openai",
+            "npx",
+            &["-y", "@agentclientprotocol/codex-acp"],
+            "codex",
+            &["gpt-5-codex", "gpt-5"],
+        );
+        let gemini =
+            profile("Gemini CLI", "google", "gemini", &["--acp"], "gemini", &["gemini-2.5-pro", "gemini-2.5-flash"]);
         Self {
             default: "claude".into(),
-            profiles: BTreeMap::from([
-                ("claude".into(), npx("Claude Code", "anthropic", "@agentclientprotocol/claude-agent-acp")),
-                ("codex".into(), npx("Codex", "openai", "@agentclientprotocol/codex-acp")),
-                ("gemini".into(), gemini),
-            ]),
+            profiles: BTreeMap::from([("claude".into(), claude), ("codex".into(), codex), ("gemini".into(), gemini)]),
         }
     }
 }

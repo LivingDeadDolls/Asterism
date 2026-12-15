@@ -15,6 +15,10 @@
     | 'more'
     | 'warning'
     | 'bot'
+    | 'split-right'
+    | 'split-down'
+    | 'issue'
+    | 'folder'
     | 'chevron-right';
 </script>
 
@@ -51,6 +55,14 @@
     <circle cx="5.5" cy="12" r="1" fill="currentColor" /><circle cx="12" cy="12" r="1" fill="currentColor" /><circle cx="18.5" cy="12" r="1" fill="currentColor" />
   {:else if name === 'bot'}
     <rect x="4" y="8" width="16" height="12" rx="3" /><path d="M12 8V4.5M10.5 4h3M2 13v3M22 13v3" /><circle cx="9" cy="13.5" r="1.2" fill="currentColor" /><circle cx="15" cy="13.5" r="1.2" fill="currentColor" /><path d="M9.5 17h5" />
+  {:else if name === 'split-right'}
+    <rect x="3" y="4.5" width="18" height="15" rx="2.5" /><path d="M12 4.5v15" />
+  {:else if name === 'split-down'}
+    <rect x="3" y="4.5" width="18" height="15" rx="2.5" /><path d="M3 12h18" />
+  {:else if name === 'issue'}
+    <circle cx="12" cy="12" r="8.5" /><circle cx="12" cy="12" r="1.5" fill="currentColor" />
+  {:else if name === 'folder'}
+    <path d="M3.5 7a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" />
   {:else if name === 'chevron-right'}
     <path d="m9 6 6 6-6 6" />
   {:else if name === 'warning'}

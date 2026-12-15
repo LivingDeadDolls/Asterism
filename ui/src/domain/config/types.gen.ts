@@ -57,7 +57,7 @@ export interface AgentProfile {
    */
   default_mode?: string | null;
   /**
-   * 既定のモデル（ACP の config option `model`）
+   * 既定のモデル。省略するとエージェント側の既定
    */
   default_model?: string | null;
   enabled?: boolean;
@@ -72,9 +72,17 @@ export interface AgentProfile {
    */
   label?: string;
   /**
+   * タスク作成で選べるモデルの候補（ACP の config option `model` に渡す値）
+   */
+  models?: string[];
+  /**
    * ロゴの表示に使うプロバイダー（anthropic / openai / google など）
    */
   provider?: string | null;
+  /**
+   * ターミナルで起動するときのコマンド（エージェントの CLI をそのまま動かす）
+   */
+  terminal_command?: string;
 }
 /**
  * 外観
@@ -345,19 +353,31 @@ export interface Terminal {
   cursor_blink?: boolean;
   cursor_style?: 'block' | 'bar' | 'underline';
   /**
+   * + で開くターミナル（profiles のキー）
+   */
+  default_profile?: string;
+  /**
    * 省略すると appearance.font_mono
    */
   font_family?: string | null;
   font_size?: number;
   /**
+   * 起動するものの一覧。キーが表示名
+   */
+  profiles?: {
+    [k: string]: TerminalProfile;
+  };
+  /**
    * 保持する行数
    */
   scrollback?: number;
-  /**
-   * 起動するシェル。省略すると $SHELL
-   */
-  shell?: string | null;
-  shell_args?: string[];
+}
+/**
+ * 新しいターミナルで起動するもの（タブ列の ⌄ →「新しいターミナル」で選ぶ）
+ */
+export interface TerminalProfile {
+  args?: string[];
+  command: string;
 }
 /**
  * タイムライン
@@ -393,7 +413,7 @@ export interface Worktree {
    */
   block_if_unpushed?: boolean;
   /**
-   * ブランチ名のテンプレート。変数は dir_template と同じ
+   * ブランチ名のテンプレート。変数は root と同じ
    */
   branch_template?: string;
   /**
@@ -401,11 +421,11 @@ export interface Worktree {
    */
   cleanup?: ('never' | 'auto') | 'ask';
   /**
-   * ディレクトリ名のテンプレート。変数: {repo} {slug} {agent} {date} {issue}
+   * ワークツリー名（置き場所の下のディレクトリ名）のテンプレート。変数は root と同じ
    */
-  dir_template?: string;
+  name_template?: string;
   /**
-   * 置き場所
+   * 置き場所（タスク作成の「場所」の初期値）。変数: {repo} {slug} {agent} {date} {issue}
    */
   root?: string;
   setup?: Setup;

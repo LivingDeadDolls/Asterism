@@ -17,7 +17,7 @@
 </script>
 
 <!-- Chat タブは文字を出さず、プロバイダーのロゴと × だけにする（名前はツールチップと読み上げで出す） -->
-<div class="flex h-full items-center gap-1.5 px-2.5 text-xs" title={PANEL_TITLES[kind]}>
+<div class="flex h-full items-center gap-1.5 pr-1 pl-2.5 text-xs whitespace-nowrap" title={PANEL_TITLES[kind]}>
   {#if kind === 'chat'}
     <ProviderLogo {provider} size={14} />
     <span class="sr-only">{PANEL_TITLES[kind]}</span>
@@ -27,7 +27,7 @@
   {/if}
   <!-- タブのドラッグや切り替えが反応しないよう、押下はここで止める -->
   <button
-    class="ml-0.5 rounded p-0.5 text-muted opacity-60 hover:bg-raised hover:text-fg hover:opacity-100"
+    class="grid size-5 place-items-center rounded text-muted opacity-60 hover:bg-raised hover:text-fg hover:opacity-100"
     aria-label="{PANEL_TITLES[kind]} を閉じる"
     onpointerdown={(e) => e.stopPropagation()}
     onclick={(e) => {
@@ -35,6 +35,6 @@
       close();
     }}
   >
-    <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+    <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
   </button>
 </div>

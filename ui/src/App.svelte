@@ -26,7 +26,8 @@
   const sessions = new SessionStore(
     ports,
     () => config.snapshot?.config.timeline.max_events_in_memory ?? 500,
-    (t) => agentLaunchSpec(config.snapshot?.config, t.agent),
+    // 起こすタスクの文脈（リポジトリ・タスク・エージェントの階層と上書き）で設定を読む（開いているタスクの設定ではなく）
+    (t) => ports.config.snapshot(configContextOf(t)).then((s) => agentLaunchSpec(s.config, t.agent)),
   );
   const commands = new CommandRegistry();
   const files = new FileOpeners();

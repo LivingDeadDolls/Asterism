@@ -27,11 +27,11 @@ interface Entry {
  */
 export class BackendConversations {
   private readonly port: ConversationPort;
-  private readonly agentSpec: (task: Task) => AgentLaunchSpec | null;
+  private readonly agentSpec: (task: Task) => Promise<AgentLaunchSpec | null>;
   private readonly entries = new Map<string, Entry>();
   private attached: Promise<() => void> | null = null;
 
-  constructor(port: ConversationPort, agentSpec: (task: Task) => AgentLaunchSpec | null) {
+  constructor(port: ConversationPort, agentSpec: (task: Task) => Promise<AgentLaunchSpec | null>) {
     this.port = port;
     this.agentSpec = agentSpec;
   }
@@ -80,9 +80,9 @@ export class BackendConversations {
   async send(session: string, text: string): Promise<void> {
     const entry = this.entries.get(session);
     if (!entry) return;
-    const spec = this.agentSpec(entry.task);
-    if (!spec) return entry.view.apply({ type: 'error', text: `エージェント ${entry.task.agent} の設定（agents.profiles）がありません` });
     try {
+      const spec = await this.agentSpec(entry.task);
+      if (!spec) return entry.view.apply({ type: 'error', text: `エージェント ${entry.task.agent} の設定（agents.profiles）がありません` });
       const { skippedEnv } = await this.port.start(entry.task, spec);
       if (skippedEnv.length) console.warn(`キーチェーンの値は渡していません: ${skippedEnv.join(', ')}`);
       await this.port.send(session, text);

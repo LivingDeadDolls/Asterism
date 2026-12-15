@@ -63,7 +63,7 @@ function fakeView() {
 test('記録が空なら最初の指示を送り、流れてきた塊を出して、同じ内容の行は重ねない', async () => {
   const { port, calls } = fakePort([]);
   const { view, out } = fakeView();
-  const b = new BackendConversations(port, () => spec);
+  const b = new BackendConversations(port, async () => spec);
   await b.open(task, view, 'やって');
   assert.deepEqual(calls, ['start', 'send やって']);
   assert.deepEqual(out, ['user やって', 'message 受け', 'message 取り', 'turn_end']);
@@ -77,7 +77,7 @@ test('記録があれば送り直さず、エージェントも起こさない�
   ];
   const { port, calls } = fakePort(rows, [8]); // 8 はまだ答えを待っている（バックエンドで動いている）
   const { view, out } = fakeView();
-  const b = new BackendConversations(port, () => spec);
+  const b = new BackendConversations(port, async () => spec);
   await b.open(task, view, 'やって');
   assert.deepEqual(calls, [], '起動し直しても送らない・起こさない');
   assert.deepEqual(out, ['user やって', 'permission b7', 'permission b8', 'resolved b7 false auto']);
@@ -98,7 +98,7 @@ test('記録を読む間に届いた行は、読み終わってから当て、�
     return slowEvents(s);
   };
   const { view, out } = fakeView();
-  await new BackendConversations(port, () => spec).open(task, view, null);
+  await new BackendConversations(port, async () => spec).open(task, view, null);
   assert.deepEqual(out, ['user a', 'message b']);
 });
 
@@ -108,11 +108,19 @@ test('エージェントの設定が無い・送れないときは、タイム�
     throw new Error('会話 web/a はターンの途中です');
   };
   const { view, out } = fakeView();
-  const b = new BackendConversations(port, () => null);
+  const b = new BackendConversations(port, async () => null);
   await b.open(task, view, 'やって');
   assert.deepEqual(out, ['error']);
-  const b2 = new BackendConversations(port, () => spec);
+  const b2 = new BackendConversations(port, async () => spec);
   const v2 = fakeView();
   await b2.open(task, v2.view, 'やって');
   assert.deepEqual(v2.out, ['error']);
+});
+
+test('起動するエージェントの設定は、送るタスクごとに読む（開いているタスクの設定ではない）', async () => {
+  const { port } = fakePort([]);
+  const asked: string[] = [];
+  const b = new BackendConversations(port, async (t) => (asked.push(t.id), spec));
+  await b.open(task, fakeView().view, 'やって');
+  assert.deepEqual(asked, ['web/a']);
 });

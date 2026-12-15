@@ -26,7 +26,7 @@ export class SessionStore {
   constructor(
     private readonly ports: Pick<Ports, 'agent' | 'approval' | 'core' | 'conversations'>,
     private readonly limit: () => number,
-    agentSpec: (task: Task) => AgentLaunchSpec | null = () => null,
+    agentSpec: (task: Task) => Promise<AgentLaunchSpec | null> = async () => null,
   ) {
     this.recorder = new SessionRecorder(ports.core);
     this.backend = ports.conversations ? new BackendConversations(ports.conversations, agentSpec) : null;

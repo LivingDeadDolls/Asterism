@@ -28,6 +28,7 @@ export function registerWorkspaceCommands(app: AppContext, dock: DockviewApi): (
     commands.register({
       id: 'terminal.new',
       title: '新しいターミナル',
+      argChoices: { profile: () => Object.keys(config.snapshot?.config.terminal.profiles ?? {}).map((p) => ({ value: p, title: p })) },
       args: objectArgs({
         ...groupArg,
         profile: { type: 'string', description: 'terminal.profiles の名前。省略すると terminal.default_profile' },
@@ -64,6 +65,7 @@ export function registerWorkspaceCommands(app: AppContext, dock: DockviewApi): (
     commands.register({
       id: 'tab.focus',
       title: 'タブに切り替える',
+      argChoices: { panel: () => dock.panels.map((p) => ({ value: p.id, title: p.title ?? p.id })) },
       args: objectArgs({ panel: { type: 'string', description: 'タブ（パネル）の ID' } }, ['panel']),
       run: (a) => panel(a)?.api.setActive(),
     }),
@@ -71,6 +73,7 @@ export function registerWorkspaceCommands(app: AppContext, dock: DockviewApi): (
     commands.register({
       id: 'layout.apply',
       title: 'layout.presets の配置にする',
+      argChoices: { name: () => Object.keys(config.snapshot?.config.layout.presets ?? {}).map((n) => ({ value: n, title: n })) },
       args: objectArgs({ name: { type: 'string', description: 'layout.presets の名前' } }, ['name']),
       when: 'activeTask',
       run: (a) => preset(config.snapshot?.config.layout.presets[a.name as string]),

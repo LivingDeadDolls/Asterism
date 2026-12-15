@@ -37,21 +37,21 @@ export function paletteEntries(
   for (const c of commands) {
     if (c.hidden || !evalWhen(c.when, ctx)) continue;
     const props = c.args?.properties ?? {};
+    // 選べる値: 実行時に決まるもの（argChoices）があればそれ、なければスキーマの oneOf / enum
+    const choicesOf = (name: string) => c.argChoices?.[name]?.() ?? choices(props[name]);
     const missing = (c.args?.required ?? []).filter((k) => !(k === 'task' && opts.hasActiveTask));
     if (missing.length === 0) {
       out.push({ key: c.id, id: c.id, title: c.title, args: {}, keys: keysFor(c.id, {}) });
-      // 任意の引数のうち、選べる値が決まっているものが 1 つだけなら、値ごとの行も足す（例: ターミナルを右に分割）
-      const optional = Object.entries(props).filter(([, s]) => choices(s));
-      if (optional.length === 1) {
-        const [name, schema] = optional[0];
-        for (const o of choices(schema) ?? []) {
+      // 任意の引数で選べる値があるものは、値ごとの行も足す（例: ターミナルを右に分割、プロファイルごとのターミナル）
+      for (const name of new Set([...Object.keys(props), ...Object.keys(c.argChoices ?? {})])) {
+        for (const o of choicesOf(name) ?? []) {
           const args = { [name]: o.value };
-          out.push({ key: `${c.id}:${String(o.value)}`, id: c.id, title: `${c.title}: ${o.title}`, args, keys: keysFor(c.id, args) });
+          out.push({ key: `${c.id}:${name}=${String(o.value)}`, id: c.id, title: `${c.title}: ${o.title}`, args, keys: keysFor(c.id, args) });
         }
       }
       continue;
     }
-    const options = missing.length === 1 ? choices(props[missing[0]]) : null;
+    const options = missing.length === 1 ? choicesOf(missing[0]) : null;
     for (const o of options ?? []) {
       const args = { [missing[0]]: o.value };
       out.push({ key: `${c.id}:${String(o.value)}`, id: c.id, title: `${c.title}: ${o.title}`, args, keys: keysFor(c.id, args) });

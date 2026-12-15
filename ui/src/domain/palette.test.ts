@@ -49,6 +49,30 @@ test('任意の引数で値が決まっているものが 1 つなら、値ご�
   assert.deepEqual(got, want);
 });
 
+test('実行時に決まる選べる値（argChoices）で、必須・任意の引数の行を作る', () => {
+  const cmds: CommandInfo[] = [
+    {
+      id: 'tab.focus',
+      title: 'タブに切り替える',
+      args: { type: 'object', properties: { panel: { type: 'string' } }, required: ['panel'] },
+      argChoices: { panel: () => [{ value: 'chat', title: 'Chat' }, { value: 'terminal-2', title: 'zsh 2' }] },
+    },
+    {
+      id: 'terminal.new',
+      title: '新しいターミナル',
+      args: { type: 'object', properties: { profile: { type: 'string' } } },
+      argChoices: { profile: () => [{ value: 'zsh', title: 'zsh' }] },
+    },
+  ];
+  const rows = paletteEntries(cmds, {}, { hasActiveTask: true, bindings: [] });
+  assert.deepEqual(rows.map((r) => [r.key, r.args]).sort(), [
+    ['tab.focus:chat', { panel: 'chat' }],
+    ['tab.focus:terminal-2', { panel: 'terminal-2' }],
+    ['terminal.new', {}],
+    ['terminal.new:profile=zsh', { profile: 'zsh' }],
+  ]);
+});
+
 test('絞り込み: 空白で区切った語がすべて含まれる', () => {
   assert.equal(matchesQuery('右 ソース', '右パネル: ソース管理', 'rightPanel.show'), true);
   assert.equal(matchesQuery('RIGHTPANEL', '右パネル', 'rightPanel.show'), true);

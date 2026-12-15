@@ -6,6 +6,7 @@ version.workspace = true
 
 [dependencies]
 base64 = "0.23"
+trash = "5.4"
 
 [dev-dependencies]
 tempfile.workspace = true

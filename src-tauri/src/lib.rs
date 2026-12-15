@@ -27,6 +27,7 @@ pub fn run() {
             commands::config_open::config_open,
             commands::approval_decide::approval_decide,
             commands::demo_repos::demo_repos,
+            commands::project_trash::project_trash,
             commands::repo_icon::repo_icon,
         ])
         .run(tauri::generate_context!())

@@ -2,6 +2,7 @@ import { AskAlwaysApprovalAdapter } from '../adapters/browser/AskAlwaysApprovalA
 import { StaticConfigAdapter } from '../adapters/browser/StaticConfigAdapter';
 import { NoFolderPickerAdapter } from '../adapters/browser/NoFolderPickerAdapter';
 import { NoRepoIconAdapter } from '../adapters/browser/NoRepoIconAdapter';
+import { NoTrashAdapter } from '../adapters/browser/NoTrashAdapter';
 import { StaticRepoAdapter } from '../adapters/browser/StaticRepoAdapter';
 import { EchoTerminalAdapter } from '../adapters/fake/EchoTerminalAdapter';
 import { FakeAgentAdapter } from '../adapters/fake/FakeAgentAdapter';
@@ -19,6 +20,7 @@ import { TauriConfigAdapter } from '../adapters/tauri/TauriConfigAdapter';
 import { TauriDemoRepoAdapter } from '../adapters/tauri/TauriDemoRepoAdapter';
 import { TauriFolderPickerAdapter } from '../adapters/tauri/TauriFolderPickerAdapter';
 import { TauriRepoIconAdapter } from '../adapters/tauri/TauriRepoIconAdapter';
+import { TauriTrashAdapter } from '../adapters/tauri/TauriTrashAdapter';
 import { isTauri } from '../adapters/tauri/isTauri';
 import type { Ports } from '../ports';
 
@@ -45,5 +47,6 @@ export function createPorts(): Ports {
     issues: new FakeIssueAdapter(),
     folderPicker: tauri ? new TauriFolderPickerAdapter() : new NoFolderPickerAdapter(),
     projects: new LocalStorageProjectAdapter(repos),
+    trash: tauri ? new TauriTrashAdapter() : new NoTrashAdapter(),
   };
 }

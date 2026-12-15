@@ -19,6 +19,7 @@
     | 'issue'
     | 'folder'
     | 'folder-plus'
+    | 'trash'
     | 'chevron-right';
 </script>
 
@@ -59,6 +60,8 @@
     <rect x="3" y="4.5" width="18" height="15" rx="2.5" /><path d="M3 12h18" />
   {:else if name === 'issue'}
     <circle cx="12" cy="12" r="8.5" /><circle cx="12" cy="12" r="1.5" fill="currentColor" />
+  {:else if name === 'trash'}
+    <path d="M4 7h16M9.5 7V4.5h5V7M6 7l1 12.5a1.5 1.5 0 0 0 1.5 1.5h7a1.5 1.5 0 0 0 1.5-1.5L18 7M10 11v6M14 11v6" />
   {:else if name === 'folder-plus'}
     <path d="M3.5 7a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" /><path d="M12 10.5v5M9.5 13h5" />
   {:else if name === 'folder'}

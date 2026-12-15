@@ -6,7 +6,7 @@ const dir = (path: string, children: FileNode[]): FileNode => ({ name: path.spli
 const file = (path: string): FileNode => ({ name: path.split('/').pop()!, path });
 
 const WEB: FileNode[] = [
-  dir('public', [file('public/favicon.svg')]),
+  dir('public', [file('public/favicon.svg'), file('public/hero.png')]),
   dir('src', [
     dir('src/api', [file('src/api/client.ts')]),
     dir('src/auth', [file('src/auth/callback.ts'), file('src/auth/session.ts')]),
@@ -15,6 +15,9 @@ const WEB: FileNode[] = [
     file('src/index.ts'),
   ]),
   file('.asterism.toml'),
+  file('.gitignore'),
+  file('LICENSE'),
+  file('pnpm-lock.yaml'),
   file('package.json'),
   file('README.md'),
 ];

@@ -27,6 +27,14 @@ export class TaskStore {
     return repo;
   }
 
+  /** プロジェクトを一覧から外す（そのタスクも一覧から消える）。開いていたタスクが消えたら、残りの先頭を開く。 */
+  async removeRepo(repo: RepoRef) {
+    await this.projects.remove(repo);
+    this.repos = this.repos.filter((r) => r.name !== repo.name);
+    this.list = this.list.filter((t) => t.repo.name !== repo.name);
+    if (!this.list.some((t) => t.id === this.activeId)) this.activeId = this.list[0]?.id ?? null;
+  }
+
   tasksOf(repo: string): Task[] {
     return this.list.filter((t) => t.repo.name === repo);
   }

@@ -5,6 +5,7 @@
   import Icon from '../../components/icons/Icon.svelte';
   import type { RepoRef, Task } from '../../domain/task';
   import NewTaskDialog from './NewTaskDialog.svelte';
+  import RemoveProjectDialog from './RemoveProjectDialog.svelte';
   import TaskRow from './TaskRow.svelte';
 
   let {
@@ -22,6 +23,7 @@
   let icon = $state<string | null>(null);
   let hovered = $state(false);
   let creating = $state(false);
+  let removing = $state(false);
 
   // 設定ファイルが変わったら（project.icon の指定が変わったかもしれないので）取り直す
   $effect(() => {
@@ -36,6 +38,8 @@
   const menu: MenuItem[] = $derived([
     { label: open ? 'タスク一覧を閉じる' : 'タスク一覧を開く', run: () => (open = !open) },
     { label: 'プロジェクトの設定ファイルを開く', run: () => void ports.config.open('repo', { repoRoot: repo.root, repoName: repo.name }), disabled: !repo.root },
+    'separator',
+    { label: '削除...', icon: 'trash', run: () => (removing = true) },
   ]);
   const iconBtn = 'rounded p-0.5 text-muted hover:bg-raised hover:text-fg';
 </script>
@@ -84,3 +88,4 @@
   {/each}
 {/if}
 {#if creating}<NewTaskDialog {repo} onClose={() => (creating = false)} />{/if}
+{#if removing}<RemoveProjectDialog {repo} onClose={() => (removing = false)} />{/if}

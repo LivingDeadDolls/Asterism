@@ -6,4 +6,5 @@ pub mod config_schema;
 pub mod config_set;
 pub mod config_snapshot;
 pub mod demo_repos;
+pub mod project_trash;
 pub mod repo_icon;

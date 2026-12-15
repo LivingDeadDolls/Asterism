@@ -13,6 +13,7 @@ import type { SubagentPort } from './SubagentPort';
 import type { TaskInfoPort } from './TaskInfoPort';
 import type { TaskPort } from './TaskPort';
 import type { TerminalPort } from './TerminalPort';
+import type { TrashPort } from './TrashPort';
 
 /** アプリが外の世界とやり取りする口の一式。実装は app/composition.ts が選ぶ。 */
 export interface Ports {
@@ -31,4 +32,5 @@ export interface Ports {
   issues: IssuePort;
   folderPicker: FolderPickerPort;
   projects: ProjectPort;
+  trash: TrashPort;
 }

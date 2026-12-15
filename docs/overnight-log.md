@@ -345,12 +345,20 @@ P0 の境界（f814fe1 と cbfa994）の後に積んだもの。P1 だけを捨�
 | 3ce6d8c・68a4b29 | ログ（P1-2、K29 tauri-specta の材料） |
 | eaa3335 | 設定の読み直しを文脈が変わったときだけに、AGENTS.md、WebKit の保存場所の事実 |
 | 0a2c358 | P1-3: プロジェクトの一覧を core と DB に（表の版 3） |
+| 7751109 | ログ（P1-3、K30・K31） |
+| 57391c3 | テスト: checkout の場所が深くてソケットのパスが長すぎるときは /tmp の下を使う |
 
 ### 画面と CLI で確かめたこと
 
 - ブラウザ（fake の adapter）: 3 段目の確認（このログの「3 段目の画面での確認」）。⌘2、⌘⏎、⌘K ⌘S、承認カード、対応済みの確認ダイアログと「対応済み（1）」、タスク作成のダイアログ、プロジェクトの開閉、エクスプローラー・ツールカードからの `file.open`、右パネルの切り替え、サイドバーの開閉、タブの ×、パレット（32 行、絞り込み、Enter）、⌘P の絞り込みと切り替え。
 - ブラウザ（P0 の締めの前に追加で確かめたこと）: タスク作成のダイアログで名前を入れて ⌘⏎ → カード「Add dark mode toggle（add-dark-mode-toggle）」が足され、そのタスクの Chat が始まる（`task.add` を偽の core に通す経路）。⌘⇧P を開いたまま ⌘P → タスクの一覧に切り替わる（直す前は古いコマンドの一覧が残っていた。fa042e4 で直した）。パレットの「新しいターミナル: 右に分割」→ 新しいグループに zsh のタブ。⌘K ⌘S → 設定のキーバインド。⌘K の後 3.5 秒おいて打った「a」は入力欄に入り、⌘K の直後に打った「b」は入らない（VS Code と同じ）。カードのドラッグ（「API クライアントの重複を整理して」を「ログイン後の…」の上へ）→ 先頭に来る。パレットに「タブに切り替える: Chat / Diff / zsh」「新しいターミナル: bash / tmux / zsh」の行が出て、「タブに切り替える Diff」で Enter → 実行される（f814fe1）。
 - CLI（実物のアプリ、`pnpm tauri dev` と release の .app の両方）: 「4 段目の確認」と「5 段目」のとおり。`status`、`run task.list`（seed の 5 件）、`task.markDone` → `done: true`、`task.add`、`task.move`、失敗時の終了コード 1、未起動の終了コード 3、`commands` / `commands --json`、`config get / set / --unset / validate / schema`、ソケットの 0600。
+
+### 締めに確かめたこと
+
+- **クリーンな clone で CI の手順**（`.github/workflows/ci.yml` と同じ: fmt・clippy・test、スキーマと `core-commands.json` の差分、`pnpm install --frozen-lockfile`・test・check・depcruise・build）: 0a2c358 では `asterism-cli` のテストが 2 件落ちた。原因は、スクラッチパッドの深い場所に clone したので、テストのソケットのパスが macOS の上限を超えたこと（146 バイト）。テストが checkout の場所に左右されないよう、長すぎるときは `/tmp` の下を使うようにした（57391c3）。57391c3 では全部通った。推測: GitHub の macOS の runner のパスは短いので、0a2c358 のままでも CI では通った。
+- **release の .app を 7751109 で作り直した**（57391c3 はテストだけの変更なので中身は同じ）。中の本体と CLI で: `status`、`task.list`（7 件）・`project.list`（2 件）、止めて起動し直して同じ。DB の版は 3。本体は `/usr/lib/libsqlite3.dylib` を使う。中の `asterism` の shasum は `target/aarch64-apple-darwin/release/asterism` と一致。
+- 止め残しのプロセスなし、`~/.asterism` に今夜変わったファイルなし（0 時 13 分ごろ）、ログに実在のパスなし。
 
 ### 確かめられなかったこと
 
@@ -401,6 +409,9 @@ P0 の境界（f814fe1 と cbfa994）の後に積んだもの。P1 だけを捨�
 - `target/ah/`（手での確認に使った `ASTERISM_HOME`。デモの設定・タスク・古い `asterism.sock`）。`target/` の下なので git には入らない。消してよい。
 - `target/release/bundle/macos/Asterism.app`（5 段目でビルドしたもの）。
 - `.git/info/exclude` に `.playwright-mcp/` を足した（Playwright の一時ファイルを git に入れないため）。
-- `src-tauri/binaries/`（サイドカー）は、確認のためにスクラッチパッドへよけたまま。次の `pnpm tauri build` で作り直される。
+- `src-tauri/binaries/`（サイドカー）: 最後の `pnpm tauri build` で作り直したものがある（.gitignore 済み）。
+- `target/ah/` の DB は版 3（タスク 7 件・プロジェクト 2 件。確認で足した `web-app/persist-me`・`web-app/meta-survives` などを含む）。
+- `/tmp/asterism-cli-test-<番号>-config` / `-down` / `-up`: クリーンな clone でテストを回したときに、テストが作った一時ディレクトリ（作業ツリーの外なので消していない。消してよい）。
+- スクラッチパッドの `ci-clone/`（3.2 GB、clone とそのビルド）。セッションのスクラッチパッドなので、作業ツリーには入っていない。
 - 止め残しのプロセス（`asterism-ade`、`tauri dev`、vite）はない（確認済み）。
 - 実物の `~/.asterism`: 作業の開始より前の時刻（19 時半）より後に変わったファイルが 1 つもないことを `find -newermt` で確かめた。アプリも CLI も、すべて `ASTERISM_HOME` を一時ディレクトリに向けて動かした。ただし画面の localStorage は `ASTERISM_HOME` の外（`~/Library/WebKit/` の下）に書いた（上の「まず知ってほしいこと」）。

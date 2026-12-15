@@ -99,3 +99,11 @@ test('タブ名: 前面でコマンドが動いていればテンプレートに
   assert.equal(terminalTitle('zsh 2', 'vim', '{profile}: {command}', 'zsh'), 'zsh: vim');
   assert.equal(terminalTitle('zsh 2', 'vim', '{nope}', 'zsh'), 'zsh 2');
 });
+
+test('何も動いていないシェルに付け直しても、タブ名を戻すために前面のコマンド（なし）を知らせる', async () => {
+  const core = new FakeCoreAdapter();
+  const t = new CoreTerminalAdapter(core, new CoreWorktreeAdapter(core, resolve), fakeAttach(() => null).attach);
+  const { titles, sink } = collect();
+  await t.open(demo, opts(), sink);
+  assert.deepEqual(titles, [null]);
+});

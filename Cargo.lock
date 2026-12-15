@@ -71,6 +71,7 @@ dependencies = [
  "asterism-config",
  "asterism-core",
  "asterism-kernel",
+ "asterism-protocol",
  "notify",
  "serde",
  "serde_json",
@@ -96,6 +97,17 @@ dependencies = [
  "serde",
  "serde_json",
  "toml",
+]
+
+[[package]]
+name = "asterism-cli"
+version = "0.1.0"
+dependencies = [
+ "asterism-adapter-config-fs",
+ "asterism-config",
+ "asterism-kernel",
+ "asterism-protocol",
+ "serde_json",
 ]
 
 [[package]]
@@ -134,6 +146,15 @@ name = "asterism-kernel"
 version = "0.1.0"
 dependencies = [
  "schemars 1.2.3",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "asterism-protocol"
+version = "0.1.0"
+dependencies = [
+ "asterism-kernel",
  "serde",
  "serde_json",
 ]

@@ -3,6 +3,8 @@
 mod commands;
 mod core_events;
 mod demo;
+mod socket;
+mod socket_handler;
 mod state;
 mod watcher;
 
@@ -17,6 +19,7 @@ pub fn run() {
             demo::seed(&paths)?;
             let state = state::AppState::new(paths.clone());
             core_events::forward(app.handle().clone(), &state.core);
+            state.keep_socket(socket::start(&paths.home, state.core.clone()));
             let w = watcher::start(app.handle().clone(), &state)?;
             state.keep_watcher(w);
             app.manage(state);

@@ -26,7 +26,7 @@ forbid = ["tauri"]
 [roles.protocol]
 # CLI と ADE の間の約束。core の中身は見せない
 may_use = ["kernel"]
-forbid = ["tauri", "notify", "trash", "rusqlite"]
+forbid = ["tauri", "notify", "trash", "rusqlite", "asterism-core"]
 
 [roles.ade]
 # GUI（Tauri）。core を中で動かす
@@ -35,7 +35,7 @@ may_use = ["kernel", "responsibility", "adapter", "core", "protocol"]
 [roles.cli]
 # `asterism` コマンド。ADE の中身も core の中身も知らない
 may_use = ["kernel", "responsibility", "adapter", "protocol"]
-forbid = ["tauri", "wry"]
+forbid = ["tauri", "wry", "asterism-core", "asterism-ade"]
 
 [roles.tool]
 # 開発用の道具（この検査など）。本体の crate には依存しない
@@ -69,6 +69,14 @@ uses = ["asterism-kernel"]
 role = "core"
 uses = ["asterism-kernel", "asterism-command", "asterism-task"]
 
+[crates.asterism-protocol]
+role = "protocol"
+uses = ["asterism-kernel"]
+
+[crates.asterism-cli]
+role = "cli"
+uses = ["asterism-kernel", "asterism-protocol", "asterism-config", "asterism-adapter-config-fs"]
+
 [crates.asterism-adapter-config-fs]
 role = "adapter"
 uses = ["asterism-kernel", "asterism-config"]
@@ -78,7 +86,7 @@ role = "adapter"
 
 [crates.asterism-ade]
 role = "ade"
-uses = ["asterism-kernel", "asterism-approval", "asterism-config", "asterism-core", "asterism-adapter-config-fs", "asterism-adapter-repo-fs"]
+uses = ["asterism-kernel", "asterism-approval", "asterism-config", "asterism-core", "asterism-protocol", "asterism-adapter-config-fs", "asterism-adapter-repo-fs"]
 
 [crates.asterism-boundaries]
 role = "tool"

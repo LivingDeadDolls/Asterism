@@ -13,6 +13,7 @@ asterism-approval = { path = "crates/asterism-approval" }
 asterism-command = { path = "crates/asterism-command" }
 asterism-task = { path = "crates/asterism-task" }
 asterism-core = { path = "crates/asterism-core" }
+asterism-protocol = { path = "crates/asterism-protocol" }
 asterism-config = { path = "crates/asterism-config" }
 asterism-adapter-config-fs = { path = "crates/asterism-adapter-config-fs" }
 asterism-adapter-repo-fs = { path = "crates/asterism-adapter-repo-fs" }

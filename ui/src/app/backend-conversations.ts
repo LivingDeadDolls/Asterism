@@ -46,7 +46,7 @@ export class BackendConversations {
     this.entries.set(task.id, entry);
     this.attached ??= this.port.attach((m) => this.route(m));
     await this.attached;
-    const [rows, pending] = await Promise.all([this.port.events(task.id), this.port.pending().catch(() => [] as number[])]);
+    const [rows, pending] = await Promise.all([this.port.events(task.id), this.port.pending(task.id).catch(() => [] as number[])]);
     for (const row of rows) {
       applyRow(row, view, task.agent);
       entry.seen = Math.max(entry.seen, row.seq ?? 0);

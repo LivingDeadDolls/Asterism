@@ -24,8 +24,9 @@ export class CoreConversationAdapter implements ConversationPort {
     return (await this.core.run('session.events', { session })) as ConversationRow[];
   }
 
-  async pending(): Promise<number[]> {
-    return ((await this.core.run('agent.pending', {})) as { id: number }[]).map((p) => p.id);
+  async pending(session: string): Promise<number[]> {
+    const all = (await this.core.run('agent.pending', {})) as { id: number; session: string }[];
+    return all.filter((p) => p.session === session).map((p) => p.id);
   }
 
   async start(task: Task, agent: AgentLaunchSpec): Promise<{ started: boolean; skippedEnv: string[] }> {

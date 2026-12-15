@@ -30,3 +30,10 @@ test('作業フォルダが決まらないタスクは、エージェントを�
   await assert.rejects(c.start(task, spec), /ワークツリー/);
   assert.deepEqual(await fake.run('agent.status', {}), []);
 });
+
+test('答えを待っている権限は、その会話のものだけ（番号は会話の中でだけ一意なので、別の会話の同じ番号を拾わない）', async () => {
+  const core = { run: async () => [{ id: 2, session: 'web/other' }, { id: 3, session: 'web/fix' }] } as unknown as CorePort;
+  const c = new CoreConversationAdapter(core, async () => '/w', noAttach);
+  assert.deepEqual(await c.pending('web/fix'), [3]);
+  assert.deepEqual(await c.pending('web/none'), []);
+});

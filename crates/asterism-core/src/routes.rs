@@ -9,14 +9,18 @@ pub enum Receiver {
     WorktreeCleanup,
     /// asterism-terminal: ワークツリーを片付けるとき、そのタスクのターミナルを止める
     TerminalClose,
+    /// asterism-session: ワークツリーを片付けるとき、そのタスクのエージェントとの会話を止める
+    AgentStop,
 }
 
 /// イベントと受け手の対応表（DESIGN §3.4）。「ある操作をしたら何が起きるか」はここを見れば分かる。
 /// match を網羅しているので、イベントを足すと、ここに書くまでコンパイルが通らない。
 pub fn receivers(kind: EventKind) -> &'static [Receiver] {
     match kind {
-        // シェルを止め、片付けてから画面に知らせる（画面が先に消していれば、片付けは何もしない）
-        EventKind::TaskMarkedDone => &[Receiver::TerminalClose, Receiver::WorktreeCleanup, Receiver::Subscribers],
+        // シェルとエージェントを止め、片付けてから画面に知らせる（画面が先に消していれば、片付けは何もしない）
+        EventKind::TaskMarkedDone => {
+            &[Receiver::TerminalClose, Receiver::AgentStop, Receiver::WorktreeCleanup, Receiver::Subscribers]
+        }
         EventKind::TaskAdded => &[Receiver::Subscribers],
         EventKind::TaskReopened => &[Receiver::Subscribers],
         EventKind::TaskOrderChanged => &[Receiver::Subscribers],
@@ -36,7 +40,7 @@ mod tests {
             table,
             [
                 "TaskAdded → [Subscribers]",
-                "TaskMarkedDone → [TerminalClose, WorktreeCleanup, Subscribers]",
+                "TaskMarkedDone → [TerminalClose, AgentStop, WorktreeCleanup, Subscribers]",
                 "TaskReopened → [Subscribers]",
                 "TaskOrderChanged → [Subscribers]",
                 "ProjectsChanged → [Subscribers]",

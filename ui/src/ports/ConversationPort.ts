@@ -16,8 +16,8 @@ export interface ConversationPort {
   attach(onMessage: (m: ConversationMessage) => void): Promise<() => void>;
   /** 記録の行 */
   events(session: string): Promise<ConversationRow[]>;
-  /** 答えを待っている権限の番号 */
-  pending(): Promise<number[]>;
+  /** その会話で答えを待っている権限の番号（番号は会話の中でだけ一意） */
+  pending(session: string): Promise<number[]>;
   /** 会話を始める（動いていれば何もしない）。作業フォルダはタスクのワークツリー。前の会話があれば session/load で戻す */
   start(task: Task, agent: AgentLaunchSpec): Promise<{ started: boolean; skippedEnv: string[] }>;
   send(session: string, text: string): Promise<void>;

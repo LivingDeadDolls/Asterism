@@ -24,6 +24,7 @@ asterism-adapter-git = { path = "crates/asterism-adapter-git" }
 asterism-terminal = { path = "crates/asterism-terminal" }
 asterism-adapter-pty = { path = "crates/asterism-adapter-pty" }
 asterism-adapter-acp = { path = "crates/asterism-adapter-acp" }
+asterism-scm = { path = "crates/asterism-scm" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 schemars = "1.2"

@@ -4,14 +4,15 @@
 
 ## 責務
 
-`git` コマンドを呼んで、asterism-worktree の port（`Git`）を実装する。ワークツリーを作った直後の準備（`worktree.setup` のコピー・リンク・コマンド）もここ。
+`git` コマンドを呼んで、asterism-worktree の port（`Git`）と asterism-scm の port（`ScmGit`。差分・状態・コミット・push）を実装する。ワークツリーを作った直後の準備（`worktree.setup` のコピー・リンク・コマンド）もここ。
 
 - どの操作も、渡されたフォルダが git の作業ツリーの一番上かを先に確かめる（`GitCli::check_top`）。git は親フォルダへ遡るので、確かめないと git でないフォルダから外側の別のリポジトリを書き換えてしまう。
+- git は標準入力を閉じ、`GIT_TERMINAL_PROMPT=0` で呼ぶ（push が認証の入力を待って固まらないように）。push は force しない。
 - 準備のコピー元はリポジトリの中、コピー先・リンク先はワークツリーの中に限る（`..` と絶対パスは受け付けない）。準備が失敗しても、ワークツリーは消さない。
 
 ## 持ってよい依存
 
-- workspace の crate: `asterism-kernel`、`asterism-worktree`
+- workspace の crate: `asterism-kernel`、`asterism-worktree`、`asterism-scm`
 - 外部: `globset`。git のライブラリ（libgit2 など）は入れない（`git` コマンドを呼ぶ）
 
 ## 触ってよい範囲

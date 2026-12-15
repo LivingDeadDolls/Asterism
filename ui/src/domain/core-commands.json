@@ -303,6 +303,151 @@
     "hidden": true
   },
   {
+    "id": "scm.changes",
+    "title": "ベースからの変更があるファイル（まだ追加していないものを含む）",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "ワークツリー（作業ツリーの一番上）の絶対パス"
+        },
+        "base": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "比べるベース（ワークツリーを作ったときの分岐元）。無い・見つからなければ HEAD、コミットが無ければ空のツリー",
+          "default": null
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "description": "どのコマンドにも付く、作業ツリーとベース。",
+      "title": "TreeArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
+    "id": "scm.commit",
+    "title": "コミットする",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "all": {
+          "type": "boolean",
+          "description": "まだ追加していないファイルも含めて全部コミットする（false ならステージ済みだけ）",
+          "default": true
+        }
+      },
+      "required": [
+        "path",
+        "message"
+      ],
+      "title": "CommitArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
+    "id": "scm.diff",
+    "title": "1 ファイルのベースからの差分",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "base": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "file": {
+          "type": "string",
+          "description": "作業ツリーからの相対パス"
+        },
+        "untracked": {
+          "type": "boolean",
+          "description": "まだ git に追加していないファイル（空のファイルとの差を出す）",
+          "default": false
+        }
+      },
+      "required": [
+        "path",
+        "file"
+      ],
+      "title": "DiffArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
+    "id": "scm.push",
+    "title": "今のブランチを push する（追跡するブランチにする）",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "remote": {
+          "type": "string",
+          "default": "origin"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "title": "PushArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
+    "id": "scm.status",
+    "title": "ブランチ・ベースとの差・ステージ済みと未ステージの変更・ベースからのコミット",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "ワークツリー（作業ツリーの一番上）の絶対パス"
+        },
+        "base": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "比べるベース（ワークツリーを作ったときの分岐元）。無い・見つからなければ HEAD、コミットが無ければ空のツリー",
+          "default": null
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "description": "どのコマンドにも付く、作業ツリーとベース。",
+      "title": "TreeArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
     "id": "session.append",
     "title": "会話の記録に足す（追記だけ）",
     "args": {

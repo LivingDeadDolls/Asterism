@@ -1,0 +1,325 @@
+//! ソース管理のコマンド（`scm.*`）。引数のパスは呼ぶ側が明示で渡す（タスクやワークツリーの記録は読まない）。
+
+use std::path::{Component, Path, PathBuf};
+
+use asterism_kernel::{
+    command::CommandSpec,
+    error::{CommandError, ErrorCode},
+};
+use schemars::{JsonSchema, schema_for};
+use serde::{Deserialize, de::DeserializeOwned};
+use serde_json::{Value, json};
+
+use crate::{
+    git::{Change, ChangeKind, EMPTY_TREE, ScmGit},
+    parse,
+};
+
+/// どのコマンドにも付く、作業ツリーとベース。
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct TreeArgs {
+    /// ワークツリー（作業ツリーの一番上）の絶対パス
+    path: String,
+    /// 比べるベース（ワークツリーを作ったときの分岐元）。無い・見つからなければ HEAD、コミットが無ければ空のツリー
+    #[serde(default)]
+    base: Option<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct DiffArgs {
+    path: String,
+    #[serde(default)]
+    base: Option<String>,
+    /// 作業ツリーからの相対パス
+    file: String,
+    /// まだ git に追加していないファイル（空のファイルとの差を出す）
+    #[serde(default)]
+    untracked: bool,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct CommitArgs {
+    path: String,
+    message: String,
+    /// まだ追加していないファイルも含めて全部コミットする（false ならステージ済みだけ）
+    #[serde(default = "yes")]
+    all: bool,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct PushArgs {
+    path: String,
+    #[serde(default = "origin")]
+    remote: String,
+}
+
+fn yes() -> bool {
+    true
+}
+
+fn origin() -> String {
+    "origin".into()
+}
+
+fn spec<A: JsonSchema>(id: &str, title: &str) -> CommandSpec {
+    CommandSpec { id: id.into(), title: title.into(), args: schema_for!(A).to_value(), when: None, hidden: true }
+}
+
+/// この crate のコマンド（画面と CLI が使う。パレットには出さない）。
+pub fn specs() -> Vec<CommandSpec> {
+    vec![
+        spec::<TreeArgs>("scm.changes", "ベースからの変更があるファイル（まだ追加していないものを含む）"),
+        spec::<DiffArgs>("scm.diff", "1 ファイルのベースからの差分"),
+        spec::<TreeArgs>("scm.status", "ブランチ・ベースとの差・ステージ済みと未ステージの変更・ベースからのコミット"),
+        spec::<CommitArgs>("scm.commit", "コミットする"),
+        spec::<PushArgs>("scm.push", "今のブランチを push する（追跡するブランチにする）"),
+    ]
+}
+
+pub fn run(git: &dyn ScmGit, id: &str, args: Value) -> Result<Value, CommandError> {
+    match id {
+        "scm.changes" => {
+            let a: TreeArgs = parse_args(args)?;
+            let dir = absolute(&a.path)?;
+            let from = from(git, &dir, a.base.as_deref())?;
+            Ok(json!(changes(git, &dir, &from)?))
+        }
+        "scm.diff" => {
+            let a: DiffArgs = parse_args(args)?;
+            let dir = absolute(&a.path)?;
+            let file = relative(&a.file)?;
+            let from = from(git, &dir, a.base.as_deref())?;
+            let text = git.file_diff(&dir, &from, file, a.untracked).map_err(failed)?;
+            Ok(json!(parse::unified(file, &text)))
+        }
+        "scm.status" => {
+            let a: TreeArgs = parse_args(args)?;
+            let dir = absolute(&a.path)?;
+            let from = from(git, &dir, a.base.as_deref())?;
+            // ベースが見つかるときだけ、ベースとの前後を数える
+            let base = a.base.filter(|b| git.merge_base(&dir, b).ok().flatten().is_some());
+            let (ahead, behind) = match &base {
+                Some(b) => git.ahead_behind(&dir, b).map_err(failed)?,
+                None => (0, 0),
+            };
+            let commits = git.log(&dir, (from != EMPTY_TREE).then_some(from.as_str())).map_err(failed)?;
+            Ok(json!({
+                "branch": git.branch(&dir).map_err(failed)?,
+                "base": base,
+                "ahead": ahead,
+                "behind": behind,
+                "changes": parse::status(&git.status(&dir).map_err(failed)?),
+                "commits": commits,
+            }))
+        }
+        "scm.commit" => {
+            let a: CommitArgs = parse_args(args)?;
+            if a.message.trim().is_empty() {
+                return Err(CommandError::new(ErrorCode::InvalidArgs, "コミットのメッセージが空です"));
+            }
+            let hash = git.commit(&absolute(&a.path)?, &a.message, a.all).map_err(failed)?;
+            Ok(json!({ "hash": hash }))
+        }
+        "scm.push" => {
+            let a: PushArgs = parse_args(args)?;
+            if a.remote.is_empty() || a.remote.starts_with('-') {
+                return Err(CommandError::new(
+                    ErrorCode::InvalidArgs,
+                    format!("リモートの名前にできません: {:?}", a.remote),
+                ));
+            }
+            git.push(&absolute(&a.path)?, &a.remote).map_err(failed)?;
+            Ok(Value::Null)
+        }
+        _ => Err(CommandError::new(ErrorCode::NotFound, format!("{id} は asterism-scm のコマンドではありません"))),
+    }
+}
+
+/// 比べる先: ベースとの分岐点 → HEAD → 空のツリー（コミットが 1 つも無いブランチ）。
+fn from(git: &dyn ScmGit, dir: &Path, base: Option<&str>) -> Result<String, CommandError> {
+    if let Some(b) = base
+        && let Some(c) = git.merge_base(dir, b).map_err(failed)?
+    {
+        return Ok(c);
+    }
+    Ok(git.merge_base(dir, "HEAD").map_err(failed)?.unwrap_or_else(|| EMPTY_TREE.into()))
+}
+
+/// ベースからの変更と、まだ追加していないファイル（エージェントが作ったばかりのものは、ここにしか出ない）。
+fn changes(git: &dyn ScmGit, dir: &Path, from: &str) -> Result<Vec<Change>, CommandError> {
+    let mut out = parse::name_status(&git.name_status(dir, from).map_err(failed)?);
+    for path in git.untracked(dir).map_err(failed)? {
+        if !out.iter().any(|c| c.path == path) {
+            out.push(Change { path, kind: ChangeKind::Untracked, old_path: None });
+        }
+    }
+    Ok(out)
+}
+
+fn parse_args<A: DeserializeOwned>(args: Value) -> Result<A, CommandError> {
+    serde_json::from_value(args).map_err(|e| CommandError::new(ErrorCode::InvalidArgs, e.to_string()))
+}
+
+fn failed(message: impl Into<String>) -> CommandError {
+    CommandError::new(ErrorCode::Failed, message)
+}
+
+/// 絶対パスだけを受け付ける（相対パスは、どこから見るかで別の場所になるため）。
+fn absolute(s: &str) -> Result<PathBuf, CommandError> {
+    let p = Path::new(s);
+    if p.is_absolute() {
+        Ok(p.to_path_buf())
+    } else {
+        Err(CommandError::new(ErrorCode::InvalidArgs, format!("{s} は絶対パスで書いてください")))
+    }
+}
+
+/// 作業ツリーの中の相対パスだけを受け付ける（`..` で外に出ない、`-` で始まって git のオプションにならない）。
+fn relative(s: &str) -> Result<&str, CommandError> {
+    let p = Path::new(s);
+    let inside = !s.is_empty() && !s.starts_with('-') && p.components().all(|c| matches!(c, Component::Normal(_)));
+    if inside {
+        Ok(s)
+    } else {
+        Err(CommandError::new(ErrorCode::InvalidArgs, format!("作業ツリーの中の相対パスで書いてください: {s:?}")))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    use super::*;
+    use crate::git::Commit;
+
+    /// 決まった出力を返し、呼ばれた操作を覚える git。`bases` にある ref だけが見つかる。
+    #[derive(Default)]
+    struct FakeGit {
+        calls: Mutex<Vec<String>>,
+        bases: Vec<(&'static str, &'static str)>,
+        untracked: Vec<String>,
+    }
+
+    impl ScmGit for FakeGit {
+        fn branch(&self, _: &Path) -> Result<Option<String>, String> {
+            Ok(Some("asterism/fix".into()))
+        }
+        fn merge_base(&self, _: &Path, base: &str) -> Result<Option<String>, String> {
+            Ok(self.bases.iter().find(|(b, _)| *b == base).map(|(_, c)| c.to_string()))
+        }
+        fn name_status(&self, _: &Path, from: &str) -> Result<Vec<u8>, String> {
+            self.calls.lock().unwrap().push(format!("name-status {from}"));
+            Ok(b"M\0a.ts\0".to_vec())
+        }
+        fn untracked(&self, _: &Path) -> Result<Vec<String>, String> {
+            Ok(self.untracked.clone())
+        }
+        fn file_diff(&self, _: &Path, from: &str, file: &str, untracked: bool) -> Result<String, String> {
+            self.calls.lock().unwrap().push(format!("diff {from} {file} {untracked}"));
+            Ok("@@ -1 +1 @@\n-a\n+b\n".into())
+        }
+        fn status(&self, _: &Path) -> Result<Vec<u8>, String> {
+            Ok(b"M  a.ts\0".to_vec())
+        }
+        fn log(&self, _: &Path, from: Option<&str>) -> Result<Vec<Commit>, String> {
+            self.calls.lock().unwrap().push(format!("log {from:?}"));
+            Ok(vec![])
+        }
+        fn ahead_behind(&self, _: &Path, base: &str) -> Result<(usize, usize), String> {
+            self.calls.lock().unwrap().push(format!("ahead-behind {base}"));
+            Ok((2, 1))
+        }
+        fn commit(&self, _: &Path, message: &str, all: bool) -> Result<String, String> {
+            self.calls.lock().unwrap().push(format!("commit {message} {all}"));
+            Ok("abc123".into())
+        }
+        fn push(&self, _: &Path, remote: &str) -> Result<(), String> {
+            self.calls.lock().unwrap().push(format!("push {remote}"));
+            Ok(())
+        }
+    }
+
+    fn calls(g: &FakeGit) -> Vec<String> {
+        std::mem::take(&mut *g.calls.lock().unwrap())
+    }
+
+    #[test]
+    fn the_base_is_the_fork_point_then_head_then_the_empty_tree() {
+        let g = FakeGit { bases: vec![("origin/main", "fork"), ("HEAD", "head")], ..Default::default() };
+        run(&g, "scm.changes", json!({ "path": "/w", "base": "origin/main" })).unwrap();
+        run(&g, "scm.changes", json!({ "path": "/w", "base": "gone" })).unwrap();
+        run(&g, "scm.changes", json!({ "path": "/w" })).unwrap();
+        assert_eq!(calls(&g), ["name-status fork", "name-status head", "name-status head"]);
+        let orphan = FakeGit::default();
+        run(&orphan, "scm.changes", json!({ "path": "/w" })).unwrap();
+        assert_eq!(calls(&orphan), [format!("name-status {EMPTY_TREE}")]);
+    }
+
+    #[test]
+    fn changes_add_untracked_files_once() {
+        let g = FakeGit { untracked: vec!["new.ts".into(), "a.ts".into()], ..Default::default() };
+        let out = run(&g, "scm.changes", json!({ "path": "/w" })).unwrap();
+        assert_eq!(out, json!([{ "path": "a.ts", "kind": "M" }, { "path": "new.ts", "kind": "?" }]));
+    }
+
+    #[test]
+    fn diff_checks_the_file_stays_inside_the_tree() {
+        let g = FakeGit::default();
+        let out = run(&g, "scm.diff", json!({ "path": "/w", "file": "src/a.ts", "untracked": true })).unwrap();
+        assert_eq!(out["hunks"][0]["lines"][1], json!({ "type": "add", "text": "b" }));
+        assert_eq!(calls(&g), [format!("diff {EMPTY_TREE} src/a.ts true")]);
+        for bad in ["../x", "/etc/passwd", "-p", "a/../../b", ""] {
+            let err = run(&g, "scm.diff", json!({ "path": "/w", "file": bad })).unwrap_err();
+            assert_eq!(err.code, ErrorCode::InvalidArgs, "{bad}");
+        }
+        assert!(run(&g, "scm.diff", json!({ "path": "rel", "file": "a" })).is_err());
+    }
+
+    #[test]
+    fn status_counts_against_the_base_only_when_it_exists() {
+        let g = FakeGit { bases: vec![("origin/main", "fork")], ..Default::default() };
+        let out = run(&g, "scm.status", json!({ "path": "/w", "base": "origin/main" })).unwrap();
+        assert_eq!(
+            (out["ahead"].clone(), out["behind"].clone(), out["base"].clone()),
+            (json!(2), json!(1), json!("origin/main"))
+        );
+        assert_eq!(out["changes"], json!([{ "path": "a.ts", "kind": "M", "staged": true }]));
+        assert_eq!(calls(&g), ["ahead-behind origin/main", "log Some(\"fork\")"]);
+        let out = run(&g, "scm.status", json!({ "path": "/w", "base": "gone" })).unwrap();
+        assert_eq!((out["ahead"].clone(), out["base"].clone()), (json!(0), Value::Null));
+        assert_eq!(calls(&g), ["log None"], "コミットが無い・ベースが無いときは HEAD までの全部");
+    }
+
+    #[test]
+    fn commit_needs_a_message_and_push_a_plain_remote_name() {
+        let g = FakeGit::default();
+        assert_eq!(
+            run(&g, "scm.commit", json!({ "path": "/w", "message": "fix" })).unwrap(),
+            json!({ "hash": "abc123" })
+        );
+        assert_eq!(
+            run(&g, "scm.commit", json!({ "path": "/w", "message": " " })).unwrap_err().code,
+            ErrorCode::InvalidArgs
+        );
+        run(&g, "scm.push", json!({ "path": "/w" })).unwrap();
+        assert_eq!(
+            run(&g, "scm.push", json!({ "path": "/w", "remote": "--force" })).unwrap_err().code,
+            ErrorCode::InvalidArgs
+        );
+        assert_eq!(calls(&g), ["commit fix true", "push origin"]);
+    }
+
+    #[test]
+    fn every_spec_is_runnable_and_namespaced() {
+        let g = FakeGit::default();
+        for s in specs() {
+            assert!(s.id.starts_with("scm."));
+            let err = run(&g, &s.id, json!({ "nope": 1 })).unwrap_err();
+            assert_eq!(err.code, ErrorCode::InvalidArgs, "{}", s.id);
+        }
+    }
+}

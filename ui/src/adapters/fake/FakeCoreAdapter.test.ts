@@ -52,11 +52,18 @@ test('Rust が書き出した core のコマンドを、偽の core がすべて
     'worktree.status': { repoRoot: '/r', path: '/w/a', branch: 'asterism/a' },
     'worktree.remove': { repoRoot: '/r', path: '/w/a' },
     'worktree.deleteBranch': { repoRoot: '/r', branch: 'asterism/b' },
+    'scm.changes': { path: '/w/a', base: 'main' },
+    'scm.diff': { path: '/w/a', file: 'src/a.ts' },
+    'scm.status': { path: '/w/a' },
+    'scm.commit': { path: '/w/a', message: 'fix' },
+    'scm.push': { path: '/w/a' },
   };
   for (const spec of await core.commands()) {
     assert.ok(args[spec.id], `${spec.id} の試し方をこのテストに足す`);
     // 答えを待つ権限が無いときの agent.answer は、失敗するのが正しい（Rust と同じ）
     if (spec.id === 'agent.answer') await assert.rejects(core.run(spec.id, args[spec.id]), /ありません/);
+    // 偽の core の作業ツリーには変更が無いので、コミットは失敗するのが正しい（git と同じ）
+    else if (spec.id === 'scm.commit') await assert.rejects(core.run(spec.id, args[spec.id]), /変更がありません/);
     else await assert.doesNotReject(core.run(spec.id, args[spec.id]), spec.id);
   }
 });

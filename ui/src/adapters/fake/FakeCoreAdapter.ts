@@ -168,6 +168,27 @@ export class FakeCoreAdapter implements CorePort {
         this.branches.add(`${root}#${branch}`);
         return { base: { kind: 'head' }, setup: { copied: [], linked: [], ran: [], error: null } };
       }
+      // ソース管理（Rust の asterism-scm と同じ引数の検査。git は呼ばず、変更の無い作業ツリーとして答える）
+      case 'scm.changes':
+        abs(a.path);
+        return [];
+      case 'scm.diff': {
+        abs(a.path);
+        const file = String(a.file ?? '');
+        if (!file || file.startsWith('-') || file.startsWith('/') || file.split('/').some((p) => p === '..' || p === '.' || p === ''))
+          throw new Error(`作業ツリーの中の相対パスで書いてください: ${file}`);
+        return { path: file, binary: false, hunks: [] };
+      }
+      case 'scm.status':
+        abs(a.path);
+        return { branch: null, base: null, ahead: 0, behind: 0, changes: [], commits: [] };
+      case 'scm.commit':
+        abs(a.path);
+        if (!String(a.message ?? '').trim()) throw new Error('コミットのメッセージが空です');
+        throw new Error('コミットする変更がありません');
+      case 'scm.push':
+        abs(a.path);
+        return null;
       case 'agent.start': {
         abs(a.cwd);
         const started = !this.conversations.has(String(a.session));

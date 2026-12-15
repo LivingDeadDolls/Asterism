@@ -3,7 +3,7 @@
 use std::{
     ffi::OsString,
     path::{Path, PathBuf},
-    process::Command,
+    process::{Command, Stdio},
 };
 
 /// `git` を呼ぶもの。`envs` はテストで利用者の git の設定から切り離すために使う。
@@ -32,15 +32,24 @@ impl GitCli {
 
     /// `dir` で git を実行し、標準出力（前後の空白を除く）を返す。失敗したら標準エラーを返す。
     pub fn run(&self, dir: &Path, args: &[&str]) -> Result<String, String> {
+        self.run_bytes(dir, args, &[0]).map(|out| String::from_utf8_lossy(&out).trim().to_string())
+    }
+
+    /// `dir` で git を実行し、標準出力をそのまま返す（差分の行末の空白や `-z` の区切りを残す）。
+    /// `ok` の終了コードを成功とみなす（`git diff --no-index` は差があると 1 で終わる）。
+    /// 標準入力は閉じ、認証の入力を待たせない（push が固まらずに失敗するように）。
+    pub fn run_bytes(&self, dir: &Path, args: &[&str], ok: &[i32]) -> Result<Vec<u8>, String> {
         let out = Command::new("git")
             .arg("-C")
             .arg(dir)
             .args(args)
             .envs(self.envs.iter().map(|(k, v)| (k, v)))
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .stdin(Stdio::null())
             .output()
             .map_err(|e| format!("git を実行できません: {e}"))?;
-        if out.status.success() {
-            Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+        if out.status.code().is_some_and(|c| ok.contains(&c)) {
+            Ok(out.stdout)
         } else {
             let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
             Err(if err.is_empty() { format!("git {} が失敗しました", args.join(" ")) } else { err })

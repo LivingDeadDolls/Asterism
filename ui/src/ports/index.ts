@@ -13,6 +13,7 @@ import type { ScmPort } from './ScmPort';
 import type { SubagentPort } from './SubagentPort';
 import type { TaskInfoPort } from './TaskInfoPort';
 import type { TaskPort } from './TaskPort';
+import type { WorktreePort } from './WorktreePort';
 import type { TerminalPort } from './TerminalPort';
 import type { TrashPort } from './TrashPort';
 
@@ -35,4 +36,5 @@ export interface Ports {
   projects: ProjectPort;
   trash: TrashPort;
   repoGit: RepoGitPort;
+  worktrees: WorktreePort;
 }

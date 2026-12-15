@@ -14,6 +14,7 @@ import { FakeScmAdapter } from '../adapters/fake/FakeScmAdapter';
 import { FakeSubagentAdapter } from '../adapters/fake/FakeSubagentAdapter';
 import { FakeTaskAdapter } from '../adapters/fake/FakeTaskAdapter';
 import { FakeTaskInfoAdapter } from '../adapters/fake/FakeTaskInfoAdapter';
+import { FakeWorktreeAdapter } from '../adapters/fake/FakeWorktreeAdapter';
 import { LocalStorageLayoutAdapter } from '../adapters/local/LocalStorageLayoutAdapter';
 import { LocalStorageProjectAdapter } from '../adapters/local/LocalStorageProjectAdapter';
 import { TauriApprovalAdapter } from '../adapters/tauri/TauriApprovalAdapter';
@@ -51,5 +52,6 @@ export function createPorts(): Ports {
     projects: new LocalStorageProjectAdapter(repos),
     trash: tauri ? new TauriTrashAdapter() : new NoTrashAdapter(),
     repoGit: tauri ? new TauriRepoGitAdapter() : new UnknownRepoGitAdapter(),
+    worktrees: new FakeWorktreeAdapter(),
   };
 }

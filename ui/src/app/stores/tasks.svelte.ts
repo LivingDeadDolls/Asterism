@@ -91,8 +91,22 @@ export class TaskStore {
 
   /** 1 始まりの番号でタスクを開く（`task.focus.N`）。 */
   focusNth(n: number) {
-    const t = this.list[n - 1];
+    const t = this.openTasks[n - 1];
     if (t) this.activeId = t.id;
+  }
+
+  /** 対応済みにしたタスクの ID（サイドバーの「対応済み」の中に移す）。 */
+  // shortcut: 保存しない。SQLite の adapter ができたらタスクと一緒に保存する
+  doneIds = $state<string[]>([]);
+  /** 対応済みではないタスク（⌘1〜⌘9 の番号はこの順に付く） */
+  openTasks = $derived(this.list.filter((t) => !this.doneIds.includes(t.id)));
+
+  isDone(id: string) {
+    return this.doneIds.includes(id);
+  }
+
+  setDone(id: string, done: boolean) {
+    this.doneIds = done ? [...new Set([...this.doneIds, id])] : this.doneIds.filter((d) => d !== id);
   }
 
   /** プロジェクトにタスクを足して開く。slug は指定（Issue なら issue-N）か、タスク名の英数字から作る。 */

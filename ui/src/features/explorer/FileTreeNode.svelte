@@ -7,7 +7,7 @@
 
   let { node, depth }: { node: FileNode; depth: number } = $props();
   // 開き具合の初期値だけ depth で決め、あとは利用者の操作に任せる
-  let open = $state(untrack(() => depth === 0));
+  let open = $state(untrack(() => depth <= 1)); // 一番上の階層（depth 1）のフォルダだけ初めから開いておく
   const isDir = $derived(!!node.children);
 </script>
 

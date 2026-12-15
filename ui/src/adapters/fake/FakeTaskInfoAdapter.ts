@@ -1,6 +1,7 @@
 import type { Task } from '../../domain/task';
 import type { TaskInfo } from '../../domain/task-info';
 import type { TaskInfoPort } from '../../ports/TaskInfoPort';
+import { removedBranches, removedWorktrees } from './fake-worktree-state';
 
 const NO_GIT = 'なし（git なし）';
 
@@ -23,9 +24,11 @@ export class FakeTaskInfoAdapter implements TaskInfoPort {
     }
     const l = task.launch;
     const location = l?.location ?? `~/.asterism/worktrees/${repo.name}`;
+    const branch = l ? l.branch || NO_GIT : `asterism/${task.slug}`;
+    const worktree = l ? l.worktreeName || NO_GIT : task.slug;
     return {
-      branch: l ? l.branch || NO_GIT : `asterism/${task.slug}`,
-      worktree: l ? l.worktreeName || NO_GIT : task.slug,
+      branch: removedBranches.has(task.id) ? `${branch}（削除済み）` : branch,
+      worktree: removedWorktrees.has(task.id) ? `${worktree}（削除済み）` : worktree,
       location: l && !l.worktreeName ? (repo.root ?? location) : `${location}/${l?.worktreeName ?? task.slug}`,
       machine,
     };

@@ -4,6 +4,7 @@
   import RepoAvatar from '../../components/RepoAvatar.svelte';
   import Icon from '../../components/icons/Icon.svelte';
   import { repoWorkspaceId, type RepoRef, type Task } from '../../domain/task';
+  import DoneTasks from './DoneTasks.svelte';
   import NewTaskDialog from './NewTaskDialog.svelte';
   import RemoveProjectDialog from './RemoveProjectDialog.svelte';
   import TaskRow from './TaskRow.svelte';
@@ -114,9 +115,10 @@
 </div>
 <!-- 検索中は、閉じているプロジェクトも一致したタスクを見せる -->
 {#if open || forceOpen}
-  {#each list as task (task.id)}
-    <TaskRow {task} index={tasks.list.indexOf(task) + 1} />
+  {#each list.filter((t) => !tasks.isDone(t.id)) as task (task.id)}
+    <TaskRow {task} index={tasks.openTasks.indexOf(task) + 1} />
   {/each}
+  <DoneTasks tasks={list.filter((t) => tasks.isDone(t.id))} {forceOpen} />
 {/if}
 {#if creating}<NewTaskDialog {repo} onClose={() => (creating = false)} />{/if}
 {#if removing}<RemoveProjectDialog {repo} onClose={() => (removing = false)} />{/if}

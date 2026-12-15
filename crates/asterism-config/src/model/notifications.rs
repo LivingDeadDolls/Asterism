@@ -1,4 +1,3 @@
-use asterism_approval::matcher::text_matches;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -75,15 +74,18 @@ impl AgentEvent {
 }
 
 impl Notifications {
-    /// 起きたイベントに当たる規則（上から順に、当たるものすべて）。通知を切っていれば無し
-    pub fn matching(&self, event: AgentEvent, agent: &str, repo: &str) -> Vec<&NotifyRule> {
+    /// 起きたイベントに当たる規則（上から順に、当たるものすべて）。通知を切っていれば無し。`glob` は `Hooks::matching` と同じ
+    pub fn matching(
+        &self,
+        event: AgentEvent,
+        agent: &str,
+        repo: &str,
+        glob: &dyn Fn(&str, &str) -> bool,
+    ) -> Vec<&NotifyRule> {
         if !self.enabled {
             return vec![];
         }
-        self.rules
-            .iter()
-            .filter(|r| r.event.covers(event) && text_matches(&r.agent, agent) && text_matches(&r.repo, repo))
-            .collect()
+        self.rules.iter().filter(|r| r.event.covers(event) && glob(&r.agent, agent) && glob(&r.repo, repo)).collect()
     }
 }
 
@@ -100,9 +102,16 @@ pub enum Delivery {
 
 impl Notifications {
     /// 起きたイベントで出す通知。当たった規則の通知先を合わせ、`mute_when_focused` でアプリが前面なら OS の通知を出さない
-    pub fn deliveries(&self, event: AgentEvent, agent: &str, repo: &str, focused: bool) -> Vec<Delivery> {
+    pub fn deliveries(
+        &self,
+        event: AgentEvent,
+        agent: &str,
+        repo: &str,
+        focused: bool,
+        glob: &dyn Fn(&str, &str) -> bool,
+    ) -> Vec<Delivery> {
         let mut out: Vec<Delivery> = vec![];
-        for rule in self.matching(event, agent, repo) {
+        for rule in self.matching(event, agent, repo, glob) {
             for ch in &rule.channels {
                 let d = match ch {
                     Channel::System if focused && self.mute_when_focused => continue,
@@ -126,6 +135,11 @@ impl Notifications {
 mod tests {
     use super::*;
 
+    /// テスト用の glob（`*` と、末尾の `*` だけ）
+    fn glob(p: &str, t: &str) -> bool {
+        p == "*" || p == t || p.strip_suffix('*').is_some_and(|pre| t.starts_with(pre))
+    }
+
     fn rule(event: AgentEvent, repo: &str, channels: Vec<Channel>, sound: Option<&str>) -> NotifyRule {
         NotifyRule { event, agent: any(), repo: repo.into(), channels, sound: sound.map(String::from) }
     }
@@ -141,15 +155,15 @@ mod tests {
                 rule(AgentEvent::Any, "*", vec![Channel::Sound], Some("Ping")),
             ],
         };
-        let d = n.deliveries(AgentEvent::ApprovalRequested, "claude", "web-app", false);
+        let d = n.deliveries(AgentEvent::ApprovalRequested, "claude", "web-app", false, &glob);
         assert_eq!(d, [Delivery::System, Delivery::Badge, Delivery::Sound(Some("Glass".into()))]);
-        let d = n.deliveries(AgentEvent::ApprovalRequested, "claude", "web-app", true);
+        let d = n.deliveries(AgentEvent::ApprovalRequested, "claude", "web-app", true, &glob);
         assert_eq!(d, [Delivery::Badge, Delivery::Sound(Some("Glass".into()))], "前面なら OS の通知は出さない");
         assert_eq!(
-            n.deliveries(AgentEvent::TurnFinished, "claude", "cli", false),
+            n.deliveries(AgentEvent::TurnFinished, "claude", "cli", false, &glob),
             [Delivery::Sound(Some("Ping".into()))]
         );
         let off = Notifications { enabled: false, ..n };
-        assert!(off.deliveries(AgentEvent::Any, "a", "b", false).is_empty());
+        assert!(off.deliveries(AgentEvent::Any, "a", "b", false, &glob).is_empty());
     }
 }

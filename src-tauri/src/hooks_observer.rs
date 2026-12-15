@@ -5,6 +5,7 @@ use std::{path::PathBuf, sync::Arc, thread};
 
 use asterism_adapter_config_fs::{context::ConfigContext, load::load_snapshot, paths::ConfigPaths};
 use asterism_adapter_hooks::run_hook;
+use asterism_approval::matcher::text_matches;
 use asterism_config::model::notifications::AgentEvent;
 use asterism_session::conversations::{Happening, Observer};
 use serde_json::{Value, json};
@@ -19,8 +20,13 @@ pub fn observer(paths: ConfigPaths) -> Observer {
         };
         let agent = ctx.agent.clone().unwrap_or_default();
         let repo = ctx.repo_name.clone().unwrap_or_default();
-        let hooks: Vec<_> =
-            load_snapshot(&paths, &ctx).config.hooks.matching(event, &agent, &repo).into_iter().cloned().collect();
+        let hooks: Vec<_> = load_snapshot(&paths, &ctx)
+            .config
+            .hooks
+            .matching(event, &agent, &repo, &text_matches)
+            .into_iter()
+            .cloned()
+            .collect();
         if hooks.is_empty() {
             return;
         }

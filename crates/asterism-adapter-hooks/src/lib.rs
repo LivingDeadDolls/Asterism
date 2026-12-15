@@ -3,6 +3,7 @@
 
 use std::{
     io::Write,
+    os::unix::process::CommandExt,
     path::Path,
     process::{Child, Command, Stdio},
     thread,
@@ -36,6 +37,8 @@ fn run_command(cmd: &str, event: &str, cwd: &Path, limit: Duration) -> Result<()
         .args(["-c", cmd])
         .current_dir(cwd)
         .env("ASTERISM_EVENT", event)
+        // 自分のプロセスグループで動かし、時間切れのときは子のプロセスも含めて止める
+        .process_group(0)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
@@ -82,6 +85,10 @@ fn wait(mut child: Child, limit: Duration, what: &str) -> Result<(), String> {
                 ));
             }
             None if start.elapsed() > limit => {
+                // SAFETY: killpg はシグナルを送るだけで、メモリには触らない。まだ回収していないので pid は使い回されていない
+                unsafe {
+                    libc::killpg(child.id() as libc::pid_t, libc::SIGKILL);
+                }
                 let _ = child.kill();
                 let _ = child.wait();
                 return Err(format!("{what} が {} 秒で終わらないので止めました", limit.as_secs()));

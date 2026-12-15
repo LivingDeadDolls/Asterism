@@ -141,11 +141,26 @@ impl Conversations {
     }
 
     fn observe(&self, what: Happening, session: &str, detail: Value) {
+        self.observe_in(what, session, None, detail);
+    }
+
+    /// `context` が無ければ、始めた会話の文脈を使う（起動に失敗したときは、まだ会話が無いので呼ぶ側が渡す）
+    fn observe_in(&self, what: Happening, session: &str, context: Option<&Value>, detail: Value) {
         let observer = self.observer.lock().unwrap_or_else(|e| e.into_inner()).clone();
         if let Some(o) = observer {
-            let context = self.items().get(session).map(|c| c.context.clone()).unwrap_or(Value::Null);
+            let context = match context {
+                Some(c) => c.clone(),
+                None => self.items().get(session).map(|c| c.context.clone()).unwrap_or(Value::Null),
+            };
             o(what, session, &context, &detail);
         }
+    }
+
+    /// 誤りの行を書き、起きたこと（誤り）として知らせる（フックと通知に、起動・送信の失敗も届くように）
+    fn error(&self, session: &str, message: String, context: Option<&Value>) {
+        let detail = json!({ "message": message });
+        self.write(session, "error", detail.clone());
+        self.observe_in(Happening::Error, session, context, detail);
     }
 
     fn items(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, Conversation>> {
@@ -261,7 +276,7 @@ impl Conversations {
         let handle = match self.runtime.start(spec, load.as_deref(), sink) {
             Ok(h) => h,
             Err(e) => {
-                self.write(session, "error", json!({ "message": format!("エージェントを起動できませんでした: {e}") }));
+                self.error(session, format!("エージェントを起動できませんでした: {e}"), Some(&context));
                 return Err(e);
             }
         };
@@ -304,7 +319,7 @@ impl Conversations {
             }
             Err(e) => {
                 drop(items);
-                self.write(session, "error", json!({ "message": format!("送れませんでした: {e}") }));
+                self.error(session, format!("送れませんでした: {e}"), None);
                 Err(e)
             }
         }
@@ -428,8 +443,7 @@ impl Conversations {
             }
             AgentEvent::Failed(message) => {
                 self.flush_text(session);
-                self.write(session, "error", json!({ "message": message }));
-                self.observe(Happening::Error, session, json!({ "message": message }));
+                self.error(session, message, None);
             }
             AgentEvent::Exit => {
                 self.flush_text(session);

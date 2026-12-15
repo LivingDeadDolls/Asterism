@@ -12,6 +12,7 @@ use std::{
 };
 
 use asterism_adapter_config_fs::{context::ConfigContext, load::load_snapshot, paths::ConfigPaths};
+use asterism_approval::matcher::text_matches;
 use asterism_config::model::notifications::{AgentEvent, Delivery};
 use asterism_session::conversations::{Conversations, Happening, Observer};
 use serde_json::Value;
@@ -22,27 +23,36 @@ pub fn observer(app: AppHandle, paths: ConfigPaths, conversations: Arc<Conversat
     let badge_on = Arc::new(AtomicBool::new(false));
     keep_badge(app.clone(), conversations, badge_on.clone());
     Arc::new(move |what: Happening, session: &str, context: &Value, detail: &Value| {
-        let ctx: ConfigContext = serde_json::from_value(context.clone()).unwrap_or_default();
-        let event = match what {
-            Happening::ApprovalRequested => AgentEvent::ApprovalRequested,
-            Happening::TurnFinished => AgentEvent::TurnFinished,
-            Happening::Error => AgentEvent::Error,
-        };
-        let (agent, repo) = (ctx.agent.clone().unwrap_or_default(), ctx.repo_name.clone().unwrap_or_default());
-        let focused = app.webview_windows().values().any(|w| w.is_focused().unwrap_or(false));
-        for d in load_snapshot(&paths, &ctx).config.notifications.deliveries(event, &agent, &repo, focused) {
-            match d {
-                Delivery::System => {
-                    if let Err(e) =
-                        app.notification().builder().title("Asterism").body(message(what, session, detail)).show()
-                    {
-                        eprintln!("asterism: 通知を出せません: {e}");
-                    }
-                }
-                Delivery::Sound(name) => play(name),
-                Delivery::Badge => badge_on.store(true, Ordering::SeqCst),
+        // 別のスレッドで出す（ウィンドウが前面かを聞くのはメインスレッドを待つので、エージェントのスレッドで待たない）
+        let (app, paths, badge_on) = (app.clone(), paths.clone(), badge_on.clone());
+        let (session, context, detail) = (session.to_string(), context.clone(), detail.clone());
+        thread::spawn(move || {
+            let ctx: ConfigContext = serde_json::from_value(context).unwrap_or_default();
+            let event = match what {
+                Happening::ApprovalRequested => AgentEvent::ApprovalRequested,
+                Happening::TurnFinished => AgentEvent::TurnFinished,
+                Happening::Error => AgentEvent::Error,
+            };
+            let config = load_snapshot(&paths, &ctx).config;
+            // 設定 approval.notify_on_request を切っていれば、承認待ちでは知らせない
+            if what == Happening::ApprovalRequested && !config.approval.notify_on_request {
+                return;
             }
-        }
+            let (agent, repo) = (ctx.agent.clone().unwrap_or_default(), ctx.repo_name.clone().unwrap_or_default());
+            let focused = app.webview_windows().values().any(|w| w.is_focused().unwrap_or(false));
+            for d in config.notifications.deliveries(event, &agent, &repo, focused, &text_matches) {
+                match d {
+                    Delivery::System => {
+                        let body = message(what, &session, &detail);
+                        if let Err(e) = app.notification().builder().title("Asterism").body(body).show() {
+                            eprintln!("asterism: 通知を出せません: {e}");
+                        }
+                    }
+                    Delivery::Sound(name) => play(name),
+                    Delivery::Badge => badge_on.store(true, Ordering::SeqCst),
+                }
+            }
+        });
     })
 }
 

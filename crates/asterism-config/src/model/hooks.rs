@@ -1,4 +1,3 @@
-use asterism_approval::matcher::text_matches;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -41,12 +40,20 @@ pub struct Hooks {
 }
 
 impl Hooks {
-    /// 起きたイベントに当たるフック（上から順に、当たるものすべて）。run も webhook も無いものは除く
-    pub fn matching(&self, event: AgentEvent, agent: &str, repo: &str) -> Vec<&Hook> {
+    /// 起きたイベントに当たるフック（上から順に、当たるものすべて）。run も webhook も無いものは除く。
+    /// `glob(パターン, 名前)` はエージェント名・リポジトリ名の glob の判定（呼ぶ側が asterism-approval の `text_matches` を渡す。
+    /// 責務の crate どうしの依存（K3）を増やさないため）
+    pub fn matching(
+        &self,
+        event: AgentEvent,
+        agent: &str,
+        repo: &str,
+        glob: &dyn Fn(&str, &str) -> bool,
+    ) -> Vec<&Hook> {
         self.on
             .iter()
             .filter(|h| h.run.is_some() || h.webhook.is_some())
-            .filter(|h| h.event.covers(event) && text_matches(&h.agent, agent) && text_matches(&h.repo, repo))
+            .filter(|h| h.event.covers(event) && glob(&h.agent, agent) && glob(&h.repo, repo))
             .collect()
     }
 }
@@ -54,6 +61,11 @@ impl Hooks {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// テスト用の glob（`*` と、末尾の `*` だけ）
+    fn glob(p: &str, t: &str) -> bool {
+        p == "*" || p == t || p.strip_suffix('*').is_some_and(|pre| t.starts_with(pre))
+    }
 
     fn hook(event: AgentEvent, agent: &str, repo: &str) -> Hook {
         Hook {
@@ -76,13 +88,13 @@ mod tests {
                 Hook { run: None, ..hook(AgentEvent::Any, "*", "*") },
             ],
         };
-        assert_eq!(hooks.matching(AgentEvent::TurnFinished, "claude", "web-app").len(), 1);
-        assert_eq!(hooks.matching(AgentEvent::TurnFinished, "codex", "web-app").len(), 2);
+        assert_eq!(hooks.matching(AgentEvent::TurnFinished, "claude", "web-app", &glob).len(), 1);
+        assert_eq!(hooks.matching(AgentEvent::TurnFinished, "codex", "web-app", &glob).len(), 2);
         assert_eq!(
-            hooks.matching(AgentEvent::ApprovalRequested, "codex", "cli").len(),
+            hooks.matching(AgentEvent::ApprovalRequested, "codex", "cli", &glob).len(),
             0,
             "リポジトリの glob に当たらない"
         );
-        assert_eq!(hooks.matching(AgentEvent::Error, "claude", "x").len(), 1);
+        assert_eq!(hooks.matching(AgentEvent::Error, "claude", "x", &glob).len(), 1);
     }
 }

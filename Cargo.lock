@@ -151,6 +151,7 @@ name = "asterism-adapter-hooks"
 version = "0.1.0"
 dependencies = [
  "asterism-config",
+ "libc",
  "tempfile",
 ]
 

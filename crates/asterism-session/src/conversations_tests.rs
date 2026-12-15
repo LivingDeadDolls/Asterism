@@ -302,3 +302,31 @@ fn the_observer_hears_asked_permissions_turn_ends_and_errors_with_the_context() 
     assert_eq!(got[0].3["request"]["title"], "npm test を実行");
     assert_eq!(got[2].3["message"], "落ちた");
 }
+
+#[test]
+fn a_start_failure_is_an_error_for_hooks_and_notifications_too() {
+    use crate::conversations::Happening;
+    struct Broken;
+    impl AgentRuntime for Broken {
+        fn start(&self, _: &AgentSpec, _: Option<&str>, _: AgentSink) -> Result<Box<dyn AgentHandle>, String> {
+            Err("npx が見つかりません".into())
+        }
+    }
+    let log: SharedLog = Arc::new(Mutex::new(Box::new(MemorySessionLog::default())));
+    let c = Conversations::new(Arc::new(Broken), log.clone());
+    let heard = Arc::new(Mutex::new(vec![]));
+    let h = heard.clone();
+    c.set_observer(Arc::new(move |what, _, ctx, detail| {
+        h.lock().unwrap().push((what, ctx["agent"].clone(), detail.clone()))
+    }));
+    assert!(c.start("web/a", &spec(), json!({ "agent": "codex" })).is_err());
+    let got = heard.lock().unwrap().clone();
+    assert_eq!(got.len(), 1);
+    assert_eq!(
+        (got[0].0, got[0].1.clone()),
+        (Happening::Error, json!("codex")),
+        "まだ会話が無くても、始めたときの文脈が届く"
+    );
+    assert!(got[0].2["message"].as_str().unwrap().contains("npx"));
+    assert_eq!(kinds(&log, "web/a")[0].0, "error");
+}

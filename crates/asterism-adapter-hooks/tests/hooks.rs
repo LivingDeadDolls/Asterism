@@ -38,8 +38,15 @@ fn failures_and_timeouts_carry_the_reason() {
     let t = tempfile::tempdir().unwrap();
     let failed = run_hook(&hook(Some("echo nope >&2; exit 3"), None, 5), "{}", t.path()).run.unwrap().unwrap_err();
     assert!(failed.contains("nope"), "{failed}");
-    let slow = run_hook(&hook(Some("sleep 5"), None, 1), "{}", t.path()).run.unwrap().unwrap_err();
+    // sh が exec しない形（後ろに別のコマンド）にして、子の sleep も止まることを見る
+    let slow = run_hook(&hook(Some("sleep 31.7; true"), None, 1), "{}", t.path()).run.unwrap().unwrap_err();
     assert!(slow.contains("止めました"), "{slow}");
+    let alive = || !std::process::Command::new("pgrep").args(["-f", "sleep 31.7"]).output().unwrap().stdout.is_empty();
+    let start = std::time::Instant::now();
+    while alive() && start.elapsed() < std::time::Duration::from_secs(2) {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert!(!alive(), "時間切れのフックの子のプロセスが残っている");
     let bad_url =
         run_hook(&hook(None, Some("file:///etc/passwd".into()), 1), "{}", t.path()).webhook.unwrap().unwrap_err();
     assert!(bad_url.contains("http"), "{bad_url}");

@@ -18,6 +18,7 @@
   const choices = new Map<string, Choice>();
 
   // svelte-ignore state_referenced_locally （開いた瞬間の一覧を出す）
+  // タスクの行の detail は ID（リポジトリ/slug）。日本語のタスク名でも、slug の英字で絞り込めるように
   const items: QuickPickItem[] =
     mode === 'commands'
       ? paletteEntries(commands.all(), ctx, { hasActiveTask: !!tasks.activeId, bindings }).map((e) => {
@@ -27,7 +28,7 @@
       : [...tasks.openTasks, ...tasks.list.filter((t) => tasks.isDone(t.id))].map((t, i) => {
           choices.set(t.id, { id: 'task.focus', args: { task: t.id } });
           const done = tasks.isDone(t.id);
-          return { key: t.id, label: done ? `${t.title}（対応済み）` : t.title, detail: t.repo.name, hint: !done && i < 9 ? `⌘${i + 1}` : undefined };
+          return { key: t.id, label: done ? `${t.title}（対応済み）` : t.title, detail: t.id, hint: !done && i < 9 ? `⌘${i + 1}` : undefined };
         });
 
   function pick(key: string) {

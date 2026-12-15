@@ -68,6 +68,9 @@
     onkeydown={onKey}
     {placeholder}
     aria-label={placeholder}
+    autocomplete="off"
+    spellcheck="false"
+    writingsuggestions="false"
     aria-controls="quickpick-list"
     aria-activedescendant={shown[index] ? `quickpick-${index}` : undefined}
     class="w-full border-b border-line bg-transparent px-3 py-2.5 text-sm outline-none"

@@ -272,3 +272,33 @@ fn permission_ids_do_not_repeat_within_a_conversation_after_a_restart() {
         .collect();
     assert_eq!(ids, [1, 2, 3], "画面は番号で要求を見分けるので、同じ会話の中では重ねない");
 }
+
+#[test]
+fn the_observer_hears_asked_permissions_turn_ends_and_errors_with_the_context() {
+    use crate::conversations::Happening;
+    let (c, rt, _) = setup();
+    let heard = Arc::new(Mutex::new(vec![]));
+    let h = heard.clone();
+    c.set_observer(Arc::new(move |what, session, ctx, detail| {
+        h.lock().unwrap().push((what, session.to_string(), ctx["agent"].clone(), detail.clone()));
+    }));
+    c.set_decider(Arc::new(|_, a: &PermissionAsk| {
+        if a.title.as_deref() == Some("ls を実行") { Verdict::Allow("rule".into()) } else { Verdict::Ask }
+    }));
+    c.start("web/a", &spec(), json!({ "agent": "claude" })).unwrap();
+    let sink = rt.sinks.lock().unwrap()[0].clone();
+    sink(AgentEvent::Permission { ask: ask("ls"), reply: Box::new(|_| {}) });
+    sink(AgentEvent::Permission { ask: ask("npm test"), reply: Box::new(|_| {}) });
+    sink(AgentEvent::TurnEnd { stop_reason: "end_turn".into() });
+    sink(AgentEvent::Failed("落ちた".into()));
+    let got = heard.lock().unwrap().clone();
+    let kinds: Vec<Happening> = got.iter().map(|(w, ..)| *w).collect();
+    assert_eq!(
+        kinds,
+        [Happening::ApprovalRequested, Happening::TurnFinished, Happening::Error],
+        "ルールで決まったものは聞かない"
+    );
+    assert!(got.iter().all(|(_, s, agent, _)| s == "web/a" && agent == "claude"));
+    assert_eq!(got[0].3["request"]["title"], "npm test を実行");
+    assert_eq!(got[2].3["message"], "落ちた");
+}

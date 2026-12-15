@@ -39,6 +39,11 @@ fn paths_match(rule: &ApprovalRule, req: &PermissionRequest) -> bool {
     }
 }
 
+/// エージェント名・リポジトリ名などの glob（`*` は何にでも一致）。不正な glob は何にも一致しない。
+pub fn text_matches(pattern: &str, text: &str) -> bool {
+    text_glob(pattern).is_some_and(|g| g.is_match(text))
+}
+
 /// `*` が `/` も含めて何にでも一致する glob（エージェント名・コマンド用）。
 fn text_glob(pattern: &str) -> Option<GlobMatcher> {
     Glob::new(pattern).ok().map(|g| g.compile_matcher())

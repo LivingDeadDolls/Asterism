@@ -31,6 +31,20 @@ pub enum Verdict {
 /// 判定（承認ルール）を差し込む口。`context` は開始時に渡した文脈（リポジトリ・タスク・エージェント）。
 pub type Decider = Arc<dyn Fn(&Value, &PermissionAsk) -> Verdict + Send + Sync>;
 
+/// 会話で起きたこと（フックと通知のきっかけ。設定の `hooks.on[].event`・`notifications.rules[].event` と同じ名前）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Happening {
+    /// 人に聞く権限の要求が来た（承認ルールで決まったものは入らない）
+    ApprovalRequested,
+    TurnFinished,
+    Error,
+}
+
+/// 起きたことを受け取るもの（ADE がフックと通知を差し込む）。引数は (起きたこと, 会話のキー, 会話を始めたときの文脈, 中身)。
+/// 呼ぶのは会話の持ち主のロックを放した後。長くかかる処理は受け取る側で別のスレッドに回す。
+pub type Observer = Arc<dyn Fn(Happening, &str, &Value, &Value) + Send + Sync>;
+
 /// 答えを待っている権限（CLI の `agent.pending`）。
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct PendingInfo {
@@ -88,6 +102,7 @@ pub struct Conversations {
     runtime: Arc<dyn AgentRuntime>,
     log: Arc<Mutex<Box<dyn SessionLog>>>,
     decider: Mutex<Decider>,
+    observer: Mutex<Option<Observer>>,
     items: Mutex<BTreeMap<String, Conversation>>,
     pending: Mutex<BTreeMap<u64, Pending>>,
     listeners: Mutex<Vec<(u64, ConvListener)>>,
@@ -106,6 +121,7 @@ impl Conversations {
             runtime,
             log,
             decider: Mutex::new(ask_everything()),
+            observer: Mutex::default(),
             items: Mutex::default(),
             pending: Mutex::default(),
             listeners: Mutex::default(),
@@ -117,6 +133,19 @@ impl Conversations {
     /// 承認ルールでの判定を差し込む（ADE が設定と asterism-approval でつくる）。
     pub fn set_decider(&self, d: Decider) {
         *self.decider.lock().unwrap_or_else(|e| e.into_inner()) = d;
+    }
+
+    /// 起きたこと（権限の要求・ターンの終わり・誤り）を受け取るものを差し込む（ADE がフックと通知をつくる）。
+    pub fn set_observer(&self, o: Observer) {
+        *self.observer.lock().unwrap_or_else(|e| e.into_inner()) = Some(o);
+    }
+
+    fn observe(&self, what: Happening, session: &str, detail: Value) {
+        let observer = self.observer.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        if let Some(o) = observer {
+            let context = self.items().get(session).map(|c| c.context.clone()).unwrap_or(Value::Null);
+            o(what, session, &context, &detail);
+        }
     }
 
     fn items(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, Conversation>> {
@@ -380,8 +409,10 @@ impl Conversations {
                 let verdict = (self.decider.lock().unwrap_or_else(|e| e.into_inner()).clone())(&context, &ask);
                 if verdict == Verdict::Ask {
                     let id = self.permission_id(session);
-                    self.write(session, "permission", json!({ "id": id, "request": ask }));
+                    let detail = json!({ "id": id, "request": ask });
+                    self.write(session, "permission", detail.clone());
                     self.pending().insert(id, Pending { session: session.into(), ask, reply });
+                    self.observe(Happening::ApprovalRequested, session, detail);
                 } else {
                     self.resolve(session, None, &ask, reply, &verdict, "auto");
                 }
@@ -393,10 +424,12 @@ impl Conversations {
                 }
                 self.write(session, "turn", json!({ "stopReason": stop_reason }));
                 self.notify_status(session);
+                self.observe(Happening::TurnFinished, session, json!({ "stopReason": stop_reason }));
             }
             AgentEvent::Failed(message) => {
                 self.flush_text(session);
                 self.write(session, "error", json!({ "message": message }));
+                self.observe(Happening::Error, session, json!({ "message": message }));
             }
             AgentEvent::Exit => {
                 self.flush_text(session);

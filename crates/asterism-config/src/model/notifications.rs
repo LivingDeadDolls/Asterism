@@ -1,3 +1,4 @@
+use asterism_approval::matcher::text_matches;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -63,5 +64,25 @@ impl Default for Notifications {
                 sound: None,
             }],
         }
+    }
+}
+
+impl AgentEvent {
+    /// 設定に書いたイベント（`any` はどれにも当たる）が、起きたイベントに当たるか
+    pub fn covers(self, happened: AgentEvent) -> bool {
+        self == AgentEvent::Any || self == happened
+    }
+}
+
+impl Notifications {
+    /// 起きたイベントに当たる規則（上から順に、当たるものすべて）。通知を切っていれば無し
+    pub fn matching(&self, event: AgentEvent, agent: &str, repo: &str) -> Vec<&NotifyRule> {
+        if !self.enabled {
+            return vec![];
+        }
+        self.rules
+            .iter()
+            .filter(|r| r.event.covers(event) && text_matches(&r.agent, agent) && text_matches(&r.repo, repo))
+            .collect()
     }
 }

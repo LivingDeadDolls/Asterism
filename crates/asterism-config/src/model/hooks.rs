@@ -1,3 +1,4 @@
+use asterism_approval::matcher::text_matches;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -37,4 +38,51 @@ fn timeout() -> u32 {
 #[serde(default, deny_unknown_fields)]
 pub struct Hooks {
     pub on: Vec<Hook>,
+}
+
+impl Hooks {
+    /// 起きたイベントに当たるフック（上から順に、当たるものすべて）。run も webhook も無いものは除く
+    pub fn matching(&self, event: AgentEvent, agent: &str, repo: &str) -> Vec<&Hook> {
+        self.on
+            .iter()
+            .filter(|h| h.run.is_some() || h.webhook.is_some())
+            .filter(|h| h.event.covers(event) && text_matches(&h.agent, agent) && text_matches(&h.repo, repo))
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn hook(event: AgentEvent, agent: &str, repo: &str) -> Hook {
+        Hook {
+            event,
+            agent: agent.into(),
+            repo: repo.into(),
+            run: Some("true".into()),
+            webhook: None,
+            timeout_secs: 30,
+        }
+    }
+
+    #[test]
+    fn hooks_match_by_event_agent_and_repo_globs() {
+        let hooks = Hooks {
+            on: vec![
+                hook(AgentEvent::TurnFinished, "*", "*"),
+                hook(AgentEvent::Any, "codex", "web-*"),
+                hook(AgentEvent::Error, "*", "*"),
+                Hook { run: None, ..hook(AgentEvent::Any, "*", "*") },
+            ],
+        };
+        assert_eq!(hooks.matching(AgentEvent::TurnFinished, "claude", "web-app").len(), 1);
+        assert_eq!(hooks.matching(AgentEvent::TurnFinished, "codex", "web-app").len(), 2);
+        assert_eq!(
+            hooks.matching(AgentEvent::ApprovalRequested, "codex", "cli").len(),
+            0,
+            "リポジトリの glob に当たらない"
+        );
+        assert_eq!(hooks.matching(AgentEvent::Error, "claude", "x").len(), 1);
+    }
 }

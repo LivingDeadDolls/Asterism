@@ -638,13 +638,17 @@ P2 の後、advisor の判断で P3 に進んだ。git の操作は、テスト�
 
 - **P8-1a・P8-1**（77cf3af・5c76644）: フックを本物にした。当たり判定は asterism-config（`Hooks::matching`・`Notifications::matching`。起きたこと・エージェント名・リポジトリ名の glob。`any` はどれにも当たる）。会話の持ち主（asterism-session）に「起きたこと」（人に聞く権限の要求・ターンの終わり・誤り）を受け取るもの（`Observer`）を差し込めるようにし、ADE（`hooks_observer.rs`）が、その会話を始めたときの文脈（リポジトリ・タスク・エージェント）で設定を読んで、当たったフックを別スレッドで動かす。動かすのは新しい adapter の `asterism-adapter-hooks`: `run` は作業フォルダで `/bin/sh -c`、イベントの JSON（`event`・`session`・`agent`・`repo`・`task`・`cwd`・`detail`）を `ASTERISM_EVENT` で渡す。`webhook` は `curl` で POST（http・https だけ）。どちらも `timeout_secs` で打ち切り、失敗は stderr に出す。DESIGN §2「リポジトリの設定」のとおり、リポジトリの階層のフックもそのまま動く。
   - テスト: Rust（当たり判定、承認ルールで決まった要求は「起きたこと」に入らない・文脈が届く、本物の sh で環境変数・失敗の理由・時間切れで止める、手元の TCP（127.0.0.1）で webhook の POST と Content-Type、http 以外の URL を断る）。
-  - アプリ（dev）と CLI で確かめた（`p8-hooks.sh`）: 確認用のホームの設定に `event = "any"` のフック（`ASTERISM_EVENT` をスクラッチパッドのファイルに足す）を書き、チャットのタスクを足す → ターンの終わり（`turn_finished`、`stopReason`）と、人に聞く権限の要求（`approval_requested`、要求の中身）の 2 行が書かれた。フックの失敗・JS の誤り・panicked は 0。webhook は外に出るので、アプリでは試していない（テストの 127.0.0.1 だけ）。
+- **P8-2**（803b111）: 通知を本物にした。どれを出すか（当たった規則の通知先を合わせ、音は最初の 1 つ、`mute_when_focused` でアプリのウィンドウが前面なら OS の通知を出さない）は asterism-config の `Notifications::deliveries`（テストあり）。ADE（`notify_observer.rs`）が出す: OS の通知は Tauri の公式プラグイン `tauri-plugin-notification`（依存に足した）、音は `afplay`（macOS のサウンド名かファイルパス。無ければ Glass）、Dock のバッジは承認待ちの数（答えて 0 になったら消す）。
+  - アプリ（dev）と CLI で確かめた（`p8-notify.sh`。音と OS の通知は出さず、バッジだけの規則で）: 承認待ちになり、答えて解ける流れで、通知の失敗・JS の誤り・panicked は 0。**バッジの数そのものは読めなかった**（`lsappinfo` は、dev の実行ファイルが .app でないためか画面のロックのためか、bundleID が NULL で StatusLabel を返さない。2 通り試してやめた）。OS の通知と音は、夜中・画面のロック中なので試していない。
+  - 確認の後、確認用のホーム（`target/` の下の 10 個）の `notifications.enabled` を false にした（既定の規則は「承認待ち → OS の通知」なので、確認でアプリを動かすたびに通知の許可のダイアログが出ないように）。
+- アプリ（dev）と CLI で確かめた（`p8-hooks.sh`。P8-1）: 確認用のホームの設定に `event = "any"` のフック（`ASTERISM_EVENT` をスクラッチパッドのファイルに足す）を書き、チャットのタスクを足す → ターンの終わり（`turn_finished`、`stopReason`）と、人に聞く権限の要求（`approval_requested`、要求の中身）の 2 行が書かれた。フックの失敗・JS の誤り・panicked は 0。webhook は外に出るので、アプリでは試していない（テストの 127.0.0.1 だけ）。
 
 
 ## 朝の報告
 
 ### まず知ってほしいこと
 
+- **（P8）フックと通知が本物になった（5c76644・803b111）。** 設定 `hooks.on` の `run` は、エージェントの承認待ち・ターンの終わり・誤りのたびに、そのタスクのワークツリーで動く（リポジトリの `.asterism.toml` に書かれたものも）。通知は既定の規則（承認待ち → OS の通知と Dock のバッジ）が効くので、**本物のアプリで最初に承認待ちになったとき、macOS が通知の許可を聞く**。
 - **（P6）タスクを作るときの準備（`worktree.setup`）でコピー・リンクしたもの（`.env.local`・`node_modules` など）は、そのリポジトリの `.git/info/exclude` に足す（K65）。** 本体のチェックアウトでも、同じ名前の未追加のファイルが `git status` に出なくなる。
 - **（P6）アプリでは、ワークツリーを持つタスクのソース管理の区画から、本物のコミット・push・PR の作成ができる（c7dae38・4547f1f・6d5101d から）。** push はそのリポジトリの origin へ、PR は利用者の `gh auth login` のアカウントで作られる。タスク作成のポップアップで「Issue から」を選ぶと、そのリポジトリの Issue を `gh` で GitHub から読む（ネットワーク）。DB の表の版は 7 になる。
 
@@ -779,6 +783,8 @@ P2 の後、advisor の判断で P3 に進んだ。git の操作は、テスト�
 | 89701d4 | ログ（P7-1 の直し、K65、Preview は飛ばした） |
 | 77cf3af | P8-1a: フックと通知の当たり判定、会話の「起きたこと」を受け取る口 |
 | 5c76644 | P8-1: フックを本物に（asterism-adapter-hooks） |
+| 306d1d1 | ログ（P8-1） |
+| 803b111 | P8-2: 通知を本物に（OS の通知・音・Dock のバッジ） |
 
 ### 画面と CLI で確かめたこと
 

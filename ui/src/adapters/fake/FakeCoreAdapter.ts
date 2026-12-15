@@ -189,7 +189,7 @@ export class FakeCoreAdapter implements CorePort {
       case 'agent.answer':
         throw new Error(`答えを待っている権限 ${String(a.id)} はありません`);
       case 'agent.status':
-        return [...this.conversations.keys()].map((session) => ({ session, agentSession: null, running: false, exited: false }));
+        return [...this.conversations.keys()].map((session) => ({ session, agentSession: null, running: false, exited: false, listeners: 0 }));
       case 'terminal.open': {
         abs(a.cwd);
         const found = [...this.terminals].find(([, t]) => t.task === a.task && t.panel === a.panel);

@@ -39,6 +39,19 @@ pub struct PendingInfo {
     pub ask: PermissionAsk,
 }
 
+/// 受け口（画面のウィンドウ）に届くもの。全セッション分が 1 本で届く。
+pub enum ConvMessage<'a> {
+    /// 記録に足した行（画面は `session.events` で読んだ行と seq で重ならないようにする）
+    Row { session: &'a str, seq: u64, kind: &'a str, entry: &'a Value },
+    /// まだ行になっていない発言か思考の塊（`kind` は `agent` か `thought`）
+    Chunk { session: &'a str, kind: &'a str, text: &'a str },
+    /// ターンの途中か・エージェントが終わったかが変わった
+    Status { session: &'a str, running: bool, exited: bool },
+}
+
+/// 受け口。false を返したら（送り先のウィンドウが閉じた・読み込み直した）外す。
+pub type ConvListener = Arc<dyn Fn(&ConvMessage) -> bool + Send + Sync>;
+
 /// 会話の一覧の 1 行（CLI の `agent.status`）。
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -48,6 +61,8 @@ pub struct ConversationInfo {
     /// ターンの途中か
     pub running: bool,
     pub exited: bool,
+    /// 付いている受け口（画面のウィンドウ）の数（全セッションで同じ）
+    pub listeners: usize,
 }
 
 struct Conversation {
@@ -75,6 +90,7 @@ pub struct Conversations {
     decider: Mutex<Decider>,
     items: Mutex<BTreeMap<String, Conversation>>,
     pending: Mutex<BTreeMap<u64, Pending>>,
+    listeners: Mutex<Vec<(u64, ConvListener)>>,
     next: AtomicU64,
     me: Weak<Conversations>,
 }
@@ -92,6 +108,7 @@ impl Conversations {
             decider: Mutex::new(ask_everything()),
             items: Mutex::default(),
             pending: Mutex::default(),
+            listeners: Mutex::default(),
             next: AtomicU64::new(1),
             me: me.clone(),
         })
@@ -107,10 +124,51 @@ impl Conversations {
     }
 
     fn write(&self, session: &str, kind: &str, entry: Value) {
-        let mut log = self.log.lock().unwrap_or_else(|e| e.into_inner());
-        if let Err(e) = log.append(session, &[(kind.to_string(), entry)]) {
-            eprintln!("asterism: 会話の記録を書けません（{session}）: {e}");
+        let seq = {
+            let mut log = self.log.lock().unwrap_or_else(|e| e.into_inner());
+            match log.append(session, &[(kind.to_string(), entry.clone())]) {
+                Ok(seq) => seq,
+                Err(e) => {
+                    eprintln!("asterism: 会話の記録を書けません（{session}）: {e}");
+                    return;
+                }
+            }
+        };
+        self.notify(&ConvMessage::Row { session, seq, kind, entry: &entry });
+    }
+
+    fn listeners(&self) -> std::sync::MutexGuard<'_, Vec<(u64, ConvListener)>> {
+        self.listeners.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn notify(&self, m: &ConvMessage) {
+        self.listeners().retain(|(_, l)| l(m));
+    }
+
+    fn notify_status(&self, session: &str) {
+        let state = self.items().get(session).map(|c| (c.running, c.exited));
+        if let Some((running, exited)) = state {
+            self.notify(&ConvMessage::Status { session, running, exited });
         }
+    }
+
+    /// 受け口を付ける。まだ行になっていない発言と思考のたまりを、この受け口に最初に渡してから登録する
+    /// （新しい塊が、たまりより先に届かないように）。戻り値の番号で外す。
+    pub fn attach(&self, listener: ConvListener) -> u64 {
+        let mut listeners = self.listeners();
+        for (session, c) in self.items().iter() {
+            if !c.text.is_empty() {
+                listener(&ConvMessage::Chunk { session, kind: c.text_kind, text: &c.text });
+            }
+            listener(&ConvMessage::Status { session, running: c.running, exited: c.exited });
+        }
+        let n = self.next.fetch_add(1, Ordering::SeqCst);
+        listeners.push((n, listener));
+        n
+    }
+
+    pub fn detach(&self, listener: u64) {
+        self.listeners().retain(|(n, _)| *n != listener);
     }
 
     /// エージェントの発言（か思考）のたまり分を 1 行にして書く。
@@ -126,15 +184,20 @@ impl Conversations {
     }
 
     /// 発言か思考の塊をためる（種類が変わったら、前の種類のたまりを先に書く）。戻している途中は捨てる。
+    /// たまりに足すのと受け口に配るのは、受け口の一覧のロックの中で行う（付けたときのたまりと順が入れ替わらないように）。
     fn buffer(&self, session: &str, kind: &'static str, text: &str) {
         let switch =
             self.items().get(session).is_some_and(|c| !c.replaying && c.text_kind != kind && !c.text.is_empty());
         if switch {
             self.flush_text(session);
         }
-        if let Some(c) = self.items().get_mut(session).filter(|c| !c.replaying) {
+        let mut listeners = self.listeners();
+        let added = self.items().get_mut(session).filter(|c| !c.replaying).map(|c| {
             c.text_kind = kind;
             c.text.push_str(text);
+        });
+        if added.is_some() {
+            listeners.retain(|(_, l)| l(&ConvMessage::Chunk { session, kind, text }));
         }
     }
 
@@ -194,6 +257,8 @@ impl Conversations {
         match c.handle.prompt(text) {
             Ok(()) => {
                 c.running = true;
+                drop(items);
+                self.notify_status(session);
                 Ok(())
             }
             Err(e) => {
@@ -251,6 +316,7 @@ impl Conversations {
     }
 
     pub fn status(&self) -> Vec<ConversationInfo> {
+        let listeners = self.listeners().len();
         self.items()
             .iter()
             .map(|(s, c)| ConversationInfo {
@@ -258,6 +324,7 @@ impl Conversations {
                 agent_session: c.agent_session.clone(),
                 running: c.running,
                 exited: c.exited,
+                listeners,
             })
             .collect()
     }
@@ -312,6 +379,7 @@ impl Conversations {
                     c.running = false;
                 }
                 self.write(session, "turn", json!({ "stopReason": stop_reason }));
+                self.notify_status(session);
             }
             AgentEvent::Failed(message) => {
                 self.flush_text(session);
@@ -323,6 +391,7 @@ impl Conversations {
                     c.exited = true;
                     c.running = false;
                 }
+                self.notify_status(session);
             }
         }
     }

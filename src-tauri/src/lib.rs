@@ -56,6 +56,8 @@ pub fn run() {
             commands::task_window::task_window_focus,
             commands::terminal_attach::terminal_attach,
             commands::terminal_attach::terminal_detach,
+            commands::agent_attach::agent_attach,
+            commands::agent_attach::agent_detach,
         ])
         .build(tauri::generate_context!())
         .expect("Asterism を起動できない")

@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use crate::{
     agent::{AgentEvent, AgentHandle, AgentRuntime, AgentSink, AgentSpec, PermissionAsk, PermissionChoice},
     agent_commands,
+    conversations::ConvMessage,
     conversations::{Conversations, Verdict},
     log::{MemorySessionLog, SessionLog},
 };
@@ -221,4 +222,34 @@ fn the_user_row_comes_first_a_busy_turn_refuses_and_thoughts_and_tools_are_recor
     let ks: Vec<String> = kinds(&log, "web/a").into_iter().map(|(k, _)| k).collect();
     assert_eq!(ks, ["acp", "user", "thought", "agent", "tool", "tool", "turn"]);
     c.send("web/a", "next").unwrap();
+}
+
+#[test]
+fn a_listener_gets_the_pending_text_first_then_rows_chunks_and_status() {
+    let (c, rt, _) = setup();
+    c.start("web/a", &spec(), Value::Null).unwrap();
+    let sink = rt.sinks.lock().unwrap()[0].clone();
+    c.send("web/a", "hi").unwrap();
+    sink(AgentEvent::Text("途中".into()));
+    let got = Arc::new(Mutex::new(Vec::<String>::new()));
+    let g = got.clone();
+    let id = c.attach(Arc::new(move |m: &ConvMessage| {
+        g.lock().unwrap().push(match m {
+            ConvMessage::Row { kind, seq, .. } => format!("row {kind} {seq}"),
+            ConvMessage::Chunk { kind, text, .. } => format!("chunk {kind} {text}"),
+            ConvMessage::Status { running, .. } => format!("status {running}"),
+        });
+        true
+    }));
+    assert_eq!(c.status()[0].listeners, 1);
+    sink(AgentEvent::Text("の続き".into()));
+    sink(AgentEvent::TurnEnd { stop_reason: "end_turn".into() });
+    c.detach(id);
+    sink(AgentEvent::Text("外した後".into()));
+    assert_eq!(
+        *got.lock().unwrap(),
+        ["chunk agent 途中", "status true", "chunk agent の続き", "row agent 2", "row turn 3", "status false"],
+        "たまりが最初、行は seq つき、外した後は届かない"
+    );
+    assert_eq!(c.status()[0].listeners, 0);
 }

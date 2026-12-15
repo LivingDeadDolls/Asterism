@@ -5,6 +5,9 @@ import { StaticRepoAdapter } from '../adapters/browser/StaticRepoAdapter';
 import { EchoTerminalAdapter } from '../adapters/fake/EchoTerminalAdapter';
 import { FakeAgentAdapter } from '../adapters/fake/FakeAgentAdapter';
 import { FakeDiffAdapter } from '../adapters/fake/FakeDiffAdapter';
+import { FakeFileTreeAdapter } from '../adapters/fake/FakeFileTreeAdapter';
+import { FakeScmAdapter } from '../adapters/fake/FakeScmAdapter';
+import { FakeSubagentAdapter } from '../adapters/fake/FakeSubagentAdapter';
 import { FakeTaskAdapter } from '../adapters/fake/FakeTaskAdapter';
 import { LocalStorageLayoutAdapter } from '../adapters/local/LocalStorageLayoutAdapter';
 import { TauriApprovalAdapter } from '../adapters/tauri/TauriApprovalAdapter';
@@ -30,5 +33,8 @@ export function createPorts(): Ports {
     terminal: new EchoTerminalAdapter(),
     layoutState: new LocalStorageLayoutAdapter(),
     repoIcon: tauri ? new TauriRepoIconAdapter() : new NoRepoIconAdapter(),
+    files: new FakeFileTreeAdapter(),
+    scm: new FakeScmAdapter(),
+    subagents: new FakeSubagentAdapter(),
   };
 }

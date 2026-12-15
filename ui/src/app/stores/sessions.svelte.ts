@@ -4,6 +4,8 @@ import type { Ports } from '../../ports';
 import type { AgentSession } from '../../ports/AgentPort';
 import { Session } from './session.svelte';
 
+export const sideKey = (taskId: string) => `side:${taskId}`;
+
 /**
  * タスクごとのエージェントセッション。権限要求はまず承認ルール（ApprovalPort）で判定し、
  * ask のときだけ人に回す。
@@ -18,19 +20,30 @@ export class SessionStore {
   ) {}
 
   start(task: Task) {
-    if (this.byTask.has(task.id)) return;
+    this.open(task.id, task, task, task.title);
+  }
+
+  /** 本筋とは別のサイドチャット。同じ worktree・同じ設定の文脈で、別のセッションとして動く。 */
+  startSide(task: Task): string {
+    const key = sideKey(task.id);
+    this.open(key, task, { ...task, slug: 'side-chat' }, null);
+    return key;
+  }
+
+  private open(key: string, task: Task, agentTask: Task, prompt: string | null) {
+    if (this.byTask.has(key)) return;
     const session = new Session(this.limit);
-    this.byTask.set(task.id, session);
-    session.user(task.title);
-    const agent = this.ports.agent.start(task, (emission) => {
+    this.byTask.set(key, session);
+    if (prompt) session.user(prompt);
+    const agent = this.ports.agent.start(agentTask, (emission) => {
       const ev = session.apply(emission);
       if (ev?.type !== 'permission') return;
       void this.ports.approval.decide(configContextOf(task), ev.request).then((decision) => {
         ev.decision = decision;
-        if (decision.action !== 'ask') this.resolve(task.id, ev.id, decision.action === 'allow', 'auto');
+        if (decision.action !== 'ask') this.resolve(key, ev.id, decision.action === 'allow', 'auto');
       });
     });
-    this.agents.set(task.id, agent);
+    this.agents.set(key, agent);
   }
 
   get(taskId: string) {

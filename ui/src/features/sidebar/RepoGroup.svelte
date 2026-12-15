@@ -21,9 +21,9 @@
   aria-expanded={open}
   onclick={() => (open = !open)}
 >
-  <span class="inline-block w-2 text-[9px] transition-transform {open ? 'rotate-90' : ''}" aria-hidden="true">▶</span>
-  <span class="truncate">{repo.name}</span>
   {#if icon}<img src={icon} alt="" class="size-3.5 shrink-0 rounded-sm object-contain" />{/if}
+  <span class="truncate">{repo.name}</span>
+  <span class="inline-block text-sm leading-none transition-transform {open ? 'rotate-90' : ''}" aria-hidden="true">▸</span>
 </button>
 {#if open}
   {#each list as task (task.id)}

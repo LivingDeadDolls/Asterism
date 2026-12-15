@@ -2,8 +2,11 @@ import type { AgentPort } from './AgentPort';
 import type { ApprovalPort } from './ApprovalPort';
 import type { ConfigPort } from './ConfigPort';
 import type { DiffPort } from './DiffPort';
+import type { FileTreePort } from './FileTreePort';
 import type { LayoutStatePort } from './LayoutStatePort';
 import type { RepoIconPort } from './RepoIconPort';
+import type { ScmPort } from './ScmPort';
+import type { SubagentPort } from './SubagentPort';
 import type { TaskPort } from './TaskPort';
 import type { TerminalPort } from './TerminalPort';
 
@@ -17,4 +20,7 @@ export interface Ports {
   terminal: TerminalPort;
   layoutState: LayoutStatePort;
   repoIcon: RepoIconPort;
+  files: FileTreePort;
+  scm: ScmPort;
+  subagents: SubagentPort;
 }

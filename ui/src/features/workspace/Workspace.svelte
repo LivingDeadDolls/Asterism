@@ -36,7 +36,12 @@
   onMount(() => {
     const dock = createDockview(host, {
       className: 'dockview-theme-asterism',
-      createComponent: ({ name }) => new SveltePanelRenderer(PANELS[name as PanelKind], contexts),
+      createComponent: ({ name }) => {
+        const component = PANELS[name as PanelKind];
+        // 保存済みの配置に、もう無い種類のタブ（以前の settings など）があれば、show() がその保存を捨てる
+        if (!component) throw new Error(`未知のタブ: ${name}`);
+        return new SveltePanelRenderer(component, contexts);
+      },
     });
     api = dock;
     const saveSoon = dock.onDidLayoutChange(() => {
@@ -49,7 +54,6 @@
       commands.register('panel.openDiff', open('diff')),
       commands.register('panel.openTerminal', open('terminal')),
       commands.register('panel.openBoard', open('board')),
-      commands.register('panel.openSettings', open('settings')),
       commands.register('layout.reset', () => {
         const preset = layoutConfig()?.default;
         if (preset && tasks.activeId) applyPreset(dock, preset, tasks.activeId);

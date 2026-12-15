@@ -30,7 +30,7 @@ impl Default for Keybindings {
     fn default() -> Self {
         let mut bindings = vec![
             bind("cmd+b", "panel.openBoard", None),
-            bind("cmd+,", "panel.openSettings", None),
+            bind("cmd+,", "settings.open", None),
             bind("cmd+t", "panel.openChat", None),
             bind("cmd+shift+t", "panel.openTerminal", None),
             bind("cmd+shift+d", "panel.openDiff", None),

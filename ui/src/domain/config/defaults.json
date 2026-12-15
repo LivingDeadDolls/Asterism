@@ -68,7 +68,7 @@
         "key": "cmd+b"
       },
       {
-        "command": "panel.openSettings",
+        "command": "settings.open",
         "key": "cmd+,"
       },
       {

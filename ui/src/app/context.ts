@@ -4,6 +4,7 @@ import type { CommandRegistry } from './commands';
 import type { ConfigStore } from './stores/config.svelte';
 import type { SessionStore } from './stores/sessions.svelte';
 import type { TaskStore } from './stores/tasks.svelte';
+import type { UiStore } from './stores/ui.svelte';
 
 /** 画面（features）が使ってよいものの一式。adapter は直接見せない。 */
 export interface AppContext {
@@ -12,6 +13,7 @@ export interface AppContext {
   tasks: TaskStore;
   sessions: SessionStore;
   commands: CommandRegistry;
+  ui: UiStore;
 }
 
 const KEY = Symbol('asterism-app');

@@ -2,7 +2,7 @@
 
 export type RuleAction = 'allow' | 'deny' | 'ask';
 export type AgentEvent = 'approval_requested' | 'turn_finished' | 'error' | 'any';
-export type PanelKind = 'chat' | 'diff' | 'terminal' | 'board' | 'settings';
+export type PanelKind = 'chat' | 'diff' | 'terminal' | 'board';
 export type Channel = 'system' | 'sound' | 'badge';
 
 /**

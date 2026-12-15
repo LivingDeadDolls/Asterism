@@ -48,6 +48,7 @@ export const SCRIPTS: Record<string, Step[]> = {
     { ...ask('execute', { command: 'rm -rf node_modules' }), onDenied: '削除が拒否されました。' },
     { error: '依存の入れ直しに失敗しました（rm -rf がグローバルの locked ルールで拒否されたため）' },
   ],
+  'side-chat': [{ say: 'サイドチャットです。本筋の作業を止めずに、ここで質問や調べものができます。' }],
   'stream-test': [
     { think: '描画の負荷を見るため、長い文章とツール呼び出しを流し続ける。' },
     {

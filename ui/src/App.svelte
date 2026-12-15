@@ -7,6 +7,7 @@
   import { ConfigStore } from './app/stores/config.svelte';
   import { SessionStore } from './app/stores/sessions.svelte';
   import { TaskStore } from './app/stores/tasks.svelte';
+  import { UiStore } from './app/stores/ui.svelte';
   import { applyAppearance } from './app/theme';
   import { configContextOf } from './domain/task';
   import Shell from './features/shell/Shell.svelte';
@@ -17,7 +18,8 @@
   const tasks = new TaskStore(ports.tasks);
   const sessions = new SessionStore(ports, () => config.snapshot?.config.timeline.max_events_in_memory ?? 500);
   const commands = new CommandRegistry();
-  provideApp({ ports, config, tasks, sessions, commands });
+  const ui = new UiStore();
+  provideApp({ ports, config, tasks, sessions, commands, ui });
 
   let ready = $state(false);
 
@@ -28,6 +30,7 @@
       ready = true;
     })();
     commands.registerPrefix('task.focus.', (n) => tasks.focusNth(Number(n)));
+    commands.register('settings.open', () => (ui.settingsOpen = true));
     commands.register('approval.allow', () => tasks.activeId && sessions.resolveOldest(tasks.activeId, true));
     commands.register('approval.deny', () => tasks.activeId && sessions.resolveOldest(tasks.activeId, false));
     return installKeybindings(

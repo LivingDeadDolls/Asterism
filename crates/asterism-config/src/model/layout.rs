@@ -10,7 +10,6 @@ pub enum PanelKind {
     Diff,
     Terminal,
     Board,
-    Settings,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]

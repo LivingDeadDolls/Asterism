@@ -5,7 +5,6 @@ export const PANEL_TITLES: Record<PanelKind, string> = {
   diff: '± Diff',
   terminal: '$ Terminal',
   board: '▦ Board',
-  settings: '⚙ Settings',
 };
 
 export interface PanelParams {

@@ -17,6 +17,12 @@ use serde_json::{Value, json};
 /// テストごとのソケット（macOS の長さの上限に収まる target/tmp の下）。
 fn sock(name: &str) -> PathBuf {
     let p = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("p-{name}.sock"));
+    // checkout の場所が深いとソケットのパスが macOS の上限（103 バイト）を超えるので、そのときは /tmp の下にする
+    let p = if p.as_os_str().len() > 100 {
+        PathBuf::from("/tmp").join(format!("asterism-protocol-test-{}-{name}.sock", std::process::id()))
+    } else {
+        p
+    };
     let _ = std::fs::remove_file(&p);
     p
 }

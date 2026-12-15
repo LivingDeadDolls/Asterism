@@ -1,8 +1,9 @@
+import type { RightView } from '../../domain/config/types.gen';
 import { moveItem } from '../../domain/reorder';
 import type { DialogRequest } from './dialog-request';
 
-/** 右パネルで切り替える表示。 */
-export type RightView = 'explorer' | 'scm' | 'sidechat' | 'subagents';
+/** 右パネルで切り替える表示（並びと出すものは設定 layout.right_panel.views）。 */
+export type { RightView };
 
 /** タスクを開いた直後に、そのタスクのタブとして開くターミナル（「ターミナルで起動」）。 */
 export interface PendingTerminal {
@@ -15,9 +16,10 @@ export class UiStore {
   /** 1 つのタスク専用の別ウィンドウか（サイドバーを出さない） */
   taskWindow = false;
   leftOpen = $state(true);
-  readonly defaultLeftWidth = 260;
-  /** サイドバーの幅（px）。境目のドラッグで変える */
-  leftWidth = $state(this.defaultLeftWidth);
+  /** サイドバーの幅の既定（px、設定 layout.sidebar.width）。App が設定から入れる */
+  defaultLeftWidth = $state(260);
+  /** 境目のドラッグで変えた幅（null なら既定のまま） */
+  private draggedWidth = $state<number | null>(null);
   rightOpen = $state(true);
   rightView = $state<RightView>('explorer');
   settingsOpen = $state(false);
@@ -31,8 +33,22 @@ export class UiStore {
   /** サイドバーでのプロジェクトの並び（リポジトリ名）。ここにないものは後ろに付く */
   repoOrder = $state<string[]>([]);
 
+  /** サイドバーの幅（px）。範囲は 180〜480 で固定 */
+  get leftWidth(): number {
+    return UiStore.clampWidth(this.draggedWidth ?? this.defaultLeftWidth);
+  }
+
   setLeftWidth(px: number) {
-    this.leftWidth = Math.round(Math.min(480, Math.max(180, px)));
+    this.draggedWidth = UiStore.clampWidth(px);
+  }
+
+  /** ドラッグで変えた幅をやめ、既定の幅に戻す */
+  resetLeftWidth() {
+    this.draggedWidth = null;
+  }
+
+  static clampWidth(px: number): number {
+    return Math.round(Math.min(480, Math.max(180, px)));
   }
 
   openSettings(category: string | null = null) {
@@ -55,8 +71,15 @@ export class UiStore {
 
   /** タスク一覧を閉じているプロジェクト（名前） */
   collapsedRepos = $state<string[]>([]);
-  /** 「対応済み」の中を開いているプロジェクト（名前）。初めは閉じておく */
-  doneOpenRepos = $state<string[]>([]);
+  /** 「対応済み」の区画を初めは閉じておくか（設定 layout.sidebar.done_collapsed）。App が設定から入れる */
+  doneCollapsedByDefault = $state(true);
+  /** 「対応済み」の区画を、初めの状態から開け閉めしたプロジェクト（名前） */
+  doneToggledRepos = $state<string[]>([]);
+
+  /** そのプロジェクトの「対応済み」の区画を開いているか */
+  doneOpen(repo: string): boolean {
+    return this.doneToggledRepos.includes(repo) === this.doneCollapsedByDefault;
+  }
   /** 開いている確認・入力のダイアログ（コマンドから開くので、出す場所は画面に 1 か所） */
   dialog = $state<DialogRequest | null>(null);
   /** file.open で Diff タブに出してほしいファイル（seq は同じファイルを続けて開いたときも反応させるため） */

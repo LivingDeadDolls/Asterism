@@ -74,6 +74,14 @@
     if (config.snapshot) applyAppearance(config.snapshot.config.appearance);
   });
 
+  // サイドバーの既定（設定 layout.sidebar）。ドラッグで変えた幅と、開け閉めした「対応済み」はそのまま
+  $effect(() => {
+    const sidebar = config.snapshot?.config.layout.sidebar;
+    if (!sidebar) return;
+    ui.defaultLeftWidth = sidebar.width;
+    ui.doneCollapsedByDefault = sidebar.done_collapsed;
+  });
+
   // 一覧にあるタスクのチャットを始める（起動時のものも、CLI や別ウィンドウで後から足されたものも）。
   // 「ターミナルで起動」で作ったタスクはチャットを始めない。1 つが壊れていても、ほかは始める
   $effect(() => {

@@ -95,3 +95,22 @@ fn rules_are_not_part_of_the_merged_config() {
     assert!(snap.config.approval.rules.is_empty());
     assert!(!snap.provenance.keys().any(|k| k.starts_with("approval.rules")));
 }
+
+#[test]
+fn menus_and_view_lists_replace_whole_and_drop_bad_elements() {
+    let snap = ConfigSnapshot::build(vec![layer(
+        Layer::Repo,
+        "[layout.right_panel]\nviews = ['scm', 'explorer']\n\
+         [[layout.menus.task_context]]\ncommand = 'task.openInNewWindow'\n\
+         [[layout.menus.task_context]]\ncommand = '-'\n\
+         [[layout.menus.task_context]]\nlabel = 'command が無い'\n\
+         [appearance]\ntask_card_meta = ['approval', 'pr']",
+    )]);
+    use asterism_config::model::{appearance::CardMeta, layout::RightView};
+    assert_eq!(snap.config.layout.right_panel.views, [RightView::Scm, RightView::Explorer]);
+    let commands: Vec<_> = snap.config.layout.menus.task_context.iter().map(|e| e.command.as_str()).collect();
+    assert_eq!(commands, ["task.openInNewWindow", "-"], "壊れた行だけ捨てる");
+    assert_eq!(snap.config.appearance.task_card_meta, [CardMeta::Approval], "知らない項目だけ捨てる");
+    assert_eq!(snap.config.layout.menus.tab_new.len(), 7, "書かなかったメニューは既定のまま");
+    assert_eq!(snap.config.layout.sidebar.width, 260);
+}

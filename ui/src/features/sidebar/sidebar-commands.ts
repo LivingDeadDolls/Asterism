@@ -62,7 +62,7 @@ export function registerSidebarCommands(app: AppContext): () => void {
       when: '!taskWindow',
       run: (a) => {
         const repo = repoOf(a);
-        if (repo) ui.doneOpenRepos = UiStore.toggle(ui.doneOpenRepos, repo.name);
+        if (repo) ui.doneToggledRepos = UiStore.toggle(ui.doneToggledRepos, repo.name);
       },
     }),
     commands.register({

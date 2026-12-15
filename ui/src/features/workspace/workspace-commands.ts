@@ -46,7 +46,7 @@ export function registerWorkspaceCommands(app: AppContext, dock: DockviewApi): (
         if (!tasks.activeId) return;
         const direction = (a.direction as 'within' | 'right' | 'below' | undefined) ?? 'within';
         const profile = (a.profile as string | undefined) ?? config.snapshot?.config.terminal.default_profile;
-        openAnotherPanel(dock, 'terminal', tasks.activeId, { group: group(a), direction, extra: { profile } });
+        openAnotherPanel(dock, 'terminal', tasks.activeId, { group: group(a), direction, extra: { profile }, titleTemplate: config.snapshot?.config.terminal.tab_title });
       },
     }),
     commands.register({

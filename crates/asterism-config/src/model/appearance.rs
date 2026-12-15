@@ -31,6 +31,18 @@ pub enum TitleOverflow {
     Slide,
 }
 
+/// タスクのカードの 2 行目に出す項目
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CardMeta {
+    /// 紐付いた Issue
+    Issue,
+    /// Issue に紐付いたブランチ
+    Branch,
+    /// 承認待ちの印
+    Approval,
+}
+
 /// 外観
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
@@ -51,6 +63,8 @@ pub struct Appearance {
     pub ui_zoom: f64,
     /// 長いタスク名の見せ方（サイドバー）
     pub task_title_overflow: TitleOverflow,
+    /// タスクのカードの 2 行目に出す項目と、その順。空なら 2 行目を出さない
+    pub task_card_meta: Vec<CardMeta>,
     /// CSS 変数の上書き。例: `{ "--background" = "#101418" }`
     pub colors: BTreeMap<String, String>,
     /// 追加で読み込むユーザー CSS のパス
@@ -69,6 +83,7 @@ impl Default for Appearance {
             font_size: 13,
             ui_zoom: 1.0,
             task_title_overflow: TitleOverflow::Ellipsis,
+            task_card_meta: vec![CardMeta::Issue, CardMeta::Branch, CardMeta::Approval],
             colors: BTreeMap::new(),
             custom_css: None,
         }

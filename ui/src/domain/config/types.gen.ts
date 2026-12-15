@@ -1,8 +1,16 @@
 // 自動生成: ui/scripts/gen-config-types.mjs（手で編集しない）
 
+/**
+ * タスクのカードの 2 行目に出す項目
+ */
+export type CardMeta = 'issue' | 'branch' | 'approval';
 export type RuleAction = 'allow' | 'deny' | 'ask';
 export type AgentEvent = 'approval_requested' | 'turn_finished' | 'error' | 'any';
 export type PanelKind = 'chat' | 'diff' | 'terminal';
+/**
+ * 右パネルのビュー
+ */
+export type RightView = 'explorer' | 'scm' | 'sidechat' | 'subagents';
 export type Channel = 'system' | 'sound' | 'badge';
 
 /**
@@ -118,6 +126,10 @@ export interface Appearance {
    * UI のフォント
    */
   font_ui?: string;
+  /**
+   * タスクのカードの 2 行目に出す項目と、その順。空なら 2 行目を出さない
+   */
+  task_card_meta?: CardMeta[];
   /**
    * 長いタスク名の見せ方（サイドバー）
    */
@@ -260,6 +272,7 @@ export interface Keybinding {
  */
 export interface Layout {
   default?: LayoutPreset;
+  menus?: Menus;
   /**
    * 名前付きのレイアウト。コマンド `layout.apply`（引数 `{ name = "<名前>" }`）で適用する
    */
@@ -270,6 +283,8 @@ export interface Layout {
    * タスクごとに最後のレイアウトを覚える
    */
   remember_per_task?: boolean;
+  right_panel?: RightPanel;
+  sidebar?: Sidebar;
 }
 /**
  * 新しいタスクの初期レイアウト
@@ -293,6 +308,50 @@ export interface LayoutPreset {
   side_ratio?: number;
 }
 /**
+ * メニューの中身。項目はコマンド ID で書く
+ */
+export interface Menus {
+  /**
+   * タブ列の ⌄（新規作成）。引数 `group` はそのタブ列で埋まる
+   */
+  tab_new?: MenuEntry[];
+  /**
+   * タスクのカードの右クリック。引数 `task` と when 式の文脈は、そのカードのタスクになる
+   */
+  task_context?: MenuEntry[];
+}
+/**
+ * メニューの 1 行。`command = "-"` は区切り線
+ */
+export interface MenuEntry {
+  /**
+   * コマンドに渡す引数。例: `{ direction = "right" }`
+   */
+  args?: {
+    [k: string]: unknown;
+  };
+  /**
+   * 実行するコマンド ID（例: `"terminal.new"`）。`"-"` は区切り線
+   */
+  command: string;
+  /**
+   * この引数の選べる値ごとの行を、横に開くメニューにする（例: `"profile"`）
+   */
+  expand?: string | null;
+  /**
+   * アイコンの名前（例: `"terminal"`）。知らない名前なら出さない
+   */
+  icon?: string | null;
+  /**
+   * 出す名前。省略するとコマンドの名前
+   */
+  label?: string | null;
+  /**
+   * 出す条件（when 式）。成り立たないときは行を出さない
+   */
+  when?: string | null;
+}
+/**
  * タスクを開いたときの初期レイアウト
  */
 export interface LayoutPreset1 {
@@ -312,6 +371,28 @@ export interface LayoutPreset1 {
    * 分割した側の大きさ（全体に対する割合）
    */
   side_ratio?: number;
+}
+/**
+ * 右パネル
+ */
+export interface RightPanel {
+  /**
+   * 上に並べるビューと、その順。書かなかったビューは出さない
+   */
+  views?: RightView[];
+}
+/**
+ * サイドバー（タスクの一覧）
+ */
+export interface Sidebar {
+  /**
+   * プロジェクトの「対応済み」の区画を初めは閉じておく
+   */
+  done_collapsed?: boolean;
+  /**
+   * 幅の既定（px）。境目をつかんで 180〜480 の間で変えられ、ダブルクリックでこの幅に戻る
+   */
+  width?: number;
 }
 /**
  * 通知
@@ -385,6 +466,10 @@ export interface Terminal {
    * 保持する行数
    */
   scrollback?: number;
+  /**
+   * 新しく開くタブの名前。`{command}` は起動するコマンド名（無ければプロファイル名）、`{profile}` はプロファイル名
+   */
+  tab_title?: string;
 }
 /**
  * 新しいターミナルで起動するもの（タブ列の ⌄ →「新しいターミナル」で選ぶ）

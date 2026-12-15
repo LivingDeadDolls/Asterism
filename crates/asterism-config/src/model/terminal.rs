@@ -38,6 +38,8 @@ pub struct Terminal {
     /// 保持する行数
     pub scrollback: u32,
     pub copy_on_select: bool,
+    /// 新しく開くタブの名前。`{command}` は起動するコマンド名（無ければプロファイル名）、`{profile}` はプロファイル名
+    pub tab_title: String,
 }
 
 fn shell(command: &str, args: &[&str]) -> TerminalProfile {
@@ -59,6 +61,7 @@ impl Default for Terminal {
             cursor_blink: true,
             scrollback: 5000,
             copy_on_select: false,
+            tab_title: "{command}".into(),
         }
     }
 }

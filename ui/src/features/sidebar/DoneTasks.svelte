@@ -4,11 +4,11 @@
   import type { Task } from '../../domain/task';
   import TaskRow from './TaskRow.svelte';
 
-  /** プロジェクトのタスク一覧の一番下の「対応済み（件数）」。初めは閉じておき、押すと中のタスクを出す */
+  /** プロジェクトのタスク一覧の一番下の「対応済み（件数）」。初めに閉じておくかは設定 layout.sidebar.done_collapsed。押すと開け閉めする */
   let { project, tasks, forceOpen }: { project: string; tasks: Task[]; forceOpen: boolean } = $props();
   const { ui, commands } = useApp();
 
-  const open = $derived(ui.doneOpenRepos.includes(project));
+  const open = $derived(ui.doneOpen(project));
   const shown = $derived(open || forceOpen);
 </script>
 

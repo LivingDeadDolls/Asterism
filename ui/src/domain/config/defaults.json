@@ -62,6 +62,11 @@
     "font_mono": "'SF Mono', Menlo, monospace",
     "font_size": 13,
     "font_ui": "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', sans-serif",
+    "task_card_meta": [
+      "issue",
+      "branch",
+      "approval"
+    ],
     "task_title_overflow": "ellipsis",
     "theme": "system",
     "ui_zoom": 1.0
@@ -215,6 +220,73 @@
       ],
       "side_ratio": 0.4
     },
+    "menus": {
+      "tab_new": [
+        {
+          "command": "terminal.new",
+          "expand": "profile",
+          "icon": "terminal",
+          "label": "新しいターミナル"
+        },
+        {
+          "args": {
+            "direction": "right"
+          },
+          "command": "terminal.new",
+          "icon": "split-right",
+          "label": "ターミナルを右に分割"
+        },
+        {
+          "args": {
+            "direction": "below"
+          },
+          "command": "terminal.new",
+          "icon": "split-down",
+          "label": "ターミナルを下に分割"
+        },
+        {
+          "command": "-"
+        },
+        {
+          "command": "panel.openDiff",
+          "icon": "diff",
+          "label": "Diff"
+        },
+        {
+          "command": "-"
+        },
+        {
+          "args": {
+            "category": "terminal"
+          },
+          "command": "settings.open",
+          "icon": "gear",
+          "label": "ターミナルの設定..."
+        }
+      ],
+      "task_context": [
+        {
+          "command": "task.openInNewWindow",
+          "icon": "new-window",
+          "label": "新しいウィンドウで開く"
+        },
+        {
+          "command": "-"
+        },
+        {
+          "command": "task.confirmDone",
+          "icon": "check",
+          "label": "対応済みにする",
+          "when": "!taskDone"
+        },
+        {
+          "command": "task.reopen",
+          "icon": "undo",
+          "label": "元に戻す",
+          "when": "taskDone"
+        }
+      ]
+    },
     "presets": {
       "focus": {
         "direction": "right",
@@ -235,7 +307,19 @@
         "side_ratio": 0.4
       }
     },
-    "remember_per_task": true
+    "remember_per_task": true,
+    "right_panel": {
+      "views": [
+        "explorer",
+        "scm",
+        "sidechat",
+        "subagents"
+      ]
+    },
+    "sidebar": {
+      "done_collapsed": true,
+      "width": 260
+    }
   },
   "notifications": {
     "enabled": true,
@@ -284,7 +368,8 @@
         "command": "/bin/zsh"
       }
     },
-    "scrollback": 5000
+    "scrollback": 5000,
+    "tab_title": "{command}"
   },
   "timeline": {
     "max_events_in_memory": 500,

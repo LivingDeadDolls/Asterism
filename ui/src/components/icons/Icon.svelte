@@ -1,33 +1,37 @@
 <script lang="ts" module>
-  export type IconName =
-    | 'chat'
-    | 'diff'
-    | 'terminal'
-    | 'files'
-    | 'git'
-    | 'agents'
-    | 'gear'
-    | 'sidebar-left'
-    | 'sidebar-right'
-    | 'plus'
-    | 'chevron-down'
-    | 'more'
-    | 'warning'
-    | 'bot'
-    | 'split-right'
-    | 'split-down'
-    | 'issue'
-    | 'folder'
-    | 'folder-plus'
-    | 'trash'
-    | 'check'
-    | 'undo'
-    | 'close'
-    | 'eye'
-    | 'tree'
-    | 'computer'
-    | 'chevron-right'
-    | 'new-window';
+  export const ICON_NAMES = [
+    'chat',
+    'diff',
+    'terminal',
+    'files',
+    'git',
+    'agents',
+    'gear',
+    'sidebar-left',
+    'sidebar-right',
+    'plus',
+    'chevron-down',
+    'more',
+    'warning',
+    'bot',
+    'split-right',
+    'split-down',
+    'issue',
+    'folder',
+    'folder-plus',
+    'trash',
+    'check',
+    'undo',
+    'close',
+    'eye',
+    'tree',
+    'computer',
+    'chevron-right',
+    'new-window',
+  ] as const;
+  export type IconName = (typeof ICON_NAMES)[number];
+  /** 設定に書いた名前（文字列）が知っているアイコンなら、その名前 */
+  export const iconName = (name: string | undefined): IconName | undefined => (ICON_NAMES as readonly string[]).includes(name ?? "") ? (name as IconName) : undefined;
 </script>
 
 <script lang="ts">

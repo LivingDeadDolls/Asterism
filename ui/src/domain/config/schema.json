@@ -206,6 +206,18 @@
           "description": "UI のフォント",
           "type": "string"
         },
+        "task_card_meta": {
+          "default": [
+            "issue",
+            "branch",
+            "approval"
+          ],
+          "description": "タスクのカードの 2 行目に出す項目と、その順。空なら 2 行目を出さない",
+          "items": {
+            "$ref": "#/$defs/CardMeta"
+          },
+          "type": "array"
+        },
         "task_title_overflow": {
           "$ref": "#/$defs/TitleOverflow",
           "default": "ellipsis",
@@ -312,6 +324,26 @@
         "action"
       ],
       "type": "object"
+    },
+    "CardMeta": {
+      "description": "タスクのカードの 2 行目に出す項目",
+      "oneOf": [
+        {
+          "const": "issue",
+          "description": "紐付いた Issue",
+          "type": "string"
+        },
+        {
+          "const": "branch",
+          "description": "Issue に紐付いたブランチ",
+          "type": "string"
+        },
+        {
+          "const": "approval",
+          "description": "承認待ちの印",
+          "type": "string"
+        }
+      ]
     },
     "Channel": {
       "enum": [
@@ -640,6 +672,76 @@
           },
           "description": "新しいタスクの初期レイアウト"
         },
+        "menus": {
+          "$ref": "#/$defs/Menus",
+          "default": {
+            "tab_new": [
+              {
+                "command": "terminal.new",
+                "expand": "profile",
+                "icon": "terminal",
+                "label": "新しいターミナル"
+              },
+              {
+                "args": {
+                  "direction": "right"
+                },
+                "command": "terminal.new",
+                "icon": "split-right",
+                "label": "ターミナルを右に分割"
+              },
+              {
+                "args": {
+                  "direction": "below"
+                },
+                "command": "terminal.new",
+                "icon": "split-down",
+                "label": "ターミナルを下に分割"
+              },
+              {
+                "command": "-"
+              },
+              {
+                "command": "panel.openDiff",
+                "icon": "diff",
+                "label": "Diff"
+              },
+              {
+                "command": "-"
+              },
+              {
+                "args": {
+                  "category": "terminal"
+                },
+                "command": "settings.open",
+                "icon": "gear",
+                "label": "ターミナルの設定..."
+              }
+            ],
+            "task_context": [
+              {
+                "command": "task.openInNewWindow",
+                "icon": "new-window",
+                "label": "新しいウィンドウで開く"
+              },
+              {
+                "command": "-"
+              },
+              {
+                "command": "task.confirmDone",
+                "icon": "check",
+                "label": "対応済みにする",
+                "when": "!taskDone"
+              },
+              {
+                "command": "task.reopen",
+                "icon": "undo",
+                "label": "元に戻す",
+                "when": "taskDone"
+              }
+            ]
+          }
+        },
         "presets": {
           "additionalProperties": {
             "$ref": "#/$defs/LayoutPreset"
@@ -671,6 +773,24 @@
           "default": true,
           "description": "タスクごとに最後のレイアウトを覚える",
           "type": "boolean"
+        },
+        "right_panel": {
+          "$ref": "#/$defs/RightPanel",
+          "default": {
+            "views": [
+              "explorer",
+              "scm",
+              "sidechat",
+              "subagents"
+            ]
+          }
+        },
+        "sidebar": {
+          "$ref": "#/$defs/Sidebar",
+          "default": {
+            "done_collapsed": true,
+            "width": 260
+          }
         }
       },
       "type": "object"
@@ -710,6 +830,137 @@
           "description": "分割した側の大きさ（全体に対する割合）",
           "format": "double",
           "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "MenuEntry": {
+      "additionalProperties": false,
+      "description": "メニューの 1 行。`command = \"-\"` は区切り線",
+      "properties": {
+        "args": {
+          "description": "コマンドに渡す引数。例: `{ direction = \"right\" }`"
+        },
+        "command": {
+          "description": "実行するコマンド ID（例: `\"terminal.new\"`）。`\"-\"` は区切り線",
+          "type": "string"
+        },
+        "expand": {
+          "description": "この引数の選べる値ごとの行を、横に開くメニューにする（例: `\"profile\"`）",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "icon": {
+          "description": "アイコンの名前（例: `\"terminal\"`）。知らない名前なら出さない",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "description": "出す名前。省略するとコマンドの名前",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "when": {
+          "description": "出す条件（when 式）。成り立たないときは行を出さない",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "command"
+      ],
+      "type": "object"
+    },
+    "Menus": {
+      "additionalProperties": false,
+      "description": "メニューの中身。項目はコマンド ID で書く",
+      "properties": {
+        "tab_new": {
+          "default": [
+            {
+              "command": "terminal.new",
+              "expand": "profile",
+              "icon": "terminal",
+              "label": "新しいターミナル"
+            },
+            {
+              "args": {
+                "direction": "right"
+              },
+              "command": "terminal.new",
+              "icon": "split-right",
+              "label": "ターミナルを右に分割"
+            },
+            {
+              "args": {
+                "direction": "below"
+              },
+              "command": "terminal.new",
+              "icon": "split-down",
+              "label": "ターミナルを下に分割"
+            },
+            {
+              "command": "-"
+            },
+            {
+              "command": "panel.openDiff",
+              "icon": "diff",
+              "label": "Diff"
+            },
+            {
+              "command": "-"
+            },
+            {
+              "args": {
+                "category": "terminal"
+              },
+              "command": "settings.open",
+              "icon": "gear",
+              "label": "ターミナルの設定..."
+            }
+          ],
+          "description": "タブ列の ⌄（新規作成）。引数 `group` はそのタブ列で埋まる",
+          "items": {
+            "$ref": "#/$defs/MenuEntry"
+          },
+          "type": "array"
+        },
+        "task_context": {
+          "default": [
+            {
+              "command": "task.openInNewWindow",
+              "icon": "new-window",
+              "label": "新しいウィンドウで開く"
+            },
+            {
+              "command": "-"
+            },
+            {
+              "command": "task.confirmDone",
+              "icon": "check",
+              "label": "対応済みにする",
+              "when": "!taskDone"
+            },
+            {
+              "command": "task.reopen",
+              "icon": "undo",
+              "label": "元に戻す",
+              "when": "taskDone"
+            }
+          ],
+          "description": "タスクのカードの右クリック。引数 `task` と when 式の文脈は、そのカードのタスクになる",
+          "items": {
+            "$ref": "#/$defs/MenuEntry"
+          },
+          "type": "array"
         }
       },
       "type": "object"
@@ -812,6 +1063,36 @@
       },
       "type": "object"
     },
+    "RightPanel": {
+      "additionalProperties": false,
+      "description": "右パネル",
+      "properties": {
+        "views": {
+          "default": [
+            "explorer",
+            "scm",
+            "sidechat",
+            "subagents"
+          ],
+          "description": "上に並べるビューと、その順。書かなかったビューは出さない",
+          "items": {
+            "$ref": "#/$defs/RightView"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "RightView": {
+      "description": "右パネルのビュー",
+      "enum": [
+        "explorer",
+        "scm",
+        "sidechat",
+        "subagents"
+      ],
+      "type": "string"
+    },
     "RuleAction": {
       "enum": [
         "allow",
@@ -847,6 +1128,26 @@
             "type": "string"
           },
           "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "Sidebar": {
+      "additionalProperties": false,
+      "description": "サイドバー（タスクの一覧）",
+      "properties": {
+        "done_collapsed": {
+          "default": true,
+          "description": "プロジェクトの「対応済み」の区画を初めは閉じておく",
+          "type": "boolean"
+        },
+        "width": {
+          "default": 260,
+          "description": "幅の既定（px）。境目をつかんで 180〜480 の間で変えられ、ダブルクリックでこの幅に戻る",
+          "format": "uint16",
+          "maximum": 480,
+          "minimum": 180,
+          "type": "integer"
         }
       },
       "type": "object"
@@ -929,6 +1230,11 @@
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
+        },
+        "tab_title": {
+          "default": "{command}",
+          "description": "新しく開くタブの名前。`{command}` は起動するコマンド名（無ければプロファイル名）、`{profile}` はプロファイル名",
+          "type": "string"
         }
       },
       "type": "object"
@@ -1140,6 +1446,11 @@
         "font_mono": "'SF Mono', Menlo, monospace",
         "font_size": 13,
         "font_ui": "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', sans-serif",
+        "task_card_meta": [
+          "issue",
+          "branch",
+          "approval"
+        ],
         "task_title_overflow": "ellipsis",
         "theme": "system",
         "ui_zoom": 1.0
@@ -1308,6 +1619,73 @@
           ],
           "side_ratio": 0.4
         },
+        "menus": {
+          "tab_new": [
+            {
+              "command": "terminal.new",
+              "expand": "profile",
+              "icon": "terminal",
+              "label": "新しいターミナル"
+            },
+            {
+              "args": {
+                "direction": "right"
+              },
+              "command": "terminal.new",
+              "icon": "split-right",
+              "label": "ターミナルを右に分割"
+            },
+            {
+              "args": {
+                "direction": "below"
+              },
+              "command": "terminal.new",
+              "icon": "split-down",
+              "label": "ターミナルを下に分割"
+            },
+            {
+              "command": "-"
+            },
+            {
+              "command": "panel.openDiff",
+              "icon": "diff",
+              "label": "Diff"
+            },
+            {
+              "command": "-"
+            },
+            {
+              "args": {
+                "category": "terminal"
+              },
+              "command": "settings.open",
+              "icon": "gear",
+              "label": "ターミナルの設定..."
+            }
+          ],
+          "task_context": [
+            {
+              "command": "task.openInNewWindow",
+              "icon": "new-window",
+              "label": "新しいウィンドウで開く"
+            },
+            {
+              "command": "-"
+            },
+            {
+              "command": "task.confirmDone",
+              "icon": "check",
+              "label": "対応済みにする",
+              "when": "!taskDone"
+            },
+            {
+              "command": "task.reopen",
+              "icon": "undo",
+              "label": "元に戻す",
+              "when": "taskDone"
+            }
+          ]
+        },
         "presets": {
           "focus": {
             "direction": "right",
@@ -1328,7 +1706,19 @@
             "side_ratio": 0.4
           }
         },
-        "remember_per_task": true
+        "remember_per_task": true,
+        "right_panel": {
+          "views": [
+            "explorer",
+            "scm",
+            "sidechat",
+            "subagents"
+          ]
+        },
+        "sidebar": {
+          "done_collapsed": true,
+          "width": 260
+        }
       }
     },
     "notifications": {
@@ -1386,7 +1776,8 @@
             "command": "/bin/zsh"
           }
         },
-        "scrollback": 5000
+        "scrollback": 5000,
+        "tab_title": "{command}"
       }
     },
     "timeline": {

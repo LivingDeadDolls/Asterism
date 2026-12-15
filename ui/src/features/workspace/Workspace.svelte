@@ -104,7 +104,7 @@
     if (!api || !pending || tasks.activeId !== pending.taskId) return;
     untrack(() => {
       ui.pendingTerminal = null;
-      openAnotherPanel(api!, 'terminal', pending.taskId, { extra: { command: pending.command } });
+      openAnotherPanel(api!, 'terminal', pending.taskId, { extra: { command: pending.command }, titleTemplate: config.snapshot?.config.terminal.tab_title });
     });
   });
 </script>

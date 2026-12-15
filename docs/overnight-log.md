@@ -45,6 +45,11 @@
 - **K6. 引数の検証は、受け取る crate が型つきの struct に serde で読むこと（`deny_unknown_fields`）にした。** JSON Schema は schemars で出すが、説明（パレット・CLI・プラグイン向け）にだけ使う。
   - 別の案: `jsonschema` crate でスキーマに対して検証する（依存が大きい）。
 
+- **K7. slug は画面が作って `task.add` の `slug` で渡し、重なりの解消だけを core（asterism-task）で行う。** Rust 側の `slugify`（CLI から slug なしで足したときに使う）は NFKC をかけない。
+  - 理由: NFKC のために依存（`unicode-normalization`）を足すほどではない。画面からの経路は TS の slugify（NFKC あり）を使うので、差が出るのは CLI で全角英数だけの名前を付けたときだけ（`task` になる）。
+  - 渡された slug は英小文字・数字・`-` だけを許す（`/` や `@repo` で ID が衝突しないように）。
+  - 別の案: `unicode-normalization` を足して Rust でも NFKC をかける。
+
 ## 朝に直してほしい文書の箇所
 
 - DESIGN.md §5「実装は `asterism-domain/src/approval/evaluate.rs` の純粋関数」→ 今は `crates/asterism-approval/src/evaluate.rs`。DESIGN の文面は決定を含むので書き換えていない。

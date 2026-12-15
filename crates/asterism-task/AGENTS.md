@@ -15,4 +15,4 @@
 
 - この crate の中。コマンドを足したら `specs` と `run` の両方に足す（テストが、すべての説明が実行できることを確かめる）
 - 片付け（ワークツリーの削除）はこの crate の仕事ではない。`TaskMarkedDone` に `Cleanup` を載せるだけ
-- slug の規則は `ui/src/domain/slug.ts` と同じにする
+- 画面は自分で作った slug（NFKC をかけたもの、`issue-N` など）を `task.add` の `slug` で渡し、重なりの解消だけをここで行う。引数の無いときの `slugify` は TS とほぼ同じだが NFKC をかけない（全角英数だけの名前は `task` になる。docs/overnight-log.md の K7）

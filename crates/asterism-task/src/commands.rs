@@ -18,6 +18,14 @@ pub struct AddArgs {
     pub project: String,
     /// タスク名
     pub title: String,
+    /// ID の後半（英小文字・数字・`-`）。重なれば番号を付ける。省略するとタスク名から作る
+    #[serde(default)]
+    pub slug: Option<String>,
+}
+
+/// slug に使えるのは英小文字・数字・`-` だけ（`/` や `@` は ID の区切りやリポジトリの作業場所と衝突する）。
+fn valid_slug(s: &str) -> bool {
+    !s.is_empty() && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
 /// 対象のタスクを 1 つ取るコマンドの引数（画面から呼ぶときは省くと今開いているタスク）。
@@ -95,7 +103,13 @@ pub fn run(board: &mut TaskBoard, id: &str, args: Value) -> Result<(Value, Vec<E
         }
         "task.add" => {
             let a: AddArgs = parse(args)?;
-            let (task, e) = board.add(&a.project, &a.title);
+            if let Some(s) = a.slug.as_deref().filter(|s| !valid_slug(s)) {
+                return Err(CommandError::new(
+                    ErrorCode::InvalidArgs,
+                    format!("slug `{s}` には英小文字・数字・- だけを使う"),
+                ));
+            }
+            let (task, e) = board.add(&a.project, &a.title, a.slug.as_deref());
             Ok((json!(task), vec![e]))
         }
         "task.markDone" => {
@@ -156,6 +170,18 @@ mod tests {
         );
         let (list, _) = run(&mut b, "task.list", Value::Null).unwrap();
         assert_eq!(list[0]["done"], true);
+    }
+
+    #[test]
+    fn add_takes_a_checked_slug_and_core_resolves_clashes() {
+        let mut b = TaskBoard::default();
+        let add =
+            |b: &mut TaskBoard, slug: &str| run(b, "task.add", json!({"project": "web", "title": "x", "slug": slug}));
+        assert_eq!(add(&mut b, "issue-142").unwrap().0["id"], "web/issue-142");
+        assert_eq!(add(&mut b, "issue-142").unwrap().0["id"], "web/issue-142-2");
+        for bad in ["a/b", "@repo", "API", ""] {
+            assert_eq!(add(&mut b, bad).unwrap_err().code, ErrorCode::InvalidArgs, "{bad}");
+        }
     }
 
     #[test]

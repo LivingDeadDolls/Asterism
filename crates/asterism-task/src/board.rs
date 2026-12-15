@@ -49,10 +49,11 @@ impl TaskBoard {
     }
 
     /// プロジェクトに新しいタスクを足す。ID は `<プロジェクト>/<slug>`。
-    pub fn add(&mut self, project: &str, title: &str) -> (TaskSummary, Event) {
+    /// `slug` を渡せばそれを元にする（重なれば番号を付ける）。渡さなければタスク名から作る。
+    pub fn add(&mut self, project: &str, title: &str, slug: Option<&str>) -> (TaskSummary, Event) {
         let prefix = format!("{project}/");
         let taken: Vec<&str> = self.tasks.iter().filter_map(|t| t.id.as_str().strip_prefix(&prefix)).collect();
-        let base = slugify(title);
+        let base = slug.map_or_else(|| slugify(title), str::to_string);
         let slug = unique_slug(if base.is_empty() { "task" } else { &base }, &taken);
         let task =
             TaskSummary { id: TaskId(format!("{project}/{slug}")), project: project.into(), title: title.into() };
@@ -113,10 +114,10 @@ mod tests {
     #[test]
     fn add_makes_a_unique_slug_per_project() {
         let mut b = TaskBoard::default();
-        assert_eq!(b.add("web", "Fix login").0.id.0, "web/fix-login");
-        assert_eq!(b.add("web", "Fix login").0.id.0, "web/fix-login-2");
-        assert_eq!(b.add("cli", "Fix login").0.id.0, "cli/fix-login");
-        assert_eq!(b.add("web", "日本語だけ").0.id.0, "web/task");
+        assert_eq!(b.add("web", "Fix login", None).0.id.0, "web/fix-login");
+        assert_eq!(b.add("web", "Fix login", None).0.id.0, "web/fix-login-2");
+        assert_eq!(b.add("cli", "Fix login", None).0.id.0, "cli/fix-login");
+        assert_eq!(b.add("web", "日本語だけ", None).0.id.0, "web/task");
     }
 
     #[test]

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import 'virtual:dockview.css';
   import { createDockview, type DockviewApi } from 'dockview-core';
   import { getAllContexts, onMount, untrack } from 'svelte';
   import { useApp } from '../../app/context';

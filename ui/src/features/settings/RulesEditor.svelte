@@ -26,9 +26,9 @@
     <h3 class="font-mono text-xs">approval.rules</h3>
     <span class="text-[11px] text-muted">上から順に評価し、最初に一致したものを使う。編集できるのは選んだ階層（{layer}）の行だけ</span>
   </div>
-  <table class="w-full table-fixed text-left">
+  <div class="overflow-x-auto"><table class="w-full min-w-[560px] text-left">
     <thead class="text-[11px] text-muted">
-      <tr><th class="w-20">agent</th><th class="w-24">kind</th><th>command</th><th class="w-40">paths</th><th class="w-20">action</th><th class="w-12">locked</th><th class="w-6"></th></tr>
+      <tr><th>agent</th><th>kind</th><th class="w-[40%]">command</th><th class="w-[25%]">paths</th><th>action</th><th>locked</th><th></th></tr>
     </thead>
     <tbody>
       {#each ordered as r (`${r.layer}-${r.index}`)}
@@ -42,7 +42,7 @@
         <tr><td colspan="7" class="pb-1"><LayerBadge layer={r.layer} /> <span class="text-[10px] text-muted">#{r.index + 1}</span></td></tr>
       {/each}
     </tbody>
-  </table>
+  </table></div>
   <button class="mt-2 rounded border border-line px-2 py-1 text-xs" {disabled} onclick={add}>＋ {layer} にルールを追加</button>
   <p class="mt-1 text-[11px] text-muted">allow はシェルの制御記号（&amp;&amp; ; | $( &gt; など）を含むコマンドには一致しません。</p>
   <RuleTester />

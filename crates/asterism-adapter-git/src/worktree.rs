@@ -75,6 +75,38 @@ impl Git for GitCli {
     }
 
     fn setup(&self, root: &Path, path: &Path, setup: &Setup) -> SetupReport {
-        run_setup(root, path, setup)
+        let mut report = run_setup(root, path, setup);
+        // コピーとリンクしたものは、git に無視させる（「全部コミット」で拾わないように。`node_modules/` は symlink に当たらない）
+        let made: Vec<&String> = report.copied.iter().chain(&report.linked).collect();
+        if !made.is_empty()
+            && let Err(e) = self.exclude(path, &made)
+            && report.error.is_none()
+        {
+            report.error = Some(format!("コピー・リンクしたものを git に無視させられません: {e}"));
+        }
+        report
+    }
+}
+
+impl GitCli {
+    /// リポジトリの `info/exclude`（コミットしない、手元だけの無視の一覧。ワークツリーで共有）に、まだ無ければ足す。
+    fn exclude(&self, worktree: &Path, rels: &[&String]) -> Result<(), String> {
+        let file = self.run(worktree, &["rev-parse", "--path-format=absolute", "--git-path", "info/exclude"])?;
+        let file = Path::new(&file);
+        let old = std::fs::read_to_string(file).unwrap_or_default();
+        let lines: Vec<String> = rels
+            .iter()
+            .map(|r| format!("/{}", r.trim_start_matches("./")))
+            .filter(|l| !old.lines().any(|o| o == l))
+            .collect();
+        if lines.is_empty() {
+            return Ok(());
+        }
+        if let Some(dir) = file.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        }
+        let sep = if old.is_empty() || old.ends_with('\n') { "" } else { "\n" };
+        let text = format!("{old}{sep}# Asterism の worktree.setup がコピー・リンクしたもの\n{}\n", lines.join("\n"));
+        std::fs::write(file, text).map_err(|e| e.to_string())
     }
 }

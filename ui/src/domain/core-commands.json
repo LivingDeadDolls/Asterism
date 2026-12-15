@@ -1,5 +1,61 @@
 [
   {
+    "id": "layout.forget",
+    "title": "保存したタブの配置を消す（初期配置に戻す）",
+    "args": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`layout.forget` の引数。",
+      "properties": {
+        "key": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "title": "KeyArgs",
+      "type": "object"
+    },
+    "hidden": true
+  },
+  {
+    "id": "layout.list",
+    "title": "保存したタブの配置の一覧",
+    "args": {
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "hidden": true
+  },
+  {
+    "id": "layout.save",
+    "title": "タブの配置を保存する",
+    "args": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`layout.save` の引数。",
+      "properties": {
+        "key": {
+          "description": "作業場所の ID（タスクの ID、またはプロジェクトの `<名前>/@repo`）",
+          "type": "string"
+        },
+        "layout": {
+          "additionalProperties": true,
+          "description": "画面のタブの配置（JSON のオブジェクト）",
+          "type": "object"
+        }
+      },
+      "required": [
+        "key",
+        "layout"
+      ],
+      "title": "SaveArgs",
+      "type": "object"
+    },
+    "hidden": true
+  },
+  {
     "id": "project.add",
     "title": "プロジェクトを足す（フォルダを指定）",
     "args": {

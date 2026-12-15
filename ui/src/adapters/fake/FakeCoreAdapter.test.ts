@@ -19,6 +19,9 @@ test('Rust が書き出した core のコマンドを、偽の core がすべて
     'project.add': { root: '/w/q' },
     'project.list': {},
     'project.remove': { project: 'q' },
+    'layout.list': {},
+    'layout.save': { key: 'p/a', layout: { grid: 1 } },
+    'layout.forget': { key: 'p/a' },
   };
   for (const spec of await core.commands()) {
     assert.ok(args[spec.id], `${spec.id} の試し方をこのテストに足す`);

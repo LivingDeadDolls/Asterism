@@ -1,4 +1,5 @@
 import { AskAlwaysApprovalAdapter } from '../adapters/browser/AskAlwaysApprovalAdapter';
+import { CoreLayoutAdapter } from '../adapters/core/CoreLayoutAdapter';
 import { CoreProjectAdapter } from '../adapters/core/CoreProjectAdapter';
 import { StaticConfigAdapter } from '../adapters/browser/StaticConfigAdapter';
 import { NoFolderPickerAdapter } from '../adapters/browser/NoFolderPickerAdapter';
@@ -48,7 +49,8 @@ export function createPorts(): Ports {
     agent: new FakeAgentAdapter(),
     diff: new FakeDiffAdapter(),
     terminal: new EchoTerminalAdapter(),
-    layoutState: new LocalStorageLayoutAdapter(),
+    // アプリでは core に保存する（再起動しても残る）。ブラウザは今までどおり localStorage
+    layoutState: tauri ? new CoreLayoutAdapter(core, localStorage) : new LocalStorageLayoutAdapter(),
     repoIcon: tauri ? new TauriRepoIconAdapter() : new NoRepoIconAdapter(),
     files: new FakeFileTreeAdapter(),
     scm: new FakeScmAdapter(),

@@ -14,6 +14,7 @@ export class FakeCoreAdapter implements CorePort {
   private done = new Set<string>();
   private meta = new Map<string, Record<string, unknown>>();
   private projects: { name: string; root: string; removed: boolean }[] = [];
+  private layouts = new Map<string, unknown>();
   private listeners = new Set<(e: CoreEvent) => void>();
 
   async commands(): Promise<CommandInfo[]> {
@@ -84,6 +85,16 @@ export class FakeCoreAdapter implements CorePort {
         events.push({ type: 'taskOrderChanged', order: this.tasks.map((t) => t.id) });
         return null;
       }
+      // タブの配置（Rust の layout_commands と同じ。中身は見ない。イベントは出さない）
+      case 'layout.list':
+        return Object.fromEntries(this.layouts);
+      case 'layout.save':
+        if (!a.layout || typeof a.layout !== 'object' || Array.isArray(a.layout)) throw new Error('layout はオブジェクトで渡す');
+        this.layouts.set(String(a.key), a.layout);
+        return null;
+      case 'layout.forget':
+        this.layouts.delete(String(a.key));
+        return null;
       // プロジェクト（Rust の asterism-task の project_commands と同じ規則。イベントは出さない）
       case 'project.list':
         return this.projects.filter((p) => !p.removed).map(({ name, root }) => ({ name, root }));

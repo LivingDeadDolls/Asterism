@@ -8,7 +8,7 @@ use schemars::{JsonSchema, schema_for};
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
-use crate::{board::UnknownTask, project_commands, state::State};
+use crate::{board::UnknownTask, layout_commands, project_commands, state::State};
 
 /// `task.add` の引数。
 #[derive(Deserialize, JsonSchema)]
@@ -101,6 +101,7 @@ pub fn specs() -> Vec<CommandSpec> {
     ]
     .into_iter()
     .chain(project_commands::specs())
+    .chain(layout_commands::specs())
     .collect()
 }
 
@@ -108,6 +109,9 @@ pub fn specs() -> Vec<CommandSpec> {
 pub fn run(state: &mut State, id: &str, args: Value) -> Result<(Value, Vec<Event>), CommandError> {
     if id.starts_with("project.") {
         return project_commands::run(&mut state.projects, id, args);
+    }
+    if id.starts_with("layout.") {
+        return layout_commands::run(&mut state.layouts, id, args);
     }
     let board = &mut state.tasks;
     let unknown = |UnknownTask(t)| CommandError::new(ErrorCode::Failed, format!("タスク `{t}` がない"));
@@ -167,7 +171,7 @@ mod tests {
     fn every_spec_is_runnable_and_namespaced() {
         let mut b = State::default();
         for s in specs() {
-            assert!(s.id.starts_with("task.") || s.id.starts_with("project."), "{}", s.id);
+            assert!(["task.", "project.", "layout."].iter().any(|p| s.id.starts_with(p)), "{}", s.id);
             let err = run(&mut b, &s.id, json!({"bogus": 1})).unwrap_err();
             assert_eq!(err.code, ErrorCode::InvalidArgs, "{} は知らない引数を拒む", s.id);
         }

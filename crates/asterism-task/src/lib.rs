@@ -3,6 +3,7 @@
 
 pub mod board;
 pub mod commands;
+mod layout_commands;
 pub mod persistent;
 pub mod project;
 mod project_commands;

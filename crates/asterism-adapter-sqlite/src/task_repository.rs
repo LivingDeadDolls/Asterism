@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::{collections::BTreeMap, path::Path};
 
 use asterism_kernel::{event::TaskSummary, id::TaskId};
 use asterism_task::{
@@ -54,6 +54,20 @@ impl SqliteTaskRepository {
         .collect()
     }
 
+    /// 読めない配置は捨てる（画面は初期配置に戻すだけで、ほかは失わない）
+    fn load_layouts(&self) -> Result<BTreeMap<String, Value>, RepositoryError> {
+        let mut stmt = self.conn.prepare("SELECT key, layout FROM layouts").map_err(err)?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))).map_err(err)?;
+        let mut out = BTreeMap::new();
+        for row in rows {
+            let (key, layout) = row.map_err(err)?;
+            if let Ok(v) = serde_json::from_str(&layout) {
+                out.insert(key, v);
+            }
+        }
+        Ok(out)
+    }
+
     fn load_projects(&self) -> Result<Vec<ProjectRow>, RepositoryError> {
         let mut stmt = self.conn.prepare("SELECT name, root, removed FROM projects ORDER BY position").map_err(err)?;
         let rows = stmt
@@ -92,9 +106,18 @@ fn save_projects(tx: &Transaction, projects: &[ProjectRow]) -> Result<(), Reposi
     Ok(())
 }
 
+fn save_layouts(tx: &Transaction, layouts: &BTreeMap<String, Value>) -> Result<(), RepositoryError> {
+    tx.execute("DELETE FROM layouts", []).map_err(err)?;
+    let mut insert = tx.prepare("INSERT INTO layouts (key, layout) VALUES (?1, ?2)").map_err(err)?;
+    for (key, layout) in layouts {
+        insert.execute(params![key, layout.to_string()]).map_err(err)?;
+    }
+    Ok(())
+}
+
 impl TaskRepository for SqliteTaskRepository {
     fn load(&self) -> Result<StateRows, RepositoryError> {
-        Ok(StateRows { tasks: self.load_tasks()?, projects: self.load_projects()? })
+        Ok(StateRows { tasks: self.load_tasks()?, projects: self.load_projects()?, layouts: self.load_layouts()? })
     }
 
     /// タスクとプロジェクトを丸ごと書き直す（1 つのトランザクションで。途中で失敗したら前の内容のまま）。
@@ -102,6 +125,7 @@ impl TaskRepository for SqliteTaskRepository {
         let tx = self.conn.unchecked_transaction().map_err(err)?;
         save_tasks(&tx, &state.tasks)?;
         save_projects(&tx, &state.projects)?;
+        save_layouts(&tx, &state.layouts)?;
         tx.commit().map_err(err)
     }
 }
@@ -119,7 +143,7 @@ mod tests {
     }
 
     fn tasks(list: Vec<TaskView>) -> StateRows {
-        StateRows { tasks: list, projects: vec![] }
+        StateRows { tasks: list, ..Default::default() }
     }
 
     fn project(name: &str, removed: bool) -> ProjectRow {
@@ -136,6 +160,7 @@ mod tests {
         let state = StateRows {
             tasks: vec![with_meta, view("p/b", true)],
             projects: vec![project("web-app", false), project("cli-tool", true)],
+            layouts: BTreeMap::from([("web-app/a".to_string(), serde_json::json!({"grid": {"root": 1}}))]),
         };
         repo.save(&state).unwrap();
         assert_eq!(SqliteTaskRepository::open(&path).unwrap().load().unwrap(), state);
@@ -157,7 +182,7 @@ mod tests {
         let repo = SqliteTaskRepository::open(&path).unwrap();
         assert_eq!(repo.load().unwrap(), tasks(vec![view("p/b", false), view("p/a", true)]));
         let v: i64 = repo.conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
-        assert_eq!(v, 3);
+        assert_eq!(v, 4);
     }
 
     #[test]
@@ -178,7 +203,7 @@ mod tests {
         assert_eq!(loaded.tasks, vec![TaskView { meta: serde_json::json!({"agent": "codex"}), ..view("p/a", true) }]);
         assert_eq!(loaded.projects, vec![], "版 2 にはプロジェクトがない（画面が seed する）");
         let v: i64 = repo.conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
-        assert_eq!(v, 3);
+        assert_eq!(v, 4);
     }
 
     #[test]

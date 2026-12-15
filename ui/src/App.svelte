@@ -39,7 +39,12 @@
   onMount(() => {
     let unregisterCore = () => {};
     void (async () => {
-      const [, , off] = await Promise.all([config.init(), tasks.init(), registerCoreCommands(commands, ports.core, () => tasks.activeId)]);
+      const [, , off] = await Promise.all([
+        config.init(),
+        tasks.init(),
+        registerCoreCommands(commands, ports.core, () => tasks.activeId),
+        ports.layoutState.init(),
+      ]);
       unregisterCore = off;
       if (windowTask) tasks.activeId = tasks.byId(windowTask)?.id ?? null;
       tasks.list.filter((t) => !windowTask || t.id === windowTask).forEach((t) => sessions.start(t));

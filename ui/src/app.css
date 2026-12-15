@@ -90,9 +90,10 @@ body {
   --dv-background-color: var(--a-bg);
   --dv-group-view-background-color: var(--a-panel);
   --dv-tabs-and-actions-container-background-color: var(--a-bg);
-  --dv-activegroup-visiblepanel-tab-background-color: var(--a-panel);
+  /* 表示中のタブは、ほかのタブより明るくする */
+  --dv-activegroup-visiblepanel-tab-background-color: var(--a-raised);
   --dv-activegroup-hiddenpanel-tab-background-color: var(--a-bg);
-  --dv-inactivegroup-visiblepanel-tab-background-color: var(--a-panel);
+  --dv-inactivegroup-visiblepanel-tab-background-color: var(--a-raised);
   --dv-inactivegroup-hiddenpanel-tab-background-color: var(--a-bg);
   --dv-activegroup-visiblepanel-tab-color: var(--a-fg);
   --dv-activegroup-hiddenpanel-tab-color: var(--a-muted);

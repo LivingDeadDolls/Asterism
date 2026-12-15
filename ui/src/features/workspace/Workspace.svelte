@@ -6,6 +6,7 @@
   import type { PanelKind } from '../../domain/config/types.gen';
   import { applyPreset, hasPanels, openAnotherPanel, openPanel, retarget } from './layout-ops';
   import { PANELS } from './panel-registry';
+  import { keepActiveTabVisible } from './scroll-active-tab';
   import { SvelteHeaderActions } from './SvelteHeaderActions';
   import TabActions from './TabActions.svelte';
   import TrafficLightSpacer from './TrafficLightSpacer.svelte';
@@ -63,6 +64,7 @@
     });
     api = dock;
     // タブ列の空いている部分（タブの右）を掴んで窓を動かせるようにする（上の帯をなくしたので、ここが窓の上端になる）
+    const activeTabVisible = keepActiveTabVisible(dock);
     const dragRegion = dock.onDidAddGroup((g) => g.element.querySelector('.dv-void-container')?.setAttribute('data-tauri-drag-region', ''));
     const saveSoon = dock.onDidLayoutChange(() => {
       if (shownTask && layoutConfig()?.remember_per_task) save(dock, shownTask);
@@ -85,6 +87,7 @@
     return () => {
       saveSoon.dispose();
       dragRegion.dispose();
+      activeTabVisible.dispose();
       offs.forEach((off) => off());
       dock.dispose();
     };

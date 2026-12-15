@@ -67,13 +67,13 @@
       <div role="separator" class="my-1 border-t border-line"></div>
     {:else}
       <!-- 行の右端の操作（× など）は、マウスを乗せた行だけに出す -->
-      <div class="group/item relative {item.checked ? 'bg-raised/70' : ''}">
+      <div class="group/item relative {item.checked ? 'bg-fg/[0.08]' : 'hover:bg-fg/[0.05]'}">
         <button
           role="menuitem"
           aria-haspopup={item.submenu ? 'menu' : undefined}
           aria-expanded={item.submenu ? sub?.index === i : undefined}
           aria-current={item.checked ? 'true' : undefined}
-          class="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-raised disabled:opacity-50 {sub?.index === i ? 'bg-raised' : ''} {item.trailing ? 'pr-9' : ''}"
+          class="flex w-full items-center gap-2 px-3 py-1.5 text-left outline-none focus-visible:bg-fg/[0.05] disabled:opacity-50 {sub?.index === i ? 'bg-fg/[0.05]' : ''} {item.trailing ? 'pr-9' : ''}"
           disabled={item.disabled}
           onmouseenter={(e) => enter(i, e.currentTarget)}
           onfocus={(e) => enter(i, e.currentTarget)}
@@ -91,7 +91,7 @@
         {#if item.trailing}
           {@const t = item.trailing}
           <button
-            class="absolute top-1/2 right-2 grid size-5 -translate-y-1/2 place-items-center rounded text-muted opacity-0 group-focus-within/item:opacity-100 group-hover/item:opacity-100 hover:bg-line hover:text-fg"
+            class="absolute top-1/2 right-2 grid size-5 -translate-y-1/2 place-items-center text-muted opacity-0 outline-none group-focus-within/item:opacity-100 group-hover/item:opacity-100 hover:text-fg focus-visible:text-fg"
             aria-label="{item.label} を{t.label}"
             title={t.label}
             onclick={() => t.run(onRefresh)}

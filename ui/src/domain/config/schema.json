@@ -63,6 +63,13 @@
           "default": "",
           "description": "表示名",
           "type": "string"
+        },
+        "provider": {
+          "description": "ロゴの表示に使うプロバイダー（anthropic / openai / google など）",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "type": "object"
@@ -90,7 +97,8 @@
               "config_options": {},
               "enabled": true,
               "env": {},
-              "label": "Claude Code"
+              "label": "Claude Code",
+              "provider": "anthropic"
             },
             "codex": {
               "args": [
@@ -101,7 +109,8 @@
               "config_options": {},
               "enabled": true,
               "env": {},
-              "label": "Codex"
+              "label": "Codex",
+              "provider": "openai"
             },
             "gemini": {
               "args": [
@@ -111,7 +120,8 @@
               "config_options": {},
               "enabled": true,
               "env": {},
-              "label": "Gemini CLI"
+              "label": "Gemini CLI",
+              "provider": "google"
             }
           },
           "description": "エージェントの定義。キーがエージェント名",
@@ -930,7 +940,8 @@
             "config_options": {},
             "enabled": true,
             "env": {},
-            "label": "Claude Code"
+            "label": "Claude Code",
+            "provider": "anthropic"
           },
           "codex": {
             "args": [
@@ -941,7 +952,8 @@
             "config_options": {},
             "enabled": true,
             "env": {},
-            "label": "Codex"
+            "label": "Codex",
+            "provider": "openai"
           },
           "gemini": {
             "args": [
@@ -951,7 +963,8 @@
             "config_options": {},
             "enabled": true,
             "env": {},
-            "label": "Gemini CLI"
+            "label": "Gemini CLI",
+            "provider": "google"
           }
         }
       }

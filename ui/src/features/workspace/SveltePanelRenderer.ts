@@ -1,25 +1,25 @@
 import type { GroupPanelPartInitParameters, IContentRenderer } from 'dockview-core';
-import { mount, unmount, type Component } from 'svelte';
+import type { Component } from 'svelte';
 import type { PanelParams } from '../../domain/panel';
+import { SvelteMount } from './svelte-mount';
 
-/** dockview のパネルの中に Svelte コンポーネントを載せる。context は親から引き継ぐ。 */
+/** タブの中身。 */
 export class SveltePanelRenderer implements IContentRenderer {
-  readonly element = document.createElement('div');
-  private instance?: ReturnType<typeof mount>;
+  private readonly host: SvelteMount<PanelParams & Record<string, unknown>>;
 
-  constructor(
-    private readonly component: Component<PanelParams>,
-    private readonly context: Map<unknown, unknown>,
-  ) {
-    this.element.style.height = '100%';
+  constructor(component: Component<PanelParams>, context: Map<unknown, unknown>) {
+    this.host = new SvelteMount(component as Component<PanelParams & Record<string, unknown>>, context, 'h-full');
+  }
+
+  get element() {
+    return this.host.element;
   }
 
   init(parameters: GroupPanelPartInitParameters): void {
-    const props = parameters.params as unknown as PanelParams;
-    this.instance = mount(this.component, { target: this.element, props, context: this.context });
+    this.host.mount(parameters.params as PanelParams & Record<string, unknown>);
   }
 
   dispose(): void {
-    if (this.instance) void unmount(this.instance);
+    this.host.dispose();
   }
 }

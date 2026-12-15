@@ -1,5 +1,6 @@
 <script lang="ts">
   import { useApp } from '../../app/context';
+  import ProviderLogo from '../../components/icons/ProviderLogo.svelte';
   import type { Task } from '../../domain/task';
 
   let { task, onSend }: { task: Task; onSend: (text: string) => void } = $props();
@@ -28,7 +29,9 @@
       onkeydown={submit}
     ></textarea>
     <div class="flex gap-2 px-3 pb-2 text-[11px] text-muted">
-      <span class="rounded-full border border-line px-2">{agent?.label || task.agent}</span>
+      <span class="flex items-center gap-1 rounded-full border border-line px-2" title="プロバイダー: {agent?.provider ?? '不明'}">
+        <ProviderLogo provider={agent?.provider} size={12} />{agent?.label || task.agent}
+      </span>
       {#if agent?.default_model}<span class="rounded-full border border-line px-2">{agent.default_model}</span>{/if}
       <span class="rounded-full border border-line px-2">{mode}</span>
     </div>

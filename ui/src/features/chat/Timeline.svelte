@@ -1,6 +1,7 @@
 <script lang="ts">
   import { useApp } from '../../app/context';
   import type { Session } from '../../app/stores/session.svelte';
+  import Icon from '../../components/icons/Icon.svelte';
   import ApprovalCard from './ApprovalCard.svelte';
   import ThoughtBlock from './ThoughtBlock.svelte';
   import ToolCallCard from './ToolCallCard.svelte';
@@ -42,7 +43,7 @@
       {:else if ev.type === 'turn_end'}
         <div class="text-center text-xs text-muted">― ターン終了 ―</div>
       {:else if ev.type === 'error'}
-        <div class="rounded-md border border-err/50 px-3 py-2 text-err">⚠ {ev.text}</div>
+        <div class="flex items-start gap-1.5 rounded-md border border-err/50 px-3 py-2 text-err"><Icon name="warning" size={14} />{ev.text}</div>
       {/if}
     {/each}
   </div>

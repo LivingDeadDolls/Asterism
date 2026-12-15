@@ -1,6 +1,7 @@
 <script lang="ts">
   import { useApp } from '../../app/context';
   import { describeReason } from '../../domain/approval';
+  import Icon from '../../components/icons/Icon.svelte';
   import type { SessionEvent } from '../../domain/session-event';
 
   let { event, taskId }: { event: Extract<SessionEvent, { type: 'permission' }>; taskId: string } = $props();
@@ -15,8 +16,9 @@
   role={pending ? 'alert' : undefined}
 >
   <div class="flex items-center gap-2">
-    <span class="text-xs font-semibold {pending ? 'text-warn' : 'text-muted'}">
-      {pending ? '⚠ 承認待ち' : event.outcome === 'allowed' ? '✓ 許可' : '✗ 拒否'}
+    <span class="flex items-center gap-1 text-xs font-semibold {pending ? 'text-warn' : 'text-muted'}">
+      {#if pending}<Icon name="warning" size={13} />{/if}
+      {pending ? '承認待ち' : event.outcome === 'allowed' ? '✓ 許可' : '✗ 拒否'}
     </span>
     <span class="text-xs text-muted">{event.request.kind}</span>
     <code class="min-w-0 flex-1 truncate font-mono text-xs">{subject}</code>

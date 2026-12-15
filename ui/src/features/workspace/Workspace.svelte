@@ -6,7 +6,9 @@
   import type { PanelKind } from '../../domain/config/types.gen';
   import { applyPreset, openPanel, retarget } from './layout-ops';
   import { PANELS } from './panel-registry';
+  import { SvelteHeaderActions } from './SvelteHeaderActions';
   import { SveltePanelRenderer } from './SveltePanelRenderer';
+  import { SvelteTabRenderer } from './SvelteTabRenderer';
 
   const { tasks, config, commands, ports } = useApp();
   const contexts = getAllContexts();
@@ -36,6 +38,9 @@
   onMount(() => {
     const dock = createDockview(host, {
       className: 'dockview-theme-asterism',
+      defaultTabComponent: 'asterism-tab',
+      createTabComponent: () => new SvelteTabRenderer(contexts),
+      createRightHeaderActionComponent: (group) => new SvelteHeaderActions(group, contexts),
       createComponent: ({ name }) => {
         const component = PANELS[name as PanelKind];
         // 保存済みの配置に、もう無い種類のタブ（以前の settings など）があれば、show() がその保存を捨てる

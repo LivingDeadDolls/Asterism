@@ -1,6 +1,6 @@
 <script lang="ts">
   import { useApp } from '../../app/context';
-  import SidebarIcon from '../../components/icons/SidebarIcon.svelte';
+  import Icon from '../../components/icons/Icon.svelte';
   import SettingsDialog from '../settings/SettingsDialog.svelte';
   import Sidebar from '../sidebar/Sidebar.svelte';
   import Workspace from '../workspace/Workspace.svelte';
@@ -15,13 +15,15 @@
   <main class="flex min-w-0 flex-1 flex-col">
     <!-- 一番上の行。窓のドラッグ領域。左を閉じたときは信号機ボタンの分だけ空ける -->
     <div data-tauri-drag-region class="flex h-10 shrink-0 items-center border-b border-line bg-bg px-2 {ui.leftOpen ? '' : 'pl-[84px]'}">
-      <button class={toggle} aria-label={ui.leftOpen ? 'サイドバーを閉じる' : 'サイドバーを開く'} aria-pressed={ui.leftOpen} onclick={() => (ui.leftOpen = !ui.leftOpen)}>
-        <SidebarIcon side="left" />
-      </button>
-      <!-- 右パネルを閉じているときは、ここが窓の右端になるので開閉アイコンをここに出す -->
+      <!-- 左右のパネルを閉じているときは、この行が窓の端になるので開閉アイコンをここに出す（開いているときは各パネルの上段にある） -->
+      {#if !ui.leftOpen}
+        <button class={toggle} aria-label="サイドバーを開く" title="サイドバーを開く" onclick={() => (ui.leftOpen = true)}>
+          <Icon name="sidebar-left" />
+        </button>
+      {/if}
       {#if !ui.rightOpen}
-        <button class="{toggle} ml-auto" aria-label="右パネルを開く" onclick={() => (ui.rightOpen = true)}>
-          <SidebarIcon side="right" />
+        <button class="{toggle} ml-auto" aria-label="右パネルを開く" title="右パネルを開く" onclick={() => (ui.rightOpen = true)}>
+          <Icon name="sidebar-right" />
         </button>
       {/if}
     </div>

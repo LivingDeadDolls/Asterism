@@ -1,30 +1,78 @@
 <script lang="ts">
   import { useApp } from '../../app/context';
+  import Menu, { type MenuItem } from '../../components/Menu.svelte';
+  import RepoAvatar from '../../components/RepoAvatar.svelte';
+  import Icon from '../../components/icons/Icon.svelte';
   import type { RepoRef, Task } from '../../domain/task';
   import TaskRow from './TaskRow.svelte';
 
-  let { repo, list }: { repo: RepoRef; list: Task[] } = $props();
-  const { ports, tasks, config } = useApp();
+  let {
+    repo,
+    list,
+    dragOver,
+    onDragStart,
+    onDragEnd,
+    onDrop,
+  }: { repo: RepoRef; list: Task[]; dragOver: boolean; onDragStart: () => void; onDragEnd: () => void; onDrop: () => void } = $props();
+  const { ports, tasks, sessions, config } = useApp();
 
   let open = $state(true);
   let icon = $state<string | null>(null);
+  let hovered = $state(false);
 
   // 設定ファイルが変わったら（project.icon の指定が変わったかもしれないので）取り直す
   $effect(() => {
     void config.snapshot;
     void ports.repoIcon.icon(repo).then((url) => (icon = url));
   });
+
+  function addTask() {
+    open = true;
+    sessions.start(tasks.add(repo));
+  }
+  const menu: MenuItem[] = $derived([
+    { label: open ? 'タスク一覧を閉じる' : 'タスク一覧を開く', run: () => (open = !open) },
+    { label: 'プロジェクトの設定ファイルを開く', run: () => void ports.config.open('repo', { repoRoot: repo.root, repoName: repo.name }), disabled: !repo.root },
+  ]);
+  const iconBtn = 'rounded p-0.5 text-muted hover:bg-raised hover:text-fg';
 </script>
 
-<button
-  class="mt-3 mb-1 flex w-full items-center gap-1.5 rounded px-2 py-0.5 text-left text-xs font-semibold text-muted hover:text-fg"
-  aria-expanded={open}
-  onclick={() => (open = !open)}
+<div
+  role="group"
+  aria-label={repo.name}
+  draggable="true"
+  class="group mt-3 mb-1 flex items-center gap-1 rounded px-1 {hovered ? 'bg-raised/60' : ''}"
+  ondragstart={(e) => {
+    e.dataTransfer?.setData('text/plain', repo.name);
+    onDragStart();
+  }}
+  ondragend={() => {
+    hovered = false;
+    onDragEnd();
+  }}
+  ondragover={(e) => {
+    if (!dragOver) return;
+    e.preventDefault(); // ドロップを受け付ける
+    hovered = true;
+  }}
+  ondragleave={() => (hovered = false)}
+  ondrop={(e) => {
+    e.preventDefault();
+    hovered = false;
+    onDrop();
+  }}
 >
-  {#if icon}<img src={icon} alt="" class="size-3.5 shrink-0 rounded-sm object-contain" />{/if}
-  <span class="truncate">{repo.name}</span>
-  <span class="inline-block text-sm leading-none transition-transform {open ? 'rotate-90' : ''}" aria-hidden="true">▸</span>
-</button>
+  <button class="flex min-w-0 flex-1 items-center gap-2 py-0.5 text-left text-xs font-semibold text-muted hover:text-fg" aria-expanded={open} onclick={() => (open = !open)}>
+    <RepoAvatar src={icon} name={repo.name} />
+    <span class="truncate">{repo.name}</span>
+  </button>
+  <Menu label="{repo.name} のメニュー" items={menu} class={iconBtn}>
+    {#snippet button()}<Icon name="more" size={14} />{/snippet}
+  </Menu>
+  <button class={iconBtn} aria-label="{repo.name} にタスクを追加" title="タスクを追加" onclick={addTask}>
+    <Icon name="plus" size={14} />
+  </button>
+</div>
 {#if open}
   {#each list as task (task.id)}
     <TaskRow {task} index={tasks.list.indexOf(task) + 1} />

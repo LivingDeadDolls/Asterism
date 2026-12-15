@@ -1,8 +1,7 @@
 <script lang="ts">
   import { useApp } from '../../app/context';
   import type { RightView } from '../../app/stores/ui.svelte';
-  import SidebarIcon from '../../components/icons/SidebarIcon.svelte';
-  import ViewIcon from '../../components/icons/ViewIcon.svelte';
+  import Icon, { type IconName } from '../../components/icons/Icon.svelte';
   import SideChat from '../chat/SideChat.svelte';
   import ExplorerView from '../explorer/ExplorerView.svelte';
   import ScmView from '../scm/ScmView.svelte';
@@ -10,7 +9,7 @@
 
   const { ui, tasks } = useApp();
 
-  const VIEWS: { id: RightView; label: string; icon: 'files' | 'git' | 'chat' | 'agents' }[] = [
+  const VIEWS: { id: RightView; label: string; icon: IconName }[] = [
     { id: 'explorer', label: 'エクスプローラー', icon: 'files' },
     { id: 'scm', label: 'ソース管理', icon: 'git' },
     { id: 'sidechat', label: 'サイドチャット', icon: 'chat' },
@@ -33,12 +32,12 @@
           class="{btn} {ui.rightView === v.id ? 'bg-raised text-fg' : 'text-muted'}"
           onclick={() => (ui.rightView = v.id)}
         >
-          <ViewIcon name={v.icon} />
+          <Icon name={v.icon} />
         </button>
       {/each}
     </div>
     <button class="{btn} ml-auto text-muted" aria-label="右パネルを閉じる" title="右パネルを閉じる" onclick={() => (ui.rightOpen = false)}>
-      <SidebarIcon side="right" />
+      <Icon name="sidebar-right" />
     </button>
   </div>
   <div class="px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wide text-muted">{current.label}</div>

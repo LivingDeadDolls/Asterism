@@ -71,6 +71,10 @@ export interface AgentProfile {
    * 表示名
    */
   label?: string;
+  /**
+   * ロゴの表示に使うプロバイダー（anthropic / openai / google など）
+   */
+  provider?: string | null;
 }
 /**
  * 外観

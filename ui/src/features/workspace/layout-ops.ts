@@ -1,4 +1,4 @@
-import type { DockviewApi } from 'dockview-core';
+import type { DockviewApi, DockviewGroupPanel } from 'dockview-core';
 import type { LayoutPreset, PanelKind } from '../../domain/config/types.gen';
 import type { Resolved } from '../../domain/config/resolved';
 import { PANEL_TITLES, type PanelParams } from '../../domain/panel';
@@ -6,8 +6,8 @@ import { PANEL_TITLES, type PanelParams } from '../../domain/panel';
 /** レイアウトはタスクごとに持つので、パネル ID は種類だけで一意になる。 */
 const panelId = (kind: PanelKind) => kind;
 
-/** そのタスクのタブを開く。すでにあれば前に出す。 */
-export function openPanel(api: DockviewApi, kind: PanelKind, taskId: string) {
+/** そのタスクのタブを開く（group を省くと今のグループ）。すでにあれば前に出す。 */
+export function openPanel(api: DockviewApi, kind: PanelKind, taskId: string, group?: DockviewGroupPanel) {
   const existing = api.getPanel(panelId(kind));
   if (existing) return existing.api.setActive();
   const params: PanelParams = { kind, taskId };
@@ -16,7 +16,7 @@ export function openPanel(api: DockviewApi, kind: PanelKind, taskId: string) {
     component: kind,
     title: PANEL_TITLES[kind],
     params,
-    ...(api.activeGroup ? { position: { referenceGroup: api.activeGroup, direction: 'within' as const } } : {}),
+    ...((group ?? api.activeGroup) ? { position: { referenceGroup: group ?? api.activeGroup!, direction: 'within' as const } } : {}),
   });
 }
 

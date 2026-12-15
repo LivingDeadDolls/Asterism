@@ -1,7 +1,7 @@
 import type { DockviewApi, DockviewGroupPanel } from 'dockview-core';
 import type { LayoutPreset, PanelKind } from '../../domain/config/types.gen';
 import type { Resolved } from '../../domain/config/resolved';
-import { PANEL_TITLES, type PanelParams } from '../../domain/panel';
+import { PANEL_TITLES, panelTitle, type PanelParams } from '../../domain/panel';
 
 /** レイアウトはタスクごとに持つので、1 つ目のタブの ID は種類だけで一意になる。 */
 const panelId = (kind: PanelKind) => kind;
@@ -42,7 +42,7 @@ function addPanel(
   api.addPanel({
     id,
     component: kind,
-    title: PANEL_TITLES[kind],
+    title: panelTitle(params, api.panels.map((p) => p.title ?? '')),
     params,
     ...(ref ? { position: { referenceGroup: ref, direction } } : {}),
   });

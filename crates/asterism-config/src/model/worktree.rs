@@ -4,10 +4,12 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CleanupPolicy {
-    /// マージを検知したら削除を提案する
+    /// 削除を提案する（対応済みにするときは、片付けの項目を選ばない状態で出す）
     #[default]
     Ask,
+    /// 提案しない（対応済みにするときも片付けの項目を出さない）
     Never,
+    /// 削除する前提で提案する（対応済みにするときは、片付けの項目を選んだ状態で出す）
     Auto,
 }
 
@@ -36,7 +38,7 @@ pub struct Worktree {
     /// 分岐元の ref
     pub base_ref: String,
     pub setup: Setup,
-    /// マージ後の片付け
+    /// マージ後や対応済みにしたときの、ワークツリーとローカルブランチの片付け
     pub cleanup: CleanupPolicy,
     /// 未 push のコミットがあれば削除しない
     pub block_if_unpushed: bool,

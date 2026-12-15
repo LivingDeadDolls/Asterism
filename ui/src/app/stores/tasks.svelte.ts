@@ -43,8 +43,12 @@ export class TaskStore {
   /** プロジェクトのフォルダで git init し、git の印を外す。 */
   async initGit(repo: RepoRef) {
     if (!repo.root) return;
-    await this.git.init(repo.root);
-    await this.refreshGit(repo);
+    // 最初のコミットだけ失敗しても git にはなっているので、状態は必ず取り直す
+    try {
+      await this.git.init(repo.root);
+    } finally {
+      await this.refreshGit(repo);
+    }
   }
 
   /** フォルダが git で管理されているか（null は分からない）。 */

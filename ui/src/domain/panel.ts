@@ -16,3 +16,16 @@ export interface PanelParams {
   /** dockview のパネルの ID（中身を描くときに渡す。保存はしない） */
   panelId?: string;
 }
+
+/**
+ * 新しく開くタブの名前。Terminal は起動するコマンド名（claude など）か、プロファイル名（zsh など）にする。
+ * 同じ名前のタブがすでにあれば「名前 2」「名前 3」と番号を付ける。
+ * shortcut: 開いたときの名前のまま。PTY ができたら、前面で動いているコマンド名に追従させる
+ */
+export function panelTitle(params: Pick<PanelParams, 'kind' | 'profile' | 'command'>, taken: string[]): string {
+  const base = (params.kind === 'terminal' && (params.command?.trim().split(/\s+/)[0].split('/').pop() || params.profile)) || PANEL_TITLES[params.kind];
+  if (!taken.includes(base)) return base;
+  let n = 2;
+  while (taken.includes(`${base} ${n}`)) n++;
+  return `${base} ${n}`;
+}

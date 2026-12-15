@@ -47,7 +47,7 @@
   const location = $derived(edited.location ? locationInput : expandTemplate(wt?.root ?? '~/.asterism/worktrees/{repo}', vars));
   // git ではないプロジェクトでは、ブランチとワークツリーを作れない（欄は入力できなくし、空のまま作る）
   const noGit = $derived(repo.git === false);
-  const ready = $derived(!!title.trim() && !!location.trim() && (noGit || (!!branch.trim() && !!worktreeName.trim())));
+  const ready = $derived(!!title.trim() && (noGit || (!!location.trim() && !!branch.trim() && !!worktreeName.trim())));
 
   // エージェントを変えたら、前のエージェントのモデルは選び直す
   $effect(() => {
@@ -75,7 +75,7 @@
     const l: TaskLaunch = {
       branch: noGit ? '' : branch.trim(),
       worktreeName: noGit ? '' : worktreeName.trim(),
-      location: location.trim(),
+      location: noGit ? '' : location.trim(),
       model,
       effort,
       permission,
@@ -151,6 +151,8 @@
       {#if noGit}<p id="no-git-note" class="text-[11px] text-muted">このプロジェクトは git で管理されていないため、ブランチとワークツリーは使えません。{tasks.gitAvailable ? "サイドバーのプロジェクトの ⋯ から git で管理を始められます。" : ""}</p>{/if}
     </div>
 
+    <!-- 場所はワークツリーを置くフォルダなので、ワークツリーを作らない git なしのプロジェクトでは出さない -->
+    {#if !noGit}
     <label class="flex flex-col gap-1">
       <span class={fieldLabel}>場所</span>
       <div class="flex gap-2">
@@ -159,8 +161,9 @@
           <Icon name="folder" size={14} />参照
         </button>
       </div>
-      {#if !noGit}<span class="text-[11px] text-muted">ワークツリー: <code class="font-mono">{location}/{worktreeName}</code></span>{/if}
+      <span class="text-[11px] text-muted">ワークツリー: <code class="font-mono">{location}/{worktreeName}</code></span>
     </label>
+    {/if}
 
     <fieldset class="flex flex-col gap-1.5">
       <legend class="{fieldLabel} mb-1">エージェント</legend>

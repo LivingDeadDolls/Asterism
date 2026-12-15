@@ -6,15 +6,17 @@
   import { lossWarnings, type WorktreeStatus } from '../../domain/worktree-status';
 
   /**
-   * タスクを対応済みにするときの確認。ついでにワークツリーとローカルブランチを片付けられる（初めはどちらも選ばない）。
+   * タスクを対応済みにするときの確認。ついでにワークツリーとローカルブランチを片付けられる（preselect なら初めから両方選んでおく）。
    * ブランチはワークツリーで使っている間は消せないので、ブランチを選ぶとワークツリーも消す。リモートのブランチには触らない。
    */
-  let { task, status, onClose }: { task: Task; status: WorktreeStatus; onClose: () => void } = $props();
+  let { task, status, preselect, onClose }: { task: Task; status: WorktreeStatus; preselect: boolean; onClose: () => void } = $props();
   const { ports, tasks } = useApp();
 
   let dialog: HTMLDialogElement;
-  let removeWorktree = $state(false);
-  let deleteBranch = $state(false);
+  // svelte-ignore state_referenced_locally （初期値として一度だけ使う）
+  let removeWorktree = $state(preselect);
+  // svelte-ignore state_referenced_locally
+  let deleteBranch = $state(preselect && status.branchExists);
   let busy = $state(false);
   let error = $state<string | null>(null);
 

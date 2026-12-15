@@ -31,6 +31,11 @@
 | 画面 | タブと分割で組む型（Orca 寄り）。タブの種類は Chat / Diff / Terminal（と Preview）。左にタスクのサイドバー、右にエクスプローラー・ソース管理・サイドチャット・サブエージェントを切り替えるパネル。設定はポップアップ（後ろをぼかして暗くする） |
 | ブラウザ（エージェント用） | Asterism には入れない。Playwright / Chrome DevTools / Cua などの MCP サーバーを、ACP のセッションを作るときにエージェントへ渡す。Asterism は MCP サーバーの設定（起動コマンド・引数・環境変数、エージェントごとの有効化）を持つだけ。設定の項目はまだない |
 | ブラウザ（人が見るプレビュー） | v0.1 に入れる。「Preview」タブとして、Tauri の子 WebView（OS 標準の WKWebView）で開発中のアプリ（localhost）を表示する。ブラウザは同梱しない。子 WebView の API（`Window::add_child`）は Tauri の `unstable` feature が必要。まだ作っていない |
+| 作る順番 | MCP サーバーの設定を先に作り、Preview タブはその後 |
+| git init | Asterism から git init したら、続けて空の最初のコミット（`Initial commit`）を作る。設定 `project.initial_commit` で切れる。git なしのプロジェクトでは、タスク作成の「場所」欄を出さない |
+| 対応済みにする | タスクのカードのチェックで対応済みにする。そのときワークツリーとローカルブランチも片付けられる。片付けの項目を出すか・初めから選んでおくかは設定 `worktree.cleanup`（ask = 選ばずに出す / auto = 選んで出す / never = 出さない）に従う |
+| タブの名前 | Terminal は起動したコマンド名（claude など）かプロファイル名（zsh など）。同じ名前が重なったら「zsh 2」のように番号を付ける。PTY ができたら、前面で動いているコマンド名に追従させる |
+| 作文ツール（Writing Tools） | チャットの入力欄だけ残し、ほかでは切りたい。ただし今は手段がない（§9） |
 | バージョン | リリースまでは v0.1。この文書に書いた機能は、すべてリリース前に作る範囲 |
 
 Round 4 の Q2〜Q4（アーキテクチャ、境界の強制、設定の仕組み）は、ユーザーが明示的に回答しなかったため、推奨案を採用した。
@@ -164,3 +169,4 @@ locked  = false        # true にできるのはグローバルの deny だけ
 4. **ACP v2 への移行時期。**
 5. **`tauri-specta` を採用するかどうか。**（§3）
 6. **承認ルールの `paths` を照合する前に、パスをどう正規化するか。** ACP の `locations` が絶対パスで届くと、相対パスで書いた glob（`src/**`）には一致しない。worktree からの相対パスに直してから照合する必要がある。なお `..` を含むパスには、すでに allow を一致させないようにしている。
+7. **作文ツール（Writing Tools）を切る手段。** 入力欄ごとに切る HTML 属性は見つからない（`writingsuggestions` は入力候補の機能で、作文ツールとは別）。WebView 全体なら `WKWebViewConfiguration.writingToolsBehavior = .none` で切れるが、これは WebView を作る前に設定する必要がある。Tauri 2 / wry 0.58 にはその設定項目がない。wry に設定項目が入るのを待つか、パッチを当てるかを決める。

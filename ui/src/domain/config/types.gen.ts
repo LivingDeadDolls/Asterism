@@ -348,6 +348,10 @@ export interface Project {
    * サイドバーに出すアイコン画像。リポジトリからの相対パスか絶対パス。省略するとリポジトリの favicon やロゴを自動で探す
    */
   icon?: string | null;
+  /**
+   * Asterism から git init したとき、続けて空の最初のコミットを作る（コミットが無いとワークツリーもブランチも作れないため）
+   */
+  initial_commit?: boolean;
 }
 /**
  * ターミナル
@@ -421,9 +425,9 @@ export interface Worktree {
    */
   branch_template?: string;
   /**
-   * マージ後の片付け
+   * マージ後や対応済みにしたときの、ワークツリーとローカルブランチの片付け
    */
-  cleanup?: ('never' | 'auto') | 'ask';
+  cleanup?: 'ask' | 'never' | 'auto';
   /**
    * ワークツリー名（置き場所の下のディレクトリ名）のテンプレート。変数は root と同じ
    */

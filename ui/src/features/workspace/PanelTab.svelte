@@ -6,7 +6,9 @@
   import { PANEL_TITLES } from '../../domain/panel';
   import { PANEL_ICONS } from './panel-icons';
 
-  let { kind, taskId, close }: { kind: PanelKind; taskId: string; close: () => void } = $props();
+  /** title は開いたときに付けた名前（Terminal なら zsh・claude など）。無ければ種類の名前 */
+  let { kind, taskId, title, close }: { kind: PanelKind; taskId: string; title?: string; close: () => void } = $props();
+  const name = $derived(title || PANEL_TITLES[kind]);
   const { tasks, config } = useApp();
 
   // Chat タブは、そのタスクのエージェントのプロバイダーのロゴを出す
@@ -17,18 +19,18 @@
 </script>
 
 <!-- Chat タブは文字を出さず、プロバイダーのロゴと × だけにする（名前はツールチップと読み上げで出す） -->
-<div class="flex h-full items-center gap-1.5 pr-1 pl-2.5 text-xs whitespace-nowrap" title={PANEL_TITLES[kind]}>
+<div class="flex h-full items-center gap-1.5 pr-1 pl-2.5 text-xs whitespace-nowrap" title={name}>
   {#if kind === 'chat'}
     <ProviderLogo {provider} size={14} />
-    <span class="sr-only">{PANEL_TITLES[kind]}</span>
+    <span class="sr-only">{name}</span>
   {:else}
     <Icon name={PANEL_ICONS[kind]} size={14} />
-    <span>{PANEL_TITLES[kind]}</span>
+    <span>{name}</span>
   {/if}
   <!-- タブのドラッグや切り替えが反応しないよう、押下はここで止める -->
   <button
     class="grid size-5 place-items-center rounded text-muted opacity-60 hover:bg-raised hover:text-fg hover:opacity-100"
-    aria-label="{PANEL_TITLES[kind]} を閉じる"
+    aria-label="{name} を閉じる"
     onpointerdown={(e) => e.stopPropagation()}
     onclick={(e) => {
       e.stopPropagation();

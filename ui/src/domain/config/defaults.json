@@ -200,7 +200,9 @@
       }
     ]
   },
-  "project": {},
+  "project": {
+    "initial_commit": true
+  },
   "terminal": {
     "copy_on_select": false,
     "cursor_blink": true,

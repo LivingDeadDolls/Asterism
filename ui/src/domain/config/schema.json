@@ -324,15 +324,18 @@
     "CleanupPolicy": {
       "oneOf": [
         {
-          "enum": [
-            "never",
-            "auto"
-          ],
+          "const": "ask",
+          "description": "削除を提案する（対応済みにするときは、片付けの項目を選ばない状態で出す）",
           "type": "string"
         },
         {
-          "const": "ask",
-          "description": "マージを検知したら削除を提案する",
+          "const": "never",
+          "description": "提案しない（対応済みにするときも片付けの項目を出さない）",
+          "type": "string"
+        },
+        {
+          "const": "auto",
+          "description": "削除する前提で提案する（対応済みにするときは、片付けの項目を選んだ状態で出す）",
           "type": "string"
         }
       ]
@@ -745,6 +748,11 @@
             "string",
             "null"
           ]
+        },
+        "initial_commit": {
+          "default": true,
+          "description": "Asterism から git init したとき、続けて空の最初のコミットを作る（コミットが無いとワークツリーもブランチも作れないため）",
+          "type": "boolean"
         }
       },
       "type": "object"
@@ -981,7 +989,7 @@
         "cleanup": {
           "$ref": "#/$defs/CleanupPolicy",
           "default": "ask",
-          "description": "マージ後の片付け"
+          "description": "マージ後や対応済みにしたときの、ワークツリーとローカルブランチの片付け"
         },
         "name_template": {
           "default": "{slug}",
@@ -1236,7 +1244,9 @@
     },
     "project": {
       "$ref": "#/$defs/Project",
-      "default": {}
+      "default": {
+        "initial_commit": true
+      }
     },
     "terminal": {
       "$ref": "#/$defs/Terminal",

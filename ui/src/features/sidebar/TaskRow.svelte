@@ -12,7 +12,7 @@
 <script lang="ts">
   import { useApp } from '../../app/context';
   import Icon from '../../components/icons/Icon.svelte';
-  import type { Task } from '../../domain/task';
+  import { configContextOf, type Task } from '../../domain/task';
   import type { WorktreeStatus } from '../../domain/worktree-status';
   import MarkDoneDialog from './MarkDoneDialog.svelte';
   import StatusDot from './StatusDot.svelte';
@@ -44,13 +44,14 @@
   };
 
   let dropping = $state(false);
-  let confirming = $state<WorktreeStatus | null>(null);
+  let confirming = $state<{ status: WorktreeStatus; preselect: boolean } | null>(null);
 
   async function toggleDone() {
     if (done) return tasks.setDone(task.id, false);
-    // 片付けるものがあるときだけ確認を出す
-    const s = task.repo.git === false ? null : await ports.worktrees.status(task);
-    if (s && (s.worktreeExists || s.branchExists)) confirming = s;
+    // 片付けの提案は設定 worktree.cleanup に従う（このタスクの階層の上書きまで見る）。片付けるものがあるときだけ確認を出す
+    const cleanup = task.repo.git === false ? 'never' : (await ports.config.snapshot(configContextOf(task))).config.worktree.cleanup;
+    const s = cleanup === 'never' ? null : await ports.worktrees.status(task);
+    if (s && (s.worktreeExists || s.branchExists)) confirming = { status: s, preselect: cleanup === 'auto' };
     else tasks.setDone(task.id, true);
   }
 </script>
@@ -122,4 +123,4 @@
     <Icon name={done ? 'undo' : 'check'} size={14} />
   </button>
 </div>
-{#if confirming}<MarkDoneDialog {task} status={confirming} onClose={() => (confirming = null)} />{/if}
+{#if confirming}<MarkDoneDialog {task} status={confirming.status} preselect={confirming.preselect} onClose={() => (confirming = null)} />{/if}

@@ -198,3 +198,27 @@ fn keychain_values_are_not_passed_and_their_names_are_returned() {
     assert_eq!(out["skippedEnv"], json!(["TOKEN"]));
     assert_eq!(rt.envs.lock().unwrap()[0], [("PLAIN".to_string(), "1".to_string())]);
 }
+
+#[test]
+fn the_user_row_comes_first_a_busy_turn_refuses_and_thoughts_and_tools_are_recorded() {
+    let (c, rt, log) = setup();
+    c.start("web/a", &spec(), Value::Null).unwrap();
+    let sink = rt.sinks.lock().unwrap()[0].clone();
+    sink(AgentEvent::Ready { agent_session: "s-1".into(), loaded: false });
+    c.send("web/a", "do it").unwrap();
+    assert!(c.send("web/a", "again").unwrap_err().contains("ターンの途中"));
+    sink(AgentEvent::Thought("考え".into()));
+    sink(AgentEvent::Thought("中".into()));
+    sink(AgentEvent::Text("やります".into()));
+    sink(AgentEvent::Tool {
+        id: "t1".into(),
+        kind: Some("execute".into()),
+        title: Some("ls".into()),
+        status: Some("pending".into()),
+    });
+    sink(AgentEvent::Tool { id: "t1".into(), kind: None, title: None, status: Some("completed".into()) });
+    sink(AgentEvent::TurnEnd { stop_reason: "end_turn".into() });
+    let ks: Vec<String> = kinds(&log, "web/a").into_iter().map(|(k, _)| k).collect();
+    assert_eq!(ks, ["acp", "user", "thought", "agent", "tool", "tool", "turn"]);
+    c.send("web/a", "next").unwrap();
+}

@@ -56,8 +56,9 @@ struct Conversation {
     agent_session: Option<String>,
     running: bool,
     exited: bool,
-    /// まだ記録に書いていないエージェントの発言
+    /// まだ記録に書いていないエージェントの発言か思考（`text_kind` は `agent` か `thought`）
     text: String,
+    text_kind: &'static str,
     /// `session/load` で戻している途中（エージェントが流し直す過去の会話は、記録にもうあるので書かない）
     replaying: bool,
 }
@@ -112,11 +113,28 @@ impl Conversations {
         }
     }
 
-    /// エージェントの発言のたまり分を 1 行にして書く。
+    /// エージェントの発言（か思考）のたまり分を 1 行にして書く。
     fn flush_text(&self, session: &str) {
-        let text = self.items().get_mut(session).map(|c| std::mem::take(&mut c.text)).unwrap_or_default();
+        let (kind, text) = self
+            .items()
+            .get_mut(session)
+            .map(|c| (c.text_kind, std::mem::take(&mut c.text)))
+            .unwrap_or(("agent", String::new()));
         if !text.is_empty() {
-            self.write(session, "agent", json!({ "text": text }));
+            self.write(session, kind, json!({ "text": text }));
+        }
+    }
+
+    /// 発言か思考の塊をためる（種類が変わったら、前の種類のたまりを先に書く）。戻している途中は捨てる。
+    fn buffer(&self, session: &str, kind: &'static str, text: &str) {
+        let switch =
+            self.items().get(session).is_some_and(|c| !c.replaying && c.text_kind != kind && !c.text.is_empty());
+        if switch {
+            self.flush_text(session);
+        }
+        if let Some(c) = self.items().get_mut(session).filter(|c| !c.replaying) {
+            c.text_kind = kind;
+            c.text.push_str(text);
         }
     }
 
@@ -136,7 +154,13 @@ impl Conversations {
                 me.on_event(&key, ev);
             }
         });
-        let handle = self.runtime.start(spec, load.as_deref(), sink)?;
+        let handle = match self.runtime.start(spec, load.as_deref(), sink) {
+            Ok(h) => h,
+            Err(e) => {
+                self.write(session, "error", json!({ "message": format!("エージェントを起動できませんでした: {e}") }));
+                return Err(e);
+            }
+        };
         self.items().insert(
             session.into(),
             Conversation {
@@ -147,21 +171,37 @@ impl Conversations {
                 running: false,
                 exited: false,
                 text: String::new(),
+                text_kind: "agent",
             },
         );
         Ok(true)
     }
 
     /// 発言を送る（ターンの終わりは待たない）。
+    /// 発言を送る（ターンの終わりは待たない）。発言の行は送る前に書く（速い返事が先に記録されないように）。ターンの途中は断る。
     pub fn send(&self, session: &str, text: &str) -> Result<(), String> {
+        {
+            let items = self.items();
+            let c = items.get(session).filter(|c| !c.exited).ok_or_else(|| not_running(session))?;
+            if c.running {
+                return Err(format!("会話 {session} はターンの途中です（終わるか取り消してから送ってください）"));
+            }
+        }
         self.flush_text(session);
-        let mut items = self.items();
-        let c = items.get_mut(session).filter(|c| !c.exited).ok_or_else(|| not_running(session))?;
-        c.handle.prompt(text)?;
-        c.running = true;
-        drop(items);
         self.write(session, "user", json!({ "text": text }));
-        Ok(())
+        let mut items = self.items();
+        let c = items.get_mut(session).ok_or_else(|| not_running(session))?;
+        match c.handle.prompt(text) {
+            Ok(()) => {
+                c.running = true;
+                Ok(())
+            }
+            Err(e) => {
+                drop(items);
+                self.write(session, "error", json!({ "message": format!("送れませんでした: {e}") }));
+                Err(e)
+            }
+        }
     }
 
     pub fn cancel(&self, session: &str) -> Result<(), String> {
@@ -245,10 +285,14 @@ impl Conversations {
                     self.write(session, "acp", json!({ "agentSession": agent_session, "loaded": loaded }));
                 }
             }
-            AgentEvent::Text(t) => {
-                if let Some(c) = self.items().get_mut(session).filter(|c| !c.replaying) {
-                    c.text.push_str(&t);
+            AgentEvent::Text(t) => self.buffer(session, "agent", &t),
+            AgentEvent::Thought(t) => self.buffer(session, "thought", &t),
+            AgentEvent::Tool { id, kind, title, status } => {
+                if self.items().get(session).is_some_and(|c| c.replaying) {
+                    return;
                 }
+                self.flush_text(session);
+                self.write(session, "tool", json!({ "id": id, "kind": kind, "title": title, "status": status }));
             }
             AgentEvent::Permission { ask, reply } => {
                 self.flush_text(session);

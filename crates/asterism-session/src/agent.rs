@@ -47,6 +47,10 @@ pub enum AgentEvent {
     Ready { agent_session: String, loaded: bool },
     /// エージェントの発言の塊
     Text(String),
+    /// エージェントの思考の塊
+    Thought(String),
+    /// ツール呼び出しの始まりか更新（ACP の `tool_call` / `tool_call_update`。更新では変わった項目だけ入る）
+    Tool { id: String, kind: Option<String>, title: Option<String>, status: Option<String> },
     /// 権限を求められた。`reply` で 1 度だけ答える
     Permission { ask: PermissionAsk, reply: Reply },
     /// ターンが終わった（`end_turn`・`cancelled` など）

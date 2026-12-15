@@ -67,6 +67,11 @@ fn a_fake_agent_talks_asks_for_permission_and_is_loaded_again_after_a_restart() 
     c.answer(p.id, true).unwrap();
     eventually("2 つ目のターンが終わる", || rows(&log).iter().filter(|(k, _)| k == "turn").count() == 2);
     assert_eq!(agent_texts(&log).last().unwrap(), " / 権限の答え: allow");
+    let tools: Vec<Value> = rows(&log).into_iter().filter(|(k, _)| k == "tool").map(|(_, e)| e).collect();
+    assert_eq!(tools.len(), 2, "ツール呼び出しの始まりと更新");
+    assert_eq!((tools[0]["kind"].as_str(), tools[0]["status"].as_str()), (Some("execute"), Some("pending")));
+    assert_eq!(tools[1]["status"].as_str(), Some("completed"));
+    assert!(rows(&log).iter().any(|(k, e)| k == "thought" && e["text"] == "考え中"));
     let resolve = rows(&log).into_iter().find(|(k, _)| k == "resolve").unwrap().1;
     assert_eq!((resolve["allow"].as_bool(), resolve["by"].as_str()), (Some(true), Some("user")));
 

@@ -17,7 +17,8 @@ use agent_client_protocol::v1::schema::{
     AgentCapabilities, CancelNotification, ContentBlock, ContentChunk, InitializeRequest, InitializeResponse,
     LoadSessionRequest, LoadSessionResponse, NewSessionRequest, NewSessionResponse, PermissionOption,
     PermissionOptionKind, PromptRequest, PromptResponse, RequestPermissionOutcome, RequestPermissionRequest,
-    SessionNotification, SessionUpdate, StopReason, TextContent, ToolCallUpdate, ToolCallUpdateFields, ToolKind,
+    SessionNotification, SessionUpdate, StopReason, TextContent, ToolCall, ToolCallStatus, ToolCallUpdate,
+    ToolCallUpdateFields, ToolKind,
 };
 use agent_client_protocol::{Agent, Stdio};
 
@@ -85,6 +86,12 @@ fn main() -> agent_client_protocol::Result<()> {
                         let cx = task_cx;
                         let session = prompt.session_id.clone();
                         let text = text_of(&prompt);
+                        cx.send_notification(SessionNotification::new(
+                            session.clone(),
+                            SessionUpdate::AgentThoughtChunk(ContentChunk::new(ContentBlock::Text(TextContent::new(
+                                "考え中",
+                            )))),
+                        ))?;
                         cx.send_notification(chunk(&session, "受け取りました: "))?;
                         cx.send_notification(chunk(&session, &text))?;
                         if text.contains("permission") {
@@ -104,6 +111,14 @@ fn main() -> agent_client_protocol::Result<()> {
                                 PermissionOption::new("allow", "許可", PermissionOptionKind::AllowOnce),
                                 PermissionOption::new("reject", "拒否", PermissionOptionKind::RejectOnce),
                             ];
+                            cx.send_notification(SessionNotification::new(
+                                session.clone(),
+                                SessionUpdate::ToolCall(
+                                    ToolCall::new("call-1", format!("{command} を実行"))
+                                        .kind(ToolKind::Execute)
+                                        .status(ToolCallStatus::Pending),
+                                ),
+                            ))?;
                             let answer = cx
                                 .send_request(RequestPermissionRequest::new(session.clone(), call, options))
                                 .block_task()
@@ -112,6 +127,15 @@ fn main() -> agent_client_protocol::Result<()> {
                                 RequestPermissionOutcome::Selected(s) => s.option_id.to_string(),
                                 _ => "cancelled".to_string(),
                             };
+                            let status =
+                                if said == "allow" { ToolCallStatus::Completed } else { ToolCallStatus::Failed };
+                            cx.send_notification(SessionNotification::new(
+                                session.clone(),
+                                SessionUpdate::ToolCallUpdate(ToolCallUpdate::new(
+                                    "call-1",
+                                    ToolCallUpdateFields::new().status(status),
+                                )),
+                            ))?;
                             cx.send_notification(chunk(&session, &format!(" / 権限の答え: {said}")))?;
                         }
                         if text.contains("slow") {

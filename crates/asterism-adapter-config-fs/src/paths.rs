@@ -27,6 +27,11 @@ impl ConfigPaths {
         self.home.join("config.toml")
     }
 
+    /// 配色テーマのファイル（`<名前>.toml`）の置き場所。
+    pub fn themes_dir(&self) -> PathBuf {
+        self.home.join("themes")
+    }
+
     pub fn tasks_dir(&self) -> PathBuf {
         self.home.join("tasks")
     }

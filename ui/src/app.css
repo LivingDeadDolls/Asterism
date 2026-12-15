@@ -66,6 +66,17 @@ body {
 :root[data-density='compact'] body {
   font-size: calc(var(--a-font-size) - 1px);
 }
+/* ファイルアイコンのテーマ（appearance.file_icons）。色付きの線と塗りを文字の色にする／出さない */
+:root[data-file-icons='monochrome'] .file-icon,
+:root[data-file-icons='monochrome'] .file-icon * {
+  stroke: currentColor;
+}
+:root[data-file-icons='monochrome'] .file-icon [fill-opacity] {
+  fill: currentColor;
+}
+:root[data-file-icons='none'] .file-icon {
+  display: none;
+}
 
 /* dockview のテーマを Asterism の色に合わせる */
 /* タブが増えても、右端の + と ⌄ は縮めず常に右端に置く（あふれたタブは横スクロール） */

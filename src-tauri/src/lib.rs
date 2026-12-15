@@ -28,6 +28,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::config_snapshot::config_snapshot,
             commands::config_schema::config_schema,
+            commands::custom_css_read::custom_css_read,
+            commands::themes_list::themes_list,
             commands::config_set::config_set,
             commands::config_open::config_open,
             commands::core_commands::core_commands,

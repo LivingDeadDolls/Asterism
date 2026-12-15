@@ -9,4 +9,5 @@ pub mod paths;
 pub mod read;
 pub mod seed;
 pub mod seen;
+pub mod themes;
 pub mod watch;

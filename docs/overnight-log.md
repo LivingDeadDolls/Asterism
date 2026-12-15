@@ -159,13 +159,20 @@
   - 設定画面は、開いているタスクのエージェントの上書きを重ねた値を出す。書き込む先は上書きでない普通のキーなので、上書きがあると、書いた値が画面に出ないことがある。上書きは設定画面では JSON の 1 行の欄で編集する（中身の型を決めない表なので。TOML ファイルで書くほうが読みやすい）。
   - 別の案: 5 つ目の階層「エージェント」を足す（DESIGN §4 の 4 階層を変える）／`[agent.codex]` のような最上位の表にする。
 
+- **K46. 配色テーマは `<ASTERISM_HOME>/themes/<名前>.toml`（`label`・`mode`・`[colors]`）に置き、`appearance.color_theme` で選ぶ。** 既存の `appearance.theme`（system / dark / light）はそのまま。重ねる順は「組み込みの CSS → テーマの `colors` → `appearance.theme_overrides.<名前>.colors` → `appearance.colors`」。テーマが `mode` を書いていれば、その明暗を `appearance.theme` より優先する（配色がその明暗のために作られているため）。選んだテーマが見つからないときは組み込みの配色のまま。
+  - パレットの「配色テーマを選ぶ」（`appearance.colorTheme`）は、グローバルの階層に書く。
+  - `themes/` は設定と同じく監視し、ファイルを書き換えると読み直す。ユーザー CSS（`appearance.custom_css`）は拡張子が `.css` のファイルだけ読む（設定に書いたパスの中身を画面に入れるので）。`~/` はホーム、相対パスは ASTERISM_HOME から。監視しているフォルダ（ASTERISM_HOME・`themes/`・`tasks/`・リポジトリ）に置いた CSS だけが、書き換えで読み直される。
+  - ファイルアイコンのテーマは、組み込みの 3 つ（`appearance.file_icons` = `colored` / `monochrome` / `none`）から選ぶだけ。ファイルでアイコンのテーマを足す仕組みは作っていない。
+  - 事実: `appearance.colors` の説明の例（`--background`）は、画面が使っていない名前だった（画面の変数は `--a-bg`・`--a-panel` など）。説明を実在する名前と一覧に直した。
+  - 別の案: テーマを設定ファイルの中に書く（`[appearance.themes.<名前>]`）／VS Code の JSON テーマを読む。
+
 ## 朝に直してほしい文書の箇所
 
 - DESIGN.md §5「実装は `asterism-domain/src/approval/evaluate.rs` の純粋関数」→ 今は `crates/asterism-approval/src/evaluate.rs`。DESIGN の文面は決定を含むので書き換えていない。
 - PLAN.md §1 の表の「Asterism の今」の列が古い: キー割り当て（`args` と 2 段のキーは入った。`task.focus.1`〜`9` は `task.focus` + `{ index }` になった）、`when` 式（VS Code と同じ演算子になった）、コマンドパレット（入った）、CLI（`asterism` が入った）。
 - DESIGN.md §8「モック（現状）」: タスクの並び順と対応済みは core（Rust）が持つようになった。CLI の口がある。
 - DESIGN.md §3.1 の図の `asterism-adapter-config-fs` などの名前は合っている。`asterism-boundaries`（依存の表の検査）は図にない。
-- DESIGN.md §6 の表に無い、P2 で足した設定のキー: `layout.menus`（`tab_new`・`task_context`・`project_context`）、`layout.sidebar`（`width`・`done_collapsed`）、`layout.right_panel.views`、`appearance.task_card_meta`、`terminal.tab_title`、`terminal.commands`（ユーザーコマンド）。PLAN §3 の表の「設定にする」の列にキーの名前を足すとよい。
+- DESIGN.md §6 の表に無い、P2 で足した設定のキー: `layout.menus`（`tab_new`・`task_context`・`project_context`）、`layout.sidebar`（`width`・`done_collapsed`）、`layout.right_panel.views`、`appearance.task_card_meta`、`terminal.tab_title`、`terminal.commands`（ユーザーコマンド）、`agents.profiles.<名前>.overrides`（エージェント別の上書き）、`appearance.color_theme`・`theme_overrides`・`file_icons`（テーマ）。DESIGN §6 の表の「テーマ」の行（`custom_css` はスキーマのみ）も古い。PLAN §3 の表の「設定にする」の列にキーの名前を足すとよい。
 
 ## 段ごとの記録
 
@@ -391,6 +398,11 @@ P0 の境界（f814fe1 と cbfa994）の後に積んだもの。P1 だけを捨�
   - CLI で確かめた（`ASTERISM_HOME=target/p2a`、グローバルに `approval.mode = "full_access"` と codex の上書き `supervised`、上書きの中に `agents.default`）: `asterism config get approval.mode` は `"full_access"`、`--agent claude` も `"full_access"`、`--agent codex` は `"supervised"`。`config validate --agent codex` は `global	agents.profiles.codex.overrides.agents	エージェント別の上書きでは使えないので捨てた` を出して終了コード 1、`--agent` なしは「問題はありません」で 0。
   - 確かめていないこと: アプリで codex のタスクを開いたときの承認の判定（画面がロック中。ブラウザ版の承認は設定を読まない）。
 
+- **P2-7**: 配色テーマ・テーマごとの上書き・ファイルアイコンのテーマ・ユーザー CSS（K46）。
+  - テスト: Rust（テーマのファイルを名前の順に読み、壊れたものは飛ばして警告、知らないキーは読まない。ユーザー CSS のパスの決め方と `.css` だけに限ること）、node（重ねる順、テーマの明暗の優先、見つからないテーマ）。
+  - ブラウザで確かめた: ブラウザ版の見本のテーマ（`sample-dusk`、`mode = "dark"`）を選んだ設定（`appearance.theme = "light"`、`theme_overrides` で `--a-panel` を赤）で開くと、`data-theme` が `dark`、画面の背景が `rgb(27, 22, 38)`（テーマの `--a-bg`）、パネルが赤になった（スクリーンショットで目でも確かめた）。パレットの「配色テーマを選ぶ」に「見本: 夕暮れ」「組み込みの配色」が出て、後者を選ぶと `appearance.color_theme` に null を書いた。`file_icons` を `monochrome` にするとエクスプローラーのアイコンの線が全部文字の色（1 色）に、`none` で 15 個とも消えた。`custom_css = "user.css"` で、読んだ CSS が `<style id="asterism-custom-css">` として入り、サイドバーの境目が 7px になった。
+  - 確かめていないこと: アプリでの `themes/` の読み込みと、ファイルを書き換えたときの読み直し（画面がロック中。読み込みは Rust のテスト、監視はフォルダを足しただけ）。
+
 ## 朝の報告
 
 ### まず知ってほしいこと
@@ -508,6 +520,7 @@ P0 の境界（f814fe1 と cbfa994）の後に積んだもの。P1 だけを捨�
 - **K43**（P2）キーの重なりは 3 種類（上書きされている・2 段の 1 打目・when 違いの同じキー）。when の編集は書き込む階層の行だけ、ほかは「上書き」で写して足す。
 - **K44**（P2）ユーザーコマンドは `terminal.commands.<名前>` に書き、画面のコマンド `user.<名前>`（新しいターミナルのタブで流す）。
 - **K45**（P2）エージェント別の上書きは `agents.profiles.<名前>.overrides`。4 階層の後ろに同じ順で重ねる（どの階層の上書きも普通の値より強い）。
+- **K46**（P2）配色テーマは `themes/<名前>.toml` を `appearance.color_theme` で選ぶ（テーマの明暗が `appearance.theme` より強い）。ファイルアイコンは組み込みの 3 つから。
 - **K37**（P1）起動し直した会話には、偽のエージェントを「続き」として（台本を流さずに）つなぐ。
 - **K32〜K36**（P1）レイアウトは task の状態に JSON で、会話は asterism-session の追記だけの記録（承認の履歴は resolve の行）、起動し直したら当て直してエージェントは動かし直さない、ワークツリーは保存しない、会話は別ウィンドウと分け合わない。
 - **K30・K31**（P1）プロジェクトを core に持たせた（イベントは 085b7e2 で足した）。画面のコマンドを `project.addFromFolder` / `project.confirmRemove` に改名。

@@ -19,6 +19,14 @@ export function registerAppCommands(app: AppContext): () => void {
       args: objectArgs({ category: { type: 'string', description: '最初に出すカテゴリ（例: keybindings）' } }),
       run: (a) => ui.openSettings((a.category as string | undefined) ?? null),
     }),
+    commands.register({
+      id: 'appearance.colorTheme',
+      title: '配色テーマを選ぶ',
+      args: objectArgs({ theme: { type: 'string', description: 'themes/<名前>.toml の名前。空にすると組み込みの配色' } }, ['theme']),
+      argChoices: { theme: () => [{ value: '', title: '組み込みの配色' }, ...ui.themes.map((t) => ({ value: t.id, title: t.label ?? t.id }))] },
+      // グローバルの階層に書く（VS Code の配色テーマと同じく、ふだんはどこでも同じ見た目にするため）
+      run: (a) => config.set('global', ['appearance', 'color_theme'], a.theme ? a.theme : null),
+    }),
     commands.register({ id: 'palette.commands', title: 'コマンドパレットを開く', run: () => (ui.palette = 'commands') }),
     commands.register({ id: 'palette.tasks', title: 'タスクを切り替える…', when: '!taskWindow', run: () => (ui.palette = 'tasks') }),
     commands.register({

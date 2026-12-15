@@ -177,16 +177,23 @@
           "description": "アクセント色（CSS の色）",
           "type": "string"
         },
+        "color_theme": {
+          "description": "配色テーマ（`~/.asterism/themes/<名前>.toml` の名前）。省略すると組み込みの配色",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "colors": {
           "additionalProperties": {
             "type": "string"
           },
           "default": {},
-          "description": "CSS 変数の上書き。例: `{ \"--background\" = \"#101418\" }`",
+          "description": "CSS 変数の上書き（どのテーマにも効く。テーマとテーマごとの上書きより強い）。例: `{ \"--a-bg\" = \"#101418\" }`。\n変数: `--a-bg`・`--a-panel`・`--a-raised`・`--a-fg`・`--a-muted`・`--a-border`・`--a-warn`・`--a-ok`・`--a-err`・`--a-info`",
           "type": "object"
         },
         "custom_css": {
-          "description": "追加で読み込むユーザー CSS のパス",
+          "description": "追加で読み込むユーザー CSS のパス（拡張子は .css。`~/` で始めるとホームから、相対パスは ASTERISM_HOME から）",
           "type": [
             "string",
             "null"
@@ -196,6 +203,11 @@
           "$ref": "#/$defs/Density",
           "default": "comfortable",
           "description": "表示密度"
+        },
+        "file_icons": {
+          "$ref": "#/$defs/FileIcons",
+          "default": "colored",
+          "description": "エクスプローラーのファイルアイコン"
         },
         "font_mono": {
           "default": "'SF Mono', Menlo, monospace",
@@ -236,6 +248,14 @@
           "$ref": "#/$defs/ThemeMode",
           "default": "system",
           "description": "テーマ"
+        },
+        "theme_overrides": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ThemeOverride"
+          },
+          "default": {},
+          "description": "テーマごとの上書き。キーはテーマの名前。例: `[appearance.theme_overrides.solarized.colors]`",
+          "type": "object"
         },
         "ui_zoom": {
           "default": 1.0,
@@ -441,6 +461,26 @@
         "split"
       ],
       "type": "string"
+    },
+    "FileIcons": {
+      "description": "ファイルアイコンのテーマ（組み込みのものから選ぶ）",
+      "oneOf": [
+        {
+          "const": "colored",
+          "description": "種類ごとに形と色を変える",
+          "type": "string"
+        },
+        {
+          "const": "monochrome",
+          "description": "形だけ変え、色は文字と同じ",
+          "type": "string"
+        },
+        {
+          "const": "none",
+          "description": "アイコンを出さない",
+          "type": "string"
+        }
+      ]
     },
     "Hook": {
       "additionalProperties": false,
@@ -1365,6 +1405,21 @@
       ],
       "type": "string"
     },
+    "ThemeOverride": {
+      "additionalProperties": false,
+      "description": "配色テーマ 1 つへの上書き",
+      "properties": {
+        "colors": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "description": "そのテーマの CSS 変数の上書き",
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
     "ThoughtDisplay": {
       "enum": [
         "collapsed",
@@ -1579,6 +1634,7 @@
         "accent": "#5eead4",
         "colors": {},
         "density": "comfortable",
+        "file_icons": "colored",
         "font_mono": "'SF Mono', Menlo, monospace",
         "font_size": 13,
         "font_ui": "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', sans-serif",
@@ -1589,6 +1645,7 @@
         ],
         "task_title_overflow": "ellipsis",
         "theme": "system",
+        "theme_overrides": {},
         "ui_zoom": 1.0
       }
     },

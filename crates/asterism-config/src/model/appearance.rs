@@ -43,6 +43,27 @@ pub enum CardMeta {
     Approval,
 }
 
+/// ファイルアイコンのテーマ（組み込みのものから選ぶ）
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum FileIcons {
+    /// 種類ごとに形と色を変える
+    #[default]
+    Colored,
+    /// 形だけ変え、色は文字と同じ
+    Monochrome,
+    /// アイコンを出さない
+    None,
+}
+
+/// 配色テーマ 1 つへの上書き
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct ThemeOverride {
+    /// そのテーマの CSS 変数の上書き
+    pub colors: BTreeMap<String, String>,
+}
+
 /// 外観
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
@@ -65,9 +86,17 @@ pub struct Appearance {
     pub task_title_overflow: TitleOverflow,
     /// タスクのカードの 2 行目に出す項目と、その順。空なら 2 行目を出さない
     pub task_card_meta: Vec<CardMeta>,
-    /// CSS 変数の上書き。例: `{ "--background" = "#101418" }`
+    /// 配色テーマ（`~/.asterism/themes/<名前>.toml` の名前）。省略すると組み込みの配色
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color_theme: Option<String>,
+    /// テーマごとの上書き。キーはテーマの名前。例: `[appearance.theme_overrides.solarized.colors]`
+    pub theme_overrides: BTreeMap<String, ThemeOverride>,
+    /// エクスプローラーのファイルアイコン
+    pub file_icons: FileIcons,
+    /// CSS 変数の上書き（どのテーマにも効く。テーマとテーマごとの上書きより強い）。例: `{ "--a-bg" = "#101418" }`。
+    /// 変数: `--a-bg`・`--a-panel`・`--a-raised`・`--a-fg`・`--a-muted`・`--a-border`・`--a-warn`・`--a-ok`・`--a-err`・`--a-info`
     pub colors: BTreeMap<String, String>,
-    /// 追加で読み込むユーザー CSS のパス
+    /// 追加で読み込むユーザー CSS のパス（拡張子は .css。`~/` で始めるとホームから、相対パスは ASTERISM_HOME から）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub custom_css: Option<String>,
 }
@@ -84,6 +113,9 @@ impl Default for Appearance {
             ui_zoom: 1.0,
             task_title_overflow: TitleOverflow::Ellipsis,
             task_card_meta: vec![CardMeta::Issue, CardMeta::Branch, CardMeta::Approval],
+            color_theme: None,
+            theme_overrides: BTreeMap::new(),
+            file_icons: FileIcons::Colored,
             colors: BTreeMap::new(),
             custom_css: None,
         }

@@ -109,19 +109,28 @@ export interface Appearance {
    */
   accent?: string;
   /**
-   * CSS 変数の上書き。例: `{ "--background" = "#101418" }`
+   * 配色テーマ（`~/.asterism/themes/<名前>.toml` の名前）。省略すると組み込みの配色
+   */
+  color_theme?: string | null;
+  /**
+   * CSS 変数の上書き（どのテーマにも効く。テーマとテーマごとの上書きより強い）。例: `{ "--a-bg" = "#101418" }`。
+   * 変数: `--a-bg`・`--a-panel`・`--a-raised`・`--a-fg`・`--a-muted`・`--a-border`・`--a-warn`・`--a-ok`・`--a-err`・`--a-info`
    */
   colors?: {
     [k: string]: string;
   };
   /**
-   * 追加で読み込むユーザー CSS のパス
+   * 追加で読み込むユーザー CSS のパス（拡張子は .css。`~/` で始めるとホームから、相対パスは ASTERISM_HOME から）
    */
   custom_css?: string | null;
   /**
    * 表示密度
    */
   density?: 'compact' | 'comfortable';
+  /**
+   * エクスプローラーのファイルアイコン
+   */
+  file_icons?: 'colored' | 'monochrome' | 'none';
   /**
    * 等幅フォント
    */
@@ -147,9 +156,26 @@ export interface Appearance {
    */
   theme?: 'system' | 'dark' | 'light';
   /**
+   * テーマごとの上書き。キーはテーマの名前。例: `[appearance.theme_overrides.solarized.colors]`
+   */
+  theme_overrides?: {
+    [k: string]: ThemeOverride;
+  };
+  /**
    * UI 全体の拡大率
    */
   ui_zoom?: number;
+}
+/**
+ * 配色テーマ 1 つへの上書き
+ */
+export interface ThemeOverride {
+  /**
+   * そのテーマの CSS 変数の上書き
+   */
+  colors?: {
+    [k: string]: string;
+  };
 }
 /**
  * 承認

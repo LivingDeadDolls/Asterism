@@ -1,3 +1,4 @@
+import type { ThemeFile } from '../../domain/theme';
 import type { RightView } from '../../domain/config/types.gen';
 import { moveItem } from '../../domain/reorder';
 import type { DialogRequest } from './dialog-request';
@@ -84,6 +85,8 @@ export class UiStore {
   dialog = $state<DialogRequest | null>(null);
   /** file.open で Diff タブに出してほしいファイル（seq は同じファイルを続けて開いたときも反応させるため） */
   revealFile = $state<{ path: string; line?: number; seq: number } | null>(null);
+  /** 読み込んだ配色テーマ（themes/*.toml）。設定が変わるたびに App が読み直す */
+  themes = $state<ThemeFile[]>([]);
   /** ワークツリー・ブランチを消したら増やす（情報の区画が読み直す） */
   worktreeEpoch = $state(0);
 

@@ -221,6 +221,43 @@
       "side_ratio": 0.4
     },
     "menus": {
+      "project_context": [
+        {
+          "args": {
+            "open": false
+          },
+          "command": "project.toggleTasks",
+          "label": "タスク一覧を閉じる",
+          "when": "projectTasksOpen"
+        },
+        {
+          "args": {
+            "open": true
+          },
+          "command": "project.toggleTasks",
+          "label": "タスク一覧を開く",
+          "when": "!projectTasksOpen"
+        },
+        {
+          "command": "project.openConfig",
+          "label": "プロジェクトの設定ファイルを開く",
+          "when": "projectHasRoot"
+        },
+        {
+          "command": "project.gitInit",
+          "icon": "git",
+          "label": "git で管理を始める（git init）",
+          "when": "!projectIsGit && gitAvailable"
+        },
+        {
+          "command": "-"
+        },
+        {
+          "command": "project.confirmRemove",
+          "icon": "trash",
+          "label": "削除..."
+        }
+      ],
       "tab_new": [
         {
           "command": "terminal.new",

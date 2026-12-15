@@ -30,6 +30,8 @@
   let notice = $state('');
   /** 「この階層で既定に戻す」は 2 回押して消す（1 回目で確認に変わる） */
   let resetArmed = $state(false);
+  /** 消すと一緒に消える、配列で持つもの（階層ごとに連結するので、項目ごとの ↺ が無い） */
+  const RESET_ALSO: Record<string, string> = { approval: '（この階層の承認ルールもすべて）', keybindings: '（この階層のキー割り当てもすべて）' };
   let dialog: HTMLDialogElement;
 
   const inspector = new SettingsInspector();
@@ -98,7 +100,7 @@
           <button class="rounded border border-line px-2 py-1 text-xs" onclick={openFile} {disabled}>ファイルを開く</button>
           <button class="rounded border border-line px-2 py-1 text-xs" onclick={copyCategory} disabled={!snap}>TOML でコピー</button>
           <button class="rounded border px-2 py-1 text-xs {resetArmed ? 'border-err text-err' : 'border-line'}" onclick={resetCategory} {disabled}
-            title="書き込む階層のファイルから、この分類の値をすべて消して下の階層に戻す">{resetArmed ? `もう一度押すと ${category} を消します` : 'この階層で既定に戻す'}</button>
+            title="書き込む階層のファイルから、この分類の値をすべて消して下の階層に戻す">{resetArmed ? `もう一度押すと ${category}${RESET_ALSO[category] ?? ''} を消します` : 'この階層で既定に戻す'}</button>
           {#if openedPath}<code class="truncate text-[11px] text-muted">{openedPath}</code>{/if}
           {#if notice}<span class="text-[11px] text-muted" role="status">{notice}</span>{/if}
         </div>

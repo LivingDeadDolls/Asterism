@@ -675,6 +675,43 @@
         "menus": {
           "$ref": "#/$defs/Menus",
           "default": {
+            "project_context": [
+              {
+                "args": {
+                  "open": false
+                },
+                "command": "project.toggleTasks",
+                "label": "タスク一覧を閉じる",
+                "when": "projectTasksOpen"
+              },
+              {
+                "args": {
+                  "open": true
+                },
+                "command": "project.toggleTasks",
+                "label": "タスク一覧を開く",
+                "when": "!projectTasksOpen"
+              },
+              {
+                "command": "project.openConfig",
+                "label": "プロジェクトの設定ファイルを開く",
+                "when": "projectHasRoot"
+              },
+              {
+                "command": "project.gitInit",
+                "icon": "git",
+                "label": "git で管理を始める（git init）",
+                "when": "!projectIsGit && gitAvailable"
+              },
+              {
+                "command": "-"
+              },
+              {
+                "command": "project.confirmRemove",
+                "icon": "trash",
+                "label": "削除..."
+              }
+            ],
             "tab_new": [
               {
                 "command": "terminal.new",
@@ -883,6 +920,50 @@
       "additionalProperties": false,
       "description": "メニューの中身。項目はコマンド ID で書く",
       "properties": {
+        "project_context": {
+          "default": [
+            {
+              "args": {
+                "open": false
+              },
+              "command": "project.toggleTasks",
+              "label": "タスク一覧を閉じる",
+              "when": "projectTasksOpen"
+            },
+            {
+              "args": {
+                "open": true
+              },
+              "command": "project.toggleTasks",
+              "label": "タスク一覧を開く",
+              "when": "!projectTasksOpen"
+            },
+            {
+              "command": "project.openConfig",
+              "label": "プロジェクトの設定ファイルを開く",
+              "when": "projectHasRoot"
+            },
+            {
+              "command": "project.gitInit",
+              "icon": "git",
+              "label": "git で管理を始める（git init）",
+              "when": "!projectIsGit && gitAvailable"
+            },
+            {
+              "command": "-"
+            },
+            {
+              "command": "project.confirmRemove",
+              "icon": "trash",
+              "label": "削除..."
+            }
+          ],
+          "description": "プロジェクトの見出しの ⋯。引数 `project` はそのプロジェクトになり、when 式の文脈に\n`projectTasksOpen`（タスク一覧を開いている）・`projectHasRoot`（フォルダがある）・`projectIsGit`・`gitAvailable` が入る",
+          "items": {
+            "$ref": "#/$defs/MenuEntry"
+          },
+          "type": "array"
+        },
         "tab_new": {
           "default": [
             {
@@ -1663,6 +1744,43 @@
           "side_ratio": 0.4
         },
         "menus": {
+          "project_context": [
+            {
+              "args": {
+                "open": false
+              },
+              "command": "project.toggleTasks",
+              "label": "タスク一覧を閉じる",
+              "when": "projectTasksOpen"
+            },
+            {
+              "args": {
+                "open": true
+              },
+              "command": "project.toggleTasks",
+              "label": "タスク一覧を開く",
+              "when": "!projectTasksOpen"
+            },
+            {
+              "command": "project.openConfig",
+              "label": "プロジェクトの設定ファイルを開く",
+              "when": "projectHasRoot"
+            },
+            {
+              "command": "project.gitInit",
+              "icon": "git",
+              "label": "git で管理を始める（git init）",
+              "when": "!projectIsGit && gitAvailable"
+            },
+            {
+              "command": "-"
+            },
+            {
+              "command": "project.confirmRemove",
+              "icon": "trash",
+              "label": "削除..."
+            }
+          ],
           "tab_new": [
             {
               "command": "terminal.new",

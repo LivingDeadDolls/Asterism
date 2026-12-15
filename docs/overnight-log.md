@@ -158,6 +158,7 @@
 - PLAN.md §1 の表の「Asterism の今」の列が古い: キー割り当て（`args` と 2 段のキーは入った。`task.focus.1`〜`9` は `task.focus` + `{ index }` になった）、`when` 式（VS Code と同じ演算子になった）、コマンドパレット（入った）、CLI（`asterism` が入った）。
 - DESIGN.md §8「モック（現状）」: タスクの並び順と対応済みは core（Rust）が持つようになった。CLI の口がある。
 - DESIGN.md §3.1 の図の `asterism-adapter-config-fs` などの名前は合っている。`asterism-boundaries`（依存の表の検査）は図にない。
+- DESIGN.md §6 の表に無い、P2 で足した設定のキー: `layout.menus`（`tab_new`・`task_context`・`project_context`）、`layout.sidebar`（`width`・`done_collapsed`）、`layout.right_panel.views`、`appearance.task_card_meta`、`terminal.tab_title`、`terminal.commands`（ユーザーコマンド）。PLAN §3 の表の「設定にする」の列にキーの名前を足すとよい。
 
 ## 段ごとの記録
 
@@ -375,6 +376,9 @@ P0 の境界（f814fe1 と cbfa994）の後に積んだもの。P1 だけを捨�
   - 確かめていないこと: アプリで設定ファイルに書いたときに、再起動なしで登録し直されること（作りは設定の中身が変わったら外して登録し直す）。
   - **事実: 91048ea は `cargo fmt --check` が落ちたままコミットした。** チェックの出力を `| tail` に流し、`&&` が `tail` の終了コードで進んだため（テスト・clippy・画面側のチェックは通っていた。落ちたのは Rust のテストの文字列の折り返しだけ）。履歴は書き換えず、次のコミットで `cargo fmt` を当てた。以後は、チェックが通ったときだけコミットするスクリプトでコミットしている。
 
+- **P2-5**（できたら次への穴埋め）: 設定画面の表の配列（メニューの行など）に「＋ 項目を足す」と「↑ 上へ／↓ 下へ」を足した（前は「追加は TOML ファイルで」だった）。列挙の配列（`views`・`task_card_meta`）の欄に選べる値を出した。プロジェクトの ⋯ メニューも `layout.menus.project_context` にした（when の文脈に `projectTasksOpen`・`projectHasRoot`・`projectIsGit`・`gitAvailable`。前の「設定ファイルを開く」はフォルダの無いプロジェクトでは押せない形で出していたが、今は出さない）。承認ルールとキー割り当ての分類で「既定に戻す」を押したときの確認の文に、その階層のルール・割り当てもすべて消えることを書いた。
+  - 書き込みの操作を画面で通した: ブラウザ版の設定の adapter を Playwright で「書けて、`set()` の引数を記録するだけ」のものに差し替え（来歴に `keybindings.bindings[0]` と `terminal.font_size` を global として入れた）、次を確かめた。`cmd+,` の行の when に `!taskWindow &&` と打つと欄に「15 文字目: 文脈のキーがない」が出て書かれず、`!taskWindow` にして Enter で `keybindings.bindings.0` に when 付きの行が書かれた。既定値の行の「上書き」で下の欄に `cmd+shift+p` が写り、追加で `keybindings.bindings.+` に書かれた。terminal の「この階層で既定に戻す」は 1 回目で「もう一度押すと terminal を消します」、2 回目で `["terminal"]` に null。layout の task_context で「＋ 項目を足す」は既定の 4 行 + `{ command: "" }` を、「↓ 下へ」は 1 行目と 2 行目を入れ替えた配列を、`layout.menus.task_context` にまとめて書いた。プロジェクトの ⋯ は「タスク一覧を閉じる／削除...」（git のある、フォルダの無い偽のプロジェクト）。
+
 ## 朝の報告
 
 ### まず知ってほしいこと
@@ -435,6 +439,12 @@ P0 の境界（f814fe1 と cbfa994）の後に積んだもの。P1 だけを捨�
 | 6f92615 | P1-7: 後から現れたタスクにもチャットを始める、起動処理が 1 つの壊れたタスクで止まらないように、当て直した会話にもエージェントをつなぐ（resume）、`session.append` を 1 トランザクションに |
 | 7751109 | ログ（P1-3、K30・K31） |
 | 57391c3 | テスト: checkout の場所が深くてソケットのパスが長すぎるときは /tmp の下を使う |
+| 895565f | ログ（朝の報告を再開後の分で更新） |
+| a2cedc7 | P2-1: PLAN §3 の決め打ちを設定に（メニュー・カードの 2 行目・タブ名・サイドバー・右パネル） |
+| dae5fb5 | P2-2: 設定画面の絞り込み（`@modified`・`@layer:`）、分類ごとの既定に戻す、TOML でコピー |
+| 07eb328 | P2-3: キー割り当ての一覧（検索・重なり・when の編集・上書き） |
+| 91048ea | P2-4: ユーザーコマンド（`terminal.commands` → `user.<名前>`）。**fmt の検査が落ちたままコミットした** |
+| 3a1c564 | P2-4 の直し（`cargo fmt`） |
 
 ### 画面と CLI で確かめたこと
 

@@ -312,6 +312,11 @@ export interface LayoutPreset {
  */
 export interface Menus {
   /**
+   * プロジェクトの見出しの ⋯。引数 `project` はそのプロジェクトになり、when 式の文脈に
+   * `projectTasksOpen`（タスク一覧を開いている）・`projectHasRoot`（フォルダがある）・`projectIsGit`・`gitAvailable` が入る
+   */
+  project_context?: MenuEntry[];
+  /**
    * タブ列の ⌄（新規作成）。引数 `group` はそのタブ列で埋まる
    */
   tab_new?: MenuEntry[];

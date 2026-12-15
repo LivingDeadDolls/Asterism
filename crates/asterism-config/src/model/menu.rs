@@ -33,6 +33,9 @@ pub struct Menus {
     pub tab_new: Vec<MenuEntry>,
     /// タスクのカードの右クリック。引数 `task` と when 式の文脈は、そのカードのタスクになる
     pub task_context: Vec<MenuEntry>,
+    /// プロジェクトの見出しの ⋯。引数 `project` はそのプロジェクトになり、when 式の文脈に
+    /// `projectTasksOpen`（タスク一覧を開いている）・`projectHasRoot`（フォルダがある）・`projectIsGit`・`gitAvailable` が入る
+    pub project_context: Vec<MenuEntry>,
 }
 
 fn entry(command: &str, label: &str, icon: &str) -> MenuEntry {
@@ -44,6 +47,10 @@ fn entry(command: &str, label: &str, icon: &str) -> MenuEntry {
         when: None,
         expand: None,
     }
+}
+
+fn plain(command: &str, label: &str) -> MenuEntry {
+    MenuEntry { icon: None, ..entry(command, label, "") }
 }
 
 fn separator() -> MenuEntry {
@@ -82,6 +89,19 @@ impl Default for Menus {
                 separator(),
                 entry("task.confirmDone", "対応済みにする", "check").when("!taskDone"),
                 entry("task.reopen", "元に戻す", "undo").when("taskDone"),
+            ],
+            project_context: vec![
+                plain("project.toggleTasks", "タスク一覧を閉じる")
+                    .args(json!({ "open": false }))
+                    .when("projectTasksOpen"),
+                plain("project.toggleTasks", "タスク一覧を開く")
+                    .args(json!({ "open": true }))
+                    .when("!projectTasksOpen"),
+                plain("project.openConfig", "プロジェクトの設定ファイルを開く").when("projectHasRoot"),
+                // git なしのプロジェクトでも、この PC に git があれば後から git init できる
+                entry("project.gitInit", "git で管理を始める（git init）", "git").when("!projectIsGit && gitAvailable"),
+                separator(),
+                entry("project.confirmRemove", "削除...", "trash"),
             ],
         }
     }

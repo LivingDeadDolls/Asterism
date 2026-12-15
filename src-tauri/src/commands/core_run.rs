@@ -5,8 +5,9 @@ use tauri::State;
 use crate::state::AppState;
 
 /// core のコマンドを実行する。変化はイベント（`core-event`）で全ウィンドウに届く。
-/// 同期のコマンド（メインスレッドで順に動く）にして、画面が続けて送った操作（並べ替え・対応済みなど）の順を保つ。
-#[tauri::command]
+/// メインスレッドでは動かさない（対応済みにしたときの片付けなど、受け手が git を呼ぶことがあるため。K53）。
+/// 画面が続けて送った操作（並べ替え・対応済みなど）の順は、画面の adapter（`TauriCoreAdapter`）が 1 つずつ送って守る。
+#[tauri::command(async)]
 pub fn core_run(state: State<'_, AppState>, id: String, args: Value) -> Result<Value, CommandError> {
     state.core.run(&id, args)
 }

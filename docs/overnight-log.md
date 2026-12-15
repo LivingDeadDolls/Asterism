@@ -94,6 +94,13 @@
   - 理由: worktree・session の責務の crate がまだない（DESIGN §3.6 空の crate は先に作らない）。`launch` などを task の型にすると、他の責務のデータを task に置くことになる。kernel の `TaskSummary`・`Event` は線に乗るので変えず、task の行と `task.list` の値にだけ足した。
   - 別の案: 付帯情報を型にして asterism-task に持たせる / worktree・session の crate ができるまで保存しない。
 
+- **K29. `tauri-specta` は、今は入れないことを推奨する（DESIGN §9-5・PLAN P1 の採否。決定ではない）。** 材料:
+  - 事実（crates.io、2026-12-15 に確認）: `tauri-specta` の最新は `2.0.0-rc.30`（2026-12-09、pre-release）で、安定版は `1.0.2`（Tauri v1 用）。`specta` は `2.0.0-rc.29`（2026-12-08）、`specta-typescript` は `0.0.16`。README によると v2 は Tauri v2 向けで、コマンドとイベントの TS の型を出す（`collect_commands!`、`builder.export(...)`、`invoke_handler`、`mount_events`）。`collect_commands!` は Tauri 2.13 以上が要る（今の Asterism は 2.13）。
+  - 事実（今のコード）: Tauri コマンドは 16 個、イベントは 3 つ（`config://changed`、`task-window-closed`、`core-event`）。呼び出しは `ui/src/adapters/tauri/` の 10 ファイルに手で書いた `invoke('名前', …)`。線をまたぐ型のうち手で書いているのは `domain/approval.ts`（3）、`domain/config/snapshot.ts`（7）、`domain/core-event.ts`（4）、`domain/command.ts`（4）の約 18 個。設定の型はすでに JSON Schema から生成している。
+  - 置き換わる範囲: 上の adapter の `invoke` の文字列と引数、手で書いた約 18 個の型。kernel の `CommandSpec`・`Event`・`CommandError` に `specta::Type` を付けることになり、kernel が rc の crate に依存する。
+  - 推奨の理由: まだ rc で、kernel（全 crate が依存する）に rc の依存を入れたくない。IPC の口は小さく、ずれの危ない所には別の検査がある（設定の型はスキーマから生成、core のコマンドは `core-commands.json` と偽の core のテスト、ソケットの形は `frames.json`）。
+  - 別の案: (a) 今入れる（rc に固定する）、(b) 入れずに、kernel の型にも `schemars::JsonSchema` を付け、設定と同じ `json-schema-to-typescript` で IPC の型も生成する（依存が増えない）。推奨: 2.0 の安定版が出たら見直す。それまでに型のずれで困ったら (b)。
+
 ## 朝に直してほしい文書の箇所
 
 - DESIGN.md §5「実装は `asterism-domain/src/approval/evaluate.rs` の純粋関数」→ 今は `crates/asterism-approval/src/evaluate.rs`。DESIGN の文面は決定を含むので書き換えていない。
@@ -273,7 +280,7 @@ P0 の境界（f814fe1 と cbfa994）の後に積んだもの。P1 だけを捨�
 #### 確かめられなかったこと・P1 の残り
 
 - PLAN P1 の「できたら次へ」の 3 つのうち、満たしたのは「再起動しても並び順・対応済みが残る」の並び順と対応済みだけ。レイアウトは残らない（まだ localStorage）。「2 つのウィンドウで同じタスクの状態が食い違わない」は、並び順と対応済みについては全ウィンドウが core のイベントで取り直す作りだが、画面で確かめていない。「CLI でタスクを足すと、開いている画面に出る」も画面で確かめていない。
-- 残り: プロジェクト・ワークツリー・セッション・`session/update` イベント・承認履歴・レイアウトの保存、フロントの store を core の写しにする作り替え（会話・レイアウト・プロジェクト）、`tauri-specta` の採否。どれも画面の確認か、K9 の判断が要るので、今夜はここで止めた。P2 には進んでいない。
+- 残り: プロジェクト・ワークツリー・セッション・`session/update` イベント・承認履歴・レイアウトの保存、フロントの store を core の写しにする作り替え（会話・レイアウト・プロジェクト）。`tauri-specta` の採否は材料と推奨を K29 に書いた（決めてほしい）。どれも画面の確認か、K9 の判断が要るので、今夜はここで止めた。P2 には進んでいない。
 
 ## 朝の報告
 
@@ -347,6 +354,7 @@ P0 の境界（f814fe1 と cbfa994）の後に積んだもの。P1 だけを捨�
 - **K18〜K21** protocol の置き場、protocol 越しの登録は未実装、画面のコマンドは CLI から呼べない、`commands` はアプリが要る。
 - **K22** CLI のサイドカーを build 専用の設定と `pnpm tauri` の入口スクリプトで入れる。
 - **K23** パレットの行を、実行時に決まる引数の値（開いているタブ・プロファイル・レイアウト）からも作る。
+- **K29** `tauri-specta` は今は入れない（rc のため）ことを推奨。材料あり。
 - **K24〜K28**（P1）保存の port と組み立て、DB を開けないときはメモリで続ける、rusqlite は `bundled` なし、毎回丸ごと書く、付帯情報は中身を見ない JSON で保存。
 - そのほか K1・K2・K5〜K7・K11・K13・K14・K16・K17。
 

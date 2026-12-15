@@ -311,7 +311,7 @@ impl Conversations {
         } else {
             Verdict::Deny("利用者が拒否".into())
         };
-        self.resolve(&p.session, &p.ask, p.reply, &verdict, "user");
+        self.resolve(&p.session, Some(id), &p.ask, p.reply, &verdict, "user");
         Ok(())
     }
 
@@ -329,14 +329,15 @@ impl Conversations {
             .collect()
     }
 
-    fn resolve(&self, session: &str, ask: &PermissionAsk, reply: Reply, verdict: &Verdict, by: &str) {
+    /// 答えを返し、`resolve` の行を書く。`id` は人に聞いた要求の番号（`permission` の行と結び付ける）。ルールで決めたものは None
+    fn resolve(&self, session: &str, id: Option<u64>, ask: &PermissionAsk, reply: Reply, verdict: &Verdict, by: &str) {
         let (allow, reason) = match verdict {
             Verdict::Allow(r) => (true, r.clone()),
             Verdict::Deny(r) => (false, r.clone()),
             Verdict::Ask => return,
         };
         reply(choose(&ask.options, allow));
-        self.write(session, "resolve", json!({ "request": ask, "allow": allow, "reason": reason, "by": by }));
+        self.write(session, "resolve", json!({ "id": id, "request": ask, "allow": allow, "reason": reason, "by": by }));
     }
 
     fn on_event(&self, session: &str, ev: AgentEvent) {
@@ -370,7 +371,7 @@ impl Conversations {
                     self.write(session, "permission", json!({ "id": id, "request": ask }));
                     self.pending().insert(id, Pending { session: session.into(), ask, reply });
                 } else {
-                    self.resolve(session, &ask, reply, &verdict, "auto");
+                    self.resolve(session, None, &ask, reply, &verdict, "auto");
                 }
             }
             AgentEvent::TurnEnd { stop_reason } => {

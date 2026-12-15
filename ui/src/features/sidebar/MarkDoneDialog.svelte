@@ -6,21 +6,29 @@
   import { lossWarnings, type WorktreeStatus } from '../../domain/worktree-status';
 
   /**
-   * タスクを対応済みにするときの確認。ついでにワークツリーとローカルブランチを片付けられる（preselect なら初めから両方選んでおく）。
-   * ブランチはワークツリーで使っている間は消せないので、ブランチを選ぶとワークツリーも消す。リモートのブランチには触らない。
+   * タスクを対応済みにするときの確認。ついでにワークツリーとローカルブランチを片付けられる（preselect なら初めから全部消すを選んでおく）。
+   * ブランチはワークツリーで使っている間は消せないので、選択肢は「片付けない / ワークツリーだけ / 両方」の 3 つにする。リモートのブランチには触らない。
    */
   let { task, status, preselect, onClose }: { task: Task; status: WorktreeStatus; preselect: boolean; onClose: () => void } = $props();
   const { ports, tasks } = useApp();
 
   let dialog: HTMLDialogElement;
+  type Choice = 'none' | 'worktree' | 'all';
+  // 残っているものだけを選択肢に出す（all は「ブランチまで消す」。ワークツリーが残っていればそれも消す）
+  const options = $derived(
+    [
+      { value: 'none', label: '片付けない' },
+      status.worktreeExists && { value: 'worktree', label: status.branchExists ? 'ワークツリーだけ削除（ブランチは残す）' : 'ワークツリーを削除' },
+      status.branchExists && { value: 'all', label: status.worktreeExists ? 'ワークツリーとローカルブランチを削除' : 'ローカルブランチを削除' },
+    ].filter((o): o is { value: Choice; label: string } => !!o),
+  );
   // svelte-ignore state_referenced_locally （初期値として一度だけ使う）
-  let removeWorktree = $state(preselect);
-  // svelte-ignore state_referenced_locally
-  let deleteBranch = $state(preselect && status.branchExists);
+  let choice = $state<Choice>(preselect ? (status.branchExists ? 'all' : 'worktree') : 'none');
   let busy = $state(false);
   let error = $state<string | null>(null);
 
-  const worktree = $derived(removeWorktree || deleteBranch);
+  const worktree = $derived(choice !== 'none');
+  const deleteBranch = $derived(choice === 'all');
   const warnings = $derived([
     // ブランチも消すなら、push していないコミットの警告はブランチ側の文だけにする（「ブランチには残ります」は当てはまらない）
     ...(worktree && status.worktreeExists ? lossWarnings(deleteBranch ? { ...status, unpushed: 0 } : status, 'worktree') : []),
@@ -63,12 +71,9 @@
     <h2 id="done-title" class="text-sm font-semibold">「{task.title}」を対応済みにしますか？</h2>
     <fieldset class="flex flex-col gap-2">
       <legend class="mb-1 text-muted">あわせて片付ける</legend>
-      {#if status.worktreeExists}
-        <label class="flex items-center gap-2"><input type="checkbox" checked={worktree} disabled={deleteBranch} onchange={(e) => (removeWorktree = e.currentTarget.checked)} />ワークツリーを削除</label>
-      {/if}
-      {#if status.branchExists}
-        <label class="flex items-center gap-2"><input type="checkbox" bind:checked={deleteBranch} />ローカルブランチを削除{#if status.worktreeExists}<span class="text-muted">（ワークツリーも消します）</span>{/if}</label>
-      {/if}
+      {#each options as o (o.value)}
+        <label class="flex items-center gap-2"><input type="radio" name="cleanup" value={o.value} bind:group={choice} />{o.label}</label>
+      {/each}
     </fieldset>
     {#each warnings as w (w)}
       <p class="flex items-start gap-1.5 rounded-md border border-warn/50 bg-warn/10 px-2.5 py-1.5 leading-relaxed text-warn"><Icon name="warning" size={14} />{w}</p>

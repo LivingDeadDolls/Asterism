@@ -28,7 +28,9 @@
 | Diff | レビュー画面は worktree のベースに対する `git diff`。ツールカードは ACP の `diff` を使う。ターン単位の差分は作らない |
 | 永続化 | SQLite に、プロジェクト・worktree・セッション・`session/update` イベント（追記のみ）・承認履歴を保存する |
 | worktree | 置き場所は `~/.asterism/worktrees/<repo>/<task>`、ブランチ名は `asterism/<slug>`。セットアップは `.asterism.toml` に書く。削除は確認を取ってから行い、未 push のコミットがあれば止める |
-| 画面 | タブと分割で組む型（Orca 寄り）。タブの種類は Chat / Diff / Terminal。左にタスクのサイドバー、右にエクスプローラー・ソース管理・サイドチャット・サブエージェントを切り替えるパネル。設定はポップアップ（後ろをぼかして暗くする） |
+| 画面 | タブと分割で組む型（Orca 寄り）。タブの種類は Chat / Diff / Terminal（と Preview）。左にタスクのサイドバー、右にエクスプローラー・ソース管理・サイドチャット・サブエージェントを切り替えるパネル。設定はポップアップ（後ろをぼかして暗くする） |
+| ブラウザ（エージェント用） | Asterism には入れない。Playwright / Chrome DevTools / Cua などの MCP サーバーを、ACP のセッションを作るときにエージェントへ渡す。Asterism は MCP サーバーの設定（起動コマンド・引数・環境変数、エージェントごとの有効化）を持つだけ。設定の項目はまだない |
+| ブラウザ（人が見るプレビュー） | v0.1 に入れる。「Preview」タブとして、Tauri の子 WebView（OS 標準の WKWebView）で開発中のアプリ（localhost）を表示する。ブラウザは同梱しない。子 WebView の API（`Window::add_child`）は Tauri の `unstable` feature が必要。まだ作っていない |
 | バージョン | リリースまでは v0.1。この文書に書いた機能は、すべてリリース前に作る範囲 |
 
 Round 4 の Q2〜Q4（アーキテクチャ、境界の強制、設定の仕組み）は、ユーザーが明示的に回答しなかったため、推奨案を採用した。

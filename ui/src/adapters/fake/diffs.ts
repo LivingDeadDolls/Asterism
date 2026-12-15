@@ -36,6 +36,29 @@ export const EXPORT_DIFF: FileDiff = {
   ],
 };
 
+/** 一覧画面に CSV のダウンロードのボタンを足す（CSV エクスポートのタスクの 2 つ目のファイル） */
+export const EXPORT_BUTTON_DIFF: FileDiff = {
+  path: 'src/pages/list.tsx',
+  hunks: [
+    {
+      header: '@@ -1,8 +1,14 @@ import { fetchRows } from "../api/client";',
+      lines: [
+        { type: 'ctx', text: 'import { fetchRows } from "../api/client";' },
+        { type: 'add', text: 'import { toCsv } from "../export/csv";' },
+        { type: 'ctx', text: '' },
+        { type: 'ctx', text: 'export async function renderList(root: HTMLElement) {' },
+        { type: 'ctx', text: '  const rows = await fetchRows();' },
+        { type: 'ctx', text: '  root.replaceChildren(...rows.map(renderRow));' },
+        { type: 'add', text: '  const button = document.createElement("button");' },
+        { type: 'add', text: '  button.textContent = "CSV でダウンロード";' },
+        { type: 'add', text: '  button.onclick = () => download("list.csv", toCsv(rows));' },
+        { type: 'add', text: '  root.append(button);' },
+        { type: 'ctx', text: '}' },
+      ],
+    },
+  ],
+};
+
 export const API_DIFF: FileDiff = {
   path: 'src/api/client.ts',
   hunks: [
@@ -60,6 +83,6 @@ export const API_DIFF: FileDiff = {
 
 export const DIFFS_BY_SLUG: Record<string, FileDiff[]> = {
   'fix-login': [CALLBACK_DIFF],
-  'add-export': [EXPORT_DIFF],
+  'add-export': [EXPORT_DIFF, EXPORT_BUTTON_DIFF],
   'refactor-api': [API_DIFF],
 };

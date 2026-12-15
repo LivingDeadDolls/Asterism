@@ -21,6 +21,8 @@ export class UiStore {
   /** 設定を開いたときに最初に出すカテゴリ（null なら前回のまま） */
   settingsCategory = $state<string | null>(null);
   pendingTerminal = $state<PendingTerminal | null>(null);
+  /** 開いているターミナルのタブ（パネル ID）ごとの「何かが動いている途中か」。タブを閉じる前の確認に使う */
+  readonly terminalBusy = new Map<string, () => boolean>();
   /** サイドバーでのプロジェクトの並び（リポジトリ名）。ここにないものは後ろに付く */
   repoOrder = $state<string[]>([]);
 

@@ -10,6 +10,10 @@
         run?: () => void;
         disabled?: boolean;
         submenu?: MenuItem[];
+        /** 今選ばれているもの。右端にチェックマークを出し、行を少し明るくする */
+        checked?: boolean;
+        /** 行の右端の操作（マウスを乗せた行だけに出る）。押してもメニューは閉じない。refresh で項目を作り直す */
+        trailing?: { label: string; icon: IconName; run: (refresh: () => void) => void };
       };
 </script>
 
@@ -54,6 +58,12 @@
     open = !open;
   }
 
+  /** 項目を作り直す。空になったら閉じる */
+  function refresh() {
+    shown = typeof items === 'function' ? items() : items;
+    if (!shown.length) open = false;
+  }
+
   $effect(() => {
     if (!open) return;
     const close = () => (open = false);
@@ -71,5 +81,5 @@
   {@render button()}
 </button>
 {#if open}
-  <MenuList items={shown} {anchor} {placement} {subPlacement} {boundary} onDone={() => (open = false)} />
+  <MenuList items={shown} {anchor} {placement} {subPlacement} {boundary} onDone={() => (open = false)} onRefresh={refresh} />
 {/if}

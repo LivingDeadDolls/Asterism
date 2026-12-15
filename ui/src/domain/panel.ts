@@ -13,4 +13,6 @@ export interface PanelParams {
   profile?: string;
   /** Terminal: 起動直後に実行するコマンド */
   command?: string;
+  /** dockview のパネルの ID（中身を描くときに渡す。保存はしない） */
+  panelId?: string;
 }

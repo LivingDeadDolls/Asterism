@@ -5,8 +5,8 @@
   import { useApp } from '../../app/context';
   import type { PanelParams } from '../../domain/panel';
 
-  let { taskId, profile, command }: PanelParams = $props();
-  const { ports, tasks, config } = useApp();
+  let { taskId, profile, command, panelId }: PanelParams = $props();
+  const { ports, tasks, config, ui } = useApp();
 
   let host: HTMLDivElement;
 
@@ -28,6 +28,7 @@
     term.open(host);
     fit.fit();
     const shell = ports.terminal.open(task, (data) => term.write(data), { profile, command });
+    if (panelId) ui.terminalBusy.set(panelId, () => shell.busy());
     const input = term.onData((d) => shell.write(d));
     const selection = term.onSelectionChange(() => {
       if (config.snapshot?.config.terminal.copy_on_select && term.hasSelection()) void navigator.clipboard.writeText(term.getSelection());
@@ -38,6 +39,7 @@
       ro.disconnect();
       input.dispose();
       selection.dispose();
+      if (panelId) ui.terminalBusy.delete(panelId);
       shell.close();
       term.dispose();
     };

@@ -22,6 +22,7 @@
     | 'trash'
     | 'check'
     | 'undo'
+    | 'close'
     | 'chevron-right';
 </script>
 
@@ -62,6 +63,8 @@
     <rect x="3" y="4.5" width="18" height="15" rx="2.5" /><path d="M3 12h18" />
   {:else if name === 'issue'}
     <circle cx="12" cy="12" r="8.5" /><circle cx="12" cy="12" r="1.5" fill="currentColor" />
+  {:else if name === 'close'}
+    <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />
   {:else if name === 'undo'}
     <path d="M9 14 4.5 9.5 9 5" /><path d="M4.5 9.5H15a4.5 4.5 0 0 1 0 9h-3" />
   {:else if name === 'check'}

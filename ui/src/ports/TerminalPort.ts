@@ -3,6 +3,8 @@ import type { Task } from '../domain/task';
 export interface TerminalSession {
   write(data: string): void;
   close(): void;
+  /** シェルの中で何か（エージェントの CLI やコマンド）が動いている途中か。閉じる前の確認に使う */
+  busy(): boolean;
 }
 
 export interface TerminalOptions {

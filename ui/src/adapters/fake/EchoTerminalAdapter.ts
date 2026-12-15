@@ -33,6 +33,8 @@ export class EchoTerminalAdapter implements TerminalPort {
         }
       },
       close() {},
+      // shortcut: 偽シェルはコマンドを実行しないので、エージェントの CLI を起動したタブだけを「動いている途中」とみなす
+      busy: () => !!opts.command,
     };
   }
 }

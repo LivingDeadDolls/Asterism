@@ -16,7 +16,7 @@ export class SveltePanelRenderer implements IContentRenderer {
   }
 
   init(parameters: GroupPanelPartInitParameters): void {
-    this.host.mount(parameters.params as PanelParams & Record<string, unknown>);
+    this.host.mount({ ...(parameters.params as PanelParams), panelId: parameters.api.id });
   }
 
   dispose(): void {

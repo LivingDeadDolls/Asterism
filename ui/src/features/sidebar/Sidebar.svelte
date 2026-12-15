@@ -31,9 +31,15 @@
 
 <nav class="relative flex shrink-0 flex-col border-r border-line bg-bg" style:width="{ui.leftWidth}px" aria-label="タスク">
   <!-- 一番上の行。macOS の信号機ボタンがこの行の左に重なるので、その分だけ空ける。窓のドラッグ領域 -->
-  <div data-tauri-drag-region class="flex h-10 shrink-0 items-center gap-0.5 pr-2 pl-[84px]">
-    <span data-tauri-drag-region class="text-xs font-semibold tracking-widest text-muted">ASTERISM</span>
-    <button class="{iconBtn} ml-auto" aria-label="設定" title="設定（⌘,）" onclick={() => commands.run('settings.open')}>
+  <!--
+    左 74px は信号機ボタン（右端が約 74px）。名前は信号機ボタンの右端と設定アイコンの左端（ボタンの余白 4px の内側）のちょうど真ん中に置く。
+    行全体が窓のドラッグ領域。文字は選択できず、カーソルも通常の矢印にする
+  -->
+  <div data-tauri-drag-region class="flex h-10 shrink-0 cursor-default items-center pr-2 pl-[74px] select-none">
+    <div data-tauri-drag-region class="flex min-w-0 flex-1 justify-center">
+      <span data-tauri-drag-region class="translate-x-0.5 truncate text-xs font-semibold tracking-widest text-muted">ASTERISM</span>
+    </div>
+    <button class="{iconBtn}" aria-label="設定" title="設定（⌘,）" onclick={() => commands.run('settings.open')}>
       <Icon name="gear" />
     </button>
   </div>

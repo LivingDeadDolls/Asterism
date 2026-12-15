@@ -15,7 +15,17 @@
     subPlacement,
     boundary,
     onDone,
-  }: { items: MenuItem[]; anchor: Box; placement: Placement; subPlacement: Placement; boundary: Box; onDone: () => void } = $props();
+    onRefresh = () => {},
+  }: {
+    items: MenuItem[];
+    anchor: Box;
+    placement: Placement;
+    subPlacement: Placement;
+    boundary: Box;
+    onDone: () => void;
+    /** 行の右端の操作のあとに項目を作り直す（閉じたタブを一覧から消すなど） */
+    onRefresh?: () => void;
+  } = $props();
 
   let el: HTMLDivElement;
   let pos = $state<{ left: number; top: number } | null>(null);
@@ -56,24 +66,40 @@
     {#if item === 'separator'}
       <div role="separator" class="my-1 border-t border-line"></div>
     {:else}
-      <button
-        role="menuitem"
-        aria-haspopup={item.submenu ? 'menu' : undefined}
-        aria-expanded={item.submenu ? sub?.index === i : undefined}
-        class="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-raised disabled:opacity-50 {sub?.index === i ? 'bg-raised' : ''}"
-        disabled={item.disabled}
-        onmouseenter={(e) => enter(i, e.currentTarget)}
-        onfocus={(e) => enter(i, e.currentTarget)}
-        onclick={(e) => {
-          if (item.submenu) return enter(i, e.currentTarget);
-          onDone();
-          item.run?.();
-        }}
-      >
-        <span class="w-4 text-muted">{#if item.icon}<Icon name={item.icon} size={14} />{/if}</span>
-        <span class="flex-1">{item.label}</span>
-        {#if item.submenu}<span class="text-muted"><Icon name="chevron-right" size={12} /></span>{/if}
-      </button>
+      <!-- 行の右端の操作（× など）は、マウスを乗せた行だけに出す -->
+      <div class="group/item relative {item.checked ? 'bg-raised/70' : ''}">
+        <button
+          role="menuitem"
+          aria-haspopup={item.submenu ? 'menu' : undefined}
+          aria-expanded={item.submenu ? sub?.index === i : undefined}
+          aria-current={item.checked ? 'true' : undefined}
+          class="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-raised disabled:opacity-50 {sub?.index === i ? 'bg-raised' : ''} {item.trailing ? 'pr-9' : ''}"
+          disabled={item.disabled}
+          onmouseenter={(e) => enter(i, e.currentTarget)}
+          onfocus={(e) => enter(i, e.currentTarget)}
+          onclick={(e) => {
+            if (item.submenu) return enter(i, e.currentTarget);
+            onDone();
+            item.run?.();
+          }}
+        >
+          <span class="w-4 text-muted">{#if item.icon}<Icon name={item.icon} size={14} />{/if}</span>
+          <span class="flex-1">{item.label}</span>
+          {#if item.checked}<span class="text-accent group-hover/item:invisible"><Icon name="check" size={13} /></span>{/if}
+          {#if item.submenu}<span class="text-muted"><Icon name="chevron-right" size={12} /></span>{/if}
+        </button>
+        {#if item.trailing}
+          {@const t = item.trailing}
+          <button
+            class="absolute top-1/2 right-2 grid size-5 -translate-y-1/2 place-items-center rounded text-muted opacity-0 group-focus-within/item:opacity-100 group-hover/item:opacity-100 hover:bg-line hover:text-fg"
+            aria-label="{item.label} を{t.label}"
+            title={t.label}
+            onclick={() => t.run(onRefresh)}
+          >
+            <Icon name={t.icon} size={12} />
+          </button>
+        {/if}
+      </div>
     {/if}
   {/each}
 </div>

@@ -330,3 +330,36 @@ fn a_start_failure_is_an_error_for_hooks_and_notifications_too() {
     assert!(got[0].2["message"].as_str().unwrap().contains("npx"));
     assert_eq!(kinds(&log, "web/a")[0].0, "error");
 }
+
+#[test]
+fn two_windows_see_the_same_rows_and_an_answer_from_one_reaches_both() {
+    let (c, rt, _) = setup();
+    c.start("web/a", &spec(), Value::Null).unwrap();
+    let sink = rt.sinks.lock().unwrap()[0].clone();
+    let window = |open: Arc<Mutex<bool>>| {
+        let got = Arc::new(Mutex::new(Vec::<String>::new()));
+        let g = got.clone();
+        let id = c.attach(Arc::new(move |m: &ConvMessage| {
+            if let ConvMessage::Row { kind, entry, .. } = m {
+                g.lock().unwrap().push(format!("{kind} {}", entry.get("by").and_then(Value::as_str).unwrap_or("")));
+            }
+            *open.lock().unwrap()
+        }));
+        (id, got)
+    };
+    let (a_open, b_open) = (Arc::new(Mutex::new(true)), Arc::new(Mutex::new(true)));
+    let (_, a) = window(a_open.clone());
+    let (_, b) = window(b_open.clone());
+    assert_eq!(c.status()[0].listeners, 2);
+    sink(AgentEvent::Permission { ask: ask("npm test"), reply: Box::new(|_| {}) });
+    // 片方のウィンドウ（a）で答える
+    let id = c.pending_list()[0].id;
+    c.answer(id, true).unwrap();
+    assert_eq!(*a.lock().unwrap(), ["permission ", "resolve user"]);
+    assert_eq!(*b.lock().unwrap(), *a.lock().unwrap(), "もう片方のウィンドウにも同じ行が届く");
+    // b のウィンドウを閉じた（送れなくなった）ら、その受け口は外れ、a には届き続ける
+    *b_open.lock().unwrap() = false;
+    sink(AgentEvent::TurnEnd { stop_reason: "end_turn".into() });
+    assert_eq!(c.status()[0].listeners, 1);
+    assert_eq!(a.lock().unwrap().last().unwrap(), "turn ");
+}

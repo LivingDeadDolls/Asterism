@@ -23,6 +23,9 @@ struct StartArgs {
     /// 承認ルールの判定に渡す文脈（`repoRoot`・`repoName`・`task`・`agent`）
     #[serde(default)]
     context: Value,
+    /// エージェントに渡す環境変数（設定 `agents.profiles.<名前>.env`）。`keychain:` で始まる値は読まずに飛ばす
+    #[serde(default)]
+    env: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -87,8 +90,11 @@ pub fn run(c: &Conversations, id: &str, args: Value) -> Result<Value, CommandErr
             // 判定のときにパスを作業フォルダからの相対にするため、文脈に作業フォルダを入れる
             let mut context = if a.context.is_object() { a.context } else { json!({}) };
             context["cwd"] = json!(a.cwd);
-            let spec = AgentSpec { program: a.program, args: a.args, env: vec![], cwd: a.cwd.into() };
-            Ok(json!({ "started": c.start(&a.session, &spec, context).map_err(failed)? }))
+            // shortcut: キーチェーンはまだ読まない（keychain: の値は渡さず、飛ばした名前を返す）。読むときは adapter で macOS のキーチェーンから
+            let (skipped, env): (Vec<_>, Vec<_>) = a.env.into_iter().partition(|(_, v)| v.starts_with("keychain:"));
+            let spec = AgentSpec { program: a.program, args: a.args, env, cwd: a.cwd.into() };
+            let started = c.start(&a.session, &spec, context).map_err(failed)?;
+            Ok(json!({ "started": started, "skippedEnv": skipped.into_iter().map(|(k, _)| k).collect::<Vec<_>>() }))
         }
         "agent.send" => {
             let a: SendArgs = parse(args)?;

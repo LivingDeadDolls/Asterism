@@ -214,6 +214,8 @@
 - **K58. 承認ルールの `command` の取り出し方（DESIGN §9-3）は、`rawInput` の `command`（文字列か、文字列の配列を空白でつなぐ）か `cmd` だけを読む。** 読めない execute の要求は、ルールにもモードにも関係なく人に聞く（取り出しに失敗して `rm -rf*` の拒否が黙って外れないように）。実物のエージェントの `rawInput` の形は確かめていない（P5 の「できたら次へ」の実物の確認で見る）。
 - **K59. 承認ルールの `paths` の正規化（DESIGN §9-6）は、作業フォルダ（ワークツリー）からの相対パスにする。** 作業フォルダの外のパスと `..` を含むパスは絶対パスのまま残す（相対の glob に一致しないので、allow は効かず、deny と ask は絶対パスで書いたルールにだけ当たる）。
 
+- **K60. キーチェーンはまだ読まない。** エージェントの環境変数の `keychain:<名前>` は渡さずに飛ばし、飛ばした名前を返す。読むのは adapter で macOS のキーチェーンから（`security` コマンドか Security.framework）。
+
 ## 朝に直してほしい文書の箇所
 
 - DESIGN.md §5「実装は `asterism-domain/src/approval/evaluate.rs` の純粋関数」→ 今は `crates/asterism-approval/src/evaluate.rs`。DESIGN の文面は決定を含むので書き換えていない。
@@ -533,6 +535,14 @@ P2 の後、advisor の判断で P3 に進んだ。git の操作は、テスト�
   - アプリ（dev、`ASTERISM_HOME=target/p5app`。設定は見本のまま: 承認モード `supervised`、グローバルの locked な `rm -rf*` の拒否）と CLI で確かめた: `agent.start` で偽のエージェントを起こし、`hello` → 記録に `acp`・`user`・`agent`（「受け取りました: hello」）・`turn`。`permission`（`rm -rf build`）→ 承認ルールで自動で拒否（`resolve` の `by: auto`・`allow: false`、偽のエージェントに「権限の答え: reject」が届いた）。`permission:npm test` → ルールに当たらず `supervised` なので人に聞く（`agent.pending` に出た）→ `agent.answer` で許可（`by: user`、「権限の答え: allow」）。アプリを止めて起動し直し、同じ `agent.start` → `agent.status` の `agentSession` が前と同じ `fake-session-1`（session/load で戻した）で、`after restart` に答えた。止めた後に偽のエージェントのプロセスはいない。JS の誤り・panicked は 0。
   - 事実: 確かめに使った会話のキー（`web-app/fix-login`）は、画面の偽のエージェントの記録と同じキーだったので、記録に画面の行（`emit`）とバックエンドの行（`agent` など）が混ざった。画面をバックエンドの会話につなぐ次の段で、書き手を 1 つにする（K36 を改める）。
   - 確かめていないこと: 画面からの会話（まだつないでいない）、cancel（偽のエージェントの `slow` で試せる形にしたが CLI ではまだ）、§7 の測定。
+
+- **P5-1 の続き**: `agent.start` にエージェントの環境変数（設定 `agents.profiles.<名前>.env`）を渡せるようにした。`keychain:` で始まる値は読まずに飛ばし、飛ばした名前を `skippedEnv` で返す（K60: キーチェーンはまだ読まない。DESIGN §4 の「実装はバックエンド着手時」の残り）。テスト: Rust。
+- **DESIGN §7 の測定**（release の .app、9105fbb の中身。`open` は使わず中の本体を直接起動。`ASTERISM_HOME=target/p5app`。測り方は `p5-measure.sh` と同じ考え）:
+  - 起動から CLI の `status` が返るまで（バックエンドが受け付けるまで）: **0.83 秒**。
+  - 起動から、画面が作業画面を描いた目安（画面が開いたシェルが `terminal.list` に出る）まで: **1.39 秒**。目標の「起動から操作できるまで 1 秒以内」は、この目安では満たしていない（推測: 画面の初期化（設定・タスク・プロジェクト・配置の読み込みと、チャットの開始）が直列に並んでいる）。
+  - 20 秒アイドルの後の RSS: **本体（asterism-ade）118 MB + 起動後にできた WebKit のプロセス 3 個 142 MB = 261 MB**。目標の 150 MB 以下を超えている。WebKit のプロセスは、起動の前後で増えたものを数えた（ほかのアプリの WebKit と取り違えている可能性はある）。
+  - 偽のエージェント 5 つ（バックエンドの会話。画面は使わない）に同時に送ってから、5 つのターンが全部終わるまで: 0.05 秒。偽のエージェントはすぐ答えるので、DESIGN §8 の「5 タスクを並列で流しても描画が滑らか」は測れていない（画面がロック中、かつ画面はまだバックエンドの会話につないでいない）。
+  - 止めた後に偽のエージェントのプロセスはいない。
 
 ## 朝の報告
 

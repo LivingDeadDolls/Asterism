@@ -13,6 +13,7 @@ use crate::{
 
 #[derive(Default)]
 struct FakeRuntime {
+    envs: Mutex<Vec<Vec<(String, String)>>>,
     sinks: Mutex<Vec<AgentSink>>,
     loads: Mutex<Vec<Option<String>>>,
     prompts: Arc<Mutex<Vec<String>>>,
@@ -36,7 +37,8 @@ impl AgentHandle for FakeHandle {
 }
 
 impl AgentRuntime for FakeRuntime {
-    fn start(&self, _: &AgentSpec, load: Option<&str>, sink: AgentSink) -> Result<Box<dyn AgentHandle>, String> {
+    fn start(&self, spec: &AgentSpec, load: Option<&str>, sink: AgentSink) -> Result<Box<dyn AgentHandle>, String> {
+        self.envs.lock().unwrap().push(spec.env.clone());
         self.sinks.lock().unwrap().push(sink);
         self.loads.lock().unwrap().push(load.map(String::from));
         Ok(Box::new(FakeHandle { prompts: self.prompts.clone(), stopped: self.stopped.clone() }))
@@ -182,4 +184,17 @@ fn restarting_loads_the_recorded_agent_session() {
             .code,
         asterism_kernel::error::ErrorCode::InvalidArgs
     );
+}
+
+#[test]
+fn keychain_values_are_not_passed_and_their_names_are_returned() {
+    let (c, rt, _) = setup();
+    let out = agent_commands::run(
+        &c,
+        "agent.start",
+        json!({ "session": "web/a", "program": "p", "cwd": "/w", "env": { "PLAIN": "1", "TOKEN": "keychain:github" } }),
+    )
+    .unwrap();
+    assert_eq!(out["skippedEnv"], json!(["TOKEN"]));
+    assert_eq!(rt.envs.lock().unwrap()[0], [("PLAIN".to_string(), "1".to_string())]);
 }

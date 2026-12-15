@@ -340,6 +340,7 @@
     "initial_commit": true
   },
   "terminal": {
+    "commands": {},
     "copy_on_select": false,
     "cursor_blink": true,
     "cursor_style": "block",

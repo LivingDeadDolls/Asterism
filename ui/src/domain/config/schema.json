@@ -1163,6 +1163,14 @@
       "additionalProperties": false,
       "description": "ターミナル",
       "properties": {
+        "commands": {
+          "additionalProperties": {
+            "$ref": "#/$defs/UserCommand"
+          },
+          "default": {},
+          "description": "ユーザーコマンド。キーが名前（コマンド ID は `user.<名前>`）。例: `[terminal.commands.test] command = \"pnpm test\"`",
+          "type": "object"
+        },
         "copy_on_select": {
           "default": false,
           "type": "boolean"
@@ -1327,6 +1335,41 @@
         "detailed"
       ],
       "type": "string"
+    },
+    "UserCommand": {
+      "additionalProperties": false,
+      "description": "ユーザーコマンド（VS Code の tasks に当たる）。コマンド `user.<名前>` になり、パレット・キー割り当て・メニューから呼べる。\n実行すると、開いているタスクのワークツリーで新しいターミナルのタブを開き、`command` を流す",
+      "properties": {
+        "command": {
+          "description": "ターミナルで流すコマンド行。例: `\"pnpm test\"`",
+          "type": "string"
+        },
+        "profile": {
+          "description": "使うプロファイル（profiles のキー）。省略すると default_profile",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "description": "パレットに出す名前。省略するとキーの名前",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "when": {
+          "description": "実行できる条件（when 式。キー割り当てとパレットで見る）",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "command"
+      ],
+      "type": "object"
     },
     "Worktree": {
       "additionalProperties": false,
@@ -1748,6 +1791,7 @@
     "terminal": {
       "$ref": "#/$defs/Terminal",
       "default": {
+        "commands": {},
         "copy_on_select": false,
         "cursor_blink": true,
         "cursor_style": "block",

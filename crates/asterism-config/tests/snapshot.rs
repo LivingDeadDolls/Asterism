@@ -114,3 +114,16 @@ fn menus_and_view_lists_replace_whole_and_drop_bad_elements() {
     assert_eq!(snap.config.layout.menus.tab_new.len(), 7, "書かなかったメニューは既定のまま");
     assert_eq!(snap.config.layout.sidebar.width, 260);
 }
+
+#[test]
+fn user_commands_merge_by_name_across_layers() {
+    let snap = ConfigSnapshot::build(vec![
+        layer(Layer::Global, "[terminal.commands.build]\ncommand = 'make'\n[terminal.commands.test]\ncommand = 'make test'"),
+        layer(Layer::Repo, "[terminal.commands.test]\ncommand = 'pnpm test'\ntitle = 'テスト'\n[terminal.commands.broken]\ntitle = 'command が無い'"),
+    ]);
+    let cmds = &snap.config.terminal.commands;
+    assert_eq!(cmds.keys().collect::<Vec<_>>(), ["build", "test"], "壊れたものだけ捨てる");
+    assert_eq!(cmds["test"].command, "pnpm test");
+    assert_eq!(cmds["test"].title.as_deref(), Some("テスト"));
+    assert_eq!(snap.provenance["terminal.commands.build.command"], Layer::Global);
+}

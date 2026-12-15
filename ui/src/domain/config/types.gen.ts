@@ -444,6 +444,12 @@ export interface Project {
  * ターミナル
  */
 export interface Terminal {
+  /**
+   * ユーザーコマンド。キーが名前（コマンド ID は `user.<名前>`）。例: `[terminal.commands.test] command = "pnpm test"`
+   */
+  commands?: {
+    [k: string]: UserCommand;
+  };
   copy_on_select?: boolean;
   cursor_blink?: boolean;
   cursor_style?: 'block' | 'bar' | 'underline';
@@ -470,6 +476,28 @@ export interface Terminal {
    * 新しく開くタブの名前。`{command}` は起動するコマンド名（無ければプロファイル名）、`{profile}` はプロファイル名
    */
   tab_title?: string;
+}
+/**
+ * ユーザーコマンド（VS Code の tasks に当たる）。コマンド `user.<名前>` になり、パレット・キー割り当て・メニューから呼べる。
+ * 実行すると、開いているタスクのワークツリーで新しいターミナルのタブを開き、`command` を流す
+ */
+export interface UserCommand {
+  /**
+   * ターミナルで流すコマンド行。例: `"pnpm test"`
+   */
+  command: string;
+  /**
+   * 使うプロファイル（profiles のキー）。省略すると default_profile
+   */
+  profile?: string | null;
+  /**
+   * パレットに出す名前。省略するとキーの名前
+   */
+  title?: string | null;
+  /**
+   * 実行できる条件（when 式。キー割り当てとパレットで見る）
+   */
+  when?: string | null;
 }
 /**
  * 新しいターミナルで起動するもの（タブ列の ⌄ →「新しいターミナル」で選ぶ）

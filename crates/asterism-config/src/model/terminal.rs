@@ -21,6 +21,24 @@ pub struct TerminalProfile {
     pub args: Vec<String>,
 }
 
+/// ユーザーコマンド（VS Code の tasks に当たる）。コマンド `user.<名前>` になり、パレット・キー割り当て・メニューから呼べる。
+/// 実行すると、開いているタスクのワークツリーで新しいターミナルのタブを開き、`command` を流す
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct UserCommand {
+    /// ターミナルで流すコマンド行。例: `"pnpm test"`
+    pub command: String,
+    /// パレットに出す名前。省略するとキーの名前
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// 使うプロファイル（profiles のキー）。省略すると default_profile
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
+    /// 実行できる条件（when 式。キー割り当てとパレットで見る）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<String>,
+}
+
 /// ターミナル
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
@@ -40,6 +58,8 @@ pub struct Terminal {
     pub copy_on_select: bool,
     /// 新しく開くタブの名前。`{command}` は起動するコマンド名（無ければプロファイル名）、`{profile}` はプロファイル名
     pub tab_title: String,
+    /// ユーザーコマンド。キーが名前（コマンド ID は `user.<名前>`）。例: `[terminal.commands.test] command = "pnpm test"`
+    pub commands: BTreeMap<String, UserCommand>,
 }
 
 fn shell(command: &str, args: &[&str]) -> TerminalProfile {
@@ -62,6 +82,7 @@ impl Default for Terminal {
             scrollback: 5000,
             copy_on_select: false,
             tab_title: "{command}".into(),
+            commands: BTreeMap::new(),
         }
     }
 }

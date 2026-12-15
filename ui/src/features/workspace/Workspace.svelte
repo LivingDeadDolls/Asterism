@@ -11,6 +11,7 @@
   import TrafficLightSpacer from './TrafficLightSpacer.svelte';
   import { SveltePanelRenderer } from './SveltePanelRenderer';
   import { SvelteTabRenderer } from './SvelteTabRenderer';
+  import { SvelteWatermark } from './SvelteWatermark';
 
   const { tasks, config, commands, ports } = useApp();
   const contexts = getAllContexts();
@@ -50,6 +51,7 @@
       createTabComponent: () => new SvelteTabRenderer(contexts),
       createRightHeaderActionComponent: (group) => new SvelteHeaderActions(group, contexts, TabActions, 'flex h-full items-center pr-1'),
       createPrefixHeaderActionComponent: (group) => new SvelteHeaderActions(group, contexts, TrafficLightSpacer, 'h-full'),
+      createWatermarkComponent: () => new SvelteWatermark(contexts),
       createComponent: ({ name }) => {
         const component = PANELS[name as PanelKind];
         // 保存済みの配置に、もう無い種類のタブ（以前の settings など）があれば、show() がその保存を捨てる

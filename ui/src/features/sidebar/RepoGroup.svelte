@@ -25,6 +25,8 @@
   let hovered = $state(false);
   let creating = $state(false);
   let removing = $state(false);
+  /** 持ち上げているタスクの ID（同じプロジェクトの中でだけ並び替える） */
+  let draggingTask = $state<string | null>(null);
 
   // 設定ファイルが変わったら（project.icon の指定が変わったかもしれないので）取り直す
   $effect(() => {
@@ -116,7 +118,15 @@
 <!-- 検索中は、閉じているプロジェクトも一致したタスクを見せる -->
 {#if open || forceOpen}
   {#each list.filter((t) => !tasks.isDone(t.id)) as task (task.id)}
-    <TaskRow {task} />
+    <TaskRow
+      {task}
+      drag={{
+        over: draggingTask !== null && draggingTask !== task.id,
+        onStart: () => (draggingTask = task.id),
+        onEnd: () => (draggingTask = null),
+        onDrop: () => draggingTask && tasks.moveTask(draggingTask, task.id),
+      }}
+    />
   {/each}
   <DoneTasks tasks={list.filter((t) => tasks.isDone(t.id))} {forceOpen} />
 {/if}

@@ -1,18 +1,29 @@
+<script lang="ts" module>
+  /** ドラッグでの並び替え。対応済みの一覧では渡さない（並び替えない） */
+  export interface TaskDrag {
+    /** ほかのカードを持ち上げていて、ここに落とせる */
+    over: boolean;
+    onStart: () => void;
+    onEnd: () => void;
+    onDrop: () => void;
+  }
+</script>
+
 <script lang="ts">
   import { useApp } from '../../app/context';
-  import Menu, { type MenuItem } from '../../components/Menu.svelte';
   import Icon from '../../components/icons/Icon.svelte';
-  import { countChanges } from '../../domain/diff';
   import type { Task } from '../../domain/task';
+  import type { WorktreeStatus } from '../../domain/worktree-status';
+  import MarkDoneDialog from './MarkDoneDialog.svelte';
   import StatusDot from './StatusDot.svelte';
 
   /**
    * タスクのカード。1 件ずつ角丸の背景を付ける。
    * 1 行目: 状態の点とタスク名（1 行。収まらないときは設定 appearance.task_title_overflow に従って省略かスライド）。
-   * 2 行目: 小さい文字で Issue・紐付いたブランチ・承認待ちの印・変更行数（⌘N のキー操作は残すが、表示はしない）。
-   * 右上の ⋯ はマウスを乗せたときと選択中だけ出す。
+   * 2 行目: 小さい文字で Issue・紐付いたブランチ、右端に承認待ちの印（⌘N のキー操作は残すが、表示はしない）。
+   * 右上のチェックはマウスを乗せたときだけ出し、押すと対応済みにする（対応済みなら元に戻す）。
    */
-  let { task }: { task: Task } = $props();
+  let { task, drag }: { task: Task; drag?: TaskDrag } = $props();
   const { tasks, sessions, ports, config } = useApp();
 
   const session = $derived(sessions.get(task.id));
@@ -20,16 +31,9 @@
   const done = $derived(tasks.isDone(task.id));
   const status = $derived(session?.status ?? 'idle');
 
-  let changes = $state<{ add: number; del: number } | null>(null);
-  $effect(() => {
-    void ports.diff.diff(task).then((files) => {
-      const c = files.map(countChanges).reduce((a, b) => ({ add: a.add + b.add, del: a.del + b.del }), { add: 0, del: 0 });
-      changes = c.add || c.del ? c : null;
-    });
-  });
   const issues = $derived(task.issues ?? []);
   const branches = $derived(issues.flatMap((i) => i.branches ?? []));
-  const hasMeta = $derived(status === 'waiting' || !!changes || issues.length > 0);
+  const hasMeta = $derived(status === 'waiting' || issues.length > 0);
 
   // スライド: マウスを乗せている間、はみ出した分だけ左へ動かす（一定の速さに見えるよう長さで時間を変える）
   const slide = $derived(config.snapshot?.config.appearance.task_title_overflow === 'slide');
@@ -39,20 +43,48 @@
     if (slide && titleBox) shift = Math.max(0, titleBox.scrollWidth - titleBox.clientWidth);
   };
 
-  const menu: MenuItem[] = $derived([
-    done
-      ? { label: '元に戻す', icon: 'undo', run: () => tasks.setDone(task.id, false) }
-      : { label: '対応済みにする', icon: 'check', run: () => tasks.setDone(task.id, true) },
-  ]);
+  let dropping = $state(false);
+  let confirming = $state<WorktreeStatus | null>(null);
+
+  async function toggleDone() {
+    if (done) return tasks.setDone(task.id, false);
+    // 片付けるものがあるときだけ確認を出す
+    const s = task.repo.git === false ? null : await ports.worktrees.status(task);
+    if (s && (s.worktreeExists || s.branchExists)) confirming = s;
+    else tasks.setDone(task.id, true);
+  }
 </script>
 
-<!-- svelte-ignore a11y_no_static_element_interactions （スライドの見た目のためだけのホバー） -->
+<!-- svelte-ignore a11y_no_static_element_interactions （スライドとドラッグのためのマウス操作。キーボードでは ⌘1〜⌘9 とボタンで操作できる） -->
 <div
+  draggable={drag ? 'true' : undefined}
   onmouseenter={slideIn}
   onmouseleave={() => (shift = 0)}
-  class="group/task relative mb-1 ml-5 rounded-lg border transition-colors {active
-    ? 'border-line bg-raised text-fg'
-    : 'border-transparent bg-raised/35 text-fg/80 hover:bg-raised/70 hover:text-fg'}"
+  ondragstart={(e) => {
+    if (!drag) return;
+    e.dataTransfer?.setData('text/plain', task.id);
+    drag.onStart();
+  }}
+  ondragend={() => {
+    dropping = false;
+    drag?.onEnd();
+  }}
+  ondragover={(e) => {
+    if (!drag?.over) return;
+    e.preventDefault(); // ドロップを受け付ける
+    dropping = true;
+  }}
+  ondragleave={() => (dropping = false)}
+  ondrop={(e) => {
+    e.preventDefault();
+    dropping = false;
+    drag?.onDrop();
+  }}
+  class="group/task relative mb-1 ml-5 rounded-lg border transition-colors {dropping
+    ? 'border-accent/70 bg-raised/70'
+    : active
+      ? 'border-line bg-raised text-fg'
+      : 'border-transparent bg-raised/35 text-fg/80 hover:bg-raised/70 hover:text-fg'}"
 >
   <button class="flex w-full flex-col gap-1 px-2.5 py-2 pr-7 text-left" title="{task.title}（{task.slug}）" onclick={() => tasks.focus(task.id)}>
     <span class="flex items-start gap-2">
@@ -77,14 +109,17 @@
             <Icon name="git" size={12} />{#if branches.length > 1}<span class="tabular-nums">+{branches.length - 1}</span>{/if}
           </span>
         {/if}
-        {#if status === 'waiting'}<span class="rounded-full bg-warn/15 px-1.5 font-sans font-semibold text-warn">承認待ち</span>{/if}
-        {#if changes}<span class="tabular-nums"><span class="text-ok">+{changes.add}</span> <span class="text-err">−{changes.del}</span></span>{/if}
+        {#if status === 'waiting'}<span class="ml-auto rounded-full bg-warn/15 px-1.5 font-sans font-semibold text-warn">承認待ち</span>{/if}
       </span>
     {/if}
   </button>
-  <div class="absolute top-1.5 right-1.5 {active ? '' : 'opacity-0 group-hover/task:opacity-100 focus-within:opacity-100'}">
-    <Menu label="{task.title} のメニュー" items={menu} class="grid size-5 place-items-center rounded text-muted hover:text-fg">
-      {#snippet button()}<Icon name="more" size={14} />{/snippet}
-    </Menu>
-  </div>
+  <button
+    class="absolute top-1.5 right-1.5 grid size-5 place-items-center rounded text-muted opacity-0 group-hover/task:opacity-100 hover:bg-raised hover:text-fg focus-visible:opacity-100"
+    aria-label={done ? `${task.title} を元に戻す` : `${task.title} を対応済みにする`}
+    title={done ? '元に戻す' : '対応済みにする'}
+    onclick={() => void toggleDone()}
+  >
+    <Icon name={done ? 'undo' : 'check'} size={14} />
+  </button>
 </div>
+{#if confirming}<MarkDoneDialog {task} status={confirming} onClose={() => (confirming = null)} />{/if}

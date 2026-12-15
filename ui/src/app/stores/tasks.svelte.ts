@@ -1,3 +1,4 @@
+import { moveItem } from '../../domain/reorder';
 import { slugify, uniqueSlug } from '../../domain/slug';
 import { repoWorkspaceId, type RepoRef, type Task, type TaskLaunch } from '../../domain/task';
 import type { ProjectPort } from '../../ports/ProjectPort';
@@ -107,6 +108,12 @@ export class TaskStore {
 
   setDone(id: string, done: boolean) {
     this.doneIds = done ? [...new Set([...this.doneIds, id])] : this.doneIds.filter((d) => d !== id);
+  }
+
+  /** ドラッグでの並び替え（同じプロジェクトの中）。⌘1〜⌘9 の番号もこの順に付く。 */
+  moveTask(fromId: string, toId: string) {
+    const order = moveItem(this.list.map((t) => t.id), fromId, toId);
+    this.list = order.map((id) => this.list.find((t) => t.id === id)!);
   }
 
   /** プロジェクトにタスクを足して開く。slug は指定（Issue なら issue-N）か、タスク名の英数字から作る。 */

@@ -4,7 +4,7 @@
   import Icon from '../../components/icons/Icon.svelte';
   import type { Task } from '../../domain/task';
   import type { TaskInfo } from '../../domain/task-info';
-  import type { WorktreeStatus } from '../../domain/worktree-status';
+  import { lossWarnings, type WorktreeStatus } from '../../domain/worktree-status';
 
   /**
    * ワークツリー / ローカルブランチの削除の確認。失われるかもしれない変更（未コミット・未 push）があれば知らせる。
@@ -25,16 +25,7 @@
   let error = $state<string | null>(null);
 
   const isWorktree = $derived(target === 'worktree');
-  const warnings = $derived(
-    [
-      isWorktree && status.uncommitted ? `まだコミットしていない変更が ${status.uncommitted} 件あります。消すと失われます。` : null,
-      status.unpushed
-        ? isWorktree
-          ? `push していないコミットが ${status.unpushed} 件あります。ワークツリーを消してもブランチには残ります。`
-          : `push していないコミットが ${status.unpushed} 件あります。このブランチにしかないコミットは失われます。`
-        : null,
-    ].filter((w): w is string => !!w),
-  );
+  const warnings = $derived(lossWarnings(status, target));
   // ワークツリーで使っているブランチは git が消させない
   const blocked = $derived(!isWorktree && status.worktreeExists);
 

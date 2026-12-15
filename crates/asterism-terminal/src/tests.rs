@@ -96,8 +96,10 @@ fn detaching_keeps_the_shell_and_attaching_again_gets_the_tail() {
                 if let Output::Data(d) = o {
                     g.lock().unwrap().extend_from_slice(d)
                 }
+                true
             }),
         )
+        .map(|a| (a.listener, a.tail))
         .unwrap();
     assert!(tail.is_empty());
     let (out, exit) = pty.outputs.lock().unwrap()[0].clone();
@@ -105,7 +107,7 @@ fn detaching_keeps_the_shell_and_attaching_again_gets_the_tail() {
     t.detach(&id, sub);
     out("world".as_bytes());
     assert_eq!(&*got.lock().unwrap(), b"hello ", "外した後は届かない");
-    let (_, tail) = t.attach(&id, Arc::new(|_: &Output| {})).unwrap();
+    let tail = t.attach(&id, Arc::new(|_: &Output| true)).unwrap().tail;
     assert_eq!(tail, b"hello world", "外していたあいだの分も末尾に残る");
     assert!(pty.hung.lock().unwrap().is_empty());
 
@@ -117,6 +119,26 @@ fn detaching_keeps_the_shell_and_attaching_again_gets_the_tail() {
 }
 
 #[test]
+fn a_listener_that_fails_is_removed() {
+    let pty = Arc::new(FakePty::default());
+    let t = Terminals::new(pty.clone());
+    let (id, _) = t.open("web/a", "p", &spec(), None).unwrap();
+    let calls = Arc::new(Mutex::new(0));
+    let c = calls.clone();
+    t.attach(
+        &id,
+        Arc::new(move |_: &Output| {
+            *c.lock().unwrap() += 1;
+            false // 送り先のウィンドウが閉じた
+        }),
+    );
+    let (out, _) = pty.outputs.lock().unwrap()[0].clone();
+    out(b"a");
+    out(b"b");
+    assert_eq!(*calls.lock().unwrap(), 1, "1 度失敗したら外す");
+}
+
+#[test]
 fn the_tail_is_bounded_and_a_cut_utf8_character_is_dropped_when_read() {
     let pty = Arc::new(FakePty::default());
     let t = Terminals::new(pty.clone());
@@ -124,7 +146,7 @@ fn the_tail_is_bounded_and_a_cut_utf8_character_is_dropped_when_read() {
     let (out, _) = pty.outputs.lock().unwrap()[0].clone();
     let big = vec![b'x'; TAIL_BYTES + 10];
     out(&big);
-    let (_, tail) = t.attach(&id, Arc::new(|_: &Output| {})).unwrap();
+    let tail = t.attach(&id, Arc::new(|_: &Output| true)).unwrap().tail;
     assert_eq!(tail.len(), TAIL_BYTES);
 
     // 「日本」（各 3 バイト）を文字の途中で 2 つの塊に割って送っても、末尾は元の文字列になる
@@ -151,6 +173,7 @@ fn status_is_sent_only_when_the_foreground_command_changes_and_close_hangs_up() 
             if let Output::Status { foreground } = o {
                 s.lock().unwrap().push(foreground.clone())
             }
+            true
         }),
     );
     t.poll_status();
@@ -162,10 +185,19 @@ fn status_is_sent_only_when_the_foreground_command_changes_and_close_hangs_up() 
     assert_eq!(list[0]["foreground"], "sleep");
     assert_eq!(list[0]["busy"], true);
 
-    t.close_task("web/a");
+    let again = t.attach(&a, Arc::new(|_: &Output| true)).unwrap();
+    assert_eq!(
+        again.foreground.as_deref(),
+        Some("sleep"),
+        "付け直したときは今の前面のコマンドを返す（busy を失わない）"
+    );
+
+    commands::run(&t, "terminal.closeTask", json!({ "task": "web/a" })).unwrap();
     assert_eq!(*pty.hung.lock().unwrap(), [101, 102]);
-    commands::run(&t, "terminal.close", json!({ "id": "t3" })).unwrap();
+    commands::run(&t, "terminal.close", json!({ "task": "web/b", "panel": "p" })).unwrap();
     assert_eq!(*pty.hung.lock().unwrap(), [101, 102, 103]);
+    commands::run(&t, "terminal.close", json!({ "task": "web/b", "panel": "p" })).unwrap();
+    assert!(commands::run(&t, "terminal.close", json!({ "task": "web/b" })).is_err());
     assert!(t.list().is_empty());
     assert_eq!(
         commands::run(&t, "terminal.open", json!({ "task": "x", "panel": "p", "cwd": "rel", "program": "/bin/sh" }))

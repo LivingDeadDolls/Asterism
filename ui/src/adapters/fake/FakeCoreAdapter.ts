@@ -177,8 +177,15 @@ export class FakeCoreAdapter implements CorePort {
         this.terminal(a.id);
         return null;
       case 'terminal.close':
-        this.terminal(a.id);
-        this.terminals.delete(String(a.id));
+        if (a.id !== undefined) {
+          this.terminal(a.id);
+          this.terminals.delete(String(a.id));
+        } else if (a.task !== undefined && a.panel !== undefined) {
+          for (const [id, t] of this.terminals) if (t.task === a.task && t.panel === a.panel) this.terminals.delete(id);
+        } else throw new Error('id か、task と panel のどちらかで指定してください');
+        return null;
+      case 'terminal.closeTask':
+        for (const [id, t] of this.terminals) if (t.task === a.task) this.terminals.delete(id);
         return null;
       case 'terminal.list':
         return [...this.terminals].map(([id, t]) => ({ id, task: t.task, panel: t.panel, pid: null, foreground: null, busy: false, exited: false }));

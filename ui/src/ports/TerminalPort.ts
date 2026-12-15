@@ -37,4 +37,6 @@ export interface TerminalPort {
   open(task: Task, opts: TerminalOpen, sink: TerminalSink): Promise<TerminalSession>;
   /** タブを明示で閉じた: シェルを止める */
   close(task: Task, panel: string): Promise<void>;
+  /** そのタスクのシェルを全部止める（ワークツリーを消す前に） */
+  closeTask(task: Task): Promise<void>;
 }

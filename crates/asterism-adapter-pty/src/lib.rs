@@ -1,17 +1,33 @@
 //! PTY の adapter。portable-pty で起動し、asterism-terminal の port（`Pty`）を実装する。
-//! 出力は読み取りのスレッドが、子の終了は回収のスレッドが知らせる（呼び出し側のスレッドで待たない）。
+//! 出力は読み取りのスレッドがためて、まとめのスレッドが少し待ってから渡す。子の終了は、ためた出力を渡し切ってから知らせる
+//! （どれも呼び出し側のスレッドで待たない）。
 
 use std::{
     io::{Read, Write},
     path::Path,
     process::Command,
+    sync::{Arc, Condvar, Mutex},
+    time::Duration,
 };
 
 use asterism_terminal::pty::{ExitFn, OutputFn, Pty, PtyProcess, SpawnSpec};
 use portable_pty::{CommandBuilder, MasterPty, PtySize, native_pty_system};
 
-/// 読み取りの 1 回の上限。出力が速いときは、この大きさにまとまって届く（画面が細かい塊で詰まらないように）。
+/// 読み取りの 1 回の大きさ。
 const READ_CHUNK: usize = 64 * 1024;
+/// 出力をまとめる時間。本物の PTY は速い出力でも 1 回の読み取りが平均 13 バイト程度（seq 1 200000 で 11 万回）なので、
+/// 読んだ塊をそのまま画面に送ると、メッセージが詰まって画面が固まる。最初の 1 バイトからこの時間だけ待ってまとめて渡す
+const BATCH: Duration = Duration::from_millis(8);
+/// これだけたまったら、待たずに渡す
+const BATCH_MAX: usize = 256 * 1024;
+
+/// 読み取りとまとめのスレッドが分け合う、まだ渡していない出力。
+#[derive(Default)]
+struct Pending {
+    buf: Vec<u8>,
+    /// 子が終わった（残りを渡し切ったら終了を知らせる）
+    exited: bool,
+}
 
 #[derive(Default)]
 pub struct NativePty;
@@ -20,6 +36,12 @@ struct Proc {
     pid: Option<u32>,
     master: Box<dyn MasterPty + Send>,
     writer: Box<dyn Write + Send>,
+    /// 前面のグループとその名前（グループが変わったときだけ ps を呼ぶ）
+    front: std::cell::RefCell<Option<(libc::pid_t, String)>>,
+}
+
+fn lock(p: &Mutex<Pending>) -> std::sync::MutexGuard<'_, Pending> {
+    p.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 fn size(cols: u16, rows: u16) -> PtySize {
@@ -49,20 +71,48 @@ impl Pty for NativePty {
         let pid = child.process_id();
         let mut reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
         let writer = pair.master.take_writer().map_err(|e| e.to_string())?;
+        let pending = Arc::new((Mutex::new(Pending::default()), Condvar::new()));
+        let p = pending.clone();
         std::thread::spawn(move || {
             let mut buf = vec![0u8; READ_CHUNK];
             while let Ok(n) = reader.read(&mut buf) {
                 if n == 0 {
                     break;
                 }
-                on_output(&buf[..n]);
+                lock(&p.0).buf.extend_from_slice(&buf[..n]);
+                p.1.notify_one();
             }
         });
+        let p = pending.clone();
         std::thread::spawn(move || {
             let _ = child.wait();
-            on_exit();
+            lock(&p.0).exited = true;
+            p.1.notify_one();
         });
-        Ok(Box::new(Proc { pid, master: pair.master, writer }))
+        std::thread::spawn(move || {
+            let (m, cv) = &*pending;
+            loop {
+                let mut g = lock(m);
+                while g.buf.is_empty() && !g.exited {
+                    g = cv.wait(g).unwrap_or_else(|e| e.into_inner());
+                }
+                if !g.buf.is_empty() {
+                    if g.buf.len() < BATCH_MAX && !g.exited {
+                        drop(g);
+                        std::thread::sleep(BATCH);
+                        g = lock(m);
+                    }
+                    let chunk = std::mem::take(&mut g.buf);
+                    drop(g);
+                    on_output(&chunk);
+                    continue;
+                }
+                drop(g);
+                on_exit();
+                break;
+            }
+        });
+        Ok(Box::new(Proc { pid, master: pair.master, writer, front: Default::default() }))
     }
 }
 
@@ -84,7 +134,15 @@ impl PtyProcess for Proc {
         if Some(group as u32) == self.pid {
             return None;
         }
-        Some(command_name(group).unwrap_or_else(|| format!("pid {group}")))
+        let mut front = self.front.borrow_mut();
+        match &*front {
+            Some((g, name)) if *g == group => Some(name.clone()),
+            _ => {
+                let name = command_name(group).unwrap_or_else(|| format!("pid {group}"));
+                *front = Some((group, name.clone()));
+                Some(name)
+            }
+        }
     }
 
     fn hangup(&mut self) {

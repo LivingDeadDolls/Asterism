@@ -47,4 +47,8 @@ export class EchoTerminalAdapter implements TerminalPort {
   async close(task: Task, panel: string): Promise<void> {
     this.started.delete(`${task.id}\n${panel}`);
   }
+
+  async closeTask(task: Task): Promise<void> {
+    for (const key of [...this.started]) if (key.startsWith(`${task.id}\n`)) this.started.delete(key);
+  }
 }

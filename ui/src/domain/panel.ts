@@ -15,6 +15,25 @@ export interface PanelParams {
   command?: string;
   /** dockview のパネルの ID（中身を描くときに渡す。保存はしない） */
   panelId?: string;
+  /** Terminal: 前面のコマンドに追従させる前のタブ名（配置と一緒に保存し、何も動いていないときはこれに戻す） */
+  baseTitle?: string;
+  /** タブ名を中身から変える口（中身を描くときに渡す。保存はしない） */
+  tab?: PanelTab;
+}
+
+/** パネルの中身からタブを操作する口。 */
+export interface PanelTab {
+  title(): string;
+  setTitle(title: string): void;
+  /** 引数を足して覚える（配置と一緒に保存される） */
+  remember(params: Partial<PanelParams>): void;
+}
+
+/** ターミナルのタブ名: 前面でコマンドが動いていれば設定 terminal.tab_title の `{command}` にその名前を入れ、無ければ元の名前。 */
+export function terminalTitle(base: string, foreground: string | null, template: string, profile?: string): string {
+  if (!foreground) return base;
+  const vars: Record<string, string | undefined> = { command: foreground, profile };
+  return template.replace(/\{(\w+)\}/g, (_, k: string) => vars[k] ?? '').trim() || base;
 }
 
 /**

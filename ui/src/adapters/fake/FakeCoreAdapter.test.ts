@@ -39,6 +39,7 @@ test('Rust が書き出した core のコマンドを、偽の core がすべて
     'terminal.resize': { id: 't2', cols: 80, rows: 24 },
     'terminal.list': {},
     'terminal.close': { id: 't1' },
+    'terminal.closeTask': { task: 'p/zzz' },
     'worktree.status': { repoRoot: '/r', path: '/w/a', branch: 'asterism/a' },
     'worktree.remove': { repoRoot: '/r', path: '/w/a' },
     'worktree.deleteBranch': { repoRoot: '/r', branch: 'asterism/b' },

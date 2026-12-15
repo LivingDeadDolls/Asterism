@@ -63,10 +63,22 @@ struct ResizeArgs {
     rows: u16,
 }
 
+/// `terminal.close` の引数: ID か、タスクとパネル。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct IdArgs {
-    id: String,
+struct CloseArgs {
+    #[serde(default)]
+    id: Option<String>,
+    #[serde(default)]
+    task: Option<String>,
+    #[serde(default)]
+    panel: Option<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct TaskArgs {
+    task: String,
 }
 
 #[derive(Deserialize)]
@@ -84,7 +96,8 @@ pub fn specs() -> Vec<CommandSpec> {
         spec::<WriteArgs>("terminal.write", "ターミナルに書く"),
         spec::<ReadArgs>("terminal.read", "ターミナルの出力の末尾を読む"),
         spec::<ResizeArgs>("terminal.resize", "ターミナルの大きさを変える"),
-        spec::<IdArgs>("terminal.close", "ターミナルを止める"),
+        spec::<CloseArgs>("terminal.close", "ターミナルを止める（ID か、タスクとパネルで）"),
+        spec::<TaskArgs>("terminal.closeTask", "そのタスクのターミナルを全部止める（ワークツリーを片付ける前に）"),
         CommandSpec {
             id: "terminal.list".into(),
             title: "開いているターミナルの一覧（前面のコマンド・動いている途中か）".into(),
@@ -128,8 +141,22 @@ pub fn run(t: &Terminals, id: &str, args: Value) -> Result<Value, CommandError> 
             Ok(Value::Null)
         }
         "terminal.close" => {
-            let a: IdArgs = parse(args)?;
-            t.close(&a.id).map_err(failed)?;
+            let a: CloseArgs = parse(args)?;
+            match (a.id, a.task, a.panel) {
+                (Some(id), None, None) => t.close(&id).map_err(failed)?,
+                (None, Some(task), Some(panel)) => t.close_panel(&task, &panel),
+                _ => {
+                    return Err(CommandError::new(
+                        ErrorCode::InvalidArgs,
+                        "id か、task と panel のどちらかで指定してください",
+                    ));
+                }
+            }
+            Ok(Value::Null)
+        }
+        "terminal.closeTask" => {
+            let a: TaskArgs = parse(args)?;
+            t.close_task(&a.task);
             Ok(Value::Null)
         }
         "terminal.list" => {

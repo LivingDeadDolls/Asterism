@@ -27,7 +27,18 @@ pub enum Output<'a> {
     Exit,
 }
 
-pub type Listener = Arc<dyn Fn(&Output) + Send + Sync>;
+/// 受け口。false を返したら（送り先のウィンドウが閉じた・読み込み直したなど）外す。
+pub type Listener = Arc<dyn Fn(&Output) -> bool + Send + Sync>;
+
+/// 受け口を付けた結果。
+pub struct Attached {
+    /// 外すときの番号
+    pub listener: u64,
+    /// 付ける前までの出力の末尾
+    pub tail: Vec<u8>,
+    /// 今の前面のコマンド（付け直したとき、画面の busy の写しの初期値にする）
+    pub foreground: Option<String>,
+}
 
 /// 一覧の 1 行（CLI の `terminal.list`）。
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -53,19 +64,18 @@ struct Shared {
 impl Shared {
     fn push(&self, data: &[u8]) {
         // 付け直し（attach）と取り違えないよう、受け口の一覧のロックを持ったまま末尾に足して配る
-        let listeners = self.listeners.lock().unwrap_or_else(|e| e.into_inner());
+        let mut listeners = self.listeners.lock().unwrap_or_else(|e| e.into_inner());
         {
             let mut tail = self.tail.lock().unwrap_or_else(|e| e.into_inner());
             tail.extend(data);
             let over = tail.len().saturating_sub(TAIL_BYTES);
             tail.drain(..over);
         }
-        listeners.iter().for_each(|(_, l)| l(&Output::Data(data)));
+        listeners.retain(|(_, l)| l(&Output::Data(data)));
     }
 
     fn notify(&self, out: &Output) {
-        let listeners = self.listeners.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        listeners.iter().for_each(|(_, l)| l(out));
+        self.listeners.lock().unwrap_or_else(|e| e.into_inner()).retain(|(_, l)| l(out));
     }
 }
 
@@ -121,14 +131,19 @@ impl Terminals {
         Ok((id, true))
     }
 
-    /// 受け口を付け、今までの出力の末尾を返す。戻り値の番号で外す。
-    pub fn attach(&self, id: &str, listener: Listener) -> Option<(u64, Vec<u8>)> {
-        let shared = self.sessions().get(id)?.shared.clone();
+    /// 受け口を付け、今までの出力の末尾と今の前面のコマンドを返す。戻り値の番号で外す。
+    pub fn attach(&self, id: &str, listener: Listener) -> Option<Attached> {
+        let (shared, foreground) = {
+            let sessions = self.sessions();
+            let s = sessions.get(id)?;
+            let exited = s.shared.exited.load(Ordering::SeqCst);
+            (s.shared.clone(), if exited { None } else { s.proc.foreground() })
+        };
         let mut listeners = shared.listeners.lock().unwrap_or_else(|e| e.into_inner());
         let tail: Vec<u8> = shared.tail.lock().unwrap_or_else(|e| e.into_inner()).iter().copied().collect();
         let n = self.next.fetch_add(1, Ordering::SeqCst);
         listeners.push((n, listener));
-        Some((n, tail))
+        Some(Attached { listener: n, tail, foreground })
     }
 
     /// 受け口を外す（ターミナルは止めない）。
@@ -192,6 +207,18 @@ impl Terminals {
         let mut s = self.sessions().remove(id).ok_or_else(|| unknown(id))?;
         s.proc.hangup();
         Ok(())
+    }
+
+    /// そのタスクとパネルのターミナルを止める（画面が開き終わる前にタブを閉じたときなど、ID を知らないとき）。無ければ何もしない。
+    pub fn close_panel(&self, task: &str, panel: &str) {
+        let mut sessions = self.sessions();
+        let ids: Vec<String> =
+            sessions.iter().filter(|(_, s)| s.task == task && s.panel == panel).map(|(id, _)| id.clone()).collect();
+        for id in ids {
+            if let Some(mut s) = sessions.remove(&id) {
+                s.proc.hangup();
+            }
+        }
     }
 
     /// そのタスクのターミナルを全部止める（タスクの片付け）。

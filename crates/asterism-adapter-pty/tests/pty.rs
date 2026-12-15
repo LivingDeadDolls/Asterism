@@ -62,6 +62,7 @@ fn a_real_shell_runs_commands_reports_the_foreground_and_stops_on_close() {
             if let Output::Data(d) = o {
                 g.lock().unwrap().extend_from_slice(d)
             }
+            true
         }),
     );
     t.write(&id, "printf '%s\\n' 日本語 && pwd\r".as_bytes()).unwrap();
@@ -93,4 +94,35 @@ fn a_missing_folder_is_an_error() {
     let mut s = spec(std::path::Path::new("/"));
     s.cwd = "/nope/does-not-exist".into();
     assert!(t.open("web/a", "p", &s, None).unwrap_err().contains("フォルダではありません"));
+}
+
+/// 速い出力（seq）は、読み取り 1 回に大きくまとまって届くか（画面に細かい塊が大量に届かないか）。数は stderr に出す。
+#[test]
+fn fast_output_arrives_in_large_chunks() {
+    let dir = tempfile::tempdir().unwrap();
+    let t = Terminals::new(Arc::new(NativePty));
+    let (id, _) = t.open("web/a", "p", &spec(dir.path()), None).unwrap();
+    let stats = Arc::new(std::sync::Mutex::new((0usize, 0usize, 0usize))); // 回数・合計・最大
+    let s = stats.clone();
+    t.attach(
+        &id,
+        Arc::new(move |o: &Output| {
+            if let Output::Data(d) = o {
+                let mut st = s.lock().unwrap();
+                st.0 += 1;
+                st.1 += d.len();
+                st.2 = st.2.max(d.len());
+            }
+            true
+        }),
+    );
+    t.write(&id, b"seq 1 200000; echo done-seq\r").unwrap();
+    eventually("seq が終わる", || t.read(&id, 64).unwrap().contains("done-seq"));
+    let (n, total, max) = *stats.lock().unwrap();
+    eprintln!(
+        "seq 1 200000: 読み取り {n} 回、合計 {total} バイト、1 回の最大 {max} バイト、平均 {} バイト",
+        total / n.max(1)
+    );
+    assert!(total > 1_000_000 && max >= 1024, "まとまって届いていない: {n} 回 {total} バイト 最大 {max}");
+    t.close(&id).unwrap();
 }

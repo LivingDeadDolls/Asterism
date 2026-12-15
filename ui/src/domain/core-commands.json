@@ -454,19 +454,54 @@
   },
   {
     "id": "terminal.close",
-    "title": "ターミナルを止める",
+    "title": "ターミナルを止める（ID か、タスクとパネルで）",
+    "args": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`terminal.close` の引数: ID か、タスクとパネル。",
+      "properties": {
+        "id": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "panel": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "task": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "title": "CloseArgs",
+      "type": "object"
+    },
+    "hidden": true
+  },
+  {
+    "id": "terminal.closeTask",
+    "title": "そのタスクのターミナルを全部止める（ワークツリーを片付ける前に）",
     "args": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
       "properties": {
-        "id": {
+        "task": {
           "type": "string"
         }
       },
       "required": [
-        "id"
+        "task"
       ],
-      "title": "IdArgs",
+      "title": "TaskArgs",
       "type": "object"
     },
     "hidden": true

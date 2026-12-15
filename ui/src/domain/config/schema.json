@@ -231,6 +231,7 @@
           "default": [
             "issue",
             "branch",
+            "pr",
             "approval"
           ],
           "description": "タスクのカードの 2 行目に出す項目と、その順。空なら 2 行目を出さない",
@@ -365,6 +366,11 @@
         {
           "const": "branch",
           "description": "Issue に紐付いたブランチ",
+          "type": "string"
+        },
+        {
+          "const": "pr",
+          "description": "今のブランチの PR の状態（ソース管理の区画で読んだ・作ったもの）",
           "type": "string"
         },
         {
@@ -1650,6 +1656,7 @@
         "task_card_meta": [
           "issue",
           "branch",
+          "pr",
           "approval"
         ],
         "task_title_overflow": "ellipsis",

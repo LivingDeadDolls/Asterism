@@ -1,25 +1,35 @@
 <script lang="ts">
   import { useApp } from '../../app/context';
+  import { defaultPrBody, PR_STATE_LABEL } from '../../domain/pr';
   import type { ChangeKind, ScmStatus } from '../../domain/scm';
 
   let { taskId }: { taskId: string } = $props();
-  const { ports, tasks } = useApp();
+  const { ports, tasks, prs } = useApp();
 
   let status = $state<ScmStatus | null>(null);
   /** 読み直すたびに増やす */
   let round = $state(0);
   let message = $state('');
-  let busy = $state<'commit' | 'push' | null>(null);
+  let busy = $state<'commit' | 'push' | 'pr' | null>(null);
   let error = $state<string | null>(null);
   let notice = $state<string | null>(null);
+  /** PR を GitHub から読めなかった理由（gh が無い・GitHub のリモートが無いなど） */
+  let prError = $state<string | null>(null);
+  const pr = $derived(prs.get(taskId));
   $effect(() => {
     const task = tasks.byId(taskId);
     void round;
-    if (task)
-      ports.scm.status(task).then(
-        (s) => (status = s),
-        (e) => (error = e instanceof Error ? e.message : String(e)),
-      );
+    if (!task) return;
+    ports.scm.status(task).then(
+      (s) => (status = s),
+      (e) => (error = e instanceof Error ? e.message : String(e)),
+    );
+    // PR は GitHub に聞く（カードにも出すので、覚えておく）
+    prError = null;
+    ports.scm.pr(task).then(
+      (p) => prs.set(taskId, p),
+      (e) => (prError = e instanceof Error ? e.message : String(e)),
+    );
   });
 
   const tone: Record<ChangeKind, string> = { M: 'text-warn', A: 'text-ok', D: 'text-err', R: 'text-info', '?': 'text-muted' };
@@ -27,8 +37,8 @@
   const unstaged = $derived(status?.changes.filter((c) => !c.staged) ?? []);
   const canCommit = $derived(!busy && !!message.trim() && (status?.changes.length ?? 0) > 0);
 
-  /** コミット・push の共通部分: 二度押しを防ぎ、失敗は理由をそのまま出し、終わったら読み直す */
-  async function act(kind: 'commit' | 'push', run: () => Promise<string>) {
+  /** コミット・push・PR の共通部分: 二度押しを防ぎ、失敗は理由をそのまま出し、終わったら読み直す */
+  async function act(kind: 'commit' | 'push' | 'pr', run: () => Promise<string>) {
     busy = kind;
     error = notice = null;
     try {
@@ -54,6 +64,18 @@
   function push() {
     const task = tasks.byId(taskId);
     if (task) void act('push', async () => (await ports.scm.push(task), `${status?.branch ?? ''} を push しました`));
+  }
+
+  /** 今のブランチから PR を作る（タイトルはタスク名、本文は最初の指示と紐付いた Issue）。先に push しておくこと */
+  function createPr() {
+    const task = tasks.byId(taskId);
+    if (!task) return;
+    const body = defaultPrBody(task.launch?.prompt ?? '', (task.issues ?? []).map((i) => i.number));
+    void act('pr', async () => {
+      const made = await ports.scm.createPr(task, { title: task.title, body, draft: false });
+      prs.set(taskId, made);
+      return `PR #${made.number} を作りました`;
+    });
   }
 
   function onKey(e: KeyboardEvent) {
@@ -102,6 +124,20 @@
       </div>
       {#if error}<div class="mt-1 whitespace-pre-wrap text-err">{error}</div>{/if}
       {#if notice}<div class="mt-1 text-ok">{notice}</div>{/if}
+    </div>
+    <div class="border-b border-line px-3 py-2">
+      {#if pr}
+        <div class="flex items-center gap-2">
+          <span class="font-semibold">PR #{pr.number}</span>
+          <span class="rounded-full bg-raised px-1.5 text-[10px]">{PR_STATE_LABEL[pr.state]}</span>
+        </div>
+        <div class="mt-0.5 truncate font-mono text-[11px] text-muted select-text" title={pr.url}>{pr.url}</div>
+      {:else}
+        <button class="w-full rounded border border-line px-2 py-1 disabled:opacity-40" disabled={!!busy || !!prError} onclick={createPr}>
+          {busy === 'pr' ? 'PR を作っています…' : 'PR を作る'}
+        </button>
+        {#if prError}<div class="mt-1 whitespace-pre-wrap text-[11px] text-muted">PR を読めません: {prError}</div>{/if}
+      {/if}
     </div>
     {@render changes('ステージ済み', staged)}
     {@render changes('変更', unstaged)}

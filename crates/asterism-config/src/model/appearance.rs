@@ -39,6 +39,8 @@ pub enum CardMeta {
     Issue,
     /// Issue に紐付いたブランチ
     Branch,
+    /// 今のブランチの PR の状態（ソース管理の区画で読んだ・作ったもの）
+    Pr,
     /// 承認待ちの印
     Approval,
 }
@@ -112,7 +114,7 @@ impl Default for Appearance {
             font_size: 13,
             ui_zoom: 1.0,
             task_title_overflow: TitleOverflow::Ellipsis,
-            task_card_meta: vec![CardMeta::Issue, CardMeta::Branch, CardMeta::Approval],
+            task_card_meta: vec![CardMeta::Issue, CardMeta::Branch, CardMeta::Pr, CardMeta::Approval],
             color_theme: None,
             theme_overrides: BTreeMap::new(),
             file_icons: FileIcons::Colored,

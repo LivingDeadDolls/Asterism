@@ -1,4 +1,5 @@
 import { isAddedFile } from '../../domain/diff.ts';
+import type { PullRequest } from '../../domain/pr';
 import type { ScmStatus } from '../../domain/scm';
 import type { Task } from '../../domain/task';
 import type { ScmPort } from '../../ports/ScmPort';
@@ -28,5 +29,13 @@ export class FakeScmAdapter implements ScmPort {
 
   async push(): Promise<void> {
     throw new Error('見本のタスクにはワークツリーが無いので、push できません');
+  }
+
+  async pr(): Promise<PullRequest | null> {
+    return null;
+  }
+
+  async createPr(): Promise<PullRequest> {
+    throw new Error('見本のタスクにはワークツリーが無いので、PR を作れません');
   }
 }

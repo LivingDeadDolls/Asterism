@@ -3,7 +3,7 @@
 /**
  * タスクのカードの 2 行目に出す項目
  */
-export type CardMeta = 'issue' | 'branch' | 'approval';
+export type CardMeta = 'issue' | 'branch' | 'pr' | 'approval';
 export type RuleAction = 'allow' | 'deny' | 'ask';
 export type AgentEvent = 'approval_requested' | 'turn_finished' | 'error' | 'any';
 export type PanelKind = 'chat' | 'diff' | 'terminal';

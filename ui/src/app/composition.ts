@@ -5,6 +5,7 @@ import { CoreLayoutAdapter } from '../adapters/core/CoreLayoutAdapter';
 import { CoreTaskInfoAdapter } from '../adapters/core/CoreTaskInfoAdapter';
 import { CoreTerminalAdapter } from '../adapters/core/CoreTerminalAdapter';
 import { CoreWorktreeAdapter } from '../adapters/core/CoreWorktreeAdapter';
+import { CoreIssueAdapter } from '../adapters/core/CoreIssueAdapter';
 import { CoreProjectAdapter } from '../adapters/core/CoreProjectAdapter';
 import { CoreScmAdapter } from '../adapters/core/CoreScmAdapter';
 import { StaticConfigAdapter } from '../adapters/browser/StaticConfigAdapter';
@@ -74,7 +75,8 @@ export function createPorts(): Ports {
     scm: worktrees ? new CoreScmAdapter(core, worktrees, new FakeScmAdapter()) : new FakeScmAdapter(),
     subagents: new FakeSubagentAdapter(),
     taskInfo: worktrees ? new CoreTaskInfoAdapter(worktrees) : new FakeTaskInfoAdapter(),
-    issues: new FakeIssueAdapter(),
+    // アプリでは GitHub から読む（gh。利用者の gh auth login の認証）
+    issues: tauri ? new CoreIssueAdapter(core) : new FakeIssueAdapter(),
     folderPicker: tauri ? new TauriFolderPickerAdapter() : new NoFolderPickerAdapter(),
     // アプリでは core に持たせる（再起動しても残る）。ブラウザは偽の core がメモリなので、今までどおり localStorage
     projects: tauri ? new CoreProjectAdapter(core, repos, localStorage) : new LocalStorageProjectAdapter(repos),

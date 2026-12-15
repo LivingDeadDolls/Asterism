@@ -189,6 +189,17 @@ export class FakeCoreAdapter implements CorePort {
       case 'scm.push':
         abs(a.path);
         return null;
+      // PR と Issue（Rust の asterism-forge と同じ引数の検査。GitHub には触らず、PR も Issue も無いものとして答える）
+      case 'forge.prStatus':
+        abs(a.path);
+        return null;
+      case 'forge.issues':
+        abs(a.path);
+        return [];
+      case 'forge.prCreate':
+        abs(a.path);
+        if (!String(a.title ?? '').trim()) throw new Error('PR のタイトルが空です');
+        throw new Error('偽の core には GitHub がないので、PR を作れません');
       case 'agent.start': {
         abs(a.cwd);
         const started = !this.conversations.has(String(a.session));

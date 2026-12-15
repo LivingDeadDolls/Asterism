@@ -9,9 +9,14 @@
   const { ports } = useApp();
 
   let issues = $state<Issue[] | null>(null);
+  let error = $state<string | null>(null);
   let query = $state('');
   $effect(() => {
-    void ports.issues.list(repo).then((list) => (issues = list));
+    error = null;
+    ports.issues.list(repo).then(
+      (list) => (issues = list),
+      (e) => (error = e instanceof Error ? e.message : String(e)),
+    );
   });
   const shown = $derived(
     (issues ?? []).filter((i) => !query.trim() || `#${i.number} ${i.title}`.toLowerCase().includes(query.trim().toLowerCase())),
@@ -27,7 +32,9 @@
     bind:value={query}
   />
   <div class="max-h-40 overflow-y-auto rounded-md border border-line" role="listbox" aria-label="Issue">
-    {#if issues === null}
+    {#if error}
+      <div class="px-3 py-2 text-xs whitespace-pre-wrap text-err">Issue を読めません: {error}</div>
+    {:else if issues === null}
       <div class="px-3 py-2 text-xs text-muted">読み込み中…</div>
     {:else}
       {#each shown as issue (issue.number)}

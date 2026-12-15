@@ -16,6 +16,7 @@
   import ContextMenu from '../../components/ContextMenu.svelte';
   import type { MenuItem } from '../../components/Menu.svelte';
   import Icon from '../../components/icons/Icon.svelte';
+  import { PR_STATE_LABEL } from '../../domain/pr';
   import type { Task } from '../../domain/task';
   import StatusDot from './StatusDot.svelte';
 
@@ -28,7 +29,7 @@
    */
   let { task, drag }: { task: Task; drag?: TaskDrag } = $props();
   const app = useApp();
-  const { tasks, sessions, config, windows, commands } = app;
+  const { tasks, sessions, config, windows, commands, prs } = app;
 
   const session = $derived(sessions.get(task.id));
   const active = $derived(tasks.activeId === task.id);
@@ -37,10 +38,11 @@
 
   const issues = $derived(task.issues ?? []);
   const branches = $derived(issues.flatMap((i) => i.branches ?? []));
+  const pr = $derived(prs.get(task.id));
   // 2 行目に出す項目と並び（設定 appearance.task_card_meta）。中身の無い項目は出さない
   const meta = $derived(
-    (config.snapshot?.config.appearance.task_card_meta ?? ['issue', 'branch', 'approval']).filter((m) =>
-      m === 'issue' ? issues.length > 0 : m === 'branch' ? branches.length > 0 : status === 'waiting',
+    (config.snapshot?.config.appearance.task_card_meta ?? ['issue', 'branch', 'pr', 'approval']).filter((m) =>
+      m === 'issue' ? issues.length > 0 : m === 'branch' ? branches.length > 0 : m === 'pr' ? !!pr : status === 'waiting',
     ),
   );
 
@@ -122,6 +124,10 @@
           {:else if m === 'branch'}
             <span class="flex items-center gap-0.5" title={branches.join('\n')}>
               <Icon name="git" size={12} />{#if branches.length > 1}<span class="tabular-nums">+{branches.length - 1}</span>{/if}
+            </span>
+          {:else if m === 'pr' && pr}
+            <span class="flex items-center gap-0.5 {pr.state === 'merged' ? 'text-info' : pr.state === 'closed' ? 'text-err' : 'text-ok'}" title="PR #{pr.number}（{PR_STATE_LABEL[pr.state]}）">
+              <Icon name="git" size={12} />#{pr.number}
             </span>
           {:else}
             <!-- 最後に置いたときは右端に寄せる（既定の見た目） --><span class="rounded-full bg-warn/15 px-1.5 font-sans font-semibold text-warn {m === meta.at(-1) ? 'ml-auto' : ''}">承認待ち</span>

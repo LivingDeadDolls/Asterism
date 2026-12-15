@@ -69,6 +69,7 @@
     "task_card_meta": [
       "issue",
       "branch",
+      "pr",
       "approval"
     ],
     "task_title_overflow": "ellipsis",

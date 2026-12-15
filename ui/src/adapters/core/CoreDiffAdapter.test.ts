@@ -19,7 +19,7 @@ const demo: Task = { ...task, id: 'web/fix-login', slug: 'fix-login', launch: un
 function spy() {
   const fake = new FakeCoreAdapter();
   const seen: [string, unknown][] = [];
-  const core = { ...fake, run: (id: string, args: unknown) => (id.startsWith('scm.') && seen.push([id, args]), fake.run(id, args)) } as unknown as CorePort;
+  const core = { ...fake, run: (id: string, args: unknown) => (/^(scm|forge)\./.test(id) && seen.push([id, args]), fake.run(id, args)) } as unknown as CorePort;
   return { core, fake, seen };
 }
 
@@ -65,4 +65,16 @@ test('コミットと push は、ワークツリーのフォルダで core に�
   await scm.push(task);
   assert.deepEqual(seen, [['scm.commit', { path: '/ah/worktrees/web/fix', message: 'fix', all: true }], ['scm.push', { path: '/ah/worktrees/web/fix' }]]);
   await assert.rejects(scm.commit(demo, 'x'), /ワークツリーが無い/);
+});
+
+test('PR の状態と作成は、ワークツリーのフォルダで core に頼む', async () => {
+  const { core, seen } = spy();
+  const scm = new CoreScmAdapter(core, new CoreWorktreeAdapter(core, resolve), new FakeScmAdapter());
+  assert.equal(await scm.pr(task), null);
+  await assert.rejects(scm.createPr(task, { title: 'Fix', body: 'b', draft: false }), /GitHub がない/);
+  assert.equal(await scm.pr(demo), null, "見本のタスクは GitHub に聞かない");
+  assert.deepEqual(seen, [
+    ['forge.prStatus', { path: '/ah/worktrees/web/fix' }],
+    ['forge.prCreate', { path: '/ah/worktrees/web/fix', title: 'Fix', body: 'b', draft: false }],
+  ]);
 });

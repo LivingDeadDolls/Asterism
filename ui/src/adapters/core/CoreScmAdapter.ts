@@ -1,3 +1,4 @@
+import type { NewPullRequest, PullRequest } from '../../domain/pr';
 import type { ScmStatus } from '../../domain/scm';
 import type { Task } from '../../domain/task';
 import type { CorePort } from '../../ports/CorePort';
@@ -39,5 +40,17 @@ export class CoreScmAdapter implements ScmPort {
     const tree = await this.worktrees.tree(task);
     if (!tree) return this.fallback.push(task);
     await this.core.run('scm.push', { path: tree.path });
+  }
+
+  async pr(task: Task): Promise<PullRequest | null> {
+    const tree = await this.worktrees.tree(task);
+    if (!tree) return this.fallback.pr(task);
+    return (await this.core.run('forge.prStatus', { path: tree.path })) as PullRequest | null;
+  }
+
+  async createPr(task: Task, pr: NewPullRequest): Promise<PullRequest> {
+    const tree = await this.worktrees.tree(task);
+    if (!tree) return this.fallback.createPr(task, pr);
+    return (await this.core.run('forge.prCreate', { path: tree.path, ...pr })) as PullRequest;
   }
 }

@@ -57,6 +57,9 @@ test('Rust が書き出した core のコマンドを、偽の core がすべて
     'scm.status': { path: '/w/a' },
     'scm.commit': { path: '/w/a', message: 'fix' },
     'scm.push': { path: '/w/a' },
+    'forge.prStatus': { path: '/w/a' },
+    'forge.issues': { path: '/r' },
+    'forge.prCreate': { path: '/w/a', title: 'Fix' },
   };
   for (const spec of await core.commands()) {
     assert.ok(args[spec.id], `${spec.id} の試し方をこのテストに足す`);
@@ -64,6 +67,7 @@ test('Rust が書き出した core のコマンドを、偽の core がすべて
     if (spec.id === 'agent.answer') await assert.rejects(core.run(spec.id, args[spec.id]), /ありません/);
     // 偽の core の作業ツリーには変更が無いので、コミットは失敗するのが正しい（git と同じ）
     else if (spec.id === 'scm.commit') await assert.rejects(core.run(spec.id, args[spec.id]), /変更がありません/);
+    else if (spec.id === 'forge.prCreate') await assert.rejects(core.run(spec.id, args[spec.id]), /GitHub がない/);
     else await assert.doesNotReject(core.run(spec.id, args[spec.id]), spec.id);
   }
 });

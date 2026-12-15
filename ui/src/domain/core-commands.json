@@ -155,6 +155,92 @@
     "hidden": true
   },
   {
+    "id": "forge.issues",
+    "title": "開いている Issue",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "description": "読む件数の上限",
+          "default": 50
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "title": "IssuesArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
+    "id": "forge.prCreate",
+    "title": "今のブランチから PR を作る",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string",
+          "default": ""
+        },
+        "base": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "マージ先のブランチ（省略するとリポジトリの既定のブランチ）",
+          "default": null
+        },
+        "draft": {
+          "type": "boolean",
+          "description": "下書きの PR にする",
+          "default": false
+        }
+      },
+      "required": [
+        "path",
+        "title"
+      ],
+      "title": "CreateArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
+    "id": "forge.prStatus",
+    "title": "今のブランチの PR（無ければ null）",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "リポジトリかワークツリーの絶対パス"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "title": "DirArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
     "id": "layout.forget",
     "title": "保存したタブの配置を消す（初期配置に戻す）",
     "args": {

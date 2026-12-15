@@ -104,7 +104,7 @@ fn menus_and_view_lists_replace_whole_and_drop_bad_elements() {
          [[layout.menus.task_context]]\ncommand = 'task.openInNewWindow'\n\
          [[layout.menus.task_context]]\ncommand = '-'\n\
          [[layout.menus.task_context]]\nlabel = 'command が無い'\n\
-         [appearance]\ntask_card_meta = ['approval', 'pr']",
+         [appearance]\ntask_card_meta = ['approval', 'no_such_meta']",
     )]);
     use asterism_config::model::{appearance::CardMeta, layout::RightView};
     assert_eq!(snap.config.layout.right_panel.views, [RightView::Scm, RightView::Explorer]);

@@ -1,0 +1,19 @@
+[package]
+name = "asterism-adapter-gh"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+asterism-forge.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+# テスト用の偽の gh（決まった出力を返し、受けた引数を記録する）
+[[bin]]
+name = "fake-gh"
+path = "src/bin/fake-gh.rs"
+test = false

@@ -14,13 +14,20 @@ fn fake(dir: &Path) -> GhCli {
     GhCli::with_program(env!("CARGO_BIN_EXE_fake-gh"), envs)
 }
 
+/// `.git` のある一時フォルダ（偽の gh なので、中身の無い `.git` で足りる）。
+fn repo() -> tempfile::TempDir {
+    let t = tempfile::tempdir().unwrap();
+    fs::create_dir(t.path().join(".git")).unwrap();
+    t
+}
+
 fn log(dir: &Path) -> Vec<String> {
     fs::read_to_string(dir.join("log")).unwrap_or_default().lines().map(String::from).collect()
 }
 
 #[test]
 fn no_pr_then_create_then_the_status_reads_it_back() {
-    let t = tempfile::tempdir().unwrap();
+    let t = repo();
     let gh = fake(t.path());
     let path = t.path().to_str().unwrap();
     assert_eq!(run(&gh, "forge.prStatus", json!({ "path": path })).unwrap(), json!(null), "PR が無いのは誤りではない");
@@ -43,7 +50,7 @@ fn no_pr_then_create_then_the_status_reads_it_back() {
 
 #[test]
 fn issues_read_labels_and_authors() {
-    let t = tempfile::tempdir().unwrap();
+    let t = repo();
     let issues = fake(t.path()).issues(t.path(), 20).unwrap();
     assert_eq!(issues.len(), 2);
     assert_eq!(
@@ -56,10 +63,20 @@ fn issues_read_labels_and_authors() {
 
 #[test]
 fn failures_carry_the_reason_and_a_missing_gh_says_how_to_fix_it() {
-    let t = tempfile::tempdir().unwrap();
+    let t = repo();
     let missing = GhCli::with_program(t.path().join("no-such-gh"), vec![]);
     let err = missing.issues(t.path(), 1).unwrap_err();
     assert!(err.contains("gh auth login"), "{err}");
     let err = fake(t.path()).pr_for_branch(&t.path().join("nope")).unwrap_err();
     assert!(err.contains("フォルダではありません"), "{err}");
+}
+
+#[test]
+fn a_folder_that_is_not_the_top_of_a_repository_is_refused_before_gh_runs() {
+    let t = repo();
+    let sub = t.path().join("not-a-repo");
+    fs::create_dir(&sub).unwrap();
+    let err = fake(t.path()).issues(&sub, 1).unwrap_err();
+    assert!(err.contains("一番上"), "{err}");
+    assert!(log(t.path()).is_empty(), "gh を呼ばない（親のリポジトリへ遡らせない）");
 }

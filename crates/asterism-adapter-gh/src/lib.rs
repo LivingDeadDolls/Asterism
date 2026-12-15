@@ -39,6 +39,11 @@ impl GhCli {
         if !dir.is_absolute() || !dir.is_dir() {
             return Err(format!("{} はフォルダではありません", dir.display()));
         }
+        // gh は親フォルダへ遡ってリポジトリを探すので、git の作業ツリーの一番上（`.git` がある。ワークツリーではファイル）でなければ断る
+        // （git でないプロジェクトから、外側の別のリポジトリの PR や Issue を読み書きしないように）
+        if !dir.join(".git").exists() {
+            return Err(format!("{} は git のリポジトリ（の一番上）ではありません", dir.display()));
+        }
         let out = Command::new(&self.program)
             .args(args)
             .current_dir(dir)

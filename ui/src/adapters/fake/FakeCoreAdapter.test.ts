@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { CoreEvent } from '../../domain/core-event.ts';
+import { FakeCoreAdapter } from './FakeCoreAdapter.ts';
+
+const t = (id: string) => ({ id, project: id.split('/')[0], title: id });
+
+test('Rust が書き出した core のコマンドを、偽の core がすべて実装している', async () => {
+  const core = new FakeCoreAdapter();
+  await core.run('task.seed', { tasks: [t('p/a'), t('p/b')] });
+  const args: Record<string, Record<string, unknown>> = {
+    'task.add': { project: 'p', title: 'x' },
+    'task.markDone': { task: 'p/a' },
+    'task.reopen': { task: 'p/a' },
+    'task.move': { task: 'p/a', to: 'p/b' },
+    'task.seed': { tasks: [] },
+    'task.list': {},
+  };
+  for (const spec of await core.commands()) {
+    assert.ok(args[spec.id], `${spec.id} の試し方をこのテストに足す`);
+    await assert.doesNotReject(core.run(spec.id, args[spec.id]), spec.id);
+  }
+});
+
+test('Rust と同じ動き: seed は何度渡しても並びと対応済みを変えない、並べ替えの規則、slug の重なり', async () => {
+  const core = new FakeCoreAdapter();
+  const events: CoreEvent[] = [];
+  core.onEvent((e) => events.push(e));
+  await core.run('task.seed', { tasks: [t('p/a'), t('p/b'), t('p/c')] });
+  await core.run('task.move', { task: 'p/a', to: 'p/c' });
+  await core.run('task.markDone', { task: 'p/b', cleanup: 'worktree' });
+  await core.run('task.seed', { tasks: [t('p/a'), t('p/b'), t('p/c')] });
+  const list = (await core.run('task.list', {})) as { id: string; done: boolean }[];
+  assert.deepEqual(list.map((x) => x.id), ['p/b', 'p/c', 'p/a']);
+  assert.deepEqual(list.map((x) => x.done), [true, false, false]);
+  assert.deepEqual(events.slice(3), [
+    { type: 'taskOrderChanged', order: ['p/b', 'p/c', 'p/a'] },
+    { type: 'taskMarkedDone', task: 'p/b', cleanup: 'worktree' },
+  ]);
+  assert.deepEqual(await core.run('task.add', { project: 'p', title: 'x', slug: 'a' }), { id: 'p/a-2', project: 'p', title: 'x' });
+  await assert.rejects(core.run('task.reopen', { task: 'p/none' }), /がない/);
+});

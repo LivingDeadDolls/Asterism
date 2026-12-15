@@ -4,6 +4,7 @@
   import { createPorts } from './app/composition';
   import { provideApp } from './app/context';
   import { registerAppCommands } from './app/app-commands';
+  import { registerCoreCommands } from './app/core-commands';
   import { installKeybindings } from './app/keyboard';
   import { whenContext } from './app/when-context';
   import { ConfigStore } from './app/stores/config.svelte';
@@ -18,7 +19,7 @@
   // 組み立て: ports（adapter の選択）→ store → 画面
   const ports = createPorts();
   const config = new ConfigStore(ports.config);
-  const tasks = new TaskStore(ports.tasks, ports.projects, ports.repoGit);
+  const tasks = new TaskStore(ports.tasks, ports.projects, ports.repoGit, ports.core, () => config.snapshot?.config.agents.default ?? 'claude');
   const sessions = new SessionStore(ports, () => config.snapshot?.config.timeline.max_events_in_memory ?? 500);
   const commands = new CommandRegistry();
   const ui = new UiStore();
@@ -34,8 +35,10 @@
   let ready = $state(false);
 
   onMount(() => {
+    let unregisterCore = () => {};
     void (async () => {
-      await Promise.all([config.init(), tasks.init()]);
+      const [, , off] = await Promise.all([config.init(), tasks.init(), registerCoreCommands(commands, ports.core, () => tasks.activeId)]);
+      unregisterCore = off;
       if (windowTask) tasks.activeId = tasks.byId(windowTask)?.id ?? null;
       tasks.list.filter((t) => !windowTask || t.id === windowTask).forEach((t) => sessions.start(t));
       ready = true;
@@ -47,6 +50,8 @@
     return () => {
       uninstall();
       unregister();
+      unregisterCore();
+      tasks.dispose();
       unwatch();
     };
   });

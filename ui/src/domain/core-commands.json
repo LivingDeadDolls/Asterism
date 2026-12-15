@@ -1,0 +1,200 @@
+[
+  {
+    "id": "task.add",
+    "title": "タスクを足す",
+    "args": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`task.add` の引数。",
+      "properties": {
+        "project": {
+          "description": "プロジェクト名",
+          "type": "string"
+        },
+        "slug": {
+          "default": null,
+          "description": "ID の後半（英小文字・数字・`-`）。重なれば番号を付ける。省略するとタスク名から作る",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "description": "タスク名",
+          "type": "string"
+        }
+      },
+      "required": [
+        "project",
+        "title"
+      ],
+      "title": "AddArgs",
+      "type": "object"
+    }
+  },
+  {
+    "id": "task.list",
+    "title": "タスクの一覧",
+    "args": {
+      "additionalProperties": false,
+      "type": "object"
+    }
+  },
+  {
+    "id": "task.markDone",
+    "title": "タスクを対応済みにする",
+    "args": {
+      "$defs": {
+        "Cleanup": {
+          "description": "対応済みにするときの片付け（DESIGN §2「対応済みにする」の 3 択）。",
+          "oneOf": [
+            {
+              "const": "none",
+              "description": "片付けない",
+              "type": "string"
+            },
+            {
+              "const": "worktree",
+              "description": "ワークツリーだけ削除",
+              "type": "string"
+            },
+            {
+              "const": "worktreeAndBranch",
+              "description": "ワークツリーとローカルブランチを削除",
+              "type": "string"
+            }
+          ]
+        },
+        "TaskId": {
+          "description": "タスクの ID（`<プロジェクト名>/<slug>`）。",
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`task.markDone` の引数。",
+      "properties": {
+        "cleanup": {
+          "$ref": "#/$defs/Cleanup",
+          "default": "none",
+          "description": "片付け。省略すると片付けない"
+        },
+        "task": {
+          "$ref": "#/$defs/TaskId",
+          "description": "タスクの ID"
+        }
+      },
+      "required": [
+        "task"
+      ],
+      "title": "MarkDoneArgs",
+      "type": "object"
+    }
+  },
+  {
+    "id": "task.move",
+    "title": "タスクを並べ替える",
+    "args": {
+      "$defs": {
+        "TaskId": {
+          "description": "タスクの ID（`<プロジェクト名>/<slug>`）。",
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`task.move` の引数。",
+      "properties": {
+        "task": {
+          "$ref": "#/$defs/TaskId",
+          "description": "動かすタスク"
+        },
+        "to": {
+          "$ref": "#/$defs/TaskId",
+          "description": "この位置へ（下へ動かすときはこの後ろ、上へは前）"
+        }
+      },
+      "required": [
+        "task",
+        "to"
+      ],
+      "title": "MoveArgs",
+      "type": "object"
+    }
+  },
+  {
+    "id": "task.reopen",
+    "title": "対応済みを取り消す",
+    "args": {
+      "$defs": {
+        "TaskId": {
+          "description": "タスクの ID（`<プロジェクト名>/<slug>`）。",
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "対象のタスクを 1 つ取るコマンドの引数（画面から呼ぶときは省くと今開いているタスク）。",
+      "properties": {
+        "task": {
+          "$ref": "#/$defs/TaskId",
+          "description": "タスクの ID（`<プロジェクト>/<slug>`）"
+        }
+      },
+      "required": [
+        "task"
+      ],
+      "title": "TaskArgs",
+      "type": "object"
+    }
+  },
+  {
+    "id": "task.seed",
+    "title": "タスクを一覧に載せる（知らないものだけ）",
+    "args": {
+      "$defs": {
+        "TaskId": {
+          "description": "タスクの ID（`<プロジェクト名>/<slug>`）。",
+          "type": "string"
+        },
+        "TaskSummary": {
+          "description": "イベントに載せるタスクの最小限の情報。",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/TaskId"
+            },
+            "project": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "project",
+            "title"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`task.seed` の引数。",
+      "properties": {
+        "tasks": {
+          "items": {
+            "$ref": "#/$defs/TaskSummary"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "tasks"
+      ],
+      "title": "SeedArgs",
+      "type": "object"
+    },
+    "hidden": true
+  }
+]

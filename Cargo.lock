@@ -69,6 +69,7 @@ dependencies = [
  "asterism-adapter-repo-fs",
  "asterism-approval",
  "asterism-config",
+ "asterism-core",
  "asterism-kernel",
  "notify",
  "serde",

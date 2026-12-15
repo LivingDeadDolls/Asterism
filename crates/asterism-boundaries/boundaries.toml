@@ -78,7 +78,7 @@ role = "adapter"
 
 [crates.asterism-ade]
 role = "ade"
-uses = ["asterism-kernel", "asterism-approval", "asterism-config", "asterism-adapter-config-fs", "asterism-adapter-repo-fs"]
+uses = ["asterism-kernel", "asterism-approval", "asterism-config", "asterism-core", "asterism-adapter-config-fs", "asterism-adapter-repo-fs"]
 
 [crates.asterism-boundaries]
 role = "tool"

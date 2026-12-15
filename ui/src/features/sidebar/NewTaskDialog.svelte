@@ -70,7 +70,7 @@
     }
   }
 
-  function launch(mode: 'chat' | 'terminal') {
+  async function launch(mode: 'chat' | 'terminal') {
     if (!ready) return;
     const l: TaskLaunch = {
       branch: noGit ? '' : branch.trim(),
@@ -83,7 +83,7 @@
       issue: source === 'issue' ? (issue?.number ?? null) : null,
       mode,
     };
-    const task = tasks.add(repo, title.trim(), agent, l, slug, source === 'issue' && issue ? [issue] : undefined);
+    const task = await tasks.add(repo, title.trim(), agent, l, slug, source === 'issue' && issue ? [issue] : undefined);
     // 「全許可」はこのタスクの設定（タスク階層）に承認モードとして書く
     if (permission === 'full') void ports.config.set('task', configContextOf(task), ['approval', 'mode'], 'full_access');
     if (mode === 'chat') sessions.start(task);

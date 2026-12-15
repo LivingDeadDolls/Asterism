@@ -1,6 +1,7 @@
 import type { AgentPort } from './AgentPort';
 import type { ApprovalPort } from './ApprovalPort';
 import type { ConfigPort } from './ConfigPort';
+import type { CorePort } from './CorePort';
 import type { DiffPort } from './DiffPort';
 import type { FileTreePort } from './FileTreePort';
 import type { FolderPickerPort } from './FolderPickerPort';
@@ -21,6 +22,7 @@ import type { WindowPort } from './WindowPort';
 /** アプリが外の世界とやり取りする口の一式。実装は app/composition.ts が選ぶ。 */
 export interface Ports {
   config: ConfigPort;
+  core: CorePort;
   approval: ApprovalPort;
   tasks: TaskPort;
   agent: AgentPort;

@@ -40,6 +40,15 @@ export function paletteEntries(
     const missing = (c.args?.required ?? []).filter((k) => !(k === 'task' && opts.hasActiveTask));
     if (missing.length === 0) {
       out.push({ key: c.id, id: c.id, title: c.title, args: {}, keys: keysFor(c.id, {}) });
+      // 任意の引数のうち、選べる値が決まっているものが 1 つだけなら、値ごとの行も足す（例: ターミナルを右に分割）
+      const optional = Object.entries(props).filter(([, s]) => choices(s));
+      if (optional.length === 1) {
+        const [name, schema] = optional[0];
+        for (const o of choices(schema) ?? []) {
+          const args = { [name]: o.value };
+          out.push({ key: `${c.id}:${String(o.value)}`, id: c.id, title: `${c.title}: ${o.title}`, args, keys: keysFor(c.id, args) });
+        }
+      }
       continue;
     }
     const options = missing.length === 1 ? choices(props[missing[0]]) : null;

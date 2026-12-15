@@ -31,7 +31,14 @@ export function registerWorkspaceCommands(app: AppContext, dock: DockviewApi): (
       args: objectArgs({
         ...groupArg,
         profile: { type: 'string', description: 'terminal.profiles の名前。省略すると terminal.default_profile' },
-        direction: { type: 'string', enum: ['within', 'right', 'below'], description: 'within（タブとして）・right・below（分割）' },
+        direction: {
+          type: 'string',
+          oneOf: [
+            { const: 'right', title: '右に分割' },
+            { const: 'below', title: '下に分割' },
+          ],
+          description: '分割する向き。省略するとタブとして足す',
+        },
       }),
       when: 'activeTask',
       run: (a) => {

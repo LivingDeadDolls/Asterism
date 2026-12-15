@@ -33,6 +33,22 @@ test('task は今のタスクで埋まり、選べる値は値ごとの行にな
   assert.equal(byKey['settings.open'].keys, 'cmd+,', '引数の違う割り当て（cmd+k cmd+s）は出さない');
 });
 
+test('任意の引数で値が決まっているものが 1 つなら、値ごとの行も出す', () => {
+  const terminal: CommandInfo = {
+    id: 'terminal.new',
+    title: '新しいターミナル',
+    args: { type: 'object', properties: { profile: { type: 'string' }, direction: { oneOf: [{ const: 'right', title: '右に分割' }, { const: 'below', title: '下に分割' }] } } },
+  };
+  const rows = paletteEntries([terminal], {}, { hasActiveTask: true, bindings: [] });
+  const got = rows.map((r) => JSON.stringify([r.title, r.args])).sort();
+  const want = [
+    ['新しいターミナル', {}],
+    ['新しいターミナル: 下に分割', { direction: 'below' }],
+    ['新しいターミナル: 右に分割', { direction: 'right' }],
+  ].map((x) => JSON.stringify(x)).sort();
+  assert.deepEqual(got, want);
+});
+
 test('絞り込み: 空白で区切った語がすべて含まれる', () => {
   assert.equal(matchesQuery('右 ソース', '右パネル: ソース管理', 'rightPanel.show'), true);
   assert.equal(matchesQuery('RIGHTPANEL', '右パネル', 'rightPanel.show'), true);

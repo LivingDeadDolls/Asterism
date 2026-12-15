@@ -1,5 +1,7 @@
 import { AskAlwaysApprovalAdapter } from '../adapters/browser/AskAlwaysApprovalAdapter';
 import { CoreLayoutAdapter } from '../adapters/core/CoreLayoutAdapter';
+import { CoreTaskInfoAdapter } from '../adapters/core/CoreTaskInfoAdapter';
+import { CoreWorktreeAdapter } from '../adapters/core/CoreWorktreeAdapter';
 import { CoreProjectAdapter } from '../adapters/core/CoreProjectAdapter';
 import { StaticConfigAdapter } from '../adapters/browser/StaticConfigAdapter';
 import { NoFolderPickerAdapter } from '../adapters/browser/NoFolderPickerAdapter';
@@ -29,9 +31,8 @@ import { TauriDemoRepoAdapter } from '../adapters/tauri/TauriDemoRepoAdapter';
 import { TauriFolderPickerAdapter } from '../adapters/tauri/TauriFolderPickerAdapter';
 import { TauriRepoGitAdapter } from '../adapters/tauri/TauriRepoGitAdapter';
 import { TauriRepoIconAdapter } from '../adapters/tauri/TauriRepoIconAdapter';
-import { TauriTaskInfoAdapter } from '../adapters/tauri/TauriTaskInfoAdapter';
 import { TauriThemeAdapter } from '../adapters/tauri/TauriThemeAdapter';
-import { TauriWorktreeAdapter } from '../adapters/tauri/TauriWorktreeAdapter';
+import { resolvePath } from '../adapters/tauri/resolve-path';
 import { TauriTrashAdapter } from '../adapters/tauri/TauriTrashAdapter';
 import { TauriWindowAdapter } from '../adapters/tauri/TauriWindowAdapter';
 import { isTauri } from '../adapters/tauri/isTauri';
@@ -45,6 +46,8 @@ export function createPorts(): Ports {
   const tauri = isTauri();
   const repos = tauri ? new TauriDemoRepoAdapter() : new StaticRepoAdapter();
   const core = tauri ? new TauriCoreAdapter() : new FakeCoreAdapter();
+  // ワークツリーはアプリでは本物（core → git）。ブラウザは偽物（消したことを覚えるだけ）
+  const worktrees = tauri ? new CoreWorktreeAdapter(core, resolvePath) : null;
   return {
     config: tauri ? new TauriConfigAdapter() : new StaticConfigAdapter(),
     core,
@@ -60,14 +63,14 @@ export function createPorts(): Ports {
     files: new FakeFileTreeAdapter(),
     scm: new FakeScmAdapter(),
     subagents: new FakeSubagentAdapter(),
-    taskInfo: tauri ? new TauriTaskInfoAdapter() : new FakeTaskInfoAdapter(),
+    taskInfo: worktrees ? new CoreTaskInfoAdapter(worktrees) : new FakeTaskInfoAdapter(),
     issues: new FakeIssueAdapter(),
     folderPicker: tauri ? new TauriFolderPickerAdapter() : new NoFolderPickerAdapter(),
     // アプリでは core に持たせる（再起動しても残る）。ブラウザは偽の core がメモリなので、今までどおり localStorage
     projects: tauri ? new CoreProjectAdapter(core, repos, localStorage) : new LocalStorageProjectAdapter(repos),
     trash: tauri ? new TauriTrashAdapter() : new NoTrashAdapter(),
     repoGit: tauri ? new TauriRepoGitAdapter() : new UnknownRepoGitAdapter(),
-    worktrees: tauri ? new TauriWorktreeAdapter() : new FakeWorktreeAdapter(),
+    worktrees: worktrees ?? new FakeWorktreeAdapter(),
     windows: tauri ? new TauriWindowAdapter() : new BrowserWindowAdapter(),
   };
 }

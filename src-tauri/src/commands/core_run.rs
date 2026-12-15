@@ -5,8 +5,15 @@ use tauri::State;
 use crate::state::AppState;
 
 /// core のコマンドを実行する。変化はイベント（`core-event`）で全ウィンドウに届く。
-/// git（ワークツリーの作成・準備のコマンド）は長く走りうるので、メインスレッドで動かさない（`async`）。
-#[tauri::command(async)]
+/// 同期のコマンド（メインスレッドで順に動く）にして、画面が続けて送った操作（並べ替え・対応済みなど）の順を保つ。
+#[tauri::command]
 pub fn core_run(state: State<'_, AppState>, id: String, args: Value) -> Result<Value, CommandError> {
+    state.core.run(&id, args)
+}
+
+/// 時間のかかる core のコマンド（git を呼ぶ `worktree.*`）。メインスレッドで待たないよう別のスレッドで動かす。
+/// 呼ぶ側は結果を待ってから次を送ること（`core_run` との順は保証しない）。
+#[tauri::command(async)]
+pub fn core_run_slow(state: State<'_, AppState>, id: String, args: Value) -> Result<Value, CommandError> {
     state.core.run(&id, args)
 }

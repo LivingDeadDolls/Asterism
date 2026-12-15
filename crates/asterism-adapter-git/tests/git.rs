@@ -48,6 +48,7 @@ fn creates_from_head_when_the_base_ref_is_missing_and_counts_what_would_be_lost(
 
     // 同じブランチ・同じフォルダはもう作れない
     assert!(git().add_worktree(&root, &t.path().join("wts/other"), "asterism/fix", "HEAD").is_err());
+    assert!(git().add_worktree(&root, &wt, "asterism/other", "HEAD").unwrap_err().contains("もうあります"));
 
     // 変更があると force なしでは消せない。消した後もブランチは残り、-d ではマージしていないので消せない
     assert!(git().remove_worktree(&root, &wt, false).is_err());

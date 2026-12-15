@@ -71,9 +71,20 @@
   }
 
   let launchError = $state<string | null>(null);
+  /** 作っている途中（ワークツリーの作成と準備は時間がかかる）。二度押しで 2 つ作らないように */
+  let busy = $state(false);
 
   async function launch(mode: 'chat' | 'terminal') {
-    if (!ready) return;
+    if (!ready || busy) return;
+    busy = true;
+    try {
+      await create(mode);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function create(mode: 'chat' | 'terminal') {
     const l: TaskLaunch = {
       branch: noGit ? '' : branch.trim(),
       worktreeName: noGit ? '' : worktreeName.trim(),
@@ -221,10 +232,10 @@
     {#if launchError}<p class="text-xs text-err" role="alert">タスクを作れませんでした: {launchError}</p>{/if}
     <div class="flex items-center justify-end gap-2">
       <button type="button" class="rounded-md border border-line px-3 py-1.5 text-xs" onclick={() => dialog.close()}>キャンセル</button>
-      <button type="button" class="rounded-md border border-line px-3 py-1.5 text-xs hover:bg-raised disabled:opacity-50" disabled={!ready} onclick={() => launch('chat')}>
+      <button type="button" class="rounded-md border border-line px-3 py-1.5 text-xs hover:bg-raised disabled:opacity-50" disabled={!ready || busy} onclick={() => launch('chat')}>
         チャットで起動 <kbd class="ml-1 text-muted">⌘↩</kbd>
       </button>
-      <button type="submit" class="rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-bg disabled:opacity-50" disabled={!ready}>
+      <button type="submit" class="rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-bg disabled:opacity-50" disabled={!ready || busy}>
         ターミナルで起動 <kbd class="ml-1 opacity-70">↩</kbd>
       </button>
     </div>

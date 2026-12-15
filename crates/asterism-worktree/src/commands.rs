@@ -97,9 +97,6 @@ pub fn run(git: &dyn Git, id: &str, args: Value) -> Result<Value, CommandError> 
             let a: CreateArgs = parse(args)?;
             let (root, path) = (absolute(&a.repo_root)?, absolute(&a.path)?);
             let branch = branch(&a.branch)?;
-            if path.exists() {
-                return Err(failed(format!("{} はもうあります", path.display())));
-            }
             let base = git.add_worktree(&root, &path, branch, &a.base).map_err(failed)?;
             let setup = git.setup(&root, &path, &a.setup);
             Ok(json!({ "base": base, "setup": setup }))
@@ -215,7 +212,6 @@ mod tests {
             ErrorCode::InvalidArgs,
             "オプションになる名前"
         );
-        assert_eq!(bad(json!({ "repoRoot": "/r", "path": "/", "branch": "b" })), ErrorCode::Failed, "もうあるフォルダ");
     }
 
     #[test]

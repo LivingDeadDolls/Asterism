@@ -9,6 +9,9 @@ use crate::{cli::GitCli, setup::run_setup};
 impl Git for GitCli {
     fn add_worktree(&self, root: &Path, path: &Path, branch: &str, base: &str) -> Result<Base, String> {
         let root = self.check_top(root)?;
+        if path.exists() {
+            return Err(format!("{} はもうあります", path.display()));
+        }
         let path_s = path.to_string_lossy();
         // 分岐元: 指定の ref → 今の HEAD → コミットが無ければ空のブランチ（--orphan）
         let resolved = if self.has_commit(&root, base) {
@@ -23,7 +26,13 @@ impl Git for GitCli {
             Base::Head => vec!["worktree", "add", "-b", branch, &path_s, "HEAD"],
             Base::Orphan => vec!["worktree", "add", "--orphan", "-b", branch, &path_s],
         };
-        self.run(&root, &args)?;
+        self.run(&root, &args).map_err(|e| match resolved {
+            // --orphan は git 2.42 から
+            Base::Orphan => {
+                format!("{e}（コミットが 1 つも無いリポジトリでは空のブランチを作ります。git 2.42 以降が要ります）")
+            }
+            _ => e,
+        })?;
         Ok(resolved)
     }
 

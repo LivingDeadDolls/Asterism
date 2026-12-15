@@ -39,6 +39,7 @@ pub fn run() {
             commands::config_open::config_open,
             commands::core_commands::core_commands,
             commands::core_run::core_run,
+            commands::core_run::core_run_slow,
             commands::approval_decide::approval_decide,
             commands::demo_repos::demo_repos,
             commands::project_trash::project_trash,

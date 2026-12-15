@@ -48,6 +48,8 @@ export class FakeCoreAdapter implements CorePort {
         }
         return null;
       case 'task.add': {
+        // Rust（asterism-task）と同じ検査: slug は英小文字・数字・- だけ
+        if (a.slug !== undefined && !/^[a-z0-9-]+$/.test(String(a.slug))) throw new Error(`slug \`${String(a.slug)}\` には英小文字・数字・- だけを使う`);
         const project = String(a.project);
         const taken = this.tasks.filter((t) => t.id.startsWith(`${project}/`)).map((t) => t.id.slice(project.length + 1));
         const base = (a.slug as string | undefined) || slugify(String(a.title)) || 'task';

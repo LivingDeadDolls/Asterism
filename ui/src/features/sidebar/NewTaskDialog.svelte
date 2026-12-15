@@ -70,6 +70,8 @@
     }
   }
 
+  let launchError = $state<string | null>(null);
+
   async function launch(mode: 'chat' | 'terminal') {
     if (!ready) return;
     const l: TaskLaunch = {
@@ -83,7 +85,15 @@
       issue: source === 'issue' ? (issue?.number ?? null) : null,
       mode,
     };
-    const task = await tasks.add(repo, title.trim(), agent, l, slug, source === 'issue' && issue ? [issue] : undefined);
+    let task;
+    try {
+      launchError = null;
+      task = await tasks.add(repo, title.trim(), agent, l, slug, source === 'issue' && issue ? [issue] : undefined);
+    } catch (e) {
+      // 作れなかったらダイアログを閉じずに理由を出す
+      launchError = e instanceof Error ? e.message : String(e);
+      return;
+    }
     // 「全許可」はこのタスクの設定（タスク階層）に承認モードとして書く
     if (permission === 'full') void ports.config.set('task', configContextOf(task), ['approval', 'mode'], 'full_access');
     if (mode === 'chat') sessions.start(task);
@@ -198,6 +208,7 @@
       <textarea class="{input} resize-y" rows="3" placeholder="エージェントに最初に伝えること" bind:value={prompt}></textarea>
     </label>
 
+    {#if launchError}<p class="text-xs text-err" role="alert">タスクを作れませんでした: {launchError}</p>{/if}
     <div class="flex items-center justify-end gap-2">
       <button type="button" class="rounded-md border border-line px-3 py-1.5 text-xs" onclick={() => dialog.close()}>キャンセル</button>
       <button type="button" class="rounded-md border border-line px-3 py-1.5 text-xs hover:bg-raised disabled:opacity-50" disabled={!ready} onclick={() => launch('chat')}>

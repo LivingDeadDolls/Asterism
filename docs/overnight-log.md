@@ -50,6 +50,26 @@
   - 渡された slug は英小文字・数字・`-` だけを許す（`/` や `@repo` で ID が衝突しないように）。
   - 別の案: `unicode-normalization` を足して Rust でも NFKC をかける。
 
+- **K8. コマンドの `when` は、キー割り当てとパレットでだけ見る。** ボタン・メニュー・CLI・ほかのコマンドから直接実行するときは見ない（VS Code の `executeCommand` と同じ）。Rust の登録簿も同じにし、`ErrorCode::Disabled` を消した（`enabled(id, ctx)` で問い合わせる）。
+  - 理由: 承認カードの「許可」はサイドチャットのセッションにも使うので、今のタスクの `approvalPending` で止められると押せなくなる。CLI は画面の文脈を持たないので、`when: activeTask && taskDone` のような式で CLI からの `task.reopen` が止まってしまう。
+  - 別の案: 直接実行でも `when` を見て、ボタン側に専用のコマンドを用意する。
+- **K9. P0 で core が持つのは、タスクの並び順と対応済みと ID の一覧だけ。** エージェント・起動の条件・Issue などの付帯情報は画面（TaskStore の `details`）に残した。タスクの出どころは今の fake の adapter で、各ウィンドウが起動時に `task.seed`（知らないものだけを足す）で core に載せる。core のイベントが来たら、各ウィンドウが `task.list` を取り直して丸ごと置き換える。
+  - 理由: advisor の助言（PLAN P0 が「対応済み」と並べ替えを core のコマンドにしているので、画面の `doneIds` を正にはできない）。付帯情報とプロジェクトの一覧まで移すのは P1（SQLite）の範囲。
+  - CLI で足したタスクは、付帯情報がないので既定のエージェントで組み立てて出す（プロジェクトが一覧にないものは出さない）。画面での確認はしていない。
+  - 別の案: P0 では core の状態と画面の状態を別々に持ち、P1 でまとめる。
+- **K10. 対応済みにする操作は ID を 2 つに分けた。** core の `task.markDone {task, cleanup}`（片付けは聞かない。パレットには出さない）と、画面の `task.confirmDone {task?}`（片付けの確認を出し、最後に `task.markDone` を呼ぶ）。片付け（偽のワークツリーの削除）は画面側で先に済ませ、失敗したら対応済みにしない（今までの動きを保つ）。
+  - 別の案: ID を 1 つにして、core の `TaskMarkedDone` の受け手（P3 の worktree）で片付ける。そのときは確認を出す場所を別に考える必要がある。
+- **K11. core のコマンドを画面から呼ぶとき、引数 `task` を省いたら今開いているタスクを入れる**（中継の `app/core-commands.ts`）。パレットも同じ規則で「必須の引数が埋まる」と見なす。CLI では省けない（必須）。
+- **K12. `file.open {path, line?}` の既定の開く先は Diff タブ。** そのファイルの差分の位置へ動かし、差分がなければ「差分がありません（エディタはまだないので、ここでは開けません）」と出す。開く先は `app/file-openers.ts` で名前つきで差し替えられる（`use(name)`）。設定の項目はまだ作っていない。
+  - 別の案: OS の既定のアプリで開く（`open` コマンド。Rust 側に口が要る）、`editor.command`（PLAN Q3 の A）を設定に足す。
+- **K13. 旧い形のコマンド ID（`task.focus.3`、`layout.apply.<名前>`）は、実行時に ID と引数へ読み替える**（`domain/command.ts` の `legacyCommand`）。既定のキー割り当ては新しい形（`task.focus` + `{ index = 3 }`）に変えた。実物の `config.toml` に旧い ID が残っていても動く。
+  - 別の案: 設定の読み込み時に警告を出して読み替える（設定画面に出る）。
+- **K14. 既定のキー割り当てを足した**: ⌘⇧P（`palette.commands`）、⌘P（`palette.tasks`、`!taskWindow`）、⌘K ⌘S（設定のキーバインド）。⌘1〜⌘9 に `when = "!taskWindow"` を付けた（今までは別ウィンドウでは `task.focus.*` を登録しないことで同じ動きにしていた）。
+- **K15. タブの × は今までどおり確認なしで閉じる**（`tab.close {force: true}`）。キー・パレット・タブ一覧から閉じるときは、動いている途中なら確認を出す。
+  - 推測: × でも確認を出すほうが一貫するが、動きを変えるので決めてほしい。
+- **K16. ブラウザ用の偽の core（`adapters/fake/FakeCoreAdapter.ts`）は、Rust の asterism-task と同じ動きを TS でもう一度書いた。** 画面がロックされている間、画面の確認がブラウザでしかできないため。ずれは、Rust が書き出す `ui/src/domain/core-commands.json` を偽の core のテストが読み、全 ID を実装していること・同じ動き（並べ替え・slug の検査・重なり）をテストで固定して止める。
+- **K17. 2 段のキーの 1 打目の後、3 秒で待ちを解く。** マウスを押す・ウィンドウからフォーカスが外れる、でも解く。VS Code は時間では解かないが、日本語入力の 1 打目を奪わないようにするため。
+
 ## 朝に直してほしい文書の箇所
 
 - DESIGN.md §5「実装は `asterism-domain/src/approval/evaluate.rs` の純粋関数」→ 今は `crates/asterism-approval/src/evaluate.rs`。DESIGN の文面は決定を含むので書き換えていない。

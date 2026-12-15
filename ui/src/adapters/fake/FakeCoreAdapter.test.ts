@@ -39,4 +39,5 @@ test('Rust と同じ動き: seed は何度渡しても並びと対応済みを�
   ]);
   assert.deepEqual(await core.run('task.add', { project: 'p', title: 'x', slug: 'a' }), { id: 'p/a-2', project: 'p', title: 'x' });
   await assert.rejects(core.run('task.reopen', { task: 'p/none' }), /がない/);
+  for (const bad of ['a/b', '@repo', 'API', '']) await assert.rejects(core.run('task.add', { project: 'p', title: 'x', slug: bad }), /slug/, bad);
 });

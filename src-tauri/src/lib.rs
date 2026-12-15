@@ -5,6 +5,7 @@ mod commands;
 mod core_events;
 mod demo;
 mod hooks_observer;
+mod notify_observer;
 mod socket;
 mod socket_handler;
 mod state;
@@ -18,13 +19,21 @@ pub fn run() {
     let paths = ConfigPaths::from_env().expect("HOME か ASTERISM_HOME が必要");
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .setup(move |app| {
             demo::seed(&paths)?;
             let state = state::AppState::new(paths.clone());
             core_events::forward(app.handle().clone(), &state.core);
             terminal_status::start(state.core.terminals());
             state.core.conversations().set_decider(approval_decider::decider(paths.clone()));
-            state.core.conversations().set_observer(hooks_observer::observer(paths.clone()));
+            // 会話で起きたこと: フックを動かし、通知を出す
+            let conversations = state.core.conversations();
+            let hooks = hooks_observer::observer(paths.clone());
+            let notify = notify_observer::observer(app.handle().clone(), paths.clone(), conversations.clone());
+            conversations.set_observer(std::sync::Arc::new(move |what, session, ctx, detail| {
+                hooks(what, session, ctx, detail);
+                notify(what, session, ctx, detail);
+            }));
             state.keep_socket(socket::start(&paths.home, state.core.clone()));
             let w = watcher::start(app.handle().clone(), &state)?;
             state.keep_watcher(w);

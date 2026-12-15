@@ -86,3 +86,70 @@ impl Notifications {
             .collect()
     }
 }
+
+/// 1 つのイベントで出す通知（重ならないように 1 つずつ）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Delivery {
+    /// OS の通知
+    System,
+    /// 音（ファイルパスか macOS のサウンド名。規則に書いていなければ既定の音）
+    Sound(Option<String>),
+    /// Dock のバッジ（承認待ちの数）
+    Badge,
+}
+
+impl Notifications {
+    /// 起きたイベントで出す通知。当たった規則の通知先を合わせ、`mute_when_focused` でアプリが前面なら OS の通知を出さない
+    pub fn deliveries(&self, event: AgentEvent, agent: &str, repo: &str, focused: bool) -> Vec<Delivery> {
+        let mut out: Vec<Delivery> = vec![];
+        for rule in self.matching(event, agent, repo) {
+            for ch in &rule.channels {
+                let d = match ch {
+                    Channel::System if focused && self.mute_when_focused => continue,
+                    Channel::System => Delivery::System,
+                    Channel::Sound => Delivery::Sound(rule.sound.clone()),
+                    Channel::Badge => Delivery::Badge,
+                };
+                // 音は 1 つだけ鳴らす（最初に当たった規則のもの）
+                let dup =
+                    out.iter().any(|o| o == &d || (matches!(o, Delivery::Sound(_)) && matches!(d, Delivery::Sound(_))));
+                if !dup {
+                    out.push(d);
+                }
+            }
+        }
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rule(event: AgentEvent, repo: &str, channels: Vec<Channel>, sound: Option<&str>) -> NotifyRule {
+        NotifyRule { event, agent: any(), repo: repo.into(), channels, sound: sound.map(String::from) }
+    }
+
+    #[test]
+    fn deliveries_merge_rules_and_mute_the_system_one_when_focused() {
+        let n = Notifications {
+            enabled: true,
+            mute_when_focused: true,
+            rules: vec![
+                rule(AgentEvent::ApprovalRequested, "*", vec![Channel::System, Channel::Badge], None),
+                rule(AgentEvent::Any, "web-*", vec![Channel::Sound, Channel::System], Some("Glass")),
+                rule(AgentEvent::Any, "*", vec![Channel::Sound], Some("Ping")),
+            ],
+        };
+        let d = n.deliveries(AgentEvent::ApprovalRequested, "claude", "web-app", false);
+        assert_eq!(d, [Delivery::System, Delivery::Badge, Delivery::Sound(Some("Glass".into()))]);
+        let d = n.deliveries(AgentEvent::ApprovalRequested, "claude", "web-app", true);
+        assert_eq!(d, [Delivery::Badge, Delivery::Sound(Some("Glass".into()))], "前面なら OS の通知は出さない");
+        assert_eq!(
+            n.deliveries(AgentEvent::TurnFinished, "claude", "cli", false),
+            [Delivery::Sound(Some("Ping".into()))]
+        );
+        let off = Notifications { enabled: false, ..n };
+        assert!(off.deliveries(AgentEvent::Any, "a", "b", false).is_empty());
+    }
+}

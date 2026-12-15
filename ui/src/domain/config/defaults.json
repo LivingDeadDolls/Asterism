@@ -83,10 +83,6 @@
   "keybindings": {
     "bindings": [
       {
-        "command": "panel.openBoard",
-        "key": "cmd+b"
-      },
-      {
         "command": "settings.open",
         "key": "cmd+,"
       },
@@ -175,15 +171,15 @@
         "side": [],
         "side_ratio": 0.4
       },
-      "monitor": {
-        "direction": "right",
+      "terminal": {
+        "direction": "below",
         "main": [
-          "board"
-        ],
-        "side": [
           "chat"
         ],
-        "side_ratio": 0.45
+        "side": [
+          "terminal"
+        ],
+        "side_ratio": 0.4
       }
     },
     "remember_per_task": true

@@ -6,6 +6,7 @@ import type { FileTreePort } from './FileTreePort';
 import type { FolderPickerPort } from './FolderPickerPort';
 import type { IssuePort } from './IssuePort';
 import type { LayoutStatePort } from './LayoutStatePort';
+import type { ProjectPort } from './ProjectPort';
 import type { RepoIconPort } from './RepoIconPort';
 import type { ScmPort } from './ScmPort';
 import type { SubagentPort } from './SubagentPort';
@@ -29,4 +30,5 @@ export interface Ports {
   taskInfo: TaskInfoPort;
   issues: IssuePort;
   folderPicker: FolderPickerPort;
+  projects: ProjectPort;
 }

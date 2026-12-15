@@ -9,7 +9,6 @@ pub enum PanelKind {
     Chat,
     Diff,
     Terminal,
-    Board,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
@@ -60,15 +59,15 @@ pub struct Layout {
 impl Default for Layout {
     fn default() -> Self {
         let focus = LayoutPreset { main: vec![PanelKind::Chat], side: vec![], ..LayoutPreset::default() };
-        let monitor = LayoutPreset {
-            main: vec![PanelKind::Board],
-            side: vec![PanelKind::Chat],
-            direction: SplitDirection::Right,
-            side_ratio: 0.45,
+        let terminal = LayoutPreset {
+            main: vec![PanelKind::Chat],
+            side: vec![PanelKind::Terminal],
+            direction: SplitDirection::Below,
+            side_ratio: 0.4,
         };
         Self {
             default: LayoutPreset::default(),
-            presets: BTreeMap::from([("focus".into(), focus), ("monitor".into(), monitor)]),
+            presets: BTreeMap::from([("focus".into(), focus), ("terminal".into(), terminal)]),
             remember_per_task: true,
         }
     }

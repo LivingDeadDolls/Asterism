@@ -1,19 +1,28 @@
 <script lang="ts">
   import { useApp } from '../../app/context';
   import Icon from '../../components/icons/Icon.svelte';
+  import { filterProjects } from '../../domain/project-filter';
   import RepoGroup from './RepoGroup.svelte';
+  import SidebarResizer from './SidebarResizer.svelte';
 
-  const { tasks, config, commands, ui } = useApp();
+  const { tasks, config, commands, ui, ports } = useApp();
 
-  const groups = $derived(ui.sortRepos([...Map.groupBy(tasks.list, (t) => t.repo.name)]));
-  const names = $derived(groups.map(([name]) => name));
+  let query = $state('');
+  const ordered = $derived(ui.sortRepos(tasks.repos.map((r) => [r.name, r] as [string, typeof r])).map(([, r]) => r));
+  const groups = $derived(filterProjects(ordered, tasks.list, query));
+  const names = $derived(ordered.map((r) => r.name));
   const warnings = $derived(config.snapshot?.warnings.length ?? 0);
-  const iconBtn = 'rounded p-1 text-muted hover:bg-raised hover:text-fg';
+  const iconBtn = 'rounded p-1 text-muted hover:bg-raised hover:text-fg disabled:opacity-40';
 
   let dragging = $state<string | null>(null);
+
+  async function addProject() {
+    const root = await ports.folderPicker.pick();
+    if (root) await tasks.addRepo(root);
+  }
 </script>
 
-<nav class="flex w-56 shrink-0 flex-col border-r border-line bg-bg" aria-label="タスク">
+<nav class="relative flex shrink-0 flex-col border-r border-line bg-bg" style:width="{ui.leftWidth}px" aria-label="タスク">
   <!-- 一番上の行。macOS の信号機ボタンがこの行の左に重なるので、その分だけ空ける。窓のドラッグ領域 -->
   <div data-tauri-drag-region class="flex h-10 shrink-0 items-center gap-0.5 pr-2 pl-[84px]">
     <span data-tauri-drag-region class="text-xs font-semibold tracking-widest text-muted">ASTERISM</span>
@@ -21,16 +30,37 @@
       <Icon name="gear" />
     </button>
   </div>
+  <div class="flex items-center gap-1 px-2 pt-1 pb-2">
+    <input
+      type="search"
+      class="min-w-0 flex-1 rounded-md border border-line bg-panel px-2.5 py-1 text-xs outline-none focus:border-accent"
+      placeholder="プロジェクト・タスクを検索"
+      aria-label="プロジェクト・タスクを検索"
+      bind:value={query}
+    />
+    <button
+      class={iconBtn}
+      aria-label="プロジェクトを追加"
+      title={ports.folderPicker.available ? 'プロジェクトを追加（フォルダを選ぶ）' : 'ブラウザ版では使えません'}
+      disabled={!ports.folderPicker.available}
+      onclick={addProject}
+    >
+      <Icon name="folder-plus" />
+    </button>
+  </div>
   <div class="flex-1 overflow-y-auto px-2">
-    {#each groups as [name, list] (name)}
+    {#each groups as g (g.repo.name)}
       <RepoGroup
-        repo={list[0].repo}
-        {list}
-        dragOver={dragging !== null && dragging !== name}
-        onDragStart={() => (dragging = name)}
+        repo={g.repo}
+        list={g.tasks}
+        forceOpen={!!query.trim()}
+        dragOver={dragging !== null && dragging !== g.repo.name}
+        onDragStart={() => (dragging = g.repo.name)}
         onDragEnd={() => (dragging = null)}
-        onDrop={() => dragging && ui.moveRepo(names, dragging, name)}
+        onDrop={() => dragging && ui.moveRepo(names, dragging, g.repo.name)}
       />
+    {:else}
+      <div class="px-2 py-3 text-xs text-muted">{query.trim() ? '一致するプロジェクト・タスクはありません' : 'プロジェクトがありません'}</div>
     {/each}
   </div>
   <!-- 無視した設定があるときだけ、下端に知らせる -->
@@ -41,4 +71,5 @@
       </button>
     </div>
   {/if}
+  <SidebarResizer />
 </nav>

@@ -32,7 +32,6 @@
       },
       'separator',
       { label: 'Diff', icon: 'diff', run: () => tasks.activeId && openPanel(dock, 'diff', tasks.activeId, group) },
-      { label: 'Board', icon: 'board', run: () => tasks.activeId && openPanel(dock, 'board', tasks.activeId, group) },
       'separator',
       { label: 'ターミナルの設定...', icon: 'gear', run: () => ui.openSettings('terminal') },
     ];

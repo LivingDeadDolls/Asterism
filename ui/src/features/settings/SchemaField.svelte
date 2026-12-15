@@ -39,6 +39,8 @@
   const obj = $derived((value ?? {}) as Record<string, unknown>);
   const list = $derived((Array.isArray(value) ? value : []) as Record<string, unknown>[]);
   const child = (key: string) => (path ? `${path}.${key}` : null);
+  // 右の説明欄に出す情報（配列の要素の中の項目はキーを持たないので、項目名だけで出す）
+  const info = $derived({ path: path ?? label, schema: { ...schema, description: schema.description ?? raw.description }, value, from });
 
   let newKey = $state('');
 
@@ -73,7 +75,7 @@
     </form>
   </fieldset>
 {:else if kind === 'object-list'}
-  <FieldRow {label} description={schema.description} {from} canReset={!!path && from === layer} onReset={() => commit([], null)}>
+  <FieldRow {label} description={schema.description} {from} {info} canReset={!!path && from === layer} onReset={() => commit([], null)}>
     {#each list as item, i (i)}
       <div class="mb-2 rounded border border-line px-2">
         {#each Object.entries(deref(schema.items, root).properties ?? {}) as [key, sub] (key)}
@@ -86,7 +88,7 @@
     <p class="text-[11px] text-muted">追加は TOML ファイルで行えます（「ファイルを開く」）。</p>
   </FieldRow>
 {:else}
-  <FieldRow {label} description={schema.description} {from} canReset={!!path && from === layer} onReset={() => commit([], null)}>
+  <FieldRow {label} description={schema.description} {from} {info} canReset={!!path && from === layer} onReset={() => commit([], null)}>
     <LeafInput {kind} {schema} {value} {disabled} commit={(v) => commit([], v)} />
   </FieldRow>
 {/if}

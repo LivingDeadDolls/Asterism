@@ -4,7 +4,6 @@ export const PANEL_TITLES: Record<PanelKind, string> = {
   chat: 'Chat',
   diff: 'Diff',
   terminal: 'Terminal',
-  board: 'Board',
 };
 
 export interface PanelParams {

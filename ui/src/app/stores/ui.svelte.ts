@@ -12,6 +12,9 @@ export interface PendingTerminal {
 /** 画面の開閉状態や並び順（保存はしない）。 */
 export class UiStore {
   leftOpen = $state(true);
+  readonly defaultLeftWidth = 224;
+  /** サイドバーの幅（px）。境目のドラッグで変える */
+  leftWidth = $state(this.defaultLeftWidth);
   rightOpen = $state(true);
   rightView = $state<RightView>('explorer');
   settingsOpen = $state(false);
@@ -20,6 +23,10 @@ export class UiStore {
   pendingTerminal = $state<PendingTerminal | null>(null);
   /** サイドバーでのプロジェクトの並び（リポジトリ名）。ここにないものは後ろに付く */
   repoOrder = $state<string[]>([]);
+
+  setLeftWidth(px: number) {
+    this.leftWidth = Math.round(Math.min(480, Math.max(180, px)));
+  }
 
   openSettings(category: string | null = null) {
     this.settingsCategory = category;

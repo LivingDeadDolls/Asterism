@@ -71,7 +71,6 @@
       commands.register('panel.openChat', open('chat')),
       commands.register('panel.openDiff', open('diff')),
       commands.register('panel.openTerminal', open('terminal')),
-      commands.register('panel.openBoard', open('board')),
       commands.register('layout.reset', () => {
         const preset = layoutConfig()?.default;
         if (preset && tasks.activeId) applyPreset(dock, preset, tasks.activeId);

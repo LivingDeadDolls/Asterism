@@ -2,32 +2,36 @@
   import { onMount } from 'svelte';
   import { useApp } from '../../app/context';
   import type { EditableLayer } from '../../domain/config/snapshot';
-  import { categoryMatches } from './category-search';
+  import CategoryNav from './CategoryNav.svelte';
+  import { provideInspector, SettingsInspector } from './inspector.svelte';
   import KeybindingsEditor from './KeybindingsEditor.svelte';
   import LayerPicker from './LayerPicker.svelte';
   import RulesEditor from './RulesEditor.svelte';
   import { deref, type Schema } from './schema';
   import SchemaField from './SchemaField.svelte';
+  import SettingsHelp from './SettingsHelp.svelte';
   import WarningList from './WarningList.svelte';
 
-  /** 設定のポップアップ。後ろの画面はぼかして暗くする（::backdrop）。Esc か × で閉じる */
+  /**
+   * 設定のポップアップ。左: 分類、中央: 設定項目、右: 選んでいる（マウスを乗せている）項目の説明。
+   * 後ろの画面はぼかして暗くする（::backdrop）。Esc か × で閉じる
+   */
   let { onClose }: { onClose: () => void } = $props();
-  const { config, tasks } = useApp();
+  const { config, tasks, ui } = useApp();
 
-  const ORDER = ['appearance', 'keybindings', 'layout', 'project', 'agents', 'approval', 'worktree', 'notifications', 'terminal', 'diff', 'hooks', 'timeline'];
-  const { ui } = useApp();
-  // 「ターミナルの設定...」のように、開く場所の指定があればそのカテゴリから始める
+  // 「ターミナルの設定...」のように、開く場所の指定があればその分類から始める
   let category = $state(ui.settingsCategory ?? 'approval');
   let layer = $state<EditableLayer>('global');
   let openedPath = $state<string | null>(null);
-  let query = $state('');
   let dialog: HTMLDialogElement;
+
+  const inspector = new SettingsInspector();
+  provideInspector(inspector);
 
   const root = $derived(config.schema as Schema | null);
   const snap = $derived(config.snapshot);
   const task = $derived(tasks.active);
   const disabled = $derived(!config.writable);
-  const shown = $derived(root ? ORDER.filter((c) => categoryMatches(root, c, query)) : ORDER);
   const catSchema = $derived(root ? deref(root.properties?.[category], root) : null);
   const labels = $derived({
     global: 'グローバル',
@@ -35,9 +39,10 @@
     task: `タスク（${task?.slug ?? '-'}）`,
   });
 
-  // 検索で今のカテゴリが一覧から消えたら、残った先頭を開く
+  // 分類を変えたら、前の分類の項目の説明は消す
   $effect(() => {
-    if (shown.length && !shown.includes(category)) category = shown[0];
+    void category;
+    inspector.reset();
   });
 
   onMount(() => dialog.showModal());
@@ -53,39 +58,14 @@
   onclose={onClose}
   onclick={(e) => e.target === dialog && dialog.close()}
   aria-label="設定"
-  class="m-auto h-[min(720px,88vh)] w-[min(1000px,92vw)] overflow-hidden rounded-xl border border-line bg-panel p-0 text-fg shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm"
+  class="m-auto h-[min(760px,90vh)] w-[min(1240px,94vw)] overflow-hidden rounded-xl border border-line bg-panel p-0 text-fg shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm"
 >
-  <div class="flex h-full">
-    <nav class="flex w-56 shrink-0 flex-col border-r border-line bg-bg" aria-label="設定の項目">
-      <div class="p-3">
-        <input
-          type="search"
-          class="w-full rounded-md border border-line bg-panel px-2.5 py-1.5 text-xs outline-none focus:border-accent"
-          placeholder="設定を検索"
-          aria-label="設定を検索"
-          bind:value={query}
-        />
-      </div>
-      <div class="min-h-0 flex-1 overflow-y-auto pb-2">
-        {#each shown as c (c)}
-          <button
-            class="block w-full px-3 py-1.5 text-left text-xs {category === c ? 'bg-raised text-fg' : 'text-muted hover:text-fg'}"
-            aria-current={category === c ? 'page' : undefined}
-            onclick={() => (category = c)}
-          >
-            {c}
-            <span class="block text-[10px] text-muted">{root ? deref(root.properties?.[c], root).description : ''}</span>
-          </button>
-        {:else}
-          <div class="px-3 text-xs text-muted">一致する項目はありません</div>
-        {/each}
-      </div>
-    </nav>
-    <div class="flex min-w-0 flex-1 flex-col">
+  <div class="grid h-full grid-cols-[220px_minmax(0,1fr)_280px]">
+    <div class="min-h-0 border-r border-line"><CategoryNav bind:category {root} /></div>
+    <div class="flex min-h-0 min-w-0 flex-col">
       <header class="flex items-center gap-2 border-b border-line px-4 py-2.5">
         <h2 class="font-mono text-sm">{category}</h2>
         <span class="text-xs text-muted">{catSchema?.description ?? ''}</span>
-        <button class="ml-auto rounded p-1 text-lg leading-none text-muted hover:bg-raised hover:text-fg" aria-label="閉じる" onclick={() => dialog.close()}>×</button>
       </header>
       <div class="min-h-0 flex-1 overflow-y-auto p-4">
         <div class="mb-3 flex flex-wrap items-center gap-2">
@@ -117,6 +97,10 @@
           {/if}
         {/if}
       </div>
+    </div>
+    <div class="relative min-h-0 border-l border-line bg-bg">
+      <button class="absolute top-2 right-2 z-10 rounded p-1 text-lg leading-none text-muted hover:bg-raised hover:text-fg" aria-label="閉じる" onclick={() => dialog.close()}>×</button>
+      <SettingsHelp {inspector} {category} categorySchema={catSchema} />
     </div>
   </div>
 </dialog>

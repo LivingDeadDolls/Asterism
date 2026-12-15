@@ -3,7 +3,6 @@ export const COMMANDS: { id: string; label: string }[] = [
   { id: 'panel.openChat', label: 'Chat タブを開く' },
   { id: 'panel.openDiff', label: 'Diff タブを開く' },
   { id: 'panel.openTerminal', label: 'Terminal タブを開く' },
-  { id: 'panel.openBoard', label: 'Board タブを開く' },
   { id: 'settings.open', label: '設定を開く' },
   { id: 'layout.reset', label: 'レイアウトを初期配置に戻す' },
   { id: 'layout.apply.<名前>', label: 'layout.presets の配置にする' },

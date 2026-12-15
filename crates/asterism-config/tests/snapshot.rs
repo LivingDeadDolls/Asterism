@@ -44,7 +44,7 @@ fn keybindings_concatenate_across_layers_and_drop_bad_elements() {
             Layer::Global,
             "[[keybindings.bindings]]\nkey = 'cmd+j'\ncommand = 'panel.openChat'\n[[keybindings.bindings]]\nkey = 1",
         ),
-        layer(Layer::Task, "[[keybindings.bindings]]\nkey = 'cmd+k'\ncommand = 'board.open'"),
+        layer(Layer::Task, "[[keybindings.bindings]]\nkey = 'cmd+k'\ncommand = 'panel.openDiff'"),
     ]);
     let bindings = &snap.config.keybindings.bindings;
     assert_eq!(bindings.len(), defaults + 2);

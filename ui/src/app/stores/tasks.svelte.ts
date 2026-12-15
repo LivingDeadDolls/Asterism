@@ -1,17 +1,34 @@
 import { slugify, uniqueSlug } from '../../domain/slug';
-import type { Task, TaskLaunch } from '../../domain/task';
+import type { RepoRef, Task, TaskLaunch } from '../../domain/task';
+import type { ProjectPort } from '../../ports/ProjectPort';
 import type { TaskPort } from '../../ports/TaskPort';
 
+/** プロジェクト（リポジトリ）とタスクの一覧。タスクのないプロジェクトも並べる。 */
 export class TaskStore {
+  repos = $state<RepoRef[]>([]);
   list = $state<Task[]>([]);
   activeId = $state<string | null>(null);
   active = $derived(this.list.find((t) => t.id === this.activeId));
 
-  constructor(private readonly port: TaskPort) {}
+  constructor(
+    private readonly port: TaskPort,
+    private readonly projects: ProjectPort,
+  ) {}
 
   async init() {
-    this.list = await this.port.list();
+    [this.repos, this.list] = await Promise.all([this.projects.list(), this.port.list()]);
     this.activeId ??= this.list[0]?.id ?? null;
+  }
+
+  /** フォルダをプロジェクトとして足す（すでにあれば何もしない）。 */
+  async addRepo(root: string): Promise<RepoRef> {
+    const repo = await this.projects.add(root);
+    if (!this.repos.some((r) => r.name === repo.name)) this.repos.push(repo);
+    return repo;
+  }
+
+  tasksOf(repo: string): Task[] {
+    return this.list.filter((t) => t.repo.name === repo);
   }
 
   focus(id: string) {

@@ -26,7 +26,7 @@ test('evalWhen', () => {
 
 test('resolveCommand: 後の割り当てが勝ち、- で外せる', () => {
   const bindings = [
-    { key: 'cmd+b', command: 'panel.openBoard' },
+    { key: 'cmd+b', command: 'panel.openDiff' },
     { key: 'cmd+enter', command: 'approval.allow', when: 'approvalPending' },
     { key: 'cmd+b', command: 'panel.openChat' },
     { key: 'cmd+k', command: 'panel.openDiff' },

@@ -10,11 +10,12 @@
   let {
     repo,
     list,
+    forceOpen,
     dragOver,
     onDragStart,
     onDragEnd,
     onDrop,
-  }: { repo: RepoRef; list: Task[]; dragOver: boolean; onDragStart: () => void; onDragEnd: () => void; onDrop: () => void } = $props();
+  }: { repo: RepoRef; list: Task[]; forceOpen: boolean; dragOver: boolean; onDragStart: () => void; onDragEnd: () => void; onDrop: () => void } = $props();
   const { ports, tasks, config } = useApp();
 
   let open = $state(true);
@@ -76,7 +77,8 @@
     <Icon name="plus" size={14} />
   </button>
 </div>
-{#if open}
+<!-- 検索中は、閉じているプロジェクトも一致したタスクを見せる -->
+{#if open || forceOpen}
   {#each list as task (task.id)}
     <TaskRow {task} index={tasks.list.indexOf(task) + 1} />
   {/each}

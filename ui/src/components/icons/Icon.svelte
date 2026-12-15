@@ -3,7 +3,6 @@
     | 'chat'
     | 'diff'
     | 'terminal'
-    | 'board'
     | 'files'
     | 'git'
     | 'agents'
@@ -19,6 +18,7 @@
     | 'split-down'
     | 'issue'
     | 'folder'
+    | 'folder-plus'
     | 'chevron-right';
 </script>
 
@@ -34,8 +34,6 @@
     <path d="M12 4v8M8 8h8M8 18h8" /><rect x="3" y="2.5" width="18" height="19" rx="2.5" />
   {:else if name === 'terminal'}
     <rect x="3" y="4.5" width="18" height="15" rx="2.5" /><path d="m7 10 3 2.5L7 15M12.5 15H17" />
-  {:else if name === 'board'}
-    <rect x="3.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="3.5" y="13.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="13.5" width="7" height="7" rx="1.5" />
   {:else if name === 'files'}
     <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" />
   {:else if name === 'git'}
@@ -61,6 +59,8 @@
     <rect x="3" y="4.5" width="18" height="15" rx="2.5" /><path d="M3 12h18" />
   {:else if name === 'issue'}
     <circle cx="12" cy="12" r="8.5" /><circle cx="12" cy="12" r="1.5" fill="currentColor" />
+  {:else if name === 'folder-plus'}
+    <path d="M3.5 7a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" /><path d="M12 10.5v5M9.5 13h5" />
   {:else if name === 'folder'}
     <path d="M3.5 7a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" />
   {:else if name === 'chevron-right'}

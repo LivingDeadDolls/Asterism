@@ -13,6 +13,7 @@ import { FakeSubagentAdapter } from '../adapters/fake/FakeSubagentAdapter';
 import { FakeTaskAdapter } from '../adapters/fake/FakeTaskAdapter';
 import { FakeTaskInfoAdapter } from '../adapters/fake/FakeTaskInfoAdapter';
 import { LocalStorageLayoutAdapter } from '../adapters/local/LocalStorageLayoutAdapter';
+import { LocalStorageProjectAdapter } from '../adapters/local/LocalStorageProjectAdapter';
 import { TauriApprovalAdapter } from '../adapters/tauri/TauriApprovalAdapter';
 import { TauriConfigAdapter } from '../adapters/tauri/TauriConfigAdapter';
 import { TauriDemoRepoAdapter } from '../adapters/tauri/TauriDemoRepoAdapter';
@@ -43,5 +44,6 @@ export function createPorts(): Ports {
     taskInfo: new FakeTaskInfoAdapter(),
     issues: new FakeIssueAdapter(),
     folderPicker: tauri ? new TauriFolderPickerAdapter() : new NoFolderPickerAdapter(),
+    projects: new LocalStorageProjectAdapter(repos),
   };
 }

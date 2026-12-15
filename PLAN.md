@@ -34,13 +34,22 @@
 
 DESIGN §2「CLI」の形（core が状態の持ち主、GUI と CLI はどちらも core につなぐ）の骨組みを作る。すべての操作をコマンドとして登録し、キー割り当て・パレット・メニュー・フック・CLI が同じ口から操作を呼べるようにする。後のフェーズのカスタマイズは全部これに乗る。
 
-- 部品の分け方（リポジトリは 1 つ。crate で分け、境界は機械に守らせる。DESIGN §2「リポジトリ」）:
-  - `asterism-core`: 状態の持ち主とコマンドの登録・実行。GUI と CLI の共通の中身
-  - `asterism-protocol`: ソケットでやり取りする要求と応答の型
+- crate の構成は DESIGN §3.1 のとおり。P0 で作るのは次のもの（ほかの責務の crate と adapter は、必要になったフェーズで作る）:
+  - `asterism-kernel`: ID・イベント・エラーの型
+  - `asterism-command`: コマンドの登録・引数・when 式
+  - `asterism-task`: タスク・プロジェクト・並び順・対応済み（状態はまずメモリ。保存は P1）
+  - `asterism-core`: 組み立て役と、イベントと受け手の対応表
+  - `asterism-protocol`: CLI と ADE の間の要求と応答の型（版番号つき）
   - `asterism-cli`: `asterism` コマンド。起動中のアプリへはソケットでつなぐ。設定の読み書き・検証・スキーマの出力は CLI 単体で動く
-  - GUI 側（今の `asterism-app`）。crate の名前は core の中の分け方と一緒に決める
+  - `asterism-ade`: 今の `src-tauri`（`asterism-app`）の名前を変える
+- 今ある crate を DESIGN §3.1 に合わせて移す。
+  - `asterism-domain` の承認部分 → `asterism-approval`、階層（Layer）などの共通の型 → `asterism-kernel`
+  - `asterism-config-fs` → `asterism-adapter-config-fs`、`asterism-repo-fs` → `asterism-adapter-repo-fs`
+- 境界の検査（DESIGN §3.3）を、crate を作るのと同時に入れる。
+  - 依存の表と、`cargo metadata` を見るテスト
+  - crate ごとの AGENTS.md
 - コマンドは 2 種類に分ける。
-  - core のコマンド: タスク・ワークツリー・承認・設定など、状態を変えるもの。CLI からも呼べる
+  - core のコマンド: タスク・ワークツリー・承認・設定など、状態を変えるもの。各責務の crate が自分の分を登録する（DESIGN §3.2 の 4）。CLI からも呼べる
   - 画面のコマンド: パレットを開く、パネルを開閉するなど、画面の中だけのもの。GUI の中で登録する
 - 今は一部の操作しかコマンドになっていない。対応済みにする、別ウィンドウで開く、タブの操作、並べ替えは、画面から store を直接呼んでいる。これをすべてコマンドにする。
 - コマンドに `args` を渡せるようにする（`task.focus` + `{ index: 1 }`）。
@@ -49,13 +58,13 @@ DESIGN §2「CLI」の形（core が状態の持ち主、GUI と CLI はどち�
 - 2 段のキー（`cmd+k cmd+s`）。
 - コマンドパレット（⌘⇧P）。タスクの切り替え（⌘P）も同じ部品で作る。
 - 配り方: ADE（Asterism.app）をビルドするときに CLI も作ってアプリの中に入れ、PATH にリンクを張る（Orca と同じ）。Tauri の `bundle.externalBin` で入れられるかを、ここで確かめる。
-- **できたら次へ**: 画面のボタンとメニューの操作が、すべてパレットから実行でき、キーに割り当てられる。core のコマンドは `asterism run <コマンド>` でも実行できる。`when` 式の評価と、ソケット越しのコマンド実行にテストがある。`pnpm tauri build` で CLI 入りの Asterism.app ができる。
+- **できたら次へ**: 画面のボタンとメニューの操作が、すべてパレットから実行でき、キーに割り当てられる。core のコマンドは `asterism run <コマンド>` でも実行できる。`when` 式の評価と、ソケット越しのコマンド実行にテストがある。依存の表の検査が CI で動いている。`pnpm tauri build` で CLI 入りの Asterism.app ができる。
 
 ### P1. 状態を core に集める
 
 今はウィンドウごとに、タスクと会話の状態をメモリで別々に持っている。別ウィンドウの一覧（`detached`）もメインのウィンドウにしかない。本物のエージェントをつなぐ前に、状態の持ち主を core の 1 か所にする。
 
-- `asterism-adapter-sqlite`: プロジェクト、ワークツリー、タスク、並び順、対応済みの印、レイアウト、セッション、`session/update` イベント（追記のみ）、承認履歴（DESIGN §2「永続化」）。
+- `asterism-adapter-sqlite`（`asterism-task` などの port を実装する）: プロジェクト、ワークツリー、タスク、並び順、対応済みの印、レイアウト、セッション、`session/update` イベント（追記のみ）、承認履歴（DESIGN §2「永続化」）。
 - フロントの store は core の状態を写すだけにし、変更はイベントで全ウィンドウに配る。CLI からの変更も同じ道で画面に届く。
 - `tauri-specta` の採否をここで決める（DESIGN §9-5）。
 - **できたら次へ**: 再起動しても並び順・対応済み・レイアウトが残る。2 つのウィンドウで同じタスクの状態が食い違わない。CLI でタスクを足すと、開いている画面に出る。

@@ -9,6 +9,7 @@
   - フロント: `features` → `ports` ← `adapters`。`features` と `app` から `adapters` を直接 import するのは禁止で、例外は `app/composition.ts` だけ。`@tauri-apps/*`（api と plugin）を import してよいのは `ui/src/adapters/tauri/` だけ。
 - **1 ファイルには 1 つの責務だけを持たせる。** ファイルの数は増えてよい。1 つのファイルに複数の役割が混ざったら分割する。
 - `src-tauri` には、組み立て（composition root）と Tauri コマンドの薄い窓口だけを置く。ロジックは crate 側に書く。
+- crate の構成は PLAN.md の P0 で DESIGN.md §3 の形（責務ごとの crate、互いに依存しない）に移す。新しく作る crate は、最初から DESIGN.md §3.2 の規則に従う。
 
 ## 検証
 

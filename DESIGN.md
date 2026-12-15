@@ -43,30 +43,74 @@
 
 Round 4 の Q2〜Q4（アーキテクチャ、境界の強制、設定の仕組み）は、ユーザーが明示的に回答しなかったため、推奨案を採用した。
 
-## 3. アーキテクチャ（ヘキサゴナル / Ports & Adapters）
+## 3. アーキテクチャ（ヘキサゴナル / Ports & Adapters + 責務ごとの crate）
 
-守るルールは [AGENTS.md](AGENTS.md) にある。
+守るルールは [AGENTS.md](AGENTS.md) にある。目的は、責務を分けて、変更の影響範囲を閉じ込めること（§2「リポジトリ」）。
+
+### 3.1 Rust の crate 構成
 
 ```
-crates/
-  asterism-domain      純粋なドメイン（承認ルールの評価、階層 Layer）。I/O なし
-  asterism-config      設定のモデル・階層の合成・検証・JSON Schema。I/O なし
-  asterism-config-fs   設定の adapter（ファイルの読み書き、toml_edit での書き戻し、ファイル監視）
-  asterism-repo-fs     リポジトリの中身を読む adapter（いまはアイコンの検出だけ）
-src-tauri/             組み立て（composition root）と Tauri コマンドだけ
+asterism-kernel        共通の最小限: ID・イベント・エラーの型だけ。ロジックは持たない
+  ↑ どの crate もこれだけは使ってよい
+責務の crate（互いに依存しない。I/O なし。自分の port を trait として持つ）
+  asterism-task        タスク・プロジェクト・並び順・対応済み
+  asterism-worktree    ワークツリーとブランチの作成・状態・片付け
+  asterism-session     エージェントとの会話（ACP のセッション）
+  asterism-approval    承認の判定
+  asterism-config      設定のモデル・階層の合成・検証・JSON Schema
+  asterism-command     コマンドの登録・引数・when 式
+  ↑
+adapter の crate（責務の crate の port を実装する。外の世界と話すのはここだけ）
+  asterism-adapter-git / -sqlite / -pty / -acp / -config-fs / -repo-fs …
+  ↑
+asterism-core          組み立て役。責務の crate と adapter をつなぎ、イベントを配る。自分ではロジックを持たない
+  ↑
+asterism-protocol      CLI と ADE の間の約束（ソケットでやり取りする要求と応答の型）。core の中身は見せない
+  ↑
+asterism-ade（GUI。Tauri。core を中で動かし、ソケットを開く）   asterism-cli（`asterism` コマンド）
+```
+
+### 3.2 結合させないための規則
+
+1. **責務の crate は、別の責務の crate に依存しない。** 依存してよいのは `asterism-kernel` だけ。Cargo の依存関係なので、コンパイラが守る。
+2. **責務をまたぐ処理はイベントでつなぐ。** 例: タスクを対応済みにする → task が `TaskMarkedDone` を出す → core が worktree に渡す → worktree が片付ける。task は片付けのことを知らない。
+3. **外の世界（git・SQLite・PTY・ACP・ファイル）は port の向こうに置く。** port（trait）は、それを使う責務の crate の中に定義する。実装は adapter の crate に置き、依存の向きは常に「adapter → 責務の crate」。
+4. **コマンドは責務ごとに登録する。** 各責務の crate が自分のコマンドを提供し、`asterism-command` は中身を知らずに受け取る。コマンドを足しても、触るのはその責務の crate だけ。
+5. **公開するものを最小にする。** 既定は `pub(crate)`。外に出すのは port・コマンド・イベントだけ。
+6. **CLI と ADE がつながるのは `asterism-protocol` だけ。** CLI は ADE の中身も core の中身も知らない。protocol には版番号を持たせ、互換性のテストを置く。
+
+### 3.3 境界を機械に守らせる
+
+- **依存の表を CI で検査する。** 許した依存の向きを表に書き、`cargo metadata` を見るテストで、表にない依存が入ったら落とす（例: `asterism-cli` の依存に `tauri` が入る、責務の crate どうしが依存する）。
+- **crate ごとに AGENTS.md を置く。** その crate の責務、持ってよい依存、触ってよい範囲を書く。エージェントに作業させるときの影響範囲もここで絞る。
+- フロント側は dependency-cruiser で同じことを守る（§3.5）。
+
+### 3.4 影響範囲と、実行時の流れの見え方
+
+- **変更の影響範囲**: 責務の crate どうしが依存しないので、ある責務の crate を変えて影響しうるのは、その crate と、それを組み立てる core だけ。コンパイラが保証する。
+- **実行時の流れ**: イベントの受け手は、core の 1 か所（イベントと受け手の対応表）にまとめ、テストで固定する。「ある操作をしたら何が起きるか」はそこを見れば分かる。
+- **イベントの約束**: イベントの型は kernel に置く。型を変えれば受け手もコンパイルエラーになる。型を変えずに意味（出すタイミングや条件）だけを変えるときは、対応表で受け手を確かめ、受け手のテストも直す。
+
+### 3.5 フロント（ui/src）
+
+```
 ui/src/
   domain/              型と純粋関数（設定の型は JSON Schema から生成する）
   ports/               interface（ConfigPort、AgentPort など）
   adapters/            ports の実装（tauri / fake / browser）
   app/                 組み立てと状態（store）
-  features/            画面。ports だけを使う
+  features/            画面。ports だけを使う。features 同士は import しない（workspace と shell を除く）
   components/          見た目だけの共有部品（アイコンなど）
 ```
 
-- 依存は外側から内側への一方向に限る。Rust 側の向きはコンパイラが、フロント側は dependency-cruiser が強制する。
+- 依存は外側から内側への一方向に限る。dependency-cruiser が強制する。
 - `@tauri-apps/*`（api と plugin）を import してよいのは `ui/src/adapters/tauri/` だけ。
-- 実装が増えたら `asterism-adapter-{acp,git,sqlite,pty}` を追加する。空の crate は先に作らない。
-- フロントの設定の型は、Rust が出力した JSON Schema から生成する（`ui/scripts/gen-config-types.mjs`）。IPC の型を作る `tauri-specta` は、まだ Tauri v2 用が rc（2026-12 時点で `2.0.0-rc.30`）なので、バックエンドに着手するときに採否を決める。
+- features の分け方は、Rust の責務の crate とそろえる（タスク・ワークツリー・会話・承認・設定）。どの責務を触ったときにどこまで影響するかを、両側で一致させる。
+
+### 3.6 その他
+
+- 空の crate は先に作らない。必要になったフェーズで作る（PLAN.md）。
+- フロントの設定の型は、Rust が出力した JSON Schema から生成する（`ui/scripts/gen-config-types.mjs`）。IPC の型を作る `tauri-specta` は、まだ Tauri v2 用が rc（2026-12 時点で `2.0.0-rc.30`）なので、P1 で採否を決める。
 
 ## 4. 設定の仕組み
 
@@ -170,6 +214,6 @@ locked  = false        # true にできるのはグローバルの deny だけ
 2. **リポジトリの `.asterism.toml` を信頼するかどうか。** clone してきたリポジトリに、allow ルールやセットアップのコマンドが書かれていると、それだけで実行が自動で承認される。初めて読むときに確認ダイアログを出すか、リポジトリ階層では allow を無効にするかを決める必要がある。
 3. **承認ルールの `command` の抜き出し方。** ACP の `rawInput` の形式はエージェントごとに違う。アダプタごとの抜き出し方を決めるには、実物を確かめる必要がある。
 4. **ACP v2 への移行時期。**
-5. **`tauri-specta` を採用するかどうか。**（§3）
+5. **`tauri-specta` を採用するかどうか。**（§3.6、PLAN の P1 で決める）
 6. **承認ルールの `paths` を照合する前に、パスをどう正規化するか。** ACP の `locations` が絶対パスで届くと、相対パスで書いた glob（`src/**`）には一致しない。worktree からの相対パスに直してから照合する必要がある。なお `..` を含むパスには、すでに allow を一致させないようにしている。
 7. **作文ツール（Writing Tools）を切る手段。** 入力欄ごとに切る HTML 属性は見つからない（`writingsuggestions` は入力候補の機能で、作文ツールとは別）。WebView 全体なら `WKWebViewConfiguration.writingToolsBehavior = .none` で切れるが、これは WebView を作る前に設定する必要がある。Tauri 2 / wry 0.58 にはその設定項目がない。wry に設定項目が入るのを待つか、パッチを当てるかを決める。

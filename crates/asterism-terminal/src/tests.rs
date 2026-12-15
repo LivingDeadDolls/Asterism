@@ -119,6 +119,36 @@ fn detaching_keeps_the_shell_and_attaching_again_gets_the_tail() {
 }
 
 #[test]
+fn the_tail_is_delivered_first_to_a_new_listener() {
+    let pty = Arc::new(FakePty::default());
+    let t = Arc::new(Terminals::new(pty.clone()));
+    let (id, _) = t.open("web/a", "p", &spec(), None).unwrap();
+    let (out, _) = pty.outputs.lock().unwrap()[0].clone();
+    out(b"old;");
+    // 出力を流し続けながら付ける
+    let writer = {
+        let out = out.clone();
+        std::thread::spawn(move || (0..2000).for_each(|_| out(b"x")))
+    };
+    let got = Arc::new(Mutex::new(Vec::<Vec<u8>>::new()));
+    let g = got.clone();
+    t.attach(
+        &id,
+        Arc::new(move |o: &Output| {
+            if let Output::Data(d) = o {
+                g.lock().unwrap().push(d.to_vec())
+            }
+            true
+        }),
+    );
+    writer.join().unwrap();
+    let got = got.lock().unwrap();
+    assert!(got[0].starts_with(b"old;"), "最初に届くのは末尾");
+    let total: usize = got.iter().map(Vec::len).sum();
+    assert_eq!(total, 4 + 2000, "末尾と、付けた後の出力が、重なりも抜けもなく届く");
+}
+
+#[test]
 fn a_listener_that_fails_is_removed() {
     let pty = Arc::new(FakePty::default());
     let t = Terminals::new(pty.clone());

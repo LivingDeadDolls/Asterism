@@ -34,7 +34,7 @@ pub type Listener = Arc<dyn Fn(&Output) -> bool + Send + Sync>;
 pub struct Attached {
     /// 外すときの番号
     pub listener: u64,
-    /// 付ける前までの出力の末尾
+    /// 付ける前までの出力の末尾（受け口にはもう最初に渡してある）
     pub tail: Vec<u8>,
     /// 今の前面のコマンド（付け直したとき、画面の busy の写しの初期値にする）
     pub foreground: Option<String>,
@@ -131,7 +131,7 @@ impl Terminals {
         Ok((id, true))
     }
 
-    /// 受け口を付け、今までの出力の末尾と今の前面のコマンドを返す。戻り値の番号で外す。
+    /// 受け口を付け、今までの出力の末尾を最初に渡す。今の前面のコマンドも返す。戻り値の番号で外す。
     pub fn attach(&self, id: &str, listener: Listener) -> Option<Attached> {
         let (shared, foreground) = {
             let sessions = self.sessions();
@@ -139,8 +139,12 @@ impl Terminals {
             let exited = s.shared.exited.load(Ordering::SeqCst);
             (s.shared.clone(), if exited { None } else { s.proc.foreground() })
         };
+        // 受け口の一覧のロックを持ったまま、末尾をこの受け口に最初に渡してから登録する（新しい出力が末尾より先に届かないように）
         let mut listeners = shared.listeners.lock().unwrap_or_else(|e| e.into_inner());
         let tail: Vec<u8> = shared.tail.lock().unwrap_or_else(|e| e.into_inner()).iter().copied().collect();
+        if !tail.is_empty() && !listener(&Output::Data(&tail)) {
+            return Some(Attached { listener: 0, tail, foreground });
+        }
         let n = self.next.fetch_add(1, Ordering::SeqCst);
         listeners.push((n, listener));
         Some(Attached { listener: n, tail, foreground })

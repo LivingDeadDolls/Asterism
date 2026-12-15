@@ -27,6 +27,8 @@ struct Pending {
     buf: Vec<u8>,
     /// 子が終わった（残りを渡し切ったら終了を知らせる）
     exited: bool,
+    /// 終了を知らせた後（読んだ出力は捨てる）
+    closed: bool,
 }
 
 #[derive(Default)]
@@ -79,7 +81,12 @@ impl Pty for NativePty {
                 if n == 0 {
                     break;
                 }
-                lock(&p.0).buf.extend_from_slice(&buf[..n]);
+                let mut g = lock(&p.0);
+                if g.closed {
+                    break;
+                }
+                g.buf.extend_from_slice(&buf[..n]);
+                drop(g);
                 p.1.notify_one();
             }
         });
@@ -107,6 +114,7 @@ impl Pty for NativePty {
                     on_output(&chunk);
                     continue;
                 }
+                g.closed = true;
                 drop(g);
                 on_exit();
                 break;

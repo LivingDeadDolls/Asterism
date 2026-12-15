@@ -21,10 +21,10 @@ pub struct Attached {
     foreground: Option<String>,
 }
 
-/// 受け口を付ける。付ける前までの出力の末尾は、同じ Channel で最初に送る。ターミナルが無ければエラー。
+/// 受け口を付ける。付ける前までの出力の末尾は、同じ Channel に最初に届く。ターミナルが無ければエラー。
 #[tauri::command]
 pub fn terminal_attach(state: State<'_, AppState>, id: String, channel: Channel) -> Result<Attached, String> {
-    let out = channel.clone();
+    let out = channel;
     let listener = Arc::new(move |o: &Output| {
         let body = match o {
             Output::Data(d) => InvokeResponseBody::Raw(d.to_vec()),
@@ -36,10 +36,8 @@ pub fn terminal_attach(state: State<'_, AppState>, id: String, channel: Channel)
         // 送れない（ウィンドウが閉じた・読み込み直した）なら、この受け口は外す
         out.send(body).is_ok()
     });
+    // 付ける前までの出力の末尾は、attach が受け口に最初に渡す（新しい出力より先に届く）
     let a = state.core.terminals().attach(&id, listener).ok_or(format!("ターミナル {id} はありません"))?;
-    if !a.tail.is_empty() {
-        let _ = channel.send(InvokeResponseBody::Raw(a.tail));
-    }
     Ok(Attached { listener: a.listener, foreground: a.foreground })
 }
 

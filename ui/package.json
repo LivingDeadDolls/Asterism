@@ -1,0 +1,34 @@
+{
+  "name": "asterism-ui",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "node --test src/domain/*.test.ts",
+    "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+    "depcruise": "depcruise src --config .dependency-cruiser.cjs",
+    "gen:config-types": "node scripts/gen-config-types.mjs",
+    "tauri": "cd .. && tauri"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.13.0",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
+    "dockview-core": "^8.11.1",
+    "svelte": "^5.61.0"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@tailwindcss/vite": "^4.3.5",
+    "@tauri-apps/cli": "^2.13.1",
+    "@tsconfig/svelte": "^5.0.9",
+    "dependency-cruiser": "^18.9.1",
+    "json-schema-to-typescript": "^16.0.0",
+    "svelte-check": "^4.8.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.2"
+  }
+}

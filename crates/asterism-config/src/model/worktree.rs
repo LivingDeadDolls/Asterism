@@ -1,0 +1,57 @@
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CleanupPolicy {
+    /// マージを検知したら削除を提案する
+    #[default]
+    Ask,
+    Never,
+    Auto,
+}
+
+/// worktree を作った直後の準備
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct Setup {
+    /// 元のチェックアウトからコピーするファイルの glob。例: `[".env*"]`
+    pub copy: Vec<String>,
+    /// シンボリックリンクで共有するディレクトリ。例: `["node_modules"]`
+    pub symlink: Vec<String>,
+    /// worktree の中で順に実行するコマンド
+    pub commands: Vec<String>,
+}
+
+/// worktree
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct Worktree {
+    /// 置き場所
+    pub root: String,
+    /// ディレクトリ名のテンプレート。変数: {repo} {slug} {agent} {date} {issue}
+    pub dir_template: String,
+    /// ブランチ名のテンプレート。変数は dir_template と同じ
+    pub branch_template: String,
+    /// 分岐元の ref
+    pub base_ref: String,
+    pub setup: Setup,
+    /// マージ後の片付け
+    pub cleanup: CleanupPolicy,
+    /// 未 push のコミットがあれば削除しない
+    pub block_if_unpushed: bool,
+}
+
+impl Default for Worktree {
+    fn default() -> Self {
+        Self {
+            root: "~/.asterism/worktrees".into(),
+            dir_template: "{repo}/{slug}".into(),
+            branch_template: "asterism/{slug}".into(),
+            base_ref: "origin/HEAD".into(),
+            setup: Setup::default(),
+            cleanup: CleanupPolicy::Ask,
+            block_if_unpushed: true,
+        }
+    }
+}

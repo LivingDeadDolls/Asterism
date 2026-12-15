@@ -1,0 +1,10 @@
+[package]
+name = "asterism-domain"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+serde.workspace = true
+schemars.workspace = true
+globset.workspace = true

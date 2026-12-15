@@ -1,0 +1,89 @@
+@import 'tailwindcss';
+
+/* 色は CSS 変数で持ち、appearance.colors で上書きできる */
+:root {
+  --a-accent: #5eead4;
+  --a-font-ui: -apple-system, BlinkMacSystemFont, 'Hiragino Sans', sans-serif;
+  --a-font-mono: 'SF Mono', Menlo, monospace;
+  --a-font-size: 13px;
+}
+:root[data-theme='dark'] {
+  --a-bg: #0f1216;
+  --a-panel: #151a20;
+  --a-raised: #1c232b;
+  --a-fg: #e6edf3;
+  --a-muted: #8b98a5;
+  --a-border: #26303a;
+  --a-warn: #f5b74f;
+  --a-ok: #4ade80;
+  --a-err: #f87171;
+  --a-info: #60a5fa;
+  color-scheme: dark;
+}
+:root[data-theme='light'] {
+  --a-bg: #f6f7f9;
+  --a-panel: #ffffff;
+  --a-raised: #eef1f4;
+  --a-fg: #1b2026;
+  --a-muted: #5d6874;
+  --a-border: #d8dee5;
+  --a-warn: #b7791f;
+  --a-ok: #15803d;
+  --a-err: #dc2626;
+  --a-info: #2563eb;
+  color-scheme: light;
+}
+
+@theme inline {
+  --color-bg: var(--a-bg);
+  --color-panel: var(--a-panel);
+  --color-raised: var(--a-raised);
+  --color-fg: var(--a-fg);
+  --color-muted: var(--a-muted);
+  --color-line: var(--a-border);
+  --color-accent: var(--a-accent);
+  --color-warn: var(--a-warn);
+  --color-ok: var(--a-ok);
+  --color-err: var(--a-err);
+  --color-info: var(--a-info);
+  --font-sans: var(--a-font-ui);
+  --font-mono: var(--a-font-mono);
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+body {
+  background: var(--a-bg);
+  color: var(--a-fg);
+  font-family: var(--a-font-ui);
+  font-size: var(--a-font-size);
+  -webkit-font-smoothing: antialiased;
+}
+:root[data-density='compact'] body {
+  font-size: calc(var(--a-font-size) - 1px);
+}
+
+/* dockview のテーマを Asterism の色に合わせる */
+.dockview-theme-asterism {
+  --dv-background-color: var(--a-bg);
+  --dv-group-view-background-color: var(--a-panel);
+  --dv-tabs-and-actions-container-background-color: var(--a-bg);
+  --dv-activegroup-visiblepanel-tab-background-color: var(--a-panel);
+  --dv-activegroup-hiddenpanel-tab-background-color: var(--a-bg);
+  --dv-inactivegroup-visiblepanel-tab-background-color: var(--a-panel);
+  --dv-inactivegroup-hiddenpanel-tab-background-color: var(--a-bg);
+  --dv-activegroup-visiblepanel-tab-color: var(--a-fg);
+  --dv-activegroup-hiddenpanel-tab-color: var(--a-muted);
+  --dv-inactivegroup-visiblepanel-tab-color: var(--a-muted);
+  --dv-inactivegroup-hiddenpanel-tab-color: var(--a-muted);
+  --dv-separator-border: var(--a-border);
+  --dv-paneview-header-border-color: var(--a-border);
+  --dv-drag-over-background-color: color-mix(in srgb, var(--a-accent) 20%, transparent);
+  --dv-drag-over-border-color: var(--a-accent);
+  --dv-tab-divider-color: var(--a-border);
+  --dv-active-sash-color: var(--a-accent);
+}

@@ -1,0 +1,36 @@
+import type { ApprovalRule, Config } from './types.gen';
+import type { Resolved } from './resolved';
+
+export type Layer = 'default' | 'global' | 'repo' | 'task';
+export const EDITABLE_LAYERS = ['global', 'repo', 'task'] as const satisfies readonly Layer[];
+export type EditableLayer = (typeof EDITABLE_LAYERS)[number];
+
+export type ResolvedConfig = Resolved<Config>;
+
+export interface ScopedRule {
+  layer: Layer;
+  index: number;
+  rule: ApprovalRule;
+}
+
+export interface ConfigWarning {
+  layer: Layer | null;
+  path: string;
+  message: string;
+}
+
+/** Rust の asterism_config::snapshot::ConfigSnapshot と同じ形。 */
+export interface ConfigSnapshot {
+  config: ResolvedConfig;
+  /** `a.b.c` / `a.b[0]` → その値を決めた階層 */
+  provenance: Record<string, Layer>;
+  rules: ScopedRule[];
+  warnings: ConfigWarning[];
+}
+
+/** どのリポジトリ・タスクの設定を読むか。 */
+export interface ConfigContext {
+  repoRoot?: string;
+  repoName?: string;
+  task?: string;
+}

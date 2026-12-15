@@ -1,0 +1,106 @@
+use serde_json::Value;
+
+use crate::{
+    merge::Merged,
+    model::Config,
+    provenance::{Provenance, drop_array_element, is_under},
+    warning::ConfigWarning,
+};
+
+pub struct Resolved {
+    pub config: Config,
+    pub warnings: Vec<ConfigWarning>,
+    /// 捨てた配列要素で番号を詰めた来歴
+    pub provenance: Provenance,
+}
+
+/// 合成済みの TOML を型に落とす。不正な値と不明なキーだけを捨て、警告にする。
+pub fn resolve(merged: &Merged) -> Resolved {
+    let input = serde_json::to_value(&merged.table).expect("TOML テーブルは JSON にできる");
+    let mut provenance = merged.provenance.clone();
+    if let Ok(config) = serde_json::from_value::<Config>(input.clone()) {
+        return Resolved { config, warnings: vec![], provenance };
+    }
+    let mut acc = serde_json::to_value(Config::default()).expect("既定値は JSON にできる");
+    let mut out = Output { warnings: vec![], dropped: vec![] };
+    apply(&mut acc, &mut vec![], &input, &merged.provenance, &mut out);
+    out.dropped.sort_by_key(|d| std::cmp::Reverse(d.1));
+    for (path, index) in &out.dropped {
+        drop_array_element(&mut provenance, path, *index);
+    }
+    let config = serde_json::from_value(acc).expect("apply は検証済みの値だけを残す");
+    Resolved { config, warnings: out.warnings, provenance }
+}
+
+struct Output {
+    warnings: Vec<ConfigWarning>,
+    /// (配列のパス, 元の番号)
+    dropped: Vec<(String, usize)>,
+}
+
+/// 既存の値がテーブルなら潜り、そうでなければ値ごと当ててみて、通らなければ捨てる。
+fn apply(acc: &mut Value, path: &mut Vec<String>, value: &Value, prov: &Provenance, out: &mut Output) {
+    if let (Some(incoming), Some(Value::Object(_))) = (value.as_object(), pointer(acc, path)) {
+        for (key, v) in incoming {
+            path.push(key.clone());
+            apply(acc, path, v, prov, out);
+            path.pop();
+        }
+        return;
+    }
+    let err = match try_set(acc, path, value.clone()) {
+        Ok(()) => return,
+        Err(e) => e,
+    };
+    let Some(items) = value.as_array() else {
+        out.warnings.push(warning(path, None, err, prov));
+        return;
+    };
+    let mut kept = vec![];
+    for (i, item) in items.iter().enumerate() {
+        let mut candidate = kept.clone();
+        candidate.push(item.clone());
+        match try_set(acc, path, Value::Array(candidate)) {
+            Ok(()) => kept.push(item.clone()),
+            Err(e) => {
+                out.warnings.push(warning(path, Some(i), e, prov));
+                out.dropped.push((path.join("."), i));
+            }
+        }
+    }
+    try_set(acc, path, Value::Array(kept)).expect("通った要素だけなので失敗しない");
+}
+
+fn try_set(acc: &mut Value, path: &[String], value: Value) -> Result<(), String> {
+    let mut candidate = acc.clone();
+    set(&mut candidate, path, value);
+    serde_json::from_value::<Config>(candidate.clone()).map_err(|e| e.to_string())?;
+    *acc = candidate;
+    Ok(())
+}
+
+fn pointer<'a>(v: &'a Value, path: &[String]) -> Option<&'a Value> {
+    path.iter().try_fold(v, |cur, k| cur.get(k))
+}
+
+fn set(root: &mut Value, path: &[String], value: Value) {
+    let Some((last, parents)) = path.split_last() else {
+        *root = value;
+        return;
+    };
+    let mut cur = root;
+    for key in parents {
+        let obj = cur.as_object_mut().expect("親はオブジェクト");
+        cur = obj.entry(key.clone()).or_insert_with(|| Value::Object(Default::default()));
+    }
+    cur.as_object_mut().expect("親はオブジェクト").insert(last.clone(), value);
+}
+
+fn warning(path: &[String], index: Option<usize>, message: String, prov: &Provenance) -> ConfigWarning {
+    let mut dotted = path.join(".");
+    if let Some(i) = index {
+        dotted = format!("{dotted}[{i}]");
+    }
+    let layer = prov.iter().filter(|(k, _)| is_under(k, &dotted)).map(|(_, l)| *l).max();
+    ConfigWarning { layer, path: dotted, message: format!("この値は無視しました: {message}") }
+}

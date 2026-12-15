@@ -1,0 +1,36 @@
+<script lang="ts">
+  import { useApp } from '../../app/context';
+  import type { Task } from '../../domain/task';
+
+  let { task, onSend }: { task: Task; onSend: (text: string) => void } = $props();
+  const { config } = useApp();
+
+  let text = $state('');
+  const agent = $derived(config.snapshot?.config.agents.profiles[task.agent]);
+  const mode = $derived(config.snapshot?.config.approval.mode);
+
+  function submit(e: KeyboardEvent) {
+    // IME の変換確定の Enter では送らない
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing || !text.trim()) return;
+    e.preventDefault();
+    onSend(text.trim());
+    text = '';
+  }
+</script>
+
+<div class="border-t border-line p-3">
+  <div class="rounded-lg border border-line bg-bg focus-within:border-accent">
+    <textarea
+      class="block w-full resize-none bg-transparent px-3 py-2 outline-none"
+      rows="2"
+      placeholder="メッセージを入力（Enter で送信、Shift+Enter で改行）"
+      bind:value={text}
+      onkeydown={submit}
+    ></textarea>
+    <div class="flex gap-2 px-3 pb-2 text-[11px] text-muted">
+      <span class="rounded-full border border-line px-2">{agent?.label || task.agent}</span>
+      {#if agent?.default_model}<span class="rounded-full border border-line px-2">{agent.default_model}</span>{/if}
+      <span class="rounded-full border border-line px-2">{mode}</span>
+    </div>
+  </div>
+</div>

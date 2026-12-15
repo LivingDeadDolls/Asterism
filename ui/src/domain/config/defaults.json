@@ -1,0 +1,216 @@
+{
+  "agents": {
+    "default": "claude",
+    "profiles": {
+      "claude": {
+        "args": [
+          "-y",
+          "@agentclientprotocol/claude-agent-acp"
+        ],
+        "command": "npx",
+        "config_options": {},
+        "enabled": true,
+        "env": {},
+        "label": "Claude Code"
+      },
+      "codex": {
+        "args": [
+          "-y",
+          "@agentclientprotocol/codex-acp"
+        ],
+        "command": "npx",
+        "config_options": {},
+        "enabled": true,
+        "env": {},
+        "label": "Codex"
+      },
+      "gemini": {
+        "args": [
+          "--acp"
+        ],
+        "command": "gemini",
+        "config_options": {},
+        "enabled": true,
+        "env": {},
+        "label": "Gemini CLI"
+      }
+    }
+  },
+  "appearance": {
+    "accent": "#5eead4",
+    "colors": {},
+    "density": "comfortable",
+    "font_mono": "'SF Mono', Menlo, monospace",
+    "font_size": 13,
+    "font_ui": "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', sans-serif",
+    "theme": "system",
+    "ui_zoom": 1.0
+  },
+  "approval": {
+    "mode": "supervised",
+    "notify_on_request": true,
+    "rules": []
+  },
+  "diff": {
+    "collapse_unchanged": true,
+    "context_lines": 3,
+    "ignore_whitespace": false,
+    "style": "unified",
+    "wrap": false
+  },
+  "hooks": {
+    "on": []
+  },
+  "keybindings": {
+    "bindings": [
+      {
+        "command": "panel.openBoard",
+        "key": "cmd+b"
+      },
+      {
+        "command": "panel.openSettings",
+        "key": "cmd+,"
+      },
+      {
+        "command": "panel.openChat",
+        "key": "cmd+t"
+      },
+      {
+        "command": "panel.openTerminal",
+        "key": "cmd+shift+t"
+      },
+      {
+        "command": "panel.openDiff",
+        "key": "cmd+shift+d"
+      },
+      {
+        "command": "approval.allow",
+        "key": "cmd+enter",
+        "when": "approvalPending"
+      },
+      {
+        "command": "approval.deny",
+        "key": "cmd+backspace",
+        "when": "approvalPending"
+      },
+      {
+        "command": "layout.reset",
+        "key": "cmd+shift+l"
+      },
+      {
+        "command": "task.focus.1",
+        "key": "cmd+1"
+      },
+      {
+        "command": "task.focus.2",
+        "key": "cmd+2"
+      },
+      {
+        "command": "task.focus.3",
+        "key": "cmd+3"
+      },
+      {
+        "command": "task.focus.4",
+        "key": "cmd+4"
+      },
+      {
+        "command": "task.focus.5",
+        "key": "cmd+5"
+      },
+      {
+        "command": "task.focus.6",
+        "key": "cmd+6"
+      },
+      {
+        "command": "task.focus.7",
+        "key": "cmd+7"
+      },
+      {
+        "command": "task.focus.8",
+        "key": "cmd+8"
+      },
+      {
+        "command": "task.focus.9",
+        "key": "cmd+9"
+      }
+    ]
+  },
+  "layout": {
+    "default": {
+      "direction": "right",
+      "main": [
+        "chat"
+      ],
+      "side": [
+        "diff",
+        "terminal"
+      ],
+      "side_ratio": 0.4000000059604645
+    },
+    "presets": {
+      "focus": {
+        "direction": "right",
+        "main": [
+          "chat"
+        ],
+        "side": [],
+        "side_ratio": 0.4000000059604645
+      },
+      "monitor": {
+        "direction": "right",
+        "main": [
+          "board"
+        ],
+        "side": [
+          "chat"
+        ],
+        "side_ratio": 0.44999998807907104
+      }
+    },
+    "remember_per_task": true
+  },
+  "notifications": {
+    "enabled": true,
+    "mute_when_focused": true,
+    "rules": [
+      {
+        "agent": "*",
+        "channels": [
+          "system",
+          "badge"
+        ],
+        "event": "approval_requested",
+        "repo": "*"
+      }
+    ]
+  },
+  "terminal": {
+    "copy_on_select": false,
+    "cursor_blink": true,
+    "cursor_style": "block",
+    "font_size": 12,
+    "scrollback": 5000,
+    "shell_args": [
+      "-l"
+    ]
+  },
+  "timeline": {
+    "max_events_in_memory": 500,
+    "max_width": 860,
+    "thoughts": "collapsed",
+    "tool_calls": "compact"
+  },
+  "worktree": {
+    "base_ref": "origin/HEAD",
+    "block_if_unpushed": true,
+    "branch_template": "asterism/{slug}",
+    "cleanup": "ask",
+    "dir_template": "{repo}/{slug}",
+    "root": "~/.asterism/worktrees",
+    "setup": {
+      "commands": [],
+      "copy": [],
+      "symlink": []
+    }
+  }
+}

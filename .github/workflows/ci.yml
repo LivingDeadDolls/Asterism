@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2
+      - uses: Swatinem/rust-cache@v2
+      - name: Rust
+        run: |
+          cargo fmt --all --check
+          cargo clippy --workspace --all-targets -- -D warnings
+          cargo test --workspace
+      - name: スキーマと TS 型が最新か
+        run: |
+          cargo run -q -p asterism-config --bin export-schema -- ui/src/domain/config
+          cd ui && pnpm install --frozen-lockfile && pnpm gen:config-types
+          git diff --exit-code -- src/domain/config
+      - name: フロント
+        working-directory: ui
+        run: |
+          pnpm test
+          pnpm check
+          pnpm depcruise
+          pnpm build

@@ -1,0 +1,11 @@
+//! 設定のモデル・階層の合成・検証・JSON Schema。I/O を持たない（ファイルは asterism-config-fs）。
+
+pub mod merge;
+pub mod model;
+pub mod provenance;
+pub mod resolve;
+pub mod rules;
+pub mod schema;
+pub mod snapshot;
+pub mod source;
+pub mod warning;

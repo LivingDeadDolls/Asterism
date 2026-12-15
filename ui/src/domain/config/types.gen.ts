@@ -1,0 +1,415 @@
+// 自動生成: ui/scripts/gen-config-types.mjs（手で編集しない）
+
+export type RuleAction = 'allow' | 'deny' | 'ask';
+export type AgentEvent = 'approval_requested' | 'turn_finished' | 'error' | 'any';
+export type PanelKind = 'chat' | 'diff' | 'terminal' | 'board' | 'settings';
+export type Channel = 'system' | 'sound' | 'badge';
+
+/**
+ * Asterism の設定（`~/.asterism/config.toml`、`<repo>/.asterism.toml`、タスク単位の上書き）。
+ */
+export interface Config {
+  agents?: Agents;
+  appearance?: Appearance;
+  approval?: Approval;
+  diff?: Diff;
+  hooks?: Hooks;
+  keybindings?: Keybindings;
+  layout?: Layout;
+  notifications?: Notifications;
+  terminal?: Terminal;
+  timeline?: Timeline;
+  worktree?: Worktree;
+}
+/**
+ * エージェント
+ */
+export interface Agents {
+  /**
+   * 新しいタスクで使うエージェント（profiles のキー）
+   */
+  default?: string;
+  /**
+   * エージェントの定義。キーがエージェント名
+   */
+  profiles?: {
+    [k: string]: AgentProfile;
+  };
+}
+/**
+ * ACP エージェントの起動方法と既定値
+ */
+export interface AgentProfile {
+  args?: string[];
+  /**
+   * ACP サーバとして起動するコマンド
+   */
+  command?: string;
+  /**
+   * その他の ACP config option の既定値
+   */
+  config_options?: {
+    [k: string]: string;
+  };
+  /**
+   * 既定のセッションモード（ACP の mode id）
+   */
+  default_mode?: string | null;
+  /**
+   * 既定のモデル（ACP の config option `model`）
+   */
+  default_model?: string | null;
+  enabled?: boolean;
+  /**
+   * 環境変数。値に `keychain:<名前>` と書くとキーチェーンから読む
+   */
+  env?: {
+    [k: string]: string;
+  };
+  /**
+   * 表示名
+   */
+  label?: string;
+}
+/**
+ * 外観
+ */
+export interface Appearance {
+  /**
+   * アクセント色（CSS の色）
+   */
+  accent?: string;
+  /**
+   * CSS 変数の上書き。例: `{ "--background" = "#101418" }`
+   */
+  colors?: {
+    [k: string]: string;
+  };
+  /**
+   * 追加で読み込むユーザー CSS のパス
+   */
+  custom_css?: string | null;
+  /**
+   * 表示密度
+   */
+  density?: 'compact' | 'comfortable';
+  /**
+   * 等幅フォント
+   */
+  font_mono?: string;
+  /**
+   * 基本の文字サイズ（px）
+   */
+  font_size?: number;
+  /**
+   * UI のフォント
+   */
+  font_ui?: string;
+  /**
+   * テーマ
+   */
+  theme?: 'system' | 'dark' | 'light';
+  /**
+   * UI 全体の拡大率
+   */
+  ui_zoom?: number;
+}
+/**
+ * 承認
+ */
+export interface Approval {
+  /**
+   * ルールに一致しなかったときの既定の振る舞い
+   */
+  mode?: 'supervised' | 'auto_accept_edits' | 'full_access';
+  /**
+   * 承認待ちになったら通知する
+   */
+  notify_on_request?: boolean;
+  /**
+   * 承認ルール。全階層を連結し、locked deny → タスク → リポジトリ → グローバルの順に評価する
+   */
+  rules?: ApprovalRule[];
+}
+/**
+ * `[[approval.rules]]` の 1 件。省略した条件は「何にでも一致する」。
+ */
+export interface ApprovalRule {
+  action: RuleAction;
+  /**
+   * エージェント名の glob。例: `"claude"`, `"*"`
+   */
+  agent?: string;
+  /**
+   * コマンドの glob。allow はシェルの制御記号を含むコマンドには一致しない
+   */
+  command?: string | null;
+  /**
+   * ACP の tool kind（read / edit / delete / move / search / execute / think / fetch / other）。省略で全種類
+   */
+  kind?: string | null;
+  /**
+   * グローバル階層の deny だけに付けられる。下の階層から上書きできなくなる
+   */
+  locked?: boolean;
+  /**
+   * 対象パスの glob。allow は全パスの一致、deny / ask は 1 つでも一致で成立
+   */
+  paths?: string[];
+}
+/**
+ * Diff
+ */
+export interface Diff {
+  /**
+   * 変更のない範囲を折りたたむ
+   */
+  collapse_unchanged?: boolean;
+  /**
+   * 変更の前後に表示する行数
+   */
+  context_lines?: number;
+  /**
+   * 外部の diff ツールで開くコマンド。例: `"difft {left} {right}"`
+   */
+  external_tool?: string | null;
+  ignore_whitespace?: boolean;
+  style?: 'unified' | 'split';
+  wrap?: boolean;
+}
+/**
+ * フック
+ */
+export interface Hooks {
+  on?: Hook[];
+}
+/**
+ * エージェントのイベントで実行するもの。run と webhook のどちらか、または両方
+ */
+export interface Hook {
+  /**
+   * エージェント名の glob
+   */
+  agent?: string;
+  event: AgentEvent;
+  /**
+   * リポジトリ名の glob
+   */
+  repo?: string;
+  /**
+   * worktree で実行するシェルコマンド。イベントは環境変数 ASTERISM_EVENT で渡す
+   */
+  run?: string | null;
+  timeout_secs?: number;
+  /**
+   * イベントを JSON で POST する URL
+   */
+  webhook?: string | null;
+}
+/**
+ * キーバインド
+ */
+export interface Keybindings {
+  /**
+   * 全階層の分を連結し、同じ key と when なら後のものが勝つ
+   */
+  bindings?: Keybinding[];
+}
+/**
+ * キーの割り当て。`command = "-"` でその key の割り当てを外す
+ */
+export interface Keybinding {
+  /**
+   * 実行するコマンド ID。例: `"panel.openTerminal"`
+   */
+  command: string;
+  /**
+   * 例: `"cmd+shift+t"`
+   */
+  key: string;
+  /**
+   * 有効になる条件。例: `"approvalPending && !terminalFocus"`
+   */
+  when?: string | null;
+}
+/**
+ * レイアウト
+ */
+export interface Layout {
+  default?: LayoutPreset;
+  /**
+   * 名前付きのレイアウト。コマンド `layout.apply.<名前>` で適用する
+   */
+  presets?: {
+    [k: string]: LayoutPreset1;
+  };
+  /**
+   * タスクごとに最後のレイアウトを覚える
+   */
+  remember_per_task?: boolean;
+}
+/**
+ * 新しいタスクの初期レイアウト
+ */
+export interface LayoutPreset {
+  /**
+   * 分割する向き
+   */
+  direction?: 'right' | 'below';
+  /**
+   * 主グループのタブ
+   */
+  main?: PanelKind[];
+  /**
+   * 分割した側のタブ（空なら分割しない）
+   */
+  side?: PanelKind[];
+  /**
+   * 分割した側の大きさ（全体に対する割合）
+   */
+  side_ratio?: number;
+}
+/**
+ * タスクを開いたときの初期レイアウト
+ */
+export interface LayoutPreset1 {
+  /**
+   * 分割する向き
+   */
+  direction?: 'right' | 'below';
+  /**
+   * 主グループのタブ
+   */
+  main?: PanelKind[];
+  /**
+   * 分割した側のタブ（空なら分割しない）
+   */
+  side?: PanelKind[];
+  /**
+   * 分割した側の大きさ（全体に対する割合）
+   */
+  side_ratio?: number;
+}
+/**
+ * 通知
+ */
+export interface Notifications {
+  enabled?: boolean;
+  /**
+   * アプリが前面にあるときは system 通知を出さない
+   */
+  mute_when_focused?: boolean;
+  /**
+   * 上から順に評価し、一致したものをすべて適用する
+   */
+  rules?: NotifyRule[];
+}
+/**
+ * 条件つきの通知先
+ */
+export interface NotifyRule {
+  /**
+   * エージェント名の glob
+   */
+  agent?: string;
+  channels: Channel[];
+  event: AgentEvent;
+  /**
+   * リポジトリ名の glob
+   */
+  repo?: string;
+  /**
+   * 鳴らす音（ファイルパスか macOS のサウンド名）
+   */
+  sound?: string | null;
+}
+/**
+ * ターミナル
+ */
+export interface Terminal {
+  copy_on_select?: boolean;
+  cursor_blink?: boolean;
+  cursor_style?: 'block' | 'bar' | 'underline';
+  /**
+   * 省略すると appearance.font_mono
+   */
+  font_family?: string | null;
+  font_size?: number;
+  /**
+   * 保持する行数
+   */
+  scrollback?: number;
+  /**
+   * 起動するシェル。省略すると $SHELL
+   */
+  shell?: string | null;
+  shell_args?: string[];
+}
+/**
+ * タイムライン
+ */
+export interface Timeline {
+  /**
+   * 画面に保持するイベントの上限（セッションごと）。古いものは保存先から読み直す
+   */
+  max_events_in_memory?: number;
+  /**
+   * タイムラインの最大幅（px、0 で制限なし）
+   */
+  max_width?: number;
+  /**
+   * 思考の表示
+   */
+  thoughts?: 'collapsed' | 'expanded' | 'hidden';
+  /**
+   * ツール呼び出しの表示
+   */
+  tool_calls?: 'compact' | 'detailed';
+}
+/**
+ * worktree
+ */
+export interface Worktree {
+  /**
+   * 分岐元の ref
+   */
+  base_ref?: string;
+  /**
+   * 未 push のコミットがあれば削除しない
+   */
+  block_if_unpushed?: boolean;
+  /**
+   * ブランチ名のテンプレート。変数は dir_template と同じ
+   */
+  branch_template?: string;
+  /**
+   * マージ後の片付け
+   */
+  cleanup?: ('never' | 'auto') | 'ask';
+  /**
+   * ディレクトリ名のテンプレート。変数: {repo} {slug} {agent} {date} {issue}
+   */
+  dir_template?: string;
+  /**
+   * 置き場所
+   */
+  root?: string;
+  setup?: Setup;
+}
+/**
+ * worktree を作った直後の準備
+ */
+export interface Setup {
+  /**
+   * worktree の中で順に実行するコマンド
+   */
+  commands?: string[];
+  /**
+   * 元のチェックアウトからコピーするファイルの glob。例: `[".env*"]`
+   */
+  copy?: string[];
+  /**
+   * シンボリックリンクで共有するディレクトリ。例: `["node_modules"]`
+   */
+  symlink?: string[];
+}

@@ -1,0 +1,18 @@
+import type { AgentPort } from './AgentPort';
+import type { ApprovalPort } from './ApprovalPort';
+import type { ConfigPort } from './ConfigPort';
+import type { DiffPort } from './DiffPort';
+import type { LayoutStatePort } from './LayoutStatePort';
+import type { TaskPort } from './TaskPort';
+import type { TerminalPort } from './TerminalPort';
+
+/** アプリが外の世界とやり取りする口の一式。実装は app/composition.ts が選ぶ。 */
+export interface Ports {
+  config: ConfigPort;
+  approval: ApprovalPort;
+  tasks: TaskPort;
+  agent: AgentPort;
+  diff: DiffPort;
+  terminal: TerminalPort;
+  layoutState: LayoutStatePort;
+}

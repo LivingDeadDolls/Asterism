@@ -1,0 +1,49 @@
+<script lang="ts">
+  import { useApp } from '../../app/context';
+  import type { Session } from '../../app/stores/session.svelte';
+  import ApprovalCard from './ApprovalCard.svelte';
+  import ThoughtBlock from './ThoughtBlock.svelte';
+  import ToolCallCard from './ToolCallCard.svelte';
+
+  let { session, taskId }: { session: Session; taskId: string } = $props();
+  const { config } = useApp();
+
+  const timeline = $derived(config.snapshot?.config.timeline);
+  let scroller: HTMLDivElement;
+  let stick = true;
+
+  // 一番下にいるときだけ追従する。上を読んでいるときは動かさない
+  const onScroll = () => {
+    stick = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40;
+  };
+  $effect(() => {
+    const last = session.events.at(-1);
+    void (last && 'text' in last && last.text); // ストリームで伸びる本文にも追従する
+    if (stick) requestAnimationFrame(() => scroller?.scrollTo({ top: scroller.scrollHeight }));
+  });
+</script>
+
+<div bind:this={scroller} onscroll={onScroll} class="flex-1 overflow-y-auto px-4 py-3">
+  <div class="mx-auto flex flex-col gap-2.5" style:max-width={timeline?.max_width ? `${timeline.max_width}px` : 'none'}>
+    {#if session.trimmed}
+      <div class="text-center text-xs text-muted">古いイベント {session.trimmed} 件は画面から外しました（timeline.max_events_in_memory）</div>
+    {/if}
+    {#each session.events as ev (ev.id)}
+      {#if ev.type === 'user'}
+        <div class="self-end rounded-lg bg-raised px-3 py-2 whitespace-pre-wrap">{ev.text}</div>
+      {:else if ev.type === 'message'}
+        <div class="leading-relaxed whitespace-pre-wrap">{ev.text}</div>
+      {:else if ev.type === 'thought' && timeline?.thoughts !== 'hidden'}
+        <ThoughtBlock text={ev.text} expanded={timeline?.thoughts === 'expanded'} />
+      {:else if ev.type === 'tool'}
+        <ToolCallCard event={ev} detailed={timeline?.tool_calls === 'detailed'} />
+      {:else if ev.type === 'permission'}
+        <ApprovalCard event={ev} {taskId} />
+      {:else if ev.type === 'turn_end'}
+        <div class="text-center text-xs text-muted">― ターン終了 ―</div>
+      {:else if ev.type === 'error'}
+        <div class="rounded-md border border-err/50 px-3 py-2 text-err">⚠ {ev.text}</div>
+      {/if}
+    {/each}
+  </div>
+</div>

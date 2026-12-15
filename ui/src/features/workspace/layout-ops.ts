@@ -1,0 +1,47 @@
+import type { DockviewApi } from 'dockview-core';
+import type { LayoutPreset, PanelKind } from '../../domain/config/types.gen';
+import type { Resolved } from '../../domain/config/resolved';
+import { PANEL_TITLES, type PanelParams } from '../../domain/panel';
+
+/** レイアウトはタスクごとに持つので、パネル ID は種類だけで一意になる。 */
+const panelId = (kind: PanelKind) => kind;
+
+/** そのタスクのタブを開く。すでにあれば前に出す。 */
+export function openPanel(api: DockviewApi, kind: PanelKind, taskId: string) {
+  const existing = api.getPanel(panelId(kind));
+  if (existing) return existing.api.setActive();
+  const params: PanelParams = { kind, taskId };
+  api.addPanel({
+    id: panelId(kind),
+    component: kind,
+    title: PANEL_TITLES[kind],
+    params,
+    ...(api.activeGroup ? { position: { referenceGroup: api.activeGroup, direction: 'within' as const } } : {}),
+  });
+}
+
+/** 設定の LayoutPreset どおりに並べ直す。 */
+export function applyPreset(api: DockviewApi, preset: Resolved<LayoutPreset>, taskId: string) {
+  api.clear();
+  const add = (kind: PanelKind, position?: Parameters<DockviewApi['addPanel']>[0]['position']) =>
+    api.addPanel({ id: panelId(kind), component: kind, title: PANEL_TITLES[kind], params: { kind, taskId }, position });
+  const [first, ...rest] = preset.main.length ? preset.main : (['chat'] as PanelKind[]);
+  const main = add(first);
+  rest.forEach((k) => add(k, { referencePanel: main, direction: 'within' }));
+  const [sideFirst, ...sideRest] = preset.side.filter((k) => !preset.main.includes(k));
+  if (sideFirst) {
+    const side = add(sideFirst, { referencePanel: main, direction: preset.direction === 'below' ? 'below' : 'right' });
+    sideRest.forEach((k) => add(k, { referencePanel: side, direction: 'within' }));
+    const ratio = Math.min(0.9, Math.max(0.1, preset.side_ratio));
+    if (preset.direction === 'below') side.group.api.setSize({ height: api.height * ratio });
+    else side.group.api.setSize({ width: api.width * ratio });
+  }
+  main.api.setActive();
+}
+
+/** 保存したレイアウトのパネルが、いまのタスクを指すように直す。 */
+export function retarget(layout: unknown, taskId: string): unknown {
+  const json = structuredClone(layout) as { panels?: Record<string, { params?: PanelParams }> };
+  for (const p of Object.values(json.panels ?? {})) if (p.params) p.params.taskId = taskId;
+  return json;
+}

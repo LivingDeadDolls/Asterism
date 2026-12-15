@@ -1,0 +1,32 @@
+//! 組み立て（composition root）。ロジックは crates/ 側に置く。
+
+mod commands;
+mod demo;
+mod state;
+mod watcher;
+
+use asterism_config_fs::paths::ConfigPaths;
+use tauri::Manager;
+
+pub fn run() {
+    let paths = ConfigPaths::from_env().expect("HOME か ASTERISM_HOME が必要");
+    tauri::Builder::default()
+        .setup(move |app| {
+            demo::seed(&paths)?;
+            let state = state::AppState::new(paths.clone());
+            let w = watcher::start(app.handle().clone(), &state)?;
+            state.keep_watcher(w);
+            app.manage(state);
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::config_snapshot::config_snapshot,
+            commands::config_schema::config_schema,
+            commands::config_set::config_set,
+            commands::config_open::config_open,
+            commands::approval_decide::approval_decide,
+            commands::demo_repos::demo_repos,
+        ])
+        .run(tauri::generate_context!())
+        .expect("Asterism を起動できない");
+}

@@ -1,0 +1,76 @@
+<script lang="ts">
+  import { createDockview, type DockviewApi } from 'dockview-core';
+  import { getAllContexts, onMount, untrack } from 'svelte';
+  import { useApp } from '../../app/context';
+  import type { PanelKind } from '../../domain/config/types.gen';
+  import { applyPreset, openPanel, retarget } from './layout-ops';
+  import { PANELS } from './panel-registry';
+  import { SveltePanelRenderer } from './SveltePanelRenderer';
+
+  const { tasks, config, commands, ports } = useApp();
+  const contexts = getAllContexts();
+
+  let host: HTMLDivElement;
+  let api = $state<DockviewApi | null>(null);
+  let shownTask: string | null = null;
+
+  const layoutConfig = () => config.snapshot?.config.layout;
+
+  /** タスクを切り替える: 今の配置を保存し、次のタスクの配置（なければ初期配置）を出す。 */
+  function show(taskId: string) {
+    if (!api) return;
+    const remember = layoutConfig()?.remember_per_task ?? true;
+    if (shownTask && remember) ports.layoutState.save(shownTask, api.toJSON());
+    shownTask = taskId;
+    const saved = remember ? ports.layoutState.load(taskId) : null;
+    try {
+      if (saved) return api.fromJSON(retarget(saved, taskId) as ReturnType<DockviewApi['toJSON']>);
+    } catch {
+      ports.layoutState.forget(taskId); // 壊れた保存は捨てて初期配置にする
+    }
+    const preset = layoutConfig()?.default;
+    if (preset) applyPreset(api, preset, taskId);
+  }
+
+  onMount(() => {
+    const dock = createDockview(host, {
+      className: 'dockview-theme-asterism',
+      createComponent: ({ name }) => new SveltePanelRenderer(PANELS[name as PanelKind], contexts),
+    });
+    api = dock;
+    const saveSoon = dock.onDidLayoutChange(() => {
+      if (shownTask && layoutConfig()?.remember_per_task) ports.layoutState.save(shownTask, dock.toJSON());
+    });
+
+    const open = (kind: PanelKind) => () => tasks.activeId && openPanel(dock, kind, tasks.activeId);
+    const offs = [
+      commands.register('panel.openChat', open('chat')),
+      commands.register('panel.openDiff', open('diff')),
+      commands.register('panel.openTerminal', open('terminal')),
+      commands.register('panel.openBoard', open('board')),
+      commands.register('panel.openSettings', open('settings')),
+      commands.register('layout.reset', () => {
+        const preset = layoutConfig()?.default;
+        if (preset && tasks.activeId) applyPreset(dock, preset, tasks.activeId);
+      }),
+      commands.registerPrefix('layout.apply.', (name) => {
+        const preset = layoutConfig()?.presets[name];
+        if (preset && tasks.activeId) applyPreset(dock, preset, tasks.activeId);
+      }),
+    ];
+    return () => {
+      saveSoon.dispose();
+      offs.forEach((off) => off());
+      dock.dispose();
+    };
+  });
+
+  // 設定の読み直しでは配置を作り直さない（ターミナルが消えるため）。タスクが変わったときだけ
+  $effect(() => {
+    const id = tasks.activeId;
+    const ready = api && config.snapshot;
+    if (id && ready && id !== shownTask) untrack(() => show(id));
+  });
+</script>
+
+<div bind:this={host} class="h-full w-full"></div>

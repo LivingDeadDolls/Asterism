@@ -1,0 +1,33 @@
+# Asterism で作業するエージェントへのルール
+
+設計の全体は [DESIGN.md](DESIGN.md) にある。コードを変更するときは、次のルールを守ること。
+
+## アーキテクチャ
+
+- **密結合を禁止する。** 依存は外側から内側への一方向に限る。
+  - Rust: `asterism-domain` ← `asterism-config` ← `asterism-config-fs` ← `src-tauri`。domain と config の crate に I/O（fs、tauri、DB）を入れない。
+  - フロント: `features` → `ports` ← `adapters`。`features` と `app` から `adapters` を直接 import するのは禁止で、例外は `app/composition.ts` だけ。`@tauri-apps/api` を import してよいのは `ui/src/adapters/tauri/` だけ。
+- **1 ファイルには 1 つの責務だけを持たせる。** ファイルの数は増えてよい。1 つのファイルに複数の役割が混ざったら分割する。
+- `src-tauri` には、組み立て（composition root）と Tauri コマンドの薄い窓口だけを置く。ロジックは crate 側に書く。
+
+## 検証
+
+次がすべて通ること。CI でも同じものを実行している。
+
+```sh
+cargo fmt --all --check
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cd ui && pnpm test && pnpm check && pnpm depcruise
+```
+
+## 設定のスキーマを変えたとき
+
+```sh
+cargo run -p asterism-config --bin export-schema -- ui/src/domain/config
+cd ui && pnpm gen:config-types
+```
+
+## 公開リポジトリとしての注意
+
+実在するユーザーのパス、アカウント名、メールアドレスを、コード・fixture・コミットに入れない。fixture の名前は汎用的なもの（web-app など）にすること。

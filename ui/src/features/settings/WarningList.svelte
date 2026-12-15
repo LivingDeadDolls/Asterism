@@ -1,0 +1,19 @@
+<script lang="ts">
+  import type { ConfigWarning } from '../../domain/config/snapshot';
+  import LayerBadge from './LayerBadge.svelte';
+
+  let { warnings }: { warnings: ConfigWarning[] } = $props();
+</script>
+
+{#if warnings.length}
+  <div class="mb-3 rounded-md border border-warn/60 bg-warn/10 p-2 text-xs" role="status">
+    <div class="mb-1 font-semibold text-warn">⚠ 無視した設定 {warnings.length} 件（残りの設定は有効です）</div>
+    {#each warnings as w, i (i)}
+      <div class="flex gap-2 py-0.5">
+        {#if w.layer}<LayerBadge layer={w.layer} />{/if}
+        <code class="shrink-0">{w.path}</code>
+        <span class="text-muted">{w.message}</span>
+      </div>
+    {/each}
+  </div>
+{/if}

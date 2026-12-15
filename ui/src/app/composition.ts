@@ -1,0 +1,31 @@
+import { AskAlwaysApprovalAdapter } from '../adapters/browser/AskAlwaysApprovalAdapter';
+import { StaticConfigAdapter } from '../adapters/browser/StaticConfigAdapter';
+import { StaticRepoAdapter } from '../adapters/browser/StaticRepoAdapter';
+import { EchoTerminalAdapter } from '../adapters/fake/EchoTerminalAdapter';
+import { FakeAgentAdapter } from '../adapters/fake/FakeAgentAdapter';
+import { FakeDiffAdapter } from '../adapters/fake/FakeDiffAdapter';
+import { FakeTaskAdapter } from '../adapters/fake/FakeTaskAdapter';
+import { LocalStorageLayoutAdapter } from '../adapters/local/LocalStorageLayoutAdapter';
+import { TauriApprovalAdapter } from '../adapters/tauri/TauriApprovalAdapter';
+import { TauriConfigAdapter } from '../adapters/tauri/TauriConfigAdapter';
+import { TauriDemoRepoAdapter } from '../adapters/tauri/TauriDemoRepoAdapter';
+import { isTauri } from '../adapters/tauri/isTauri';
+import type { Ports } from '../ports';
+
+/**
+ * どの adapter を使うかを決める唯一の場所。
+ * モックでは設定と承認の判定だけが本物（Tauri）で、エージェント・Diff・ターミナルは偽物。
+ */
+export function createPorts(): Ports {
+  const tauri = isTauri();
+  const repos = tauri ? new TauriDemoRepoAdapter() : new StaticRepoAdapter();
+  return {
+    config: tauri ? new TauriConfigAdapter() : new StaticConfigAdapter(),
+    approval: tauri ? new TauriApprovalAdapter() : new AskAlwaysApprovalAdapter(),
+    tasks: new FakeTaskAdapter(repos),
+    agent: new FakeAgentAdapter(),
+    diff: new FakeDiffAdapter(),
+    terminal: new EchoTerminalAdapter(),
+    layoutState: new LocalStorageLayoutAdapter(),
+  };
+}

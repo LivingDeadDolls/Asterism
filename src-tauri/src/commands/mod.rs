@@ -1,0 +1,8 @@
+//! フロントから呼ぶ窓口。1 コマンド 1 ファイル。中身は crate に委ねる。
+
+pub mod approval_decide;
+pub mod config_open;
+pub mod config_schema;
+pub mod config_set;
+pub mod config_snapshot;
+pub mod demo_repos;

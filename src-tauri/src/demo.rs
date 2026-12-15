@@ -22,5 +22,9 @@ pub fn seed(paths: &ConfigPaths) -> io::Result<()> {
     if !favicon.exists() {
         atomic_write(&favicon, DEMO_FAVICON)?;
     }
+    // git の表示を試せるよう、web-app だけを git のリポジトリにする（cli-tool は git なしのまま）
+    if !web.join(".git").exists() {
+        let _ = std::process::Command::new("git").arg("init").arg("-q").arg(&web).status();
+    }
     std::fs::create_dir_all(root(paths, REPOS[1]))
 }

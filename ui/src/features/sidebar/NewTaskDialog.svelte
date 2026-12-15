@@ -45,7 +45,9 @@
   const branch = $derived(edited.branch ? branchInput : expandTemplate(wt?.branch_template ?? 'asterism/{slug}', vars));
   const worktreeName = $derived(edited.worktree ? worktreeInput : expandTemplate(wt?.name_template ?? '{slug}', vars));
   const location = $derived(edited.location ? locationInput : expandTemplate(wt?.root ?? '~/.asterism/worktrees/{repo}', vars));
-  const ready = $derived(!!title.trim() && !!branch.trim() && !!worktreeName.trim() && !!location.trim());
+  // git ではないプロジェクトでは、ブランチとワークツリーを作れない（欄は入力できなくし、空のまま作る）
+  const noGit = $derived(repo.git === false);
+  const ready = $derived(!!title.trim() && !!location.trim() && (noGit || (!!branch.trim() && !!worktreeName.trim())));
 
   // エージェントを変えたら、前のエージェントのモデルは選び直す
   $effect(() => {
@@ -71,8 +73,8 @@
   function launch(mode: 'chat' | 'terminal') {
     if (!ready) return;
     const l: TaskLaunch = {
-      branch: branch.trim(),
-      worktreeName: worktreeName.trim(),
+      branch: noGit ? '' : branch.trim(),
+      worktreeName: noGit ? '' : worktreeName.trim(),
       location: location.trim(),
       model,
       effort,
@@ -133,15 +135,20 @@
       <input class="{input} text-sm" placeholder="例: ログイン後のリダイレクトを直す" bind:value={title} required autofocus />
     </label>
 
-    <div class="grid grid-cols-2 gap-3">
-      <label class="flex flex-col gap-1">
-        <span class={fieldLabel}>ブランチ名</span>
-        <input class="{input} font-mono" value={branch} oninput={(e) => { branchInput = e.currentTarget.value; edited.branch = true; }} />
-      </label>
-      <label class="flex flex-col gap-1">
-        <span class={fieldLabel}>ワークツリー名</span>
-        <input class="{input} font-mono" value={worktreeName} oninput={(e) => { worktreeInput = e.currentTarget.value; edited.worktree = true; }} />
-      </label>
+    <div class="flex flex-col gap-1">
+      <div class="grid grid-cols-2 gap-3">
+        <label class="flex flex-col gap-1">
+          <span class={fieldLabel}>ブランチ名</span>
+          <input class="{input} font-mono disabled:opacity-50" value={noGit ? '' : branch} placeholder={noGit ? '使えません' : ''} disabled={noGit} aria-describedby={noGit ? 'no-git-note' : undefined}
+            oninput={(e) => { branchInput = e.currentTarget.value; edited.branch = true; }} />
+        </label>
+        <label class="flex flex-col gap-1">
+          <span class={fieldLabel}>ワークツリー名</span>
+          <input class="{input} font-mono disabled:opacity-50" value={noGit ? '' : worktreeName} placeholder={noGit ? '使えません' : ''} disabled={noGit} aria-describedby={noGit ? 'no-git-note' : undefined}
+            oninput={(e) => { worktreeInput = e.currentTarget.value; edited.worktree = true; }} />
+        </label>
+      </div>
+      {#if noGit}<p id="no-git-note" class="text-[11px] text-muted">このプロジェクトは git で管理されていないため、ブランチとワークツリーは使えません。</p>{/if}
     </div>
 
     <label class="flex flex-col gap-1">
@@ -152,7 +159,7 @@
           <Icon name="folder" size={14} />参照
         </button>
       </div>
-      <span class="text-[11px] text-muted">ワークツリー: <code class="font-mono">{location}/{worktreeName}</code></span>
+      {#if !noGit}<span class="text-[11px] text-muted">ワークツリー: <code class="font-mono">{location}/{worktreeName}</code></span>{/if}
     </label>
 
     <fieldset class="flex flex-col gap-1.5">

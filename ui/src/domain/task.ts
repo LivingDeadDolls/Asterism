@@ -4,6 +4,8 @@ export interface RepoRef {
   name: string;
   /** 設定のリポジトリ階層（`<root>/.asterism.toml`）を読むためのパス */
   root?: string;
+  /** git で管理されているか。調べていない・調べられないときは undefined */
+  git?: boolean;
 }
 
 export type TaskStatus = 'idle' | 'running' | 'waiting' | 'done' | 'error';

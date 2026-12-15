@@ -7,6 +7,7 @@ import type { FolderPickerPort } from './FolderPickerPort';
 import type { IssuePort } from './IssuePort';
 import type { LayoutStatePort } from './LayoutStatePort';
 import type { ProjectPort } from './ProjectPort';
+import type { RepoGitPort } from './RepoGitPort';
 import type { RepoIconPort } from './RepoIconPort';
 import type { ScmPort } from './ScmPort';
 import type { SubagentPort } from './SubagentPort';
@@ -33,4 +34,5 @@ export interface Ports {
   folderPicker: FolderPickerPort;
   projects: ProjectPort;
   trash: TrashPort;
+  repoGit: RepoGitPort;
 }

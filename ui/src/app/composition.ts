@@ -4,6 +4,7 @@ import { NoFolderPickerAdapter } from '../adapters/browser/NoFolderPickerAdapter
 import { NoRepoIconAdapter } from '../adapters/browser/NoRepoIconAdapter';
 import { NoTrashAdapter } from '../adapters/browser/NoTrashAdapter';
 import { StaticRepoAdapter } from '../adapters/browser/StaticRepoAdapter';
+import { UnknownRepoGitAdapter } from '../adapters/browser/UnknownRepoGitAdapter';
 import { EchoTerminalAdapter } from '../adapters/fake/EchoTerminalAdapter';
 import { FakeAgentAdapter } from '../adapters/fake/FakeAgentAdapter';
 import { FakeDiffAdapter } from '../adapters/fake/FakeDiffAdapter';
@@ -19,6 +20,7 @@ import { TauriApprovalAdapter } from '../adapters/tauri/TauriApprovalAdapter';
 import { TauriConfigAdapter } from '../adapters/tauri/TauriConfigAdapter';
 import { TauriDemoRepoAdapter } from '../adapters/tauri/TauriDemoRepoAdapter';
 import { TauriFolderPickerAdapter } from '../adapters/tauri/TauriFolderPickerAdapter';
+import { TauriRepoGitAdapter } from '../adapters/tauri/TauriRepoGitAdapter';
 import { TauriRepoIconAdapter } from '../adapters/tauri/TauriRepoIconAdapter';
 import { TauriTrashAdapter } from '../adapters/tauri/TauriTrashAdapter';
 import { isTauri } from '../adapters/tauri/isTauri';
@@ -48,5 +50,6 @@ export function createPorts(): Ports {
     folderPicker: tauri ? new TauriFolderPickerAdapter() : new NoFolderPickerAdapter(),
     projects: new LocalStorageProjectAdapter(repos),
     trash: tauri ? new TauriTrashAdapter() : new NoTrashAdapter(),
+    repoGit: tauri ? new TauriRepoGitAdapter() : new UnknownRepoGitAdapter(),
   };
 }

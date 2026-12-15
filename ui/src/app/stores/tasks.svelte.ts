@@ -1,6 +1,7 @@
 import { slugify, uniqueSlug } from '../../domain/slug';
 import type { RepoRef, Task, TaskLaunch } from '../../domain/task';
 import type { ProjectPort } from '../../ports/ProjectPort';
+import type { RepoGitPort } from '../../ports/RepoGitPort';
 import type { TaskPort } from '../../ports/TaskPort';
 
 /** プロジェクト（リポジトリ）とタスクの一覧。タスクのないプロジェクトも並べる。 */
@@ -13,16 +14,24 @@ export class TaskStore {
   constructor(
     private readonly port: TaskPort,
     private readonly projects: ProjectPort,
+    private readonly git: RepoGitPort,
   ) {}
 
   async init() {
     [this.repos, this.list] = await Promise.all([this.projects.list(), this.port.list()]);
     this.activeId ??= this.list[0]?.id ?? null;
+    // git かどうかは毎回フォルダを見て決める（あとから git init / 削除されることがあるため）
+    await Promise.all(this.repos.map(async (r) => (r.git = await this.checkGit(r.root))));
   }
 
-  /** フォルダをプロジェクトとして足す（すでにあれば何もしない）。 */
-  async addRepo(root: string): Promise<RepoRef> {
-    const repo = await this.projects.add(root);
+  /** フォルダが git で管理されているか（null は分からない）。 */
+  async checkGit(root: string | undefined): Promise<boolean | undefined> {
+    return root ? ((await this.git.isGit(root)) ?? undefined) : undefined;
+  }
+
+  /** フォルダをプロジェクトとして足す（すでにあれば何もしない）。git かどうかは呼び出し側で調べた値を渡す。 */
+  async addRepo(root: string, git: boolean | undefined): Promise<RepoRef> {
+    const repo = { ...(await this.projects.add(root)), git };
     if (!this.repos.some((r) => r.name === repo.name)) this.repos.push(repo);
     return repo;
   }

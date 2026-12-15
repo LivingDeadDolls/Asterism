@@ -2,6 +2,7 @@
   import { useApp } from '../../app/context';
   import Icon from '../../components/icons/Icon.svelte';
   import { filterProjects } from '../../domain/project-filter';
+  import NotGitDialog from './NotGitDialog.svelte';
   import RepoGroup from './RepoGroup.svelte';
   import SidebarResizer from './SidebarResizer.svelte';
 
@@ -16,9 +17,15 @@
 
   let dragging = $state<string | null>(null);
 
+  /** git ではないフォルダを選んだときに、追加してよいかを聞いている間のパス */
+  let notGitRoot = $state<string | null>(null);
+
   async function addProject() {
     const root = await ports.folderPicker.pick();
-    if (root) await tasks.addRepo(root);
+    if (!root) return;
+    const git = await tasks.checkGit(root);
+    if (git === false) notGitRoot = root;
+    else await tasks.addRepo(root, git);
   }
 </script>
 
@@ -73,3 +80,7 @@
   {/if}
   <SidebarResizer />
 </nav>
+{#if notGitRoot}
+  {@const root = notGitRoot}
+  <NotGitDialog {root} onAdd={() => void tasks.addRepo(root, false)} onClose={() => (notGitRoot = null)} />
+{/if}

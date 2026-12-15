@@ -7,8 +7,8 @@ export class FakeTaskInfoAdapter implements TaskInfoPort {
   async info(task: Task): Promise<TaskInfo> {
     const l = task.launch;
     return {
-      branch: l?.branch ?? `asterism/${task.slug}`,
-      worktree: l ? `${l.location}/${l.worktreeName}` : `~/.asterism/worktrees/${task.repo.name}/${task.slug}`,
+      branch: l ? l.branch || 'なし（git なし）' : `asterism/${task.slug}`,
+      worktree: l ? (l.worktreeName ? `${l.location}/${l.worktreeName}` : 'なし（git なし）') : `~/.asterism/worktrees/${task.repo.name}/${task.slug}`,
       machine: { name: 'この Mac', kind: 'local' },
     };
   }

@@ -15,7 +15,7 @@
   // 組み立て: ports（adapter の選択）→ store → 画面
   const ports = createPorts();
   const config = new ConfigStore(ports.config);
-  const tasks = new TaskStore(ports.tasks, ports.projects);
+  const tasks = new TaskStore(ports.tasks, ports.projects, ports.repoGit);
   const sessions = new SessionStore(ports, () => config.snapshot?.config.timeline.max_events_in_memory ?? 500);
   const commands = new CommandRegistry();
   const ui = new UiStore();

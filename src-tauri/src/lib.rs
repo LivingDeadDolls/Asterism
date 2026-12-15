@@ -29,6 +29,7 @@ pub fn run() {
             commands::demo_repos::demo_repos,
             commands::project_trash::project_trash,
             commands::repo_icon::repo_icon,
+            commands::repo_is_git::repo_is_git,
         ])
         .run(tauri::generate_context!())
         .expect("Asterism を起動できない");

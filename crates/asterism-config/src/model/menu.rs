@@ -36,6 +36,8 @@ pub struct Menus {
     /// プロジェクトの見出しの ⋯。引数 `project` はそのプロジェクトになり、when 式の文脈に
     /// `projectTasksOpen`（タスク一覧を開いている）・`projectHasRoot`（フォルダがある）・`projectIsGit`・`gitAvailable` が入る
     pub project_context: Vec<MenuEntry>,
+    /// 窓の右上の開閉アイコンの左に並べるボタン（アイコンがあればアイコン、なければ名前を出す）。`expand` の行は押すとメニューを開く
+    pub toolbar: Vec<MenuEntry>,
 }
 
 fn entry(command: &str, label: &str, icon: &str) -> MenuEntry {
@@ -103,6 +105,7 @@ impl Default for Menus {
                 separator(),
                 entry("project.confirmRemove", "削除...", "trash"),
             ],
+            toolbar: vec![],
         }
     }
 }

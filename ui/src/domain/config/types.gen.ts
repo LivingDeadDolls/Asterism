@@ -358,6 +358,10 @@ export interface Menus {
    * タスクのカードの右クリック。引数 `task` と when 式の文脈は、そのカードのタスクになる
    */
   task_context?: MenuEntry[];
+  /**
+   * 窓の右上の開閉アイコンの左に並べるボタン（アイコンがあればアイコン、なければ名前を出す）。`expand` の行は押すとメニューを開く
+   */
+  toolbar?: MenuEntry[];
 }
 /**
  * メニューの 1 行。`command = "-"` は区切り線

@@ -327,7 +327,8 @@
           "label": "元に戻す",
           "when": "taskDone"
         }
-      ]
+      ],
+      "toolbar": []
     },
     "presets": {
       "focus": {

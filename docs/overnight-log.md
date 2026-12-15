@@ -179,7 +179,7 @@
 - PLAN.md §1 の表の「Asterism の今」の列が古い: キー割り当て（`args` と 2 段のキーは入った。`task.focus.1`〜`9` は `task.focus` + `{ index }` になった）、`when` 式（VS Code と同じ演算子になった）、コマンドパレット（入った）、CLI（`asterism` が入った）。
 - DESIGN.md §8「モック（現状）」: タスクの並び順と対応済みは core（Rust）が持つようになった。CLI の口がある。
 - DESIGN.md §3.1 の図の `asterism-adapter-config-fs` などの名前は合っている。`asterism-boundaries`（依存の表の検査）は図にない。
-- DESIGN.md §6 の表に無い、P2 で足した設定のキー: `layout.menus`（`tab_new`・`task_context`・`project_context`）、`layout.sidebar`（`width`・`done_collapsed`）、`layout.right_panel.views`、`appearance.task_card_meta`、`terminal.tab_title`、`terminal.commands`（ユーザーコマンド）、`agents.profiles.<名前>.overrides`（エージェント別の上書き）、`appearance.color_theme`・`theme_overrides`・`file_icons`（テーマ）。DESIGN §6 の表の「テーマ」の行（`custom_css` はスキーマのみ）も古い。DESIGN §4 の階層の表に、グローバル階層のファイルが設定プロファイルで `profiles/<名前>.toml` に替わることと、`profiles.toml`・`themes/` を足すとよい。PLAN §3 の表の「設定にする」の列にキーの名前を足すとよい。
+- DESIGN.md §6 の表に無い、P2 で足した設定のキー: `layout.menus`（`tab_new`・`task_context`・`project_context`・`toolbar`）、`layout.sidebar`（`width`・`done_collapsed`）、`layout.right_panel.views`、`appearance.task_card_meta`、`terminal.tab_title`、`terminal.commands`（ユーザーコマンド）、`agents.profiles.<名前>.overrides`（エージェント別の上書き）、`appearance.color_theme`・`theme_overrides`・`file_icons`（テーマ）。DESIGN §6 の表の「テーマ」の行（`custom_css` はスキーマのみ）も古い。DESIGN §4 の階層の表に、グローバル階層のファイルが設定プロファイルで `profiles/<名前>.toml` に替わることと、`profiles.toml`・`themes/` を足すとよい。PLAN §3 の表の「設定にする」の列にキーの名前を足すとよい。
 
 ## 段ごとの記録
 
@@ -415,6 +415,9 @@ P0 の境界（f814fe1 と cbfa994）の後に積んだもの。P1 だけを捨�
   - CLI で確かめた（`ASTERISM_HOME=target/p2p`、`config.toml` は `font_size = 12`、`profiles/work.toml` は 18）: `config profile list` が `* default` と `work` を出した。`config get terminal.font_size` は 12、`config profile use nope` は「プロファイル nope はありません」で終了コード 1、`use work` の後は 18、`--profile default` を付けると 12。`config set terminal.scrollback 777` は `profiles/work.toml` に書いた（`config.toml` には書かない）。`config profile bind default --repo target/p2p-repo` の後、`--repo target/p2p-repo` を付けた `get` は 12、`list --repo` の `*` は default。`export work` は work のファイル（コメントつき）をそのまま出した。`bind --unset` で外れ、`bind work`（`--repo` なし）は使い方の誤りで終了コード 2。
   - ブラウザで確かめた（設定の adapter を、プロファイル work で `--a-bg` と `layout.sidebar.width = 333` を返す偽物に差し替え）: パレットに「設定プロファイルを切り替える: default／work」が出て、work を選ぶと再起動なしで背景が `rgb(9, 8, 7)`、サイドバーが 333px になった。設定画面のグローバル階層の名前が「グローバル（設定プロファイル: work）」、見出しの切り替え欄が work。欄で default に戻すと背景と幅が元に戻った。「開いているリポジトリに設定プロファイルを結び付ける」は開いているタスクのリポジトリ（web-app）で adapter を呼び、「設定プロファイルを TOML でコピー: work」でクリップボードに work の TOML が入った。
   - 確かめていないこと: アプリで切り替えたときに別のウィンドウも読み直すこと（画面がロック中）。
+
+- **P2-9**: ツールバー（`layout.menus.toolbar`）。窓の右上の開閉アイコンの左に、メニューと同じ行の形でボタンを並べる（既定は無し。アイコンがあればアイコン、なければ名前。`expand` の行は押すと横のメニュー。コマンドの when が成り立たないボタンは押せない形）。サイドバー・右パネルの開閉アイコンは設定にしていない（開いているかで形が変わるため）。
+  - ブラウザで確かめた: `defaults.json` の応答に「コマンド（palette.commands、アイコン more）／区切り／ターミナル（terminal.new、expand = profile）／許可（approval.allow）」を足すと、右上に「コマンド・ターミナル・許可（押せない）・サイドバー・右パネル」の順に並んだ。「コマンド」でパレットが開き、「ターミナル」で bash・tmux・zsh のメニューが出た。
 
 ## 朝の報告
 

@@ -16,28 +16,40 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import MenuList from './MenuList.svelte';
+  import type { Box, Placement } from './menu-placement';
 
   /**
    * ボタンを押すと開くメニュー（VS Code の「新規作成」のような形）。
-   * 位置は fixed で決め、body の直下に出すので、overflow の中（タブ列など）でも切れない。外側のクリックか Esc で閉じる。
+   * body の直下に fixed で出すので、overflow の中（タブ列など）でも切れない。外側のクリックか Esc で閉じる。
+   * 祖先に data-menu-boundary を付けた要素があれば、その内側に収める（なければ窓の内側）。
    */
   let {
     label,
     items,
     button,
     class: cls = '',
-  }: { label: string; items: MenuItem[] | (() => MenuItem[]); button: Snippet; class?: string } = $props();
+    placement = 'below-start',
+    subPlacement = 'right-start',
+  }: {
+    label: string;
+    items: MenuItem[] | (() => MenuItem[]);
+    button: Snippet;
+    class?: string;
+    placement?: Placement;
+    subPlacement?: Placement;
+  } = $props();
 
   let open = $state(false);
   let trigger: HTMLButtonElement;
-  let pos = $state({ top: 0, left: 0 });
+  let anchor = $state<Box>({ left: 0, top: 0, right: 0, bottom: 0 });
+  let boundary = $state<Box>({ left: 0, top: 0, right: 0, bottom: 0 });
   /** 開いた時点の項目（関数で渡されたときは、開くたびに作る） */
   let shown = $state<MenuItem[]>([]);
 
   function toggle(e: MouseEvent) {
     e.stopPropagation();
-    const r = trigger.getBoundingClientRect();
-    pos = { top: r.bottom + 4, left: Math.min(r.left, window.innerWidth - 240) };
+    anchor = trigger.getBoundingClientRect();
+    boundary = trigger.closest('[data-menu-boundary]')?.getBoundingClientRect() ?? { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
     shown = typeof items === 'function' ? items() : items;
     open = !open;
   }
@@ -59,5 +71,5 @@
   {@render button()}
 </button>
 {#if open}
-  <MenuList items={shown} {pos} onDone={() => (open = false)} />
+  <MenuList items={shown} {anchor} {placement} {subPlacement} {boundary} onDone={() => (open = false)} />
 {/if}

@@ -47,6 +47,8 @@
   onMount(() => {
     const dock = createDockview(host, {
       className: 'dockview-theme-asterism',
+      // あふれたタブの一覧は dockview の「⌄ 4」をやめ、TabActions のタブ数ボタンで出す
+      disableTabsOverflowList: true,
       defaultTabComponent: 'asterism-tab',
       createTabComponent: () => new SvelteTabRenderer(contexts),
       createRightHeaderActionComponent: (group) => new SvelteHeaderActions(group, contexts, TabActions, 'flex h-full items-center pr-1'),
@@ -106,4 +108,5 @@
   });
 </script>
 
-<div bind:this={host} class="h-full w-full"></div>
+<!-- メニュー（⌄ など）はこの内側に収める（右パネルの上にはみ出さない） -->
+<div bind:this={host} data-menu-boundary class="h-full w-full"></div>

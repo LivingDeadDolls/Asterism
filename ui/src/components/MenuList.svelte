@@ -2,34 +2,53 @@
   import Icon from './icons/Icon.svelte';
   import type { MenuItem } from './Menu.svelte';
   import MenuList from './MenuList.svelte';
+  import { placeMenu, type Box, type Placement } from './menu-placement';
 
-  /** メニューの一覧（サブメニューも同じ部品を再帰で使う）。body の直下に fixed で出す */
-  let { items, pos, onDone }: { items: MenuItem[]; pos: { top: number; left: number }; onDone: () => void } = $props();
+  /**
+   * メニューの一覧（サブメニューも同じ部品を再帰で使う）。body の直下に fixed で出す。
+   * 自分の大きさを測ってから、anchor と placement で位置を決め、boundary の内側に収める。
+   */
+  let {
+    items,
+    anchor,
+    placement,
+    subPlacement,
+    boundary,
+    onDone,
+  }: { items: MenuItem[]; anchor: Box; placement: Placement; subPlacement: Placement; boundary: Box; onDone: () => void } = $props();
 
-  let sub = $state<{ index: number; pos: { top: number; left: number } } | null>(null);
+  let el: HTMLDivElement;
+  let pos = $state<{ left: number; top: number } | null>(null);
+  let sub = $state<{ index: number; anchor: Box } | null>(null);
+
+  $effect(() => {
+    pos = placeMenu(anchor, { width: el.offsetWidth, height: el.offsetHeight }, placement, boundary);
+  });
 
   function portal(node: HTMLElement) {
     document.body.appendChild(node);
     return { destroy: () => node.remove() };
   }
 
-  function enter(index: number, el: HTMLElement) {
+  function enter(index: number, target: HTMLElement) {
     const item = items[index];
     if (item === 'separator' || !item.submenu) return (sub = null);
-    const r = el.getBoundingClientRect();
-    // 右に入りきらなければ左に出す
-    const left = r.right + 220 > window.innerWidth ? r.left - 222 : r.right + 2;
-    sub = { index, pos: { top: r.top - 5, left } };
+    // サブメニューの基準は、親の項目の高さと親メニューの左右の端
+    const r = target.getBoundingClientRect();
+    const m = el.getBoundingClientRect();
+    sub = { index, anchor: { left: m.left, right: m.right, top: r.top, bottom: r.bottom } };
   }
 </script>
 
 <div
   use:portal
+  bind:this={el}
   role="menu"
   tabindex="-1"
   class="fixed z-50 min-w-56 rounded-md border border-line bg-panel py-1 text-xs shadow-xl"
-  style:top="{pos.top}px"
-  style:left="{pos.left}px"
+  style:top="{pos?.top ?? 0}px"
+  style:left="{pos?.left ?? 0}px"
+  style:visibility={pos ? 'visible' : 'hidden'}
   onclick={(e) => e.stopPropagation()}
   onkeydown={() => {}}
 >
@@ -61,6 +80,8 @@
 {#if sub}
   {@const parent = items[sub.index]}
   {#if parent !== 'separator' && parent.submenu}
-    <MenuList items={parent.submenu} pos={sub.pos} {onDone} />
+    {#key sub.index}
+      <MenuList items={parent.submenu} anchor={sub.anchor} placement={subPlacement} {subPlacement} {boundary} {onDone} />
+    {/key}
   {/if}
 {/if}

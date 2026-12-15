@@ -95,20 +95,16 @@
       <span class="shrink-0 rounded border border-line px-1 text-[9px] font-normal text-muted" title="git で管理されていません。ブランチとワークツリーは使えません（⋯ から git で管理を始められます）">git なし</span>
     {/if}
   </button>
-  <!-- 折りたたみはこの ⌄ だけで行う -->
+  <span class="min-w-0 flex-1"></span>
+  <!-- 折りたたみはこの ⌄ だけで行う（右端の ⋯ のすぐ左） -->
   <button
-    class="shrink-0 rounded p-0.5 text-muted hover:bg-raised hover:text-fg"
+    class="{iconBtn} shrink-0"
     aria-expanded={open}
     aria-label={open ? `${repo.name} のタスク一覧を閉じる` : `${repo.name} のタスク一覧を開く`}
     onclick={() => (open = !open)}
   >
-    <span class="block transition-transform {open ? 'rotate-90' : ''}"><Icon name="chevron-right" size={12} /></span>
+    <span class="block transition-transform {open ? 'rotate-90' : ''}"><Icon name="chevron-right" size={14} /></span>
   </button>
-  <span class="min-w-0 flex-1"></span>
-  {#if repo.git && repo.branch}
-    <!-- 狭いときはプロジェクト名より先にブランチ名を縮める -->
-    <span class="max-w-20 min-w-0 shrink-[4] truncate font-mono text-[10px] text-muted/70" title="今のブランチ: {repo.branch}">{repo.branch}</span>
-  {/if}
   <Menu label="{repo.name} のメニュー" items={menu} class={iconBtn}>
     {#snippet button()}<Icon name="more" size={14} />{/snippet}
   </Menu>

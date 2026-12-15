@@ -100,6 +100,13 @@
   - 置き換わる範囲: 上の adapter の `invoke` の文字列と引数、手で書いた約 18 個の型。kernel の `CommandSpec`・`Event`・`CommandError` に `specta::Type` を付けることになり、kernel が rc の crate に依存する。
   - 推奨の理由: まだ rc で、kernel（全 crate が依存する）に rc の依存を入れたくない。IPC の口は小さく、ずれの危ない所には別の検査がある（設定の型はスキーマから生成、core のコマンドは `core-commands.json` と偽の core のテスト、ソケットの形は `frames.json`）。
   - 別の案: (a) 今入れる（rc に固定する）、(b) 入れずに、kernel の型にも `schemars::JsonSchema` を付け、設定と同じ `json-schema-to-typescript` で IPC の型も生成する（依存が増えない）。推奨: 2.0 の安定版が出たら見直す。それまでに型のずれで困ったら (b)。
+- **K30. プロジェクトの一覧を core（asterism-task の `project.*`）と DB に持たせた。プロジェクトの変更はイベントを出さない。**
+  - 理由: kernel の `Event` は線に乗る型で、足すと protocol の版を上げることになる。今夜は kernel と protocol を変えない範囲にした。
+  - そのため、**別のウィンドウや CLI で足した・外したプロジェクトは、開いている画面には再起動まで出ない**（その画面が自分で足した・外したものは出る）。
+  - アプリ（Tauri）でだけ core に持たせ、ブラウザは今までどおり localStorage（偽の core はメモリなので、リロードで外したものが戻ってしまうため）。前の作りの localStorage（追加・除外）は、アプリで初めて起動したときに 1 回だけ取り込み、古いキーは消さない。
+  - 外したプロジェクトは印を付けて DB に残す（デモの seed で戻ってこないように）。同じフォルダを足し直すと戻る。
+  - 別の案: `ProjectAdded` / `ProjectRemoved` のイベントを kernel に足し、protocol の版を 2 に上げる。
+- **K31. 画面のコマンド `project.add` / `project.remove` を `project.addFromFolder` / `project.confirmRemove` に改名した**（core の `project.add {root}` / `project.remove {project}` と ID を分けるため。K10 と同じ分け方）。キー割り当てに旧い ID を書いていたら効かなくなる（旧い ID の読み替えはしていない）。
 
 ## 朝に直してほしい文書の箇所
 
@@ -258,6 +265,8 @@ P0 の境界（f814fe1 と cbfa994）の後に積んだもの。P1 だけを捨�
 |---|---|
 | b5b870a | asterism-task に保存の port（`TaskRepository`）と `PersistentBoard`、`asterism-adapter-sqlite`（tasks 表）、`Core::open(パス)`、ADE が `<ASTERISM_HOME>/state.db` を開く |
 | 7dd7a75 | 付帯情報（エージェント・起動の条件・Issue）を `task.add` の `meta` で core に渡し、DB（表の版 2、`tasks.meta`）に保存する。画面で作ったタスクは core から戻った `meta` で組み立てる（K28） |
+| eaa3335 | 設定の読み直しを、開いているタスクの文脈が変わったときだけにする（7dd7a75 で、core のイベントのたびに読み直すようになっていた） |
+| 0a2c358 | プロジェクトの一覧を core と DB に（表の版 3、`projects`）。アプリでは `ProjectPort` の裏を core にする（K30・K31） |
 
 - 保存の流れ: コマンドを TaskBoard の写しに当て、イベントが出た（状態が変わった）ときだけ一覧を丸ごと書き、書けてから入れ替える。書けなければ `Failed` を返し、メモリもイベントも変えない。起動のたびに画面が流す `task.seed` は、知らないタスクがなければ書かない。
 - 表: `tasks(id PRIMARY KEY, project, title, position, done)`。版は `PRAGMA user_version`（今は 1）。全体の書き直しは 1 つのトランザクション。新しすぎる版・SQLite でないファイルは、消さず・作り直さずに誤りを返す。
@@ -277,10 +286,15 @@ P0 の境界（f814fe1 と cbfa994）の後に積んだもの。P1 だけを捨�
 - 実物（`pnpm tauri dev`、`ASTERISM_HOME=target/ah`）: 前の確認で残っていた版 1 の DB（6 件）で起動 → 版が 2 になり、6 件のまま。CLI で `task.add` に `meta`（`agent: codex`、`launch.model: o9`）を付けて足す → 止めて起動し直す → `task.list` の 7 件目にその `meta` が残っている。`dev.log` に `panicked` なし。
 - ブラウザ（偽の core）: タスク作成でエージェントに「Gemini CLI」（既定ではない）を選んで作る → Chat の下のエージェント名が「Gemini CLI」。⌘1 で別のタスクへ行ってカードで戻っても「Gemini CLI」（付帯情報を core の `meta` から組み立て直している）。
 
+- プロジェクト（0a2c358）: テストで、名前の重なりの解消・外したものは seed で戻らず足し直すと戻る・プロジェクトの変更はイベントを出さずに保存され、変わらない seed では書かない・SQLite で往復し版 2 から 3 に移る。偽の core も同じ動き、`CoreProjectAdapter` の localStorage の取り込み（1 回だけ、古いキーは残す）も node のテストで確かめた。
+- 実物（`pnpm tauri dev`、`ASTERISM_HOME=target/ah`、CLI）: 版 2 の DB（タスク 7 件）で起動 → 版 3、タスク 7 件のまま。`project.list` → `web-app` `cli-tool`（デモ）。`project.add root=…/target/ah-dummy-project` → 起動し直す → 残っている。`project.remove project=cli-tool` → 起動し直す → 戻らない（DB の `projects` に `cli-tool` が `removed = 1` で残る）。`dev.log` に `panicked` なし。確認の後、`cli-tool` を足し直してダミーを外した。
+- ブラウザ: サイドバーにプロジェクト 2 つ・カード 5 枚、パレットに `project.addFromFolder` / `project.confirmRemove` の行、コンソールの誤り 0 件。
+
 #### 確かめられなかったこと・P1 の残り
 
 - PLAN P1 の「できたら次へ」の 3 つのうち、満たしたのは「再起動しても並び順・対応済みが残る」の並び順と対応済みだけ。レイアウトは残らない（まだ localStorage）。「2 つのウィンドウで同じタスクの状態が食い違わない」は、並び順と対応済みについては全ウィンドウが core のイベントで取り直す作りだが、画面で確かめていない。「CLI でタスクを足すと、開いている画面に出る」も画面で確かめていない。
-- 残り: プロジェクト・ワークツリー・セッション・`session/update` イベント・承認履歴・レイアウトの保存、フロントの store を core の写しにする作り替え（会話・レイアウト・プロジェクト）。`tauri-specta` の採否は材料と推奨を K29 に書いた（決めてほしい）。どれも画面の確認か、K9 の判断が要るので、今夜はここで止めた。P2 には進んでいない。
+- 残り: ワークツリー・セッション・`session/update` イベント・承認履歴の保存（エージェントとワークツリーが偽物のうちは保存する中身がない）、レイアウトの保存（今の port は同期で、置き場の責務の crate が DESIGN §3.1 にない。設計の判断が要る）、プロジェクトの変更を他のウィンドウに知らせるイベント（K30）、フロントの store を core の写しにする作り替え（会話・レイアウト）。`tauri-specta` の採否は材料と推奨を K29 に書いた（決めてほしい）。どれも画面の確認か設計の判断が要るので、今夜はここで止めた。P2 には進んでいない。
+- 付帯情報・プロジェクトについて画面で確かめていないこと: アプリで既定でないエージェントのタスクを作って再起動したときのカード、別ウィンドウ・CLI で足したプロジェクトが再起動で出ること、前の作りで localStorage に足していたプロジェクトの取り込み（今夜の dev の localStorage は新しい置き場で空のはずなので、実物では試せていない）。
 
 ## 朝の報告
 
@@ -328,6 +342,9 @@ P0 の境界（f814fe1 と cbfa994）の後に積んだもの。P1 だけを捨�
 | b60302e | ログ（P1） |
 | 0f63745 | ログ（報告の並びを直す） |
 | 7dd7a75 | P1-2: タスクの付帯情報も core と DB に保存する（表の版 2） |
+| 3ce6d8c・68a4b29 | ログ（P1-2、K29 tauri-specta の材料） |
+| eaa3335 | 設定の読み直しを文脈が変わったときだけに、AGENTS.md、WebKit の保存場所の事実 |
+| 0a2c358 | P1-3: プロジェクトの一覧を core と DB に（表の版 3） |
 
 ### 画面と CLI で確かめたこと
 
@@ -361,6 +378,7 @@ P0 の境界（f814fe1 と cbfa994）の後に積んだもの。P1 だけを捨�
 - **K23** パレットの行を、実行時に決まる引数の値（開いているタブ・プロファイル・レイアウト）からも作る。
 - **K29** `tauri-specta` は今は入れない（rc のため）ことを推奨。材料あり。
 - **K24〜K28**（P1）保存の port と組み立て、DB を開けないときはメモリで続ける、rusqlite は `bundled` なし、毎回丸ごと書く、付帯情報は中身を見ない JSON で保存。
+- **K30・K31**（P1）プロジェクトは core に持たせたがイベントは出さない（別ウィンドウ・CLI で足したものは再起動まで出ない）。画面のコマンドを `project.addFromFolder` / `project.confirmRemove` に改名。
 - そのほか K1・K2・K5〜K7・K11・K13・K14・K16・K17。
 
 ### 次にやること

@@ -232,6 +232,7 @@
 - PLAN.md §1 の表の「Asterism の今」の列が古い: キー割り当て（`args` と 2 段のキーは入った。`task.focus.1`〜`9` は `task.focus` + `{ index }` になった）、`when` 式（VS Code と同じ演算子になった）、コマンドパレット（入った）、CLI（`asterism` が入った）。
 - DESIGN.md §8「モック（現状）」: タスクの並び順と対応済みは core（Rust）が持つようになった。CLI の口がある。
 - DESIGN.md §3.1 の図に、ターミナルの責務の crate `asterism-terminal`（K54）が無い。P3 で作った `asterism-worktree` と `asterism-adapter-git` は図のとおり。
+- DESIGN.md §3.1 の図に、P4〜P6 で足した crate が無い: 責務の `asterism-scm`（ソース管理）・`asterism-forge`（PR と Issue）、adapter の `asterism-adapter-pty`・`asterism-adapter-acp`・`asterism-adapter-gh`（K62・K63）。§3.1 の「Diff」の行（worktree のベースに対する git diff）の「ベース」は、作ったときの分岐元を記録に覚える形にした（K64）。
 - DESIGN.md §3.1 の図の `asterism-adapter-config-fs` などの名前は合っている。`asterism-boundaries`（依存の表の検査）は図にない。
 - DESIGN.md §6 の表に無い、P2 で足した設定のキー: `layout.menus`（`tab_new`・`task_context`・`project_context`・`toolbar`）、`layout.sidebar`（`width`・`done_collapsed`）、`layout.right_panel.views`、`appearance.task_card_meta`、`terminal.tab_title`、`terminal.commands`（ユーザーコマンド）、`agents.profiles.<名前>.overrides`（エージェント別の上書き）、`appearance.color_theme`・`theme_overrides`・`file_icons`（テーマ）。DESIGN §6 の表の「テーマ」の行（`custom_css` はスキーマのみ）も古い。DESIGN §4 の階層の表に、グローバル階層のファイルが設定プロファイルで `profiles/<名前>.toml` に替わることと、`profiles.toml`・`themes/` を足すとよい。PLAN §3 の表の「設定にする」の列にキーの名前を足すとよい。
 
@@ -614,6 +615,9 @@ P2 の後、advisor の判断で P3 に進んだ。git の操作は、テスト�
   - テスト: Rust（偽の port、偽の gh（`fake-gh`。決まった出力を返し、受けた引数を記録する）で、PR が無い → 作る → 読み直す、Issue のラベルと作者、gh が無いときの案内）。node。
   - アプリ（dev）と CLI で確かめた（`p6-forge.sh`）: 利用者の GitHub のアカウントを使わないよう `GH_CONFIG_DIR` を空のフォルダにして起動し、`forge.prStatus`・`forge.issues`・`forge.prCreate` がどれもすぐ「gh auth login してください」の理由で失敗すること、タイトルが空なら断ること。本物の GitHub には一度も問い合わせていない。
 - **タスク作成のポップアップと同じ順で CLI から確かめた**（`p6-cli2.sh`。画面がまたロックされたため）: スクラッチパッドのコミットのあるリポジトリ（`shop`）をプロジェクトに足し、`worktree.create`（分岐元は作ったときの HEAD のコミット）→ `task.add` → `worktree.attach`（`base` 付き）→ `worktree.get` に分岐元が入る。ファイルを書き換えてブランチでコミット → `scm.changes` にブランチのコミット・まだコミットしていない変更・未追加のファイル（`割引 rate.ts`）が全部出る、`scm.diff`、`scm.status`（ahead 1）、`scm.commit`、`scm.push`（bare に 3 つのコミット）。
+- **P6 の直し（advisor の指摘）**: gh は git の作業ツリーの一番上（`.git` がある）でなければ呼ばない（8745b84。gh は親フォルダへ遡るので、git でないプロジェクトや、Asterism の作業ツリーの中にある確認用のホームから、外側の別のリポジトリの PR・Issue を読み書きしないように）。PR を作る前に確認のダイアログ（タイトル・本文・下書きを見せて直せる。GitHub に公開されるため）、エージェントのターンが終わったら Diff とソース管理を読み直す（62249e8）。`worktree.setup` がコピー・リンクしたものをリポジトリの `info/exclude` に足す（075efba。事実: `.gitignore` の `node_modules/` は symlink に当たらず、一時リポジトリで `?? node_modules` と出て、「全部コミット」がリンクを拾っていた）。確かめるときのアプリの起動はどれも `GH_CONFIG_DIR` を空のフォルダにした（利用者の GitHub のアカウントを使わない）。
+- **ブラウザ版（vite + Playwright、偽の adapter）で確かめた**（画面のロックのため）: 見本のタスク「ログイン後の…」の Diff が、ファイルが画面に入ってから読む作りで 8 行出る（見出しに「変更 +4 −1」）。エクスプローラーで `callback.ts` を開くと Diff のその位置に動く。ソース管理の区画で「全部コミット」「push」は「見本のタスクにはワークツリーが無いので、…できません」と理由を出す。「PR を作る…」で確認のダイアログが開き（タイトルはタスク名、本文は `Closes #142`）、作るを押すと理由を出して閉じない。読み直した後の console の誤りは 0。
+- 記録だけ（直していない）: `launch` はあるがワークツリーの無いタスク（git でないプロジェクトで作ったもの）は、ソース管理が偽（`FakeScmAdapter`）に回り、それらしいブランチ名と `origin/main` を出す。カードの項目の既定（`appearance.task_card_meta`）に `pr` を足した（K63 と合わせて決めてほしい）。
 - 確かめられなかったこと: 画面での Diff・ソース管理の区画の見た目と操作（画面のロック。7 時 50 分ごろからまた `screen_locked`）、本物の GitHub での PR の作成と Issue の読み取り（利用者のアカウントで書き込むため。P6 の「できたら次へ」の「コミット → PR」の PR の部分は、判断待ちで飛ばした）、外部の diff ツール（difft などは入れていない）。Finder から起動した .app では `gh` が PATH に無いことがある（K53 と同じ）。
 
 ## 朝の報告
@@ -742,6 +746,10 @@ P2 の後、advisor の判断で P3 に進んだ。git の操作は、テスト�
 | 4547f1f | P6-4: コミットと push を画面から |
 | dfbc4be | P6-5: diff の設定（行数・空白・外部ツール） |
 | 6d5101d | P6-6: PR と Issue（asterism-forge・asterism-adapter-gh、gh）、カードに PR |
+| ffebaa8 | ログ（P6、K62〜K64） |
+| 8745b84 | gh はリポジトリの一番上でだけ呼ぶ |
+| 62249e8 | PR を作る前に確認、ターン終了で Diff とソース管理を読み直す |
+| 075efba | setup がコピー・リンクしたものを info/exclude に |
 
 ### 画面と CLI で確かめたこと
 

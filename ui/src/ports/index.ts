@@ -16,6 +16,7 @@ import type { TaskPort } from './TaskPort';
 import type { WorktreePort } from './WorktreePort';
 import type { TerminalPort } from './TerminalPort';
 import type { TrashPort } from './TrashPort';
+import type { WindowPort } from './WindowPort';
 
 /** アプリが外の世界とやり取りする口の一式。実装は app/composition.ts が選ぶ。 */
 export interface Ports {
@@ -37,4 +38,5 @@ export interface Ports {
   trash: TrashPort;
   repoGit: RepoGitPort;
   worktrees: WorktreePort;
+  windows: WindowPort;
 }

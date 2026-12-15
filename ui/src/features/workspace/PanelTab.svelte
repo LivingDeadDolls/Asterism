@@ -6,9 +6,9 @@
   import { PANEL_TITLES } from '../../domain/panel';
   import { PANEL_ICONS } from './panel-icons';
 
-  /** title は開いたときに付けた名前（Terminal なら zsh・claude など）。無ければ種類の名前 */
+  /** title は開いたときに付けた名前（Terminal なら zsh・claude など）。Terminal 以外は種類の名前（保存した古いレイアウトの名前は使わない） */
   let { kind, taskId, title, close }: { kind: PanelKind; taskId: string; title?: string; close: () => void } = $props();
-  const name = $derived(title || PANEL_TITLES[kind]);
+  const name = $derived((kind === 'terminal' && title) || PANEL_TITLES[kind]);
   const { tasks, config } = useApp();
 
   // Chat タブは、そのタスクのエージェントのプロバイダーのロゴを出す

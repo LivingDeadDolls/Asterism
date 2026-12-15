@@ -11,6 +11,8 @@
 
 <script lang="ts">
   import { useApp } from '../../app/context';
+  import ContextMenu from '../../components/ContextMenu.svelte';
+  import type { MenuItem } from '../../components/Menu.svelte';
   import Icon from '../../components/icons/Icon.svelte';
   import { configContextOf, type Task } from '../../domain/task';
   import type { WorktreeStatus } from '../../domain/worktree-status';
@@ -22,6 +24,7 @@
    * 1 行目: 状態の点とタスク名（1 行。収まらないときは設定 appearance.task_title_overflow に従って省略かスライド）。
    * 2 行目: 小さい文字で Issue・紐付いたブランチ、右端に承認待ちの印（⌘N のキー操作は残すが、表示はしない）。
    * 右上のチェックはマウスを乗せたときだけ出し、押すと対応済みにする（対応済みなら元に戻す）。
+   * 右クリックで「新しいウィンドウで開く」。別ウィンドウで開いているタスクを押すと、そのウィンドウを前に出す。
    */
   let { task, drag }: { task: Task; drag?: TaskDrag } = $props();
   const { tasks, sessions, ports, config } = useApp();
@@ -54,6 +57,24 @@
     if (s && (s.worktreeExists || s.branchExists)) confirming = { status: s, preselect: cleanup === 'auto' };
     else tasks.setDone(task.id, true);
   }
+
+  async function select() {
+    if (await ports.windows.focusTask(task.id)) return;
+    tasks.focus(task.id);
+  }
+
+  // VS Code の「新しいウィンドウに移動」のように、こちらでは開いたままにしない
+  async function openInWindow() {
+    await ports.windows.openTask(task);
+    if (tasks.activeId === task.id) tasks.activeId = null;
+  }
+
+  let menuAt = $state<{ x: number; y: number } | null>(null);
+  const menu: MenuItem[] = $derived([
+    { label: '新しいウィンドウで開く', icon: 'new-window', run: () => void openInWindow() },
+    'separator',
+    done ? { label: '元に戻す', icon: 'undo', run: () => tasks.setDone(task.id, false) } : { label: '対応済みにする', icon: 'check', run: () => void toggleDone() },
+  ]);
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions （スライドとドラッグのためのマウス操作。キーボードでは ⌘1〜⌘9 とボタンで操作できる） -->
@@ -61,6 +82,10 @@
   draggable={drag ? 'true' : undefined}
   onmouseenter={slideIn}
   onmouseleave={() => (shift = 0)}
+  oncontextmenu={(e) => {
+    e.preventDefault();
+    menuAt = { x: e.clientX, y: e.clientY };
+  }}
   ondragstart={(e) => {
     if (!drag) return;
     e.dataTransfer?.setData('text/plain', task.id);
@@ -81,13 +106,13 @@
     dropping = false;
     drag?.onDrop();
   }}
-  class="group/task relative mb-1 ml-5 rounded-lg border transition-colors {dropping
+  class="group/task relative mb-1 ml-5 rounded-lg border select-none transition-colors {dropping
     ? 'border-accent/70 bg-raised/70'
     : active
       ? 'border-line bg-raised text-fg'
       : 'border-transparent bg-raised/35 text-fg/80 hover:bg-raised/70 hover:text-fg'}"
 >
-  <button class="flex w-full flex-col gap-1 px-2.5 py-2 pr-7 text-left" title="{task.title}（{task.slug}）" onclick={() => tasks.focus(task.id)}>
+  <button class="flex w-full flex-col gap-1 px-2.5 py-2 pr-7 text-left" title="{task.title}（{task.slug}）" onclick={() => void select()}>
     <span class="flex items-start gap-2">
       <!-- 点を 1 行目の文字の高さの真ん中にそろえる -->
       <span class="mt-[3px]"><StatusDot {status} /></span>
@@ -123,4 +148,5 @@
     <Icon name={done ? 'undo' : 'check'} size={14} />
   </button>
 </div>
+{#if menuAt}<ContextMenu items={menu} at={menuAt} onClose={() => (menuAt = null)} />{/if}
 {#if confirming}<MarkDoneDialog {task} status={confirming.status} preselect={confirming.preselect} onClose={() => (confirming = null)} />{/if}

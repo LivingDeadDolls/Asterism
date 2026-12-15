@@ -11,6 +11,8 @@ export interface PendingTerminal {
 
 /** 画面の開閉状態や並び順（保存はしない）。 */
 export class UiStore {
+  /** 1 つのタスク専用の別ウィンドウか（サイドバーを出さない） */
+  taskWindow = false;
   leftOpen = $state(true);
   readonly defaultLeftWidth = 260;
   /** サイドバーの幅（px）。境目のドラッグで変える */

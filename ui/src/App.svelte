@@ -21,15 +21,22 @@
   const ui = new UiStore();
   provideApp({ ports, config, tasks, sessions, commands, ui });
 
+  // タスク専用の別ウィンドウなら、サイドバーを出さずにそのタスクだけを開く
+  const windowTask = ports.windows.currentTask();
+  ui.taskWindow = windowTask !== null;
+  if (windowTask) ui.leftOpen = false;
+
   let ready = $state(false);
 
   onMount(() => {
     void (async () => {
       await Promise.all([config.init(), tasks.init()]);
-      tasks.list.forEach((t) => sessions.start(t));
+      if (windowTask) tasks.activeId = tasks.byId(windowTask)?.id ?? null;
+      tasks.list.filter((t) => !windowTask || t.id === windowTask).forEach((t) => sessions.start(t));
       ready = true;
     })();
-    commands.registerPrefix('task.focus.', (n) => tasks.focusNth(Number(n)));
+    // 別ウィンドウはタスクを切り替えない
+    if (!windowTask) commands.registerPrefix('task.focus.', (n) => tasks.focusNth(Number(n)));
     commands.register('settings.open', () => ui.openSettings());
     commands.register('approval.allow', () => tasks.activeId && sessions.resolveOldest(tasks.activeId, true));
     commands.register('approval.deny', () => tasks.activeId && sessions.resolveOldest(tasks.activeId, false));
@@ -54,7 +61,10 @@
   });
 </script>
 
-{#if ready}
+{#if ready && windowTask && !tasks.active}
+  <!-- shortcut: タスクはウィンドウごとにメモリで持つので、起動した後に作ったタスクは別ウィンドウで見つからない。SQLite に保存するようになったら直る -->
+  <div class="grid h-full place-items-center text-muted" data-tauri-drag-region>このタスクはこのウィンドウでは開けません</div>
+{:else if ready}
   <Shell />
 {:else}
   <div class="grid h-full place-items-center text-muted">読み込み中…</div>

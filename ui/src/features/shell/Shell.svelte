@@ -13,7 +13,7 @@
   タブ列の右上・左上のグループに出す（workspace/TabActions、TrafficLightSpacer）
 -->
 <div class="flex h-full">
-  {#if ui.leftOpen}<Sidebar />{/if}
+  {#if ui.leftOpen && !ui.taskWindow}<Sidebar />{/if}
   <main class="min-w-0 flex-1"><Workspace /></main>
   {#if ui.rightOpen}<RightPanel />{/if}
 </div>

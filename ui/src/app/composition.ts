@@ -4,6 +4,7 @@ import { NoFolderPickerAdapter } from '../adapters/browser/NoFolderPickerAdapter
 import { NoRepoIconAdapter } from '../adapters/browser/NoRepoIconAdapter';
 import { NoTrashAdapter } from '../adapters/browser/NoTrashAdapter';
 import { StaticRepoAdapter } from '../adapters/browser/StaticRepoAdapter';
+import { BrowserWindowAdapter } from '../adapters/browser/BrowserWindowAdapter';
 import { UnknownRepoGitAdapter } from '../adapters/browser/UnknownRepoGitAdapter';
 import { EchoTerminalAdapter } from '../adapters/fake/EchoTerminalAdapter';
 import { FakeAgentAdapter } from '../adapters/fake/FakeAgentAdapter';
@@ -24,6 +25,7 @@ import { TauriFolderPickerAdapter } from '../adapters/tauri/TauriFolderPickerAda
 import { TauriRepoGitAdapter } from '../adapters/tauri/TauriRepoGitAdapter';
 import { TauriRepoIconAdapter } from '../adapters/tauri/TauriRepoIconAdapter';
 import { TauriTrashAdapter } from '../adapters/tauri/TauriTrashAdapter';
+import { TauriWindowAdapter } from '../adapters/tauri/TauriWindowAdapter';
 import { isTauri } from '../adapters/tauri/isTauri';
 import type { Ports } from '../ports';
 
@@ -53,5 +55,6 @@ export function createPorts(): Ports {
     trash: tauri ? new TauriTrashAdapter() : new NoTrashAdapter(),
     repoGit: tauri ? new TauriRepoGitAdapter() : new UnknownRepoGitAdapter(),
     worktrees: new FakeWorktreeAdapter(),
+    windows: tauri ? new TauriWindowAdapter() : new BrowserWindowAdapter(),
   };
 }

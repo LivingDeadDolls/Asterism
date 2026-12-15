@@ -12,3 +12,4 @@ pub mod repo_branch;
 pub mod repo_git_init;
 pub mod repo_icon;
 pub mod repo_is_git;
+pub mod task_window;

@@ -53,8 +53,8 @@ uses = ["asterism-kernel"]
 [crates.asterism-config]
 role = "responsibility"
 uses = ["asterism-kernel", "asterism-approval"]
-# 例外（仮決め）: 設定のモデルが承認ルールの型を持ち、ConfigSnapshot::decide が判定を呼んでいる。
-# 2 段目で core ができたら、判定とルールの型の受け渡しを core に移してこの例外を消す。
+# 例外（仮決め、docs/overnight-log.md の K3）: 設定のモデルが承認ルールの型（ApprovalRule・ApprovalMode）を
+# そのまま持ち、スキーマの生成にも使っている。消し方（型の複製か、スキーマの合成か）は未決。
 exceptions = ["asterism-approval"]
 
 [crates.asterism-adapter-config-fs]

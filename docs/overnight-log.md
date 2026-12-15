@@ -23,8 +23,12 @@
   - 別の案: `cargo-deny` の bans、xtask。
 - **K3. `asterism-config` → `asterism-approval` の依存を、1 段目だけ名前付きの例外として表に書いた。**
   - 事実: 設定のモデル（`model/approval.rs`）が承認ルールの型を持ち、`rules.rs` が glob の検証を、`snapshot.rs` の `decide` が判定を呼んでいる。そのまま移すと DESIGN §3.2 の 1（責務の crate どうしは依存しない）に反する。
-  - 理由: 1 段目は動きを変えない引っ越しに限るため。例外が 1 本だけであることはテストで固定した。2 段目で core ができたら外す。
-  - 別の案: 承認の型を kernel に置く（§3.1「ID・イベント・エラーの型だけ」に合わないので避けた）。
+  - 理由: 1 段目は動きを変えない引っ越しに限るため。例外が 1 本だけであることはテストで固定した。
+  - 判定（`decide`）を core に移しても、`Config` のモデルが `ApprovalRule` / `ApprovalMode` を型として持ち、JSON Schema の生成にも使うので、依存は残る。今夜は例外のまま残した。**朝に決めてほしい**:
+    - 案 A: config に同じ形の型を複製し、core で承認の型に詰め替える（スキーマは変わらない。型が 2 か所になる）
+    - 案 B: 承認ルールの部分スキーマを approval が出し、config のスキーマ生成時に core（か export-schema）で合成する（型は 1 か所。スキーマ生成が複雑になる）
+    - 案 C: 例外として認める（DESIGN §3.2 の 1 に但し書きを足す）
+    - 避けた案: 承認の型を kernel に置く（§3.1「ID・イベント・エラーの型だけ」に合わない）。
 
 ## 朝に直してほしい文書の箇所
 
@@ -37,3 +41,8 @@
 - `asterism-domain` を分けた: `Layer` → `asterism-kernel`、承認 → `asterism-approval`。`asterism-config-fs` → `asterism-adapter-config-fs`、`asterism-repo-fs` → `asterism-adapter-repo-fs`。`src-tauri` の crate 名 → `asterism-ade`。すべて `git mv` で履歴を残した。
 - 依存の表の検査（K2）。検査そのものの単体テスト（責務どうしの依存、uses に書いても役割で禁止、推移的な tauri、表にない crate・使っていない uses）に加え、実物の workspace でも一度赤くなるのを確かめた: `asterism-approval` に `asterism-adapter-repo-fs` を足すと「uses にない依存」と「trash が推移的に入っている」で落ちる（コミットはしていない）。
 - crate ごとの AGENTS.md（kernel・approval・config・adapter-config-fs・adapter-repo-fs・boundaries・src-tauri）。ルートの AGENTS.md の Rust の依存の行を、表を見るように書き換えた。
+- `cargo metadata` は `--locked` で呼ぶ（`--offline` だとキャッシュの薄い CI で、macOS 以外の依存の manifest が無くて落ちうるため）。
+- 画面での確認:
+  - 事実: `pnpm tauri dev` で `target/debug/asterism-ade` が起動し、ウィンドウ「Asterism」が出た（list_windows で確認）。
+  - 事実: cua-driver は `screen_locked` のまま。`caffeinate -u` で画面を起こしても変わらず、スクリーンセーバーのプロセスも無いので、パスワード付きのロックと判断して解除は試していない。中身の描画と操作は確かめられていない。
+  - 事実: 同じフロントをブラウザ（Playwright、vite の dev サーバー）で開き、サイドバーにプロジェクト（web-app、cli-tool）とタスクのカードが出ることを見た。ただしブラウザでは fake / static の adapter しか通らないので、Rust しか触っていない 1 段目の確認にはならない。1 段目の証拠は、起動したことと `cargo test` だけ。

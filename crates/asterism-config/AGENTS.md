@@ -8,7 +8,7 @@
 
 ## 持ってよい依存
 
-- workspace の crate: `asterism-kernel`。`asterism-approval` は例外として一時的に許している（依存の表のコメント参照。2 段目で消す）
+- workspace の crate: `asterism-kernel`。`asterism-approval` は例外として許している（承認ルールの型を設定のモデルとスキーマに使うため。消し方は未決。依存の表のコメント参照）。ほかの責務の crate への依存は足さない
 - 外部: `serde`、`serde_json`、`schemars`、`toml`。ファイルの読み書きと監視はしない（`asterism-adapter-config-fs` の仕事）
 
 ## 触ってよい範囲

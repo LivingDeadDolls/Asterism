@@ -1,6 +1,7 @@
 import { AskAlwaysApprovalAdapter } from '../adapters/browser/AskAlwaysApprovalAdapter';
 import { CoreLayoutAdapter } from '../adapters/core/CoreLayoutAdapter';
 import { CoreTaskInfoAdapter } from '../adapters/core/CoreTaskInfoAdapter';
+import { CoreTerminalAdapter } from '../adapters/core/CoreTerminalAdapter';
 import { CoreWorktreeAdapter } from '../adapters/core/CoreWorktreeAdapter';
 import { CoreProjectAdapter } from '../adapters/core/CoreProjectAdapter';
 import { StaticConfigAdapter } from '../adapters/browser/StaticConfigAdapter';
@@ -33,6 +34,7 @@ import { TauriRepoGitAdapter } from '../adapters/tauri/TauriRepoGitAdapter';
 import { TauriRepoIconAdapter } from '../adapters/tauri/TauriRepoIconAdapter';
 import { TauriThemeAdapter } from '../adapters/tauri/TauriThemeAdapter';
 import { resolvePath } from '../adapters/tauri/resolve-path';
+import { attachTerminal } from '../adapters/tauri/terminal-attach';
 import { TauriTrashAdapter } from '../adapters/tauri/TauriTrashAdapter';
 import { TauriWindowAdapter } from '../adapters/tauri/TauriWindowAdapter';
 import { isTauri } from '../adapters/tauri/isTauri';
@@ -55,7 +57,7 @@ export function createPorts(): Ports {
     tasks: new FakeTaskAdapter(repos),
     agent: new FakeAgentAdapter(),
     diff: new FakeDiffAdapter(),
-    terminal: new EchoTerminalAdapter(),
+    terminal: worktrees ? new CoreTerminalAdapter(core, worktrees, attachTerminal) : new EchoTerminalAdapter(),
     // アプリでは core に保存する（再起動しても残る）。ブラウザは今までどおり localStorage
     layoutState: tauri ? new CoreLayoutAdapter(core, localStorage) : new LocalStorageLayoutAdapter(),
     repoIcon: tauri ? new TauriRepoIconAdapter() : new NoRepoIconAdapter(),

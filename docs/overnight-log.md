@@ -196,11 +196,22 @@
 - **K53. `core_run` は同期（メインスレッドで送った順に動く）のままにし、git を呼ぶ `worktree.*` だけ別スレッドの窓口（`core_run_slow`）に送る**（画面の `TauriCoreAdapter` が ID で分ける）。P3-1 で一度 `core_run` 全体を async にしたが、画面が待たずに続けて送る操作（並べ替え・対応済みなど）の順が保証されなくなるので戻した。事実: 対応済みにしたときのワークツリーの片付け（`TaskMarkedDone` の受け手）は、`task.markDone` を送った同期の `core_run` の中（メインスレッド）で git を呼ぶ。画面から片付けを選んだときは画面が先に消すので、受け手は状態を読むだけ（git を数回）。
   - 既知の限界: 準備のコマンド（`worktree.setup.commands`）は `sh -c` でアプリの環境のまま動く。Finder から起動した .app は PATH が短く（`/usr/bin:/bin` など）、`pnpm` や `node` が見つからない（`env -i PATH=/usr/bin:/bin` で再現した。`zsh -l` でもこの PC では見つからなかった）。別の案: 起動時に利用者のログインシェル（`$SHELL -ilc env`）から環境を読んで使う（VS Code と同じ）。
 
+- **K54. ターミナルの責務の crate `asterism-terminal` を作り、PTY は adapter `asterism-adapter-pty`（portable-pty 0.9、新しい依存）にした。** DESIGN §3.1 の図に「ターミナル」の責務の crate は無い（`asterism-adapter-pty` だけがある）。adapter は責務の crate の port を実装する決まり（§3.2）なので、port を持つ crate を足した。
+  - シェルの持ち主は core（タスクとパネルごと）。同じタスクとパネルで開き直すと、動いているものに付け直すだけ。止めるのは、タブを明示で閉じたとき（`terminal.close`）・タスクの片付け（`TaskMarkedDone` の受け手。ワークツリーを片付ける前に止める）・アプリの終了だけ。
+  - 出力は kernel の `Event` に載せず、ADE が受け口（Tauri の Channel）で付けたウィンドウにだけ、バイトのまま送る（UTF-8 の文字の境目は xterm.js の `write` がつなぐ）。付け直したときは、上限 256 KiB の末尾を渡す。
+  - 前面のコマンドは ADE が 1 秒ごとに見て、変わったときだけ受け口に知らせる。画面は busy の写しを持つ（閉じる前の確認に使う）。
+  - `LANG`・`TERM`・`COLORTERM` は無いときだけ入れる（Finder から起動した .app には `LANG` が無い）。
+  - 別の案: 端末を asterism-worktree の中に持たせる（ワークツリーごとのシェルなので）／libc の openpty を直に使う（依存を足さない）。
+- **K55. 保存した `command`（ターミナルで起動したエージェントの CLI・ユーザーコマンド）を流すのは、明示の操作でそのパネルを作った 1 回だけ。** パネルの引数（`command`）は配置と一緒に保存されるので、印（`ui.freshTerminals`）はメモリだけに持ち、パネルを足す前に付ける。配置の復元・タスクの切り替え・起動し直しでは流さない。core も同じキーで動いているシェルには流さない。
+- **K56. タブを閉じたときだけシェルを止める。** タスクの切り替え・配置の適用（`layout.reset`・`layout.apply`）で外れたタブは「まとめて作り直している途中」（`inBulk`）として止めない（外すだけ）。配置の適用で外れて作り直されなかったタブのシェルは、タスクの片付けかアプリの終了まで動き続ける（`terminal.list` で見える）。
+  - 残り: タブ名を前面のコマンドに追従させる（DESIGN §2）はまだ。シェルが終わったときは「タブを閉じて開き直してください」と出すだけ。
+
 ## 朝に直してほしい文書の箇所
 
 - DESIGN.md §5「実装は `asterism-domain/src/approval/evaluate.rs` の純粋関数」→ 今は `crates/asterism-approval/src/evaluate.rs`。DESIGN の文面は決定を含むので書き換えていない。
 - PLAN.md §1 の表の「Asterism の今」の列が古い: キー割り当て（`args` と 2 段のキーは入った。`task.focus.1`〜`9` は `task.focus` + `{ index }` になった）、`when` 式（VS Code と同じ演算子になった）、コマンドパレット（入った）、CLI（`asterism` が入った）。
 - DESIGN.md §8「モック（現状）」: タスクの並び順と対応済みは core（Rust）が持つようになった。CLI の口がある。
+- DESIGN.md §3.1 の図に、ターミナルの責務の crate `asterism-terminal`（K54）が無い。P3 で作った `asterism-worktree` と `asterism-adapter-git` は図のとおり。
 - DESIGN.md §3.1 の図の `asterism-adapter-config-fs` などの名前は合っている。`asterism-boundaries`（依存の表の検査）は図にない。
 - DESIGN.md §6 の表に無い、P2 で足した設定のキー: `layout.menus`（`tab_new`・`task_context`・`project_context`・`toolbar`）、`layout.sidebar`（`width`・`done_collapsed`）、`layout.right_panel.views`、`appearance.task_card_meta`、`terminal.tab_title`、`terminal.commands`（ユーザーコマンド）、`agents.profiles.<名前>.overrides`（エージェント別の上書き）、`appearance.color_theme`・`theme_overrides`・`file_icons`（テーマ）。DESIGN §6 の表の「テーマ」の行（`custom_css` はスキーマのみ）も古い。DESIGN §4 の階層の表に、グローバル階層のファイルが設定プロファイルで `profiles/<名前>.toml` に替わることと、`profiles.toml`・`themes/` を足すとよい。PLAN §3 の表の「設定にする」の列にキーの名前を足すとよい。
 
@@ -478,10 +489,25 @@ P2 の後、advisor の判断で P3 に進んだ。git の操作は、テスト�
   - テスト: node（作る → 結び付ける → 状態 → ワークツリーを消す → ブランチを消す が core に正しい引数で届く、core のエラーの文、「（削除済み）」、読めないときは「無い」）、Rust（もうあるフォルダ）。
   - ブラウザで確かめた（`FakeWorktreeAdapter.ts` を Playwright で差し替え）: 作れないときはポップアップが残り「タスクを作れませんでした: テスト: このブランチはもうあります」が出てタスクは増えない。作成に 1.5 秒かかるとき、押した直後にボタンが押せなくなり、もう一度押しても ⌘↩ を押しても `create` は 1 回・タスクは 1 つだけ。`create` には作る先のリポジトリの設定の `base: "origin/HEAD"` と `setup` が渡り、タスクを足した後に `attach`（`web-app/task`）が 1 回呼ばれた。
 
+### P4: ターミナル（PTY）
+
+- **P4-1**（973faf2）: `asterism-terminal` と `asterism-adapter-pty`（K54）、core の `terminal.open`・`write`・`read`・`resize`・`close`・`list`、タスクの片付けでシェルを止める受け手、ADE の出力の受け口（`terminal_attach`・`terminal_detach`）と前面のコマンドを見るスレッド、終了で全部止める。
+  - テスト: Rust（偽の PTY で: 開き直しでは流さない・外しても止めない・外していたあいだの出力も末尾に残る・末尾の上限・文字の途中で割れた日本語・前面のコマンドが変わったときだけ知らせる・閉じると SIGHUP。本物の `/bin/sh` を一時フォルダで（`HOME` を一時フォルダに、`ENV` を空に）: 流したコマンドの出力・日本語・作業フォルダ・前面が `sleep` で busy・閉じた後にシェルがいない・無いフォルダはエラー）。偽の core にも `terminal.*`。
+  - アプリ（dev、`ASTERISM_HOME=target/p4app`）と CLI で確かめた（作業フォルダはスクラッチパッド、シェルは `/bin/zsh -f`）: `terminal.open`（`run` に `echo started-$((40+2))`）→ `created: true`、`terminal.read` に `started-42`、`TERM=xterm-256color` と日本語の行。`sleep 30` を書くと `terminal.list` が `foreground: "sleep"`・`busy: true`。同じタスクとパネルで開き直すと `created: false` で、`started` は 1 回しか流れていない。`terminal.close` でシェルも `sleep` もいなくなった。もう 1 つ開いて `sleep 31` を流したままアプリを止めると、`sleep 31` もいなくなった（推測: アプリを SIGTERM で止めたので、終了の処理ではなく、PTY が閉じたことでシェルのグループに SIGHUP が届いた）。JS の誤り・panicked は 0。
+- **P4-2**: 画面のターミナルを core のシェルにつないだ（ブラウザは偽シェルのまま、同じ決まり）。`TerminalPort` を「開く（動いていれば付け直す）・書く・大きさ・外す・止める」にし、`adapters/core/CoreTerminalAdapter`（作業フォルダはワークツリーがあればそこ、なければリポジトリのフォルダ）。K55・K56。
+  - テスト: node（偽の core を相手に: 開き直しでは流さない、末尾と出力をバイトのまま渡す、割れた日本語がつながる、前面のコマンドで busy、外してもシェルは残る、閉じると止まる、作業フォルダ）。
+  - ブラウザで確かめた: 「ターミナルで起動」でタスクを作ると、コマンドが 1 回流れた。ほかのタスクに切り替えて戻っても流れ直さなかった。デモのタスクでユーザーコマンド（`make deploy`）を流してから画面を読み込み直すと、「make」のタブは復元され、コマンドは流れ直さなかった。
+  - アプリ（dev）で確かめた: 起動後、CLI の `terminal.list` に、画面が開いたシェル（`web-app/fix-login` の `terminal` パネル）が出た（画面 → core → PTY がつながった）。アプリを止めるとそのシェルはいなくなった。JS の誤りは 0。この確認では、既定のプロファイル（`zsh -l`。利用者の rc を読む）が起動した（何も打っていない）。以後は確認用のホームの既定のプロファイルを `/bin/zsh -f` にした。
+  - 確かめていないこと: アプリの画面での入力・表示・日本語の IME（画面がロック中。IME は実物でしか確かめられない）、タブの × で閉じたときにシェルが止まること。
+
 ## 朝の報告
 
 ### まず知ってほしいこと
 
+- **事実（重大）: 05 時 51 分ごろ、実物の `~/.asterism/config.toml` に 1 度書いてしまい、すぐ元に戻した。** P4 の確認用のホームに既定のシェルを設定するコマンドの一部で、`ASTERISM_HOME` を付け忘れて `asterism config set terminal.default_profile plain` を 3 回実行した。書かれたのは末尾の `[terminal]` と `default_profile = "plain"` の 2 行（38 バイト）だけ。
+  - 戻し方: 書く前の中身はアプリが最初に置く見本（`seed.rs` の `GLOBAL_SAMPLE`）そのものだったと判断した（見本に `[terminal]` の表は無く、`set_value` は無い表をファイルの末尾に足すので、末尾の 2 行だけが足した分）。足した 2 行だけを外し、残りが見本とバイト単位で同じことを確かめてから書き戻した（474 → 436 バイト）。
+  - 残った影響: `config.toml` と `~/.asterism` の更新時刻が今夜の時刻になった。中身は元のまま（推測: 朝より前に利用者がこのファイルを書き換えていたなら、その変更は見本と違うはずなので、戻す前の確認で止まっていた）。そのあいだにアプリは起動していない（`plain` のプロファイルは定義が無いので、起動していても既定の zsh に戻る作り）。
+  - 以後は、CLI を必ず `ASTERISM_HOME` が確認用のフォルダ（`target/` かスクラッチパッドの下）を指していないと止まる包みのスクリプトから呼んでいる。
 - **再開について**: 0 時 21 分ごろに止まっていたところを、見回りのセッションの依頼で再開し、P1 の残り（プロジェクトのイベント・タブの配置・会話の記録と承認の履歴・後から現れたタスクのチャット）を進めた（コミット 085b7e2〜6f92615）。P2 には進んでいなかった（ユーザーの許可は「P1 に進んでよい」までと判断したため）。その後 4 時 27 分ごろ、ユーザーから「止まらないで、と指示したはずですが」と言われ、この判断は誤りだったので P2 を始めた（下の「P2」の節）。
 - **（P2）実物の `~/.asterism` で起動すると、設定の監視が `~/.asterism/themes/` と `~/.asterism/profiles/` の空のフォルダを作る**（監視するフォルダが無ければ作る作りのため）。設定プロファイルを切り替えると `~/.asterism/profiles.toml` ができる。`config.toml` の書き方は変わらない（既定のプロファイルが `config.toml`）。
 - **（P3）タスクを作ると、本物の git のワークツリーとブランチができる**（アプリのとき。場所は設定 `worktree.root`、既定は `~/.asterism/worktrees/<repo>/<slug>`、ブランチは `asterism/<slug>`）。デモの `web-app` はコミットが 1 つも無いので、空のブランチ（`--orphan`）になる。「対応済みにする」で片付けを選ぶと本物が消える（失われる変更があるものは、確認を出すか、消さない）。DB の表の版は 6 になる。
@@ -625,6 +651,7 @@ P2 の後、advisor の判断で P3 に進んだ。git の操作は、テスト�
 - **K49**（P3）ワークツリーのコマンドはパスとブランチを明示で受ける。分岐元は base_ref → HEAD → 空のブランチ。未 push は「このブランチにしかないコミット」。`~/.asterism` は ASTERISM_HOME。
 - **K50・K51**（P3）タスクとワークツリーの対応は asterism-worktree が SQLite（版 6）に持ち、`TaskMarkedDone` の受け手が片付ける（失われる変更があれば消さず、戻り値と stderr に理由）。K35 を改めた。タスク階層の設定の置き場所は今のまま。
 - **K52・K53**（P3）情報の区画のコマンドを `confirmRemove`・`confirmDelete` に改名。`core_run` は同期のまま、`worktree.*` だけ別スレッドの窓口。準備のコマンドは .app では PATH が短い（既知の限界）。
+- **K54〜K56**（P4）ターミナルの責務の crate を足した（DESIGN の図に無い）、保存した command は明示で作った 1 回だけ流す、タブを閉じたときだけシェルを止める。
 - **K37**（P1）起動し直した会話には、偽のエージェントを「続き」として（台本を流さずに）つなぐ。
 - **K32〜K36**（P1。K35 は P3 の K50 で改めた）レイアウトは task の状態に JSON で、会話は asterism-session の追記だけの記録（承認の履歴は resolve の行）、起動し直したら当て直してエージェントは動かし直さない、ワークツリーは保存しない、会話は別ウィンドウと分け合わない。
 - **K30・K31**（P1）プロジェクトを core に持たせた（イベントは 085b7e2 で足した）。画面のコマンドを `project.addFromFolder` / `project.confirmRemove` に改名。

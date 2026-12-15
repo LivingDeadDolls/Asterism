@@ -5,6 +5,8 @@
   import { useApp } from '../../app/context';
   import type { PanelKind } from '../../domain/config/types.gen';
   import { applyPreset, hasPanels, openAnotherPanel, retarget } from './layout-ops';
+  import type { PanelParams } from '../../domain/panel';
+  import { inBulk, isBulk } from './bulk';
   import { registerUserCommands } from './user-commands';
   import { registerWorkspaceCommands } from './workspace-commands';
   import { PANELS } from './panel-registry';
@@ -35,6 +37,11 @@
   /** タスクを切り替える: 今の配置を保存し、次のタスクの配置（なければ初期配置）を出す。 */
   function show(taskId: string) {
     if (!api) return;
+    inBulk(() => showLayout(taskId));
+  }
+
+  function showLayout(taskId: string) {
+    if (!api) return;
     const remember = layoutConfig()?.remember_per_task ?? true;
     if (shownTask && remember) save(api, shownTask);
     shownTask = taskId;
@@ -52,7 +59,7 @@
     if (!api || !shownTask) return;
     if (layoutConfig()?.remember_per_task ?? true) save(api, shownTask);
     shownTask = null;
-    api.clear();
+    inBulk(() => api!.clear());
   }
 
   onMount(() => {
@@ -80,8 +87,16 @@
       if (shownTask && layoutConfig()?.remember_per_task) save(dock, shownTask);
     });
 
+    // タブを閉じたターミナルだけ、シェルを止める（タスクの切り替え・配置の作り直しでは外すだけ）
+    const closed = dock.onDidRemovePanel((panel) => {
+      const params = panel.params as PanelParams | undefined;
+      if (isBulk() || params?.kind !== 'terminal') return;
+      const task = tasks.byId(params.taskId);
+      if (task) void ports.terminal.close(task, panel.id);
+    });
     const offs = registerWorkspaceCommands(app, dock);
     return () => {
+      closed.dispose();
       saveSoon.dispose();
       dragRegion.dispose();
       activeTabVisible.dispose();
@@ -113,7 +128,11 @@
     if (!api || !pending || tasks.activeId !== pending.taskId) return;
     untrack(() => {
       ui.pendingTerminal = null;
-      openAnotherPanel(api!, 'terminal', pending.taskId, { extra: { command: pending.command }, titleTemplate: config.snapshot?.config.terminal.tab_title });
+      openAnotherPanel(api!, 'terminal', pending.taskId, {
+        extra: { command: pending.command },
+        titleTemplate: config.snapshot?.config.terminal.tab_title,
+        beforeAdd: (id) => ui.freshTerminals.add(`${pending.taskId}\n${id}`),
+      });
     });
   });
 </script>

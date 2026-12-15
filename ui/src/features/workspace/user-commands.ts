@@ -10,7 +10,7 @@ import { openAnotherPanel } from './layout-ops';
  * 設定が変わったら外して登録し直す（Workspace の $effect）。実行すると新しいターミナルのタブでコマンド行を流す。
  */
 export function registerUserCommands(app: AppContext, dock: DockviewApi, defs: Record<string, UserCommand> | undefined): () => void {
-  const { commands, tasks, config } = app;
+  const { commands, tasks, config, ui } = app;
   const offs = userCommandSpecs(defs).map(({ line, profile, ...info }) =>
     commands.register({
       ...info,
@@ -19,10 +19,12 @@ export function registerUserCommands(app: AppContext, dock: DockviewApi, defs: R
         if (!tasks.activeId) return;
         const group = typeof a.group === 'string' ? (dock.getGroup(a.group) as DockviewGroupPanel | undefined) : undefined;
         const terminal = config.snapshot?.config.terminal;
-        openAnotherPanel(dock, 'terminal', tasks.activeId, {
+        const taskId = tasks.activeId;
+        openAnotherPanel(dock, 'terminal', taskId, {
           group,
           extra: { profile: profile ?? terminal?.default_profile, command: line },
           titleTemplate: terminal?.tab_title,
+          beforeAdd: (id) => ui.freshTerminals.add(`${taskId}\n${id}`),
         });
       },
     }),

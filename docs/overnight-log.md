@@ -634,6 +634,7 @@ P2 の後、advisor の判断で P3 に進んだ。git の操作は、テスト�
 - 記録だけ: MCP は stdio のサーバーだけ（HTTP・SSE は無い）。リポジトリの階層（`.asterism.toml`）にも `mcp.servers` を書けるので、clone したリポジトリが、エージェントに起動させるコマンドを書けることになる（`worktree.setup.commands` と同じ信頼の置き方。決めてほしいことに入れた）。
 - **P7-2 Preview タブ**（19205cc。前に「飛ばした」と書いたが、advisor の指摘で試した）: Tauri の `unstable` を入れ、子 WebView をタブの場所に重ねる（`preview_show`・`preview_hide`・`preview_close`）。開けるのは localhost・127.0.0.1 の http・https だけで、Asterism 自身の開発サーバー（1420）は開かない（アプリと同じ出どころになり IPC を呼べてしまうため。Rust のテストあり）。タブが見えない（大きさ 0）・パレットや `dialog[open]` があるときは隠し、大きさの変化で置き直し、タブを閉じたら閉じる。URL は配置と一緒に保存する。ブラウザ版は「アプリでだけ使えます」と出す。パレットに「Preview タブを開く」（`panel.openPreview`）。設定の `PanelKind` に `preview` を足した。
   - 入力なしで確かめた（`p7-preview.sh`。画面のロック中）: 確認用のホームの DB の配置に Preview タブ（`http://127.0.0.1:3999/probe.html`）を書き込んでから起動 → スクラッチパッドの HTTP サーバーのアクセスログに `GET /probe.html`（子 WebView がページを読んだ）、`/report?tauri=present`（ページに `__TAURI_INTERNALS__` はある）、`/report?ipc=err:core_run not allowed. Plugin not found`（**プレビューのページから `core_run` は呼べない**）。JS の誤り・panicked は 0。
+  - 締め（P7-2 の後）: クリーンな clone で CI の手順（1b6fd79。`unstable` 入り）が全部通った（`CI_ALL_OK`）。release の .app を作り直し、起動・起動し直しを確かめた（`RELEASE_SAME_AFTER_RESTART`、中の CLI のハッシュが一致）。
   - 確かめられなかったこと: 重ねる位置と大きさ、ダイアログ・パレット・メニューを開いたときに隠れるか、タブの切り替え、別ウィンドウ。事実: 画面のロック中のスクリーンショットは、Preview を開かなくても（`unstable` を外して作り直しても）ウィンドウ全体が暗い無地で写り、見た目を比べられなかった（外した変更は元に戻した）。
 
 ### P8: フック・通知（途中）
@@ -800,6 +801,7 @@ P2 の後、advisor の判断で P3 に進んだ。git の操作は、テスト�
 | f14fb26 | cancel のテスト（偽のエージェントの直し）、フックの時間切れのテストを子の pid で |
 | f8d9225 | ログ（朝の報告を今に合わせる） |
 | 19205cc | P7-2: Preview タブ（子 WebView、localhost だけ） |
+| 1b6fd79 | ログ（P7-2） |
 
 ### 画面と CLI で確かめたこと
 

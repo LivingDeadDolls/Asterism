@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { Task } from '../../domain/task.ts';
+import type { CorePort } from '../../ports/CorePort.ts';
+import { FakeCoreAdapter } from '../fake/FakeCoreAdapter.ts';
+import { CoreConversationAdapter } from './CoreConversationAdapter.ts';
+
+const task: Task = { id: 'web/fix', repo: { name: 'web', root: '/repos/web', git: true }, slug: 'fix', title: 'Fix', agent: 'claude' };
+const spec = { program: '/bin/fake', args: ['--acp'], env: { A: '1' } };
+const noAttach = async () => () => {};
+
+test('始めるときは、タスクのワークツリーと承認の文脈を core の agent.start に渡す。2 回目は起こさない', async () => {
+  const fake = new FakeCoreAdapter();
+  const seen: Record<string, unknown>[] = [];
+  const core: CorePort = { ...fake, run: (id, args) => (id === 'agent.start' && seen.push(args as Record<string, unknown>), fake.run(id, args)) } as CorePort;
+  const c = new CoreConversationAdapter(core, async () => '/wt/fix', noAttach);
+  assert.deepEqual(await c.start(task, spec), { started: true, skippedEnv: [] });
+  assert.deepEqual(await c.start(task, spec), { started: false, skippedEnv: [] });
+  assert.equal(seen[0].cwd, '/wt/fix');
+  assert.equal(seen[0].program, '/bin/fake');
+  assert.deepEqual(seen[0].context, { repoRoot: '/repos/web', repoName: 'web', task: 'fix', agent: 'claude' });
+  await c.send('web/fix', 'やって');
+  assert.deepEqual(await c.pending(), []);
+  await assert.rejects(c.answer(9, true), /9/);
+});
+
+test('作業フォルダが決まらないタスクは、エージェントを起こさない', async () => {
+  const fake = new FakeCoreAdapter();
+  const c = new CoreConversationAdapter(fake, async () => Promise.reject(new Error('ワークツリーがありません')), noAttach);
+  await assert.rejects(c.start(task, spec), /ワークツリー/);
+  assert.deepEqual(await fake.run('agent.status', {}), []);
+});

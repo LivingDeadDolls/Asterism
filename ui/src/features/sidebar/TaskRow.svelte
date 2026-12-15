@@ -8,10 +8,10 @@
 
   /**
    * タスクのカード。1 件ずつ角丸の背景を付ける。
-   * 1 行目: 状態の点とタスク名（2 行まで折り返す）。2 行目: 小さい文字で承認待ちの印・変更行数・ショートカット。
+   * 1 行目: 状態の点とタスク名（2 行まで折り返す）。2 行目: 小さい文字で承認待ちの印と変更行数（⌘N のキー操作は残すが、表示はしない）。
    * 右上の ⋯ はマウスを乗せたときと選択中だけ出す。
    */
-  let { task, index }: { task: Task; index: number | null } = $props();
+  let { task }: { task: Task } = $props();
   const { tasks, sessions, ports } = useApp();
 
   const session = $derived(sessions.get(task.id));
@@ -26,8 +26,7 @@
       changes = c.add || c.del ? c : null;
     });
   });
-  const shortcut = $derived(index !== null && index <= 9 ? `⌘${index}` : null);
-  const hasMeta = $derived(status === 'waiting' || !!changes || !!shortcut);
+  const hasMeta = $derived(status === 'waiting' || !!changes);
 
   const menu: MenuItem[] = $derived([
     done
@@ -51,7 +50,6 @@
       <span class="flex items-center gap-2 pl-[22px] font-mono text-[10px] leading-4 text-muted">
         {#if status === 'waiting'}<span class="rounded-full bg-warn/15 px-1.5 font-sans font-semibold text-warn">承認待ち</span>{/if}
         {#if changes}<span class="tabular-nums"><span class="text-ok">+{changes.add}</span> <span class="text-err">−{changes.del}</span></span>{/if}
-        {#if shortcut}<span class="ml-auto">{shortcut}</span>{/if}
       </span>
     {/if}
   </button>

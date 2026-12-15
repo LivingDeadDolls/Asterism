@@ -18,7 +18,7 @@
   {#if shown}
     <div>
       {#each tasks as task (task.id)}
-        <TaskRow {task} index={null} />
+        <TaskRow {task} />
       {/each}
     </div>
   {/if}

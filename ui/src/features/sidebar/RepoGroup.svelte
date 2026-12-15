@@ -116,7 +116,7 @@
 <!-- 検索中は、閉じているプロジェクトも一致したタスクを見せる -->
 {#if open || forceOpen}
   {#each list.filter((t) => !tasks.isDone(t.id)) as task (task.id)}
-    <TaskRow {task} index={tasks.openTasks.indexOf(task) + 1} />
+    <TaskRow {task} />
   {/each}
   <DoneTasks tasks={list.filter((t) => tasks.isDone(t.id))} {forceOpen} />
 {/if}

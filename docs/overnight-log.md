@@ -70,6 +70,15 @@
 - **K16. ブラウザ用の偽の core（`adapters/fake/FakeCoreAdapter.ts`）は、Rust の asterism-task と同じ動きを TS でもう一度書いた。** 画面がロックされている間、画面の確認がブラウザでしかできないため。ずれは、Rust が書き出す `ui/src/domain/core-commands.json` を偽の core のテストが読み、全 ID を実装していること・同じ動き（並べ替え・slug の検査・重なり）をテストで固定して止める。
 - **K17. 2 段のキーの 1 打目の後、3 秒で待ちを解く。** マウスを押す・ウィンドウからフォーカスが外れる、でも解く。VS Code は時間では解かないが、日本語入力の 1 打目を奪わないようにするため。
 
+- **K18. ソケットの送り受け（`serve` / `call`）も `asterism-protocol` に置いた。** 要求を core の呼び出しに変える部分だけを ade に置いた。
+  - 理由: 「CLI と ADE がつながるのは protocol だけ」（§3.2 の 6）が文字どおり保て、往復のテストを 1 つの crate で書ける。
+  - 別の案: `asterism-adapter-socket` のような別の crate にする（protocol は型だけにする）。
+- **K19. protocol 越しのコマンドとイベントの登録（プラグイン）は作っていない。** `Frame` をどちらの側からも要求とイベントを出せる形にしただけ。core 側の登録は、外からも中と同じ形（`ID + JSON → JSON` の処理）で載せられるようにしてある（テストあり）。DESIGN §3.7「仕組みはまだ作らない」に合わせた。
+- **K20. 画面のコマンド（パレットを開く、タブを閉じるなど）は CLI から呼べない。** CLI が呼べるのは core のコマンドだけ（PLAN P0「core のコマンドは asterism run でも実行できる」）。
+  - 別の案: 画面が自分のコマンドを core に外から登録し、core が `core-event` のように画面へ転送して答えを待つ（プラグインの仕組みと同じ形になる）。
+- **K21. `asterism commands` はアプリが起動していないと使えない**（core の一覧はアプリの中にあるため）。`config` だけがアプリなしで動く。
+  - 別の案: ビルド時に書き出した `core-commands.json` を CLI に埋め込み、アプリなしでも一覧を出す。
+
 ## 朝に直してほしい文書の箇所
 
 - DESIGN.md §5「実装は `asterism-domain/src/approval/evaluate.rs` の純粋関数」→ 今は `crates/asterism-approval/src/evaluate.rs`。DESIGN の文面は決定を含むので書き換えていない。
@@ -165,6 +174,30 @@ core のコマンド（Rust の asterism-task が実装し、画面は中継と�
   - ⌘⇧P で 32 行のパレットが開き、割り当てたキー（⌘T、⌘⇧P など）が出る。「右 ソース」で絞って Enter → 右パネルがソース管理になる
   - ⌘P で「依存」と打つと「依存パッケージを最新にして cli-tool ⌘4」の 1 行になり、Enter でそのタスクに切り替わる
 - 確かめていないこと: 別ウィンドウ（ブラウザ版では開けない）、カードのドラッグでの並べ替え、Tauri の実物の経路（webview → core_run → core-event）、パレットでの日本語 IME の確定（Chromium では再現しないため）
+
+### 4 段目: asterism-protocol と asterism-cli
+
+- `asterism-protocol`: 1 行 1 JSON の `Frame`（`kind` が request / response / event、全部に版番号 `v` と `id`）。要求は `hello` / `commands` / `run`。答えは `hello` / `commands` / `ok` / `commandFailed` / `protocolError`。版の不一致・知らない要求・壊れた JSON は `protocolError` で返し、接続は切らない。std だけの `serve` / `call`（接続ごとにスレッド）。固定の JSON（`tests/frames.json`）で形を固定した。
+- ソケットは `<ASTERISM_HOME>/asterism.sock`（パーミッション 0600）。開く前にファイルがあればつないでみて、つながれば別の起動とみなして開かない。つながらなければ古いものとして消す。パスが 103 バイトを超えるときは理由を出して開かない。開けなくてもアプリは落とさない（標準エラーに出すだけ）。
+- ade: `socket_handler.rs`（要求 → core の呼び出し。ソケットなしの単体テストあり）と `socket.rs`（起動時に開く）。
+- `asterism-cli`（バイナリ名 `asterism`）: `status` / `commands [--json]` / `run <ID> [key=value… | JSON]` / `config get・set（--layer、--repo、--task、--unset）・validate・schema`。終了コードは 0 成功 / 1 コマンドの失敗・設定の警告 / 2 使い方の誤り / 3 アプリが起動していない。ビルドしたバイナリを偽のソケットに当てるテストがある。
+- 依存の表: cli は `asterism-core`・`asterism-ade`・tauri を推移的にも持たない。protocol も core を持たない。
+
+#### 4 段目の確認（CLI はターミナルから実際に叩いた）
+
+`ASTERISM_HOME` を作業ツリーの `target/ah`（ソケットのパスが上限に収まる短い場所）にして `pnpm tauri dev` で起動し、スクラッチパッドのラッパー（必ずこの `ASTERISM_HOME` を付ける）から `target/debug/asterism` を叩いた。
+
+- 起動前: `asterism status` → 「Asterism が起動していません（ソケット: …/target/ah/asterism.sock）」、終了コード 3。
+- 起動後: `status` → 「Asterism は起動しています（protocol 1）」、0。
+- `run task.list` → 画面が起動時に `task.seed` で載せた 5 件（web-app の 3 件、cli-tool の 2 件）が返った。**画面がロックされていても webview の JS が動き、webview → `core_run` → core の経路が通っている証拠**になった。
+- `run task.markDone task=web-app/refactor-api cleanup=worktree` → 0。続く `task.list` で `"done": true`。
+- `run task.add project=web-app title="Fix the CLI path"` → `web-app/fix-the-cli-path` が返る。`run task.move task=web-app/fix-the-cli-path to=web-app/fix-login` → 一覧の先頭に来た。
+- `run task.reopen task=web-app/nope` → 「タスク `web-app/nope` がない」、1。`run task.add title=x` → 「引数が正しくない: missing field `project`」、1。
+- `commands` → 6 件の表。`commands --json` → 引数の JSON Schema つきの配列。
+- `config get terminal.font_size` → 12、`config set terminal.font_size 16` → 書いたファイルのパスを出し、`get` が 16 に。`--unset` で 12 に戻る。`config validate` → 「問題はありません」、0。`config get nope.x` → 1。`config schema` → JSON Schema。
+- ソケットのファイルは 0600。`dev.log` に `panicked` なし。
+- 事実: アプリを kill するとソケットのファイルは残る（`Drop` が走らない）。次の起動では、つながらない古いファイルとして消して開き直す（テストで確かめた）。
+- 確かめられなかったこと: CLI で足した・対応済みにしたタスクが、開いている画面に出るか（画面を見られない。イベントで各ウィンドウが `task.list` を取り直す作りにはしてある）。付帯情報のない（CLI で足した）タスクのカードを押したときに落ちないか。推測: どちらも P1 で状態を core に集めるときに確かめるのがよい。
 
 #### 事実: チェック用スクリプトの不具合（自分の作業の誤り）
 

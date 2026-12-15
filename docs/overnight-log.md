@@ -106,6 +106,7 @@
   - アプリ（Tauri）でだけ core に持たせ、ブラウザは今までどおり localStorage（偽の core はメモリなので、リロードで外したものが戻ってしまうため）。前の作りの localStorage（追加・除外）は、アプリで初めて起動したときに 1 回だけ取り込み、古いキーは消さない。
   - 外したプロジェクトは印を付けて DB に残す（デモの seed で戻ってこないように）。同じフォルダを足し直すと戻る。
   - 別の案: `ProjectAdded` / `ProjectRemoved` のイベントを kernel に足し、protocol の版を 2 に上げる。
+  - **更新: 再開後に 085b7e2 で `ProjectsChanged`（中身なし。受け手が一覧を取り直す）を足して、この制限は外した。protocol の版は 2。**
 - **K31. 画面のコマンド `project.add` / `project.remove` を `project.addFromFolder` / `project.confirmRemove` に改名した**（core の `project.add {root}` / `project.remove {project}` と ID を分けるため。K10 と同じ分け方）。キー割り当てに旧い ID を書いていたら効かなくなる（旧い ID の読み替えはしていない）。
 - **K32. 作業場所ごとのタブの配置（レイアウト）は asterism-task の状態に、中身を見ない JSON として持たせた**（`layout.list` / `layout.save` / `layout.forget`、作業場所の ID ごと。表 `layouts`）。
   - 理由: DESIGN §3.1 にレイアウトの責務の crate がない。配置はタスク（とプロジェクトそのもの）の作業場所ごとで、タスクの状態と同じ保存の口・同じトランザクションに乗せるのがいちばん小さい。各ウィンドウが自分の配置を持つので、イベントは出さない。

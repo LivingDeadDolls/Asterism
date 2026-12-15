@@ -32,7 +32,7 @@
   <div class="text-xs">
     <div class="border-b border-line px-3 py-2">
       <div class="font-mono">⎇ {status.branch}</div>
-      <div class="mt-0.5 text-[11px] text-muted">{status.base} より ↑{status.ahead} ↓{status.behind}</div>
+      <div class="mt-0.5 text-[11px] text-muted">{status.base ? `${status.base} より ↑${status.ahead} ↓${status.behind}` : 'ベースなし'}</div>
     </div>
     {@render changes('ステージ済み', staged)}
     {@render changes('変更', unstaged)}

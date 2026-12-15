@@ -6,6 +6,8 @@ export interface RepoRef {
   root?: string;
   /** git で管理されているか。調べていない・調べられないときは undefined */
   git?: boolean;
+  /** 今のブランチ名（git のときだけ） */
+  branch?: string;
 }
 
 export type TaskStatus = 'idle' | 'running' | 'waiting' | 'done' | 'error';
@@ -37,11 +39,17 @@ export interface Task {
   agent: string;
   /** タスク作成のポップアップで作ったときだけある */
   launch?: TaskLaunch;
+  /** repo はタスクではなく、ワークツリーを作らずにリポジトリのフォルダそのもので作業するもの */
+  kind?: 'task' | 'repo';
 }
+
+/** リポジトリそのものを作業場所として開くときの ID（タスクの ID と重ならない）。 */
+export const repoWorkspaceId = (repo: RepoRef) => `${repo.name}/@repo`;
 
 export function configContextOf(task: Task | undefined): ConfigContext {
   if (!task) return {};
-  return { repoRoot: task.repo.root, repoName: task.repo.name, task: task.slug };
+  // リポジトリそのものにはタスクの階層の設定はない
+  return { repoRoot: task.repo.root, repoName: task.repo.name, task: task.kind === 'repo' ? undefined : task.slug };
 }
 
 /** ターミナルで起動するときのコマンド行（例: `claude --model x`）。 */

@@ -26,6 +26,9 @@
       <dd class="min-w-0 truncate font-mono" title={info.branch}>{info.branch}</dd>
       <dt class="text-muted">ワークツリー</dt>
       <dd class="min-w-0 truncate font-mono" title={info.worktree}>{info.worktree}</dd>
+      <dt class="text-muted">場所</dt>
+      <!-- 長いパスは先頭を省いて末尾（フォルダ名）を見せる -->
+      <dd class="min-w-0 truncate font-mono [direction:rtl] text-left" title={info.location}><bdi>{info.location}</bdi></dd>
       <dt class="text-muted">マシン</dt>
       <dd class="min-w-0 truncate">{info.machine.name}<span class="text-muted">（{info.machine.kind === 'local' ? 'ローカル' : 'リモート'}）</span></dd>
     </dl>

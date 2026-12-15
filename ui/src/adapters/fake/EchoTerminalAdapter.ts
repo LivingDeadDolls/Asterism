@@ -7,7 +7,8 @@ import type { TerminalOptions, TerminalPort, TerminalSession } from '../../ports
  */
 export class EchoTerminalAdapter implements TerminalPort {
   open(task: Task, onData: (data: string) => void, opts: TerminalOptions = {}): TerminalSession {
-    const prompt = () => onData(`\r\n\x1b[36m${task.repo.name}/${task.slug}\x1b[0m $ `);
+    const where = task.kind === 'repo' ? task.repo.name : `${task.repo.name}/${task.slug}`;
+    const prompt = () => onData(`\r\n\x1b[36m${where}\x1b[0m $ `);
     let line = '';
     onData(`\x1b[2m(mock ${opts.profile ?? 'shell'}) 入力をそのまま返す偽シェルです。日本語を入力して Enter で確認できます\x1b[0m`);
     prompt();

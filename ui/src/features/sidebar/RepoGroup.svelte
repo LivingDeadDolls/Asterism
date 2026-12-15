@@ -3,7 +3,7 @@
   import Menu, { type MenuItem } from '../../components/Menu.svelte';
   import RepoAvatar from '../../components/RepoAvatar.svelte';
   import Icon from '../../components/icons/Icon.svelte';
-  import type { RepoRef, Task } from '../../domain/task';
+  import { repoWorkspaceId, type RepoRef, type Task } from '../../domain/task';
   import NewTaskDialog from './NewTaskDialog.svelte';
   import RemoveProjectDialog from './RemoveProjectDialog.svelte';
   import TaskRow from './TaskRow.svelte';
@@ -17,7 +17,7 @@
     onDragEnd,
     onDrop,
   }: { repo: RepoRef; list: Task[]; forceOpen: boolean; dragOver: boolean; onDragStart: () => void; onDragEnd: () => void; onDrop: () => void } = $props();
-  const { ports, tasks, config } = useApp();
+  const { ports, tasks, config, sessions } = useApp();
 
   let open = $state(true);
   let icon = $state<string | null>(null);
@@ -30,6 +30,14 @@
     void config.snapshot;
     void ports.repoIcon.icon(repo).then((url) => (icon = url));
   });
+
+  // プロジェクトそのものを開いているとき、タスク行と同じ選択中の見た目にする
+  const active = $derived(tasks.activeId === repoWorkspaceId(repo));
+
+  function openWorkspace() {
+    const { workspace, created } = tasks.focusRepo(repo, config.snapshot?.config.agents.default ?? 'claude');
+    if (created) sessions.startRepo(workspace);
+  }
 
   function addTask() {
     open = true;
@@ -52,7 +60,7 @@
   role="group"
   aria-label={repo.name}
   draggable="true"
-  class="group mt-3 mb-1 flex items-center gap-1 rounded px-1 {hovered ? 'bg-raised/60' : ''}"
+  class="group mt-3 mb-1 flex items-center gap-1 rounded-md px-1 py-0.5 {active ? 'bg-raised' : hovered ? 'bg-raised/60' : ''}"
   ondragstart={(e) => {
     e.dataTransfer?.setData('text/plain', repo.name);
     onDragStart();
@@ -73,15 +81,34 @@
     onDrop();
   }}
 >
-  <button class="flex min-w-0 flex-1 items-center gap-2 py-0.5 text-left text-xs font-semibold text-muted hover:text-fg" aria-expanded={open} onclick={() => (open = !open)}>
+  <!-- プロジェクト名を押すと、ワークツリーを作らずにリポジトリのフォルダそのものを作業場所として開く -->
+  <button
+    class="flex min-w-0 items-center gap-2 py-0.5 text-left text-xs font-semibold {active ? 'text-fg' : 'text-muted hover:text-fg'}"
+    aria-current={active ? 'page' : undefined}
+    title="{repo.name} のフォルダそのもので作業する"
+    onclick={openWorkspace}
+  >
     <RepoAvatar src={icon} name={repo.name} />
     <span class="truncate">{repo.name}</span>
     <!-- git ではないプロジェクトにだけ出す（git のプロジェクトと、分からないときは何も出さない） -->
     {#if repo.git === false}
       <span class="shrink-0 rounded border border-line px-1 text-[9px] font-normal text-muted" title="git で管理されていません。ブランチとワークツリーは使えません（⋯ から git で管理を始められます）">git なし</span>
     {/if}
-    <span class="text-muted transition-transform {open ? 'rotate-90' : ''}" aria-hidden="true"><Icon name="chevron-right" size={12} /></span>
   </button>
+  <!-- 折りたたみはこの ⌄ だけで行う -->
+  <button
+    class="shrink-0 rounded p-0.5 text-muted hover:bg-raised hover:text-fg"
+    aria-expanded={open}
+    aria-label={open ? `${repo.name} のタスク一覧を閉じる` : `${repo.name} のタスク一覧を開く`}
+    onclick={() => (open = !open)}
+  >
+    <span class="block transition-transform {open ? 'rotate-90' : ''}"><Icon name="chevron-right" size={12} /></span>
+  </button>
+  <span class="min-w-0 flex-1"></span>
+  {#if repo.git && repo.branch}
+    <!-- 狭いときはプロジェクト名より先にブランチ名を縮める -->
+    <span class="max-w-20 min-w-0 shrink-[4] truncate font-mono text-[10px] text-muted/70" title="今のブランチ: {repo.branch}">{repo.branch}</span>
+  {/if}
   <Menu label="{repo.name} のメニュー" items={menu} class={iconBtn}>
     {#snippet button()}<Icon name="more" size={14} />{/snippet}
   </Menu>

@@ -11,6 +11,17 @@ pub fn is_git_work_tree(root: &Path) -> bool {
         .is_ok_and(|out| out.status.success() && out.stdout.starts_with(b"true"))
 }
 
+/// 今のブランチ名（まだコミットがない main も含む）。ブランチでない（detached HEAD）なら短いコミット ID。
+/// git でない・git が使えないときは None。
+pub fn current_branch(root: &Path) -> Option<String> {
+    let run = |args: &[&str]| {
+        let out = Command::new("git").arg("-C").arg(root).args(args).output().ok()?;
+        let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        (out.status.success() && !s.is_empty()).then_some(s)
+    };
+    run(&["symbolic-ref", "--short", "-q", "HEAD"]).or_else(|| run(&["rev-parse", "--short", "HEAD"]))
+}
+
 /// この PC で git コマンドが使えるか。
 pub fn git_available() -> bool {
     Command::new("git").arg("--version").output().is_ok_and(|out| out.status.success())
@@ -72,6 +83,9 @@ mod tests {
         super::init_repo(&plain).unwrap();
         assert!(is_git_work_tree(&plain));
         super::init_repo(&plain).unwrap(); // 2 回目は何もしない
+        let branch = super::current_branch(&plain);
+        assert!(branch.as_deref().is_some_and(|b| !b.is_empty()), "コミット前でもブランチ名が取れる: {branch:?}");
+        assert_eq!(super::current_branch(&dir.path().join("missing")), None);
         assert!(super::init_repo(&dir.path().join("missing")).is_err());
         assert!(super::init_repo(std::path::Path::new("relative")).is_err());
     }

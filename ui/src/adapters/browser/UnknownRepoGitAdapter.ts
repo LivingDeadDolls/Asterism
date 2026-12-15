@@ -6,6 +6,10 @@ export class UnknownRepoGitAdapter implements RepoGitPort {
     return null;
   }
 
+  async branch(): Promise<string | null> {
+    return null;
+  }
+
   async available(): Promise<boolean> {
     return false;
   }

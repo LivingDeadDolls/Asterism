@@ -24,6 +24,11 @@ export class SessionStore {
     this.open(task.id, task, task, task.launch?.prompt.trim() || task.title);
   }
 
+  /** プロジェクトそのものの作業場所のチャット。最初の発言はなく、エージェントの挨拶から始める。 */
+  startRepo(workspace: Task) {
+    this.open(workspace.id, workspace, { ...workspace, slug: 'repo-chat' }, null);
+  }
+
   /** 本筋とは別のサイドチャット。同じ worktree・同じ設定の文脈で、別のセッションとして動く。 */
   startSide(task: Task): string {
     const key = sideKey(task.id);

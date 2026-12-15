@@ -7,6 +7,10 @@ export class TauriRepoGitAdapter implements RepoGitPort {
     return invoke('repo_is_git', { root });
   }
 
+  branch(root: string): Promise<string | null> {
+    return invoke('repo_branch', { root });
+  }
+
   available(): Promise<boolean> {
     return invoke('git_available');
   }

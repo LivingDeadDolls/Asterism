@@ -22,6 +22,9 @@ use agent_client_protocol::v1::schema::{
 };
 use agent_client_protocol::{Agent, Stdio};
 
+/// ツール呼び出しの通し番号
+static CALLS: AtomicU64 = AtomicU64::new(1);
+
 fn chunk(session: &agent_client_protocol::v1::schema::SessionId, text: &str) -> SessionNotification {
     SessionNotification::new(
         session.clone(),
@@ -100,8 +103,10 @@ fn main() -> agent_client_protocol::Result<()> {
                                 .map(|(_, c)| c.trim())
                                 .filter(|c| !c.is_empty())
                                 .unwrap_or("rm -rf build");
+                            // ACP では toolCallId はセッションの中で一意（起動し直した後の記録とも重ならないよう、プロセス番号も入れる）
+                            let id = format!("call-{}-{}", std::process::id(), CALLS.fetch_add(1, Ordering::SeqCst));
                             let call = ToolCallUpdate::new(
-                                "call-1",
+                                id.clone(),
                                 ToolCallUpdateFields::new()
                                     .title(format!("{command} を実行"))
                                     .kind(ToolKind::Execute)
@@ -114,7 +119,7 @@ fn main() -> agent_client_protocol::Result<()> {
                             cx.send_notification(SessionNotification::new(
                                 session.clone(),
                                 SessionUpdate::ToolCall(
-                                    ToolCall::new("call-1", format!("{command} を実行"))
+                                    ToolCall::new(id.clone(), format!("{command} を実行"))
                                         .kind(ToolKind::Execute)
                                         .status(ToolCallStatus::Pending),
                                 ),
@@ -132,7 +137,7 @@ fn main() -> agent_client_protocol::Result<()> {
                             cx.send_notification(SessionNotification::new(
                                 session.clone(),
                                 SessionUpdate::ToolCallUpdate(ToolCallUpdate::new(
-                                    "call-1",
+                                    id,
                                     ToolCallUpdateFields::new().status(status),
                                 )),
                             ))?;

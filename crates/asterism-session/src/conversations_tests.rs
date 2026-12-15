@@ -253,3 +253,22 @@ fn a_listener_gets_the_pending_text_first_then_rows_chunks_and_status() {
     );
     assert_eq!(c.status()[0].listeners, 0);
 }
+
+#[test]
+fn permission_ids_do_not_repeat_within_a_conversation_after_a_restart() {
+    let (c, rt, log) = setup();
+    c.start("web/a", &spec(), Value::Null).unwrap();
+    rt.sinks.lock().unwrap()[0](AgentEvent::Permission { ask: ask("a"), reply: Box::new(|_| {}) });
+    rt.sinks.lock().unwrap()[0](AgentEvent::Permission { ask: ask("b"), reply: Box::new(|_| {}) });
+    c.stop("web/a").unwrap();
+    // 起動し直したアプリの代わりに、同じ記録で新しい持ち主を作る（番号の連番は 1 に戻る）
+    let c2 = Conversations::new(rt.clone(), log.clone());
+    c2.start("web/a", &spec(), Value::Null).unwrap();
+    rt.sinks.lock().unwrap()[1](AgentEvent::Permission { ask: ask("c"), reply: Box::new(|_| {}) });
+    let ids: Vec<u64> = kinds(&log, "web/a")
+        .into_iter()
+        .filter(|(k, _)| k == "permission")
+        .map(|(_, e)| e["id"].as_u64().unwrap())
+        .collect();
+    assert_eq!(ids, [1, 2, 3], "画面は番号で要求を見分けるので、同じ会話の中では重ねない");
+}

@@ -123,6 +123,18 @@ impl Conversations {
         self.items.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// 人に聞く要求の番号。同じ会話の記録にある番号とは重ならない
+    /// （番号はプロセスの中の連番なので、起動し直すと 1 に戻る。画面はこの番号で要求を見分けるため）。
+    fn permission_id(&self, session: &str) -> u64 {
+        let last = {
+            let log = self.log.lock().unwrap_or_else(|e| e.into_inner());
+            let rows = log.read(session, Some("permission"), 1).unwrap_or_default();
+            rows.last().and_then(|r| r.entry.get("id")).and_then(Value::as_u64).unwrap_or(0)
+        };
+        self.next.fetch_max(last + 1, Ordering::SeqCst);
+        self.next.fetch_add(1, Ordering::SeqCst)
+    }
+
     fn write(&self, session: &str, kind: &str, entry: Value) {
         let seq = {
             let mut log = self.log.lock().unwrap_or_else(|e| e.into_inner());
@@ -367,7 +379,7 @@ impl Conversations {
                 let context = self.items().get(session).map(|c| c.context.clone()).unwrap_or(Value::Null);
                 let verdict = (self.decider.lock().unwrap_or_else(|e| e.into_inner()).clone())(&context, &ask);
                 if verdict == Verdict::Ask {
-                    let id = self.next.fetch_add(1, Ordering::SeqCst);
+                    let id = self.permission_id(session);
                     self.write(session, "permission", json!({ "id": id, "request": ask }));
                     self.pending().insert(id, Pending { session: session.into(), ask, reply });
                 } else {

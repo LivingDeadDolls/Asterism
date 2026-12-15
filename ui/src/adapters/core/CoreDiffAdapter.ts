@@ -1,4 +1,4 @@
-import type { ChangedFile, FileDiff } from '../../domain/diff';
+import type { ChangedFile, DiffOptions, FileDiff } from '../../domain/diff';
 import type { Task } from '../../domain/task';
 import type { CorePort } from '../../ports/CorePort';
 import type { DiffPort } from '../../ports/DiffPort';
@@ -26,10 +26,17 @@ export class CoreDiffAdapter implements DiffPort {
     return (await this.core.run('scm.changes', { path: tree.path, ...(tree.base ? { base: tree.base } : {}) })) as ChangedFile[];
   }
 
-  async file(task: Task, file: ChangedFile): Promise<FileDiff> {
+  async file(task: Task, file: ChangedFile, opts: DiffOptions): Promise<FileDiff> {
     const tree = await this.worktrees.tree(task);
-    if (!tree) return this.fallback.file(task, file);
-    const args = { path: tree.path, file: file.path, untracked: file.kind === '?', ...(tree.base ? { base: tree.base } : {}) };
+    if (!tree) return this.fallback.file(task, file, opts);
+    const args = {
+      path: tree.path,
+      file: file.path,
+      untracked: file.kind === '?',
+      context: opts.context,
+      ignoreWhitespace: opts.ignoreWhitespace,
+      ...(tree.base ? { base: tree.base } : {}),
+    };
     return (await this.core.run('scm.diff', args)) as FileDiff;
   }
 }

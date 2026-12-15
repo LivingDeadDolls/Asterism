@@ -29,7 +29,8 @@
 
   function load(file: ChangedFile) {
     const task = tasks.byId(taskId);
-    return task ? ports.diff.file(task, file) : Promise.reject(new Error(`タスク ${taskId} がありません`));
+    if (!task) return Promise.reject(new Error(`タスク ${taskId} がありません`));
+    return ports.diff.file(task, file, { context: opts?.context_lines ?? 3, ignoreWhitespace: opts?.ignore_whitespace ?? false });
   }
 
   // file.open（既定の開く先が Diff タブ）: そのファイルの差分の位置へ動かす
@@ -59,7 +60,7 @@
     {/if}
     {#key round}
       {#each files as f (f.path)}
-        <FileDiffView file={f} load={() => load(f)} split={opts?.style === 'split'} wrap={opts?.wrap ?? false} />
+        <FileDiffView {taskId} file={f} load={() => load(f)} split={opts?.style === 'split'} wrap={opts?.wrap ?? false} external={opts?.external_tool ?? null} />
       {/each}
     {/key}
   {/if}

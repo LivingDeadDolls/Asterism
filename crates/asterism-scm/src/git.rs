@@ -43,6 +43,15 @@ pub struct Commit {
     pub subject: String,
 }
 
+/// 差分の出し方（設定 `diff.context_lines`・`diff.ignore_whitespace`）。
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct DiffOptions {
+    /// 変更の前後に出す行数（None なら git の既定）
+    pub context: Option<u32>,
+    /// 空白だけの違いを無視する（`git diff -w`）
+    pub ignore_whitespace: bool,
+}
+
 /// git を呼ぶ口。どの操作も、`dir` が git の作業ツリーの一番上でなければ失敗する
 /// （git は親フォルダへ遡るので、別のリポジトリを読み書きしないように）。
 pub trait ScmGit: Send + Sync {
@@ -55,7 +64,14 @@ pub trait ScmGit: Send + Sync {
     /// まだ git に追加していないファイル（.gitignore のものは除く）
     fn untracked(&self, dir: &Path) -> Result<Vec<String>, String>;
     /// 1 ファイルの差分（unified diff の生のテキスト）。`untracked` なら空のファイルとの差
-    fn file_diff(&self, dir: &Path, from: &str, file: &str, untracked: bool) -> Result<String, String>;
+    fn file_diff(
+        &self,
+        dir: &Path,
+        from: &str,
+        file: &str,
+        untracked: bool,
+        opts: &DiffOptions,
+    ) -> Result<String, String>;
     /// `git status --porcelain=v1 -z`
     fn status(&self, dir: &Path) -> Result<Vec<u8>, String>;
     /// `from..HEAD` のコミット（新しい順）。`from` が None なら HEAD までの全部（コミットが無ければ空）

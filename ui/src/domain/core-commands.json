@@ -384,6 +384,21 @@
           "type": "boolean",
           "description": "まだ git に追加していないファイル（空のファイルとの差を出す）",
           "default": false
+        },
+        "context": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0,
+          "description": "変更の前後に出す行数（設定 `diff.context_lines`）",
+          "default": null
+        },
+        "ignoreWhitespace": {
+          "type": "boolean",
+          "description": "空白だけの違いを無視する（設定 `diff.ignore_whitespace`）",
+          "default": false
         }
       },
       "required": [

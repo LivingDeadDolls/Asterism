@@ -2,16 +2,26 @@
   import { onMount } from 'svelte';
   import { useApp } from '../../app/context';
   import { countChanges, type ChangedFile, type DiffLine, type FileDiff } from '../../domain/diff';
+  import { externalDiffCommand } from '../../domain/external-diff';
 
   // shortcut: 自前の簡易描画。シンタックスハイライトが要るときに @pierre/diffs へ差し替える
-  /** 中身（`load`）は、このファイルが画面に入ったときに初めて読む（表示しているファイルの分だけ計算する。DESIGN §7） */
-  let { file, load, split, wrap }: { file: ChangedFile; load: () => Promise<FileDiff>; split: boolean; wrap: boolean } = $props();
+  /** 中身（`load`）は、このファイルが画面に入ったときに初めて読む（表示しているファイルの分だけ計算する。DESIGN §7）。external は設定 `diff.external_tool`（あれば、ターミナルのタブで開くボタンを出す） */
+  let {
+    taskId,
+    file,
+    load,
+    split,
+    wrap,
+    external,
+  }: { taskId: string; file: ChangedFile; load: () => Promise<FileDiff>; split: boolean; wrap: boolean; external: string | null } = $props();
 
   let diff = $state<FileDiff | null>(null);
   let error = $state<string | null>(null);
   let el: HTMLElement;
   const c = $derived(diff ? countChanges(diff) : null);
-  const { commands } = useApp();
+  const { commands, ui } = useApp();
+  // 外部の diff ツールは、そのタスクのターミナル（作業フォルダはワークツリー）で動かす
+  const openExternal = (tool: string) => (ui.pendingTerminal = { taskId, command: externalDiffCommand(tool, file, diff?.from ?? null) });
   const tone = (t: DiffLine['type']) => (t === 'add' ? 'bg-ok/10 text-ok' : t === 'del' ? 'bg-err/10 text-err' : '');
   const sign = (t: DiffLine['type']) => (t === 'add' ? '+' : t === 'del' ? '-' : ' ');
   const KIND_LABEL: Record<ChangedFile['kind'], string> = { M: '変更', A: '追加', D: '削除', R: '名前の変更', '?': '未追加' };
@@ -36,6 +46,7 @@
       {#if file.oldPath}<span class="text-muted">{file.oldPath} → </span>{/if}{file.path}
     </button>
     <span class="text-muted">{KIND_LABEL[file.kind]}</span>
+    {#if external && diff}<button class="text-muted hover:underline" title="設定 diff.external_tool をターミナルで開く" onclick={() => openExternal(external)}>外部ツール</button>{/if}
     {#if c}<span class="text-ok">+{c.add}</span><span class="text-err">−{c.del}</span>{/if}
   </header>
   {#if error}

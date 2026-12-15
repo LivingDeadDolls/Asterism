@@ -152,3 +152,18 @@ fn a_folder_that_is_not_the_top_of_a_repository_is_refused() {
     let err = run(&git(), "scm.changes", json!({ "path": sub.to_str().unwrap() })).unwrap_err();
     assert!(err.message.contains("一番上"), "{}", err.message);
 }
+
+#[test]
+fn diff_follows_the_context_and_whitespace_settings() {
+    let t = tempfile::tempdir().unwrap();
+    let (_, wt) = repo_and_worktree(t.path());
+    fs::write(wt.join("a.txt"), "one\ntwo  \nthree \n").unwrap();
+    let path = wt.to_str().unwrap();
+    let d = scm("scm.diff", json!({ "path": path, "file": "a.txt", "context": 0 }));
+    let kinds: Vec<&str> =
+        d["hunks"][0]["lines"].as_array().unwrap().iter().map(|l| l["type"].as_str().unwrap()).collect();
+    assert_eq!(kinds, ["del", "add"], "前後の行を出さない");
+    let w = scm("scm.diff", json!({ "path": path, "file": "a.txt", "ignoreWhitespace": true }));
+    assert_eq!(w["hunks"], json!([]), "空白だけの違いは出さない");
+    assert!(w["from"].is_string());
+}

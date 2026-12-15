@@ -14,7 +14,15 @@ export interface FileDiff {
   path: string;
   /** バイナリのファイル（行の差分は無い） */
   binary?: boolean;
+  /** 比べた先のコミット（外部の diff ツールでベースの側を出すのに使う）。コミットの無いブランチ・偽の差分は無い */
+  from?: string | null;
   hunks: Hunk[];
+}
+
+/** 差分の出し方（設定 `diff.context_lines`・`diff.ignore_whitespace`）。 */
+export interface DiffOptions {
+  context: number;
+  ignoreWhitespace: boolean;
 }
 
 /** ベースからの変更があるファイル（差分の中身は、表示するときに 1 ファイルずつ読む。DESIGN §7）。 */

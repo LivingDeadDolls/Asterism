@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use asterism_scm::git::{Commit, ScmGit};
+use asterism_scm::git::{Commit, DiffOptions, ScmGit};
 
 use crate::cli::GitCli;
 
@@ -39,13 +39,28 @@ impl ScmGit for GitCli {
         Ok(out.split(|b| *b == 0).filter(|f| !f.is_empty()).map(|f| String::from_utf8_lossy(f).into_owned()).collect())
     }
 
-    fn file_diff(&self, dir: &Path, from: &str, file: &str, untracked: bool) -> Result<String, String> {
+    fn file_diff(
+        &self,
+        dir: &Path,
+        from: &str,
+        file: &str,
+        untracked: bool,
+        opts: &DiffOptions,
+    ) -> Result<String, String> {
         let dir = self.check_top(dir)?;
+        let context = opts.context.map(|n| format!("-U{n}"));
+        let mut args = vec!["diff"];
+        args.extend(context.as_deref());
+        if opts.ignore_whitespace {
+            args.push("-w");
+        }
         let out = if untracked {
             // 空のファイルとの差（差があると 1 で終わる）。インデックスには足さない
-            self.run_bytes(&dir, &["diff", "--no-index", "--", "/dev/null", file], &[0, 1])?
+            args.extend(["--no-index", "--", "/dev/null", file]);
+            self.run_bytes(&dir, &args, &[0, 1])?
         } else {
-            self.run_bytes(&dir, &["diff", "-M", from, "--", file], &[0])?
+            args.extend(["-M", from, "--", file]);
+            self.run_bytes(&dir, &args, &[0])?
         };
         Ok(String::from_utf8_lossy(&out).into_owned())
     }

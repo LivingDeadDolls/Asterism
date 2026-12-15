@@ -30,12 +30,12 @@ test('ワークツリーを持つタスクは、記録の分岐元と比べる�
   await d.files(task);
   await fake.run('worktree.attach', { task: 'web/fix', repoRoot: '/repos/web', path: '/ah/worktrees/web/fix', branch: 'asterism/fix', base: 'abc123' });
   await d.files(task);
-  await d.file(task, { path: 'new.ts', kind: '?' });
+  await d.file(task, { path: 'new.ts', kind: '?' }, { context: 5, ignoreWhitespace: true });
   await new CoreScmAdapter(core, w, new FakeScmAdapter()).status(task);
   assert.deepEqual(seen, [
     ['scm.changes', { path: '/ah/worktrees/web/fix' }],
     ['scm.changes', { path: '/ah/worktrees/web/fix', base: 'abc123' }],
-    ['scm.diff', { path: '/ah/worktrees/web/fix', file: 'new.ts', untracked: true, base: 'abc123' }],
+    ['scm.diff', { path: '/ah/worktrees/web/fix', file: 'new.ts', untracked: true, context: 5, ignoreWhitespace: true, base: 'abc123' }],
     ['scm.status', { path: '/ah/worktrees/web/fix', base: 'abc123' }],
   ]);
 });

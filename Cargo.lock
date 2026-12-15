@@ -147,6 +147,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "asterism-adapter-hooks"
+version = "0.1.0"
+dependencies = [
+ "asterism-config",
+ "tempfile",
+]
+
+[[package]]
 name = "asterism-adapter-pty"
 version = "0.1.0"
 dependencies = [
@@ -183,6 +191,7 @@ name = "asterism-ade"
 version = "0.1.0"
 dependencies = [
  "asterism-adapter-config-fs",
+ "asterism-adapter-hooks",
  "asterism-adapter-repo-fs",
  "asterism-approval",
  "asterism-config",

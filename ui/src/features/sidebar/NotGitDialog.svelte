@@ -1,37 +1,57 @@
 <script lang="ts">
   import { onMount } from 'svelte';
 
-  /** 追加しようとしたフォルダが git で管理されていないときの確認。そのまま追加するか、やめるかを選ぶ */
-  let { root, onAdd, onClose }: { root: string; onAdd: () => void; onClose: () => void } = $props();
+  /**
+   * 追加しようとしたフォルダが git で管理されていないときの確認。
+   * この PC に git があれば、git init してから追加することもできる。
+   */
+  let { root, gitAvailable, onAdd, onClose }: { root: string; gitAvailable: boolean; onAdd: (initGit: boolean) => Promise<void>; onClose: () => void } =
+    $props();
 
   let dialog: HTMLDialogElement;
+  let busy = $state(false);
+  let error = $state<string | null>(null);
   onMount(() => dialog.showModal());
+
+  async function add(initGit: boolean) {
+    busy = true;
+    error = null;
+    try {
+      await onAdd(initGit);
+      dialog.close();
+    } catch (e) {
+      error = String(e);
+    } finally {
+      busy = false;
+    }
+  }
 </script>
 
 <dialog
   bind:this={dialog}
   onclose={onClose}
-  onclick={(e) => e.target === dialog && dialog.close()}
+  onclick={(e) => e.target === dialog && !busy && dialog.close()}
   aria-labelledby="not-git-title"
   aria-describedby="not-git-desc"
-  class="m-auto w-[min(440px,92vw)] rounded-xl border border-line bg-panel p-0 text-fg shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm"
+  class="m-auto w-[min(460px,92vw)] rounded-xl border border-line bg-panel p-0 text-fg shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm"
 >
   <div class="flex flex-col gap-3 p-5 text-xs">
     <h2 id="not-git-title" class="text-sm font-semibold">git で管理されていないフォルダです</h2>
-    <p id="not-git-desc" class="leading-relaxed">このフォルダは git で管理されていません。ブランチとワークツリーは使えません。</p>
+    <div id="not-git-desc" class="flex flex-col gap-2 leading-relaxed">
+      <p>このフォルダは git で管理されていません。このままではブランチとワークツリーは使えません。</p>
+      {#if gitAvailable}
+        <p>「git で管理を始める」を選ぶと、このフォルダで <code class="font-mono">git init</code> してから追加します。ワークツリーを作るには、そのあと最初のコミットが必要です。</p>
+      {/if}
+    </div>
     <code class="rounded-md border border-line bg-bg px-2.5 py-1.5 font-mono break-all text-muted">{root}</code>
+    {#if error}<p class="text-err" role="alert">{error}</p>{/if}
     <div class="flex justify-end gap-2 pt-1">
       <!-- svelte-ignore a11y_autofocus -->
-      <button class="rounded-md border border-line px-3 py-1.5" onclick={() => dialog.close()} autofocus>やめる</button>
-      <button
-        class="rounded-md bg-accent px-3 py-1.5 font-semibold text-bg"
-        onclick={() => {
-          onAdd();
-          dialog.close();
-        }}
-      >
-        そのまま追加する
-      </button>
+      <button class="rounded-md border border-line px-3 py-1.5" onclick={() => dialog.close()} disabled={busy} autofocus>やめる</button>
+      <button class="rounded-md border border-line px-3 py-1.5 hover:bg-raised" onclick={() => add(false)} disabled={busy}>git なしで追加</button>
+      {#if gitAvailable}
+        <button class="rounded-md bg-accent px-3 py-1.5 font-semibold text-bg disabled:opacity-50" onclick={() => add(true)} disabled={busy}>git で管理を始める</button>
+      {/if}
     </div>
   </div>
 </dialog>

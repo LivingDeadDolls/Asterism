@@ -21,7 +21,21 @@ export class TaskStore {
     [this.repos, this.list] = await Promise.all([this.projects.list(), this.port.list()]);
     this.activeId ??= this.list[0]?.id ?? null;
     // git かどうかは毎回フォルダを見て決める（あとから git init / 削除されることがあるため）
-    await Promise.all(this.repos.map(async (r) => (r.git = await this.checkGit(r.root))));
+    await Promise.all([
+      ...this.repos.map(async (r) => (r.git = await this.checkGit(r.root))),
+      this.git.available().then((ok) => (this.gitAvailable = ok)),
+    ]);
+  }
+
+  /** この PC で git が使えるか（git init を勧めてよいか）。 */
+  gitAvailable = $state(false);
+
+  /** プロジェクトのフォルダで git init し、git の印を外す。 */
+  async initGit(repo: RepoRef) {
+    if (!repo.root) return;
+    await this.git.init(repo.root);
+    const target = this.repos.find((r) => r.name === repo.name);
+    if (target) target.git = await this.checkGit(repo.root);
   }
 
   /** フォルダが git で管理されているか（null は分からない）。 */

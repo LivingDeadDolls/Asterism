@@ -82,5 +82,13 @@
 </nav>
 {#if notGitRoot}
   {@const root = notGitRoot}
-  <NotGitDialog {root} onAdd={() => void tasks.addRepo(root, false)} onClose={() => (notGitRoot = null)} />
+  <NotGitDialog
+    {root}
+    gitAvailable={tasks.gitAvailable}
+    onAdd={async (initGit) => {
+      const repo = await tasks.addRepo(root, false);
+      if (initGit) await tasks.initGit(repo);
+    }}
+    onClose={() => (notGitRoot = null)}
+  />
 {/if}

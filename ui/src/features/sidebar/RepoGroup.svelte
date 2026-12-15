@@ -38,6 +38,10 @@
   const menu: MenuItem[] = $derived([
     { label: open ? 'タスク一覧を閉じる' : 'タスク一覧を開く', run: () => (open = !open) },
     { label: 'プロジェクトの設定ファイルを開く', run: () => void ports.config.open('repo', { repoRoot: repo.root, repoName: repo.name }), disabled: !repo.root },
+    // git なしのプロジェクトでも、この PC に git があれば後から git init できる
+    ...(repo.git === false && tasks.gitAvailable
+      ? [{ label: 'git で管理を始める（git init）', icon: 'git', run: () => void tasks.initGit(repo) } satisfies MenuItem]
+      : []),
     'separator',
     { label: '削除...', icon: 'trash', run: () => (removing = true) },
   ]);
@@ -74,7 +78,7 @@
     <span class="truncate">{repo.name}</span>
     <!-- git ではないプロジェクトにだけ出す（git のプロジェクトと、分からないときは何も出さない） -->
     {#if repo.git === false}
-      <span class="shrink-0 rounded border border-line px-1 text-[9px] font-normal text-muted" title="git で管理されていません。ブランチとワークツリーは使えません">git なし</span>
+      <span class="shrink-0 rounded border border-line px-1 text-[9px] font-normal text-muted" title="git で管理されていません。ブランチとワークツリーは使えません（⋯ から git で管理を始められます）">git なし</span>
     {/if}
     <span class="text-muted transition-transform {open ? 'rotate-90' : ''}" aria-hidden="true"><Icon name="chevron-right" size={12} /></span>
   </button>

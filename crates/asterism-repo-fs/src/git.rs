@@ -11,6 +11,32 @@ pub fn is_git_work_tree(root: &Path) -> bool {
         .is_ok_and(|out| out.status.success() && out.stdout.starts_with(b"true"))
 }
 
+/// この PC で git コマンドが使えるか。
+pub fn git_available() -> bool {
+    Command::new("git").arg("--version").output().is_ok_and(|out| out.status.success())
+}
+
+/// フォルダで `git init` する（すでに git なら何もしない）。コミットはしない。
+pub fn init_repo(root: &Path) -> Result<(), String> {
+    if !root.is_absolute() || !root.is_dir() {
+        return Err("フォルダが見つかりません".into());
+    }
+    if is_git_work_tree(root) {
+        return Ok(());
+    }
+    let out = Command::new("git")
+        .arg("init")
+        .arg("-q")
+        .arg(root)
+        .output()
+        .map_err(|e| format!("git を起動できません: {e}"))?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        Err(format!("git init に失敗しました: {}", String::from_utf8_lossy(&out.stderr).trim()))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::process::Command;
@@ -33,5 +59,20 @@ mod tests {
         }
         assert!(is_git_work_tree(&repo));
         assert!(is_git_work_tree(&repo.join("sub")), "リポジトリの下のフォルダも git");
+    }
+
+    #[test]
+    fn init_turns_a_plain_folder_into_git() {
+        if !super::git_available() {
+            return; // git が入っていない環境では確かめられない
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let plain = dir.path().join("plain");
+        std::fs::create_dir(&plain).unwrap();
+        super::init_repo(&plain).unwrap();
+        assert!(is_git_work_tree(&plain));
+        super::init_repo(&plain).unwrap(); // 2 回目は何もしない
+        assert!(super::init_repo(&dir.path().join("missing")).is_err());
+        assert!(super::init_repo(std::path::Path::new("relative")).is_err());
     }
 }

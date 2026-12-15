@@ -148,7 +148,7 @@
             oninput={(e) => { worktreeInput = e.currentTarget.value; edited.worktree = true; }} />
         </label>
       </div>
-      {#if noGit}<p id="no-git-note" class="text-[11px] text-muted">このプロジェクトは git で管理されていないため、ブランチとワークツリーは使えません。</p>{/if}
+      {#if noGit}<p id="no-git-note" class="text-[11px] text-muted">このプロジェクトは git で管理されていないため、ブランチとワークツリーは使えません。{tasks.gitAvailable ? "サイドバーのプロジェクトの ⋯ から git で管理を始められます。" : ""}</p>{/if}
     </div>
 
     <label class="flex flex-col gap-1">

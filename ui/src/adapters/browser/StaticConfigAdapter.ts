@@ -1,6 +1,6 @@
 import defaults from '../../domain/config/defaults.json';
 import schema from '../../domain/config/schema.json';
-import type { ConfigSnapshot, ResolvedConfig } from '../../domain/config/snapshot';
+import type { ConfigSnapshot, ProfileInfo, ResolvedConfig } from '../../domain/config/snapshot';
 import type { ConfigPort } from '../../ports/ConfigPort';
 
 /** ブラウザで開いたとき用。既定値を読むだけで保存はできない。 */
@@ -26,6 +26,22 @@ export class StaticConfigAdapter implements ConfigPort {
 
   async open(): Promise<string | null> {
     return null;
+  }
+
+  async profiles(): Promise<ProfileInfo> {
+    return { names: ['default'], current: 'default', active: 'default', repo: null };
+  }
+
+  async useProfile(): Promise<void> {
+    throw new Error('ブラウザ版では設定プロファイルを切り替えられません');
+  }
+
+  async bindProfile(): Promise<void> {
+    throw new Error('ブラウザ版では設定プロファイルを結び付けられません');
+  }
+
+  async exportProfile(): Promise<string> {
+    return '';
   }
 
   onChange(): () => void {

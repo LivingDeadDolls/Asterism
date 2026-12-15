@@ -10,9 +10,22 @@ pub struct Scope {
     pub task: Option<String>,
     /// エージェント別の上書き（`agents.profiles.<名前>.overrides`）を重ねるエージェント
     pub agent: Option<String>,
+    /// 使う設定プロファイル（省略すると profiles.toml の選択）
+    pub profile: Option<String>,
 }
 
-/// コマンド行を読んだ結果。
+/// `config profile` のサブコマンド。
+#[derive(Debug, Clone, PartialEq)]
+pub enum ProfileCmd {
+    /// 一覧（今のものに *）
+    List,
+    /// 今のプロファイルを変える
+    Use(String),
+    /// そのプロファイルのファイル（TOML）を標準出力に出す
+    Export(String),
+    /// `--repo` のリポジトリに結び付ける（None で外す）
+    Bind(Option<String>),
+}
 #[derive(Debug, Clone, PartialEq)]
 pub enum Cli {
     Help,
@@ -42,6 +55,10 @@ pub enum Cli {
         scope: Scope,
     },
     ConfigSchema,
+    ConfigProfile {
+        cmd: ProfileCmd,
+        scope: Scope,
+    },
 }
 
 /// 使い方の誤り（終了コード 2）。
@@ -120,6 +137,7 @@ fn parse_config(rest: &[String]) -> Result<Cli, UsageError> {
             "--repo" => scope.repo = Some(PathBuf::from(value("--repo")?)),
             "--task" => scope.task = Some(value("--task")?),
             "--agent" => scope.agent = Some(value("--agent")?),
+            "--profile" => scope.profile = Some(value("--profile")?),
             "--layer" => {
                 layer = match value("--layer")?.as_str() {
                     "global" => Layer::Global,
@@ -144,6 +162,24 @@ fn parse_config(rest: &[String]) -> Result<Cli, UsageError> {
         ("set", [key], true) => Ok(Cli::ConfigSet { key: key.clone(), value: None, layer, scope }),
         ("validate", [], false) => Ok(Cli::ConfigValidate { scope }),
         ("schema", [], false) => Ok(Cli::ConfigSchema),
+        ("profile", rest, unset) => {
+            let cmd =
+                match (rest.iter().map(String::as_str).collect::<Vec<_>>().as_slice(), unset) {
+                    ([] | ["list"], false) => ProfileCmd::List,
+                    (["use", name], false) => ProfileCmd::Use(name.to_string()),
+                    (["export", name], false) => ProfileCmd::Export(name.to_string()),
+                    (["bind", name], false) => ProfileCmd::Bind(Some(name.to_string())),
+                    (["bind"], true) => ProfileCmd::Bind(None),
+                    _ => return Err(UsageError(
+                        "config profile は list / use <名前> / export <名前> / bind <名前>|--unset --repo <パス> です"
+                            .into(),
+                    )),
+                };
+            if matches!(cmd, ProfileCmd::Bind(_)) && scope.repo.is_none() {
+                return Err(UsageError("config profile bind には --repo が要ります".into()));
+            }
+            Ok(Cli::ConfigProfile { cmd, scope })
+        }
         ("get" | "set" | "validate" | "schema", ..) => {
             Err(UsageError(format!("config {sub} の引数が違います（asterism help）")))
         }
@@ -185,7 +221,7 @@ mod tests {
                 key: "terminal.font_size".into(),
                 value: Some(json!(14)),
                 layer: Layer::Repo,
-                scope: Scope { repo: Some("/r".into()), task: None, agent: None },
+                scope: Scope { repo: Some("/r".into()), task: None, agent: None, profile: None },
             }
         );
         assert_eq!(

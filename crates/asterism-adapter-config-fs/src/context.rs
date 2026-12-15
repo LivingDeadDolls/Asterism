@@ -12,4 +12,7 @@ pub struct ConfigContext {
     /// 開いているタスクのエージェント。あれば `agents.profiles.<名前>.overrides` を重ねる
     #[serde(default)]
     pub agent: Option<String>,
+    /// 使う設定プロファイル（CLI の --profile）。省略すると profiles.toml の選択
+    #[serde(default)]
+    pub profile: Option<String>,
 }

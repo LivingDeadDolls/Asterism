@@ -166,13 +166,20 @@
   - 事実: `appearance.colors` の説明の例（`--background`）は、画面が使っていない名前だった（画面の変数は `--a-bg`・`--a-panel` など）。説明を実在する名前と一覧に直した。
   - 別の案: テーマを設定ファイルの中に書く（`[appearance.themes.<名前>]`）／VS Code の JSON テーマを読む。
 
+- **K47. 設定プロファイルは、グローバル階層のファイルの差し替えにした。** 既定（`default`）は `config.toml`、ほかは `<ASTERISM_HOME>/profiles/<名前>.toml`。階層は 4 つのまま（変えるのは「グローバル階層のファイルはどれか」の 1 か所）。プロファイルを作るのは、`profiles/` にファイルを置くこと（画面と CLI には「作る」操作を作っていない）。
+  - どれを使うかは `<ASTERISM_HOME>/profiles.toml`（`active` と、リポジトリのルートの絶対パスごとの `[repos]`）に書き、adapter-config-fs が読む。強い順に「CLI の `--profile` → リポジトリの結び付け → `active` → default」。ファイルの無いプロファイルは default に戻す。
+  - 理由（advisor の制約）: CLI がアプリなしで同じ結果を出すため、DB（SQLite）ではなくファイルにした。リポジトリへの結び付けは `.asterism.toml` に書かない（共有するファイルが個人の選択を決めてしまい、リポジトリ階層がグローバル階層を選ぶ循環にもなる）。
+  - `profiles.toml` と `profiles/` は監視しているので、切り替えると全ウィンドウが設定を読み直す（作り。アプリでは確かめていない）。
+  - 画面では「設定プロファイル」と呼ぶ（`agents.profiles`・`terminal.profiles` と紛れるため）。コマンドは `configProfile.use`・`configProfile.bindRepo`・`configProfile.export`（TOML をクリップボードへ）。設定画面の見出しに切り替えの欄（プロファイルが 2 つ以上のとき）と、グローバル階層の名前に今のプロファイル。CLI は `asterism config profile list|use|export|bind` と `--profile`。
+  - 別の案: プロファイルをグローバルの上に重ねる 5 つ目の階層にする／今のプロファイルを DB（状態）に置く／VS Code のように拡張・キー割り当て・UI 状態までまとめて切り替える。
+
 ## 朝に直してほしい文書の箇所
 
 - DESIGN.md §5「実装は `asterism-domain/src/approval/evaluate.rs` の純粋関数」→ 今は `crates/asterism-approval/src/evaluate.rs`。DESIGN の文面は決定を含むので書き換えていない。
 - PLAN.md §1 の表の「Asterism の今」の列が古い: キー割り当て（`args` と 2 段のキーは入った。`task.focus.1`〜`9` は `task.focus` + `{ index }` になった）、`when` 式（VS Code と同じ演算子になった）、コマンドパレット（入った）、CLI（`asterism` が入った）。
 - DESIGN.md §8「モック（現状）」: タスクの並び順と対応済みは core（Rust）が持つようになった。CLI の口がある。
 - DESIGN.md §3.1 の図の `asterism-adapter-config-fs` などの名前は合っている。`asterism-boundaries`（依存の表の検査）は図にない。
-- DESIGN.md §6 の表に無い、P2 で足した設定のキー: `layout.menus`（`tab_new`・`task_context`・`project_context`）、`layout.sidebar`（`width`・`done_collapsed`）、`layout.right_panel.views`、`appearance.task_card_meta`、`terminal.tab_title`、`terminal.commands`（ユーザーコマンド）、`agents.profiles.<名前>.overrides`（エージェント別の上書き）、`appearance.color_theme`・`theme_overrides`・`file_icons`（テーマ）。DESIGN §6 の表の「テーマ」の行（`custom_css` はスキーマのみ）も古い。PLAN §3 の表の「設定にする」の列にキーの名前を足すとよい。
+- DESIGN.md §6 の表に無い、P2 で足した設定のキー: `layout.menus`（`tab_new`・`task_context`・`project_context`）、`layout.sidebar`（`width`・`done_collapsed`）、`layout.right_panel.views`、`appearance.task_card_meta`、`terminal.tab_title`、`terminal.commands`（ユーザーコマンド）、`agents.profiles.<名前>.overrides`（エージェント別の上書き）、`appearance.color_theme`・`theme_overrides`・`file_icons`（テーマ）。DESIGN §6 の表の「テーマ」の行（`custom_css` はスキーマのみ）も古い。DESIGN §4 の階層の表に、グローバル階層のファイルが設定プロファイルで `profiles/<名前>.toml` に替わることと、`profiles.toml`・`themes/` を足すとよい。PLAN §3 の表の「設定にする」の列にキーの名前を足すとよい。
 
 ## 段ごとの記録
 
@@ -403,6 +410,12 @@ P0 の境界（f814fe1 と cbfa994）の後に積んだもの。P1 だけを捨�
   - ブラウザで確かめた: ブラウザ版の見本のテーマ（`sample-dusk`、`mode = "dark"`）を選んだ設定（`appearance.theme = "light"`、`theme_overrides` で `--a-panel` を赤）で開くと、`data-theme` が `dark`、画面の背景が `rgb(27, 22, 38)`（テーマの `--a-bg`）、パネルが赤になった（スクリーンショットで目でも確かめた）。パレットの「配色テーマを選ぶ」に「見本: 夕暮れ」「組み込みの配色」が出て、後者を選ぶと `appearance.color_theme` に null を書いた。`file_icons` を `monochrome` にするとエクスプローラーのアイコンの線が全部文字の色（1 色）に、`none` で 15 個とも消えた。`custom_css = "user.css"` で、読んだ CSS が `<style id="asterism-custom-css">` として入り、サイドバーの境目が 7px になった。
   - 確かめていないこと: アプリでの `themes/` の読み込みと、ファイルを書き換えたときの読み直し（画面がロック中。読み込みは Rust のテスト、監視はフォルダを足しただけ）。
 
+- **P2-8**: 設定プロファイル（K47）。
+  - テスト: Rust（選ぶ順「指定 → リポジトリ → active → default」、名前に使えない文字のファイルは一覧に出さない、無いプロファイルは選べない、消したプロファイルは default に戻る、グローバル階層のファイルがプロファイルのファイルになる）。
+  - CLI で確かめた（`ASTERISM_HOME=target/p2p`、`config.toml` は `font_size = 12`、`profiles/work.toml` は 18）: `config profile list` が `* default` と `work` を出した。`config get terminal.font_size` は 12、`config profile use nope` は「プロファイル nope はありません」で終了コード 1、`use work` の後は 18、`--profile default` を付けると 12。`config set terminal.scrollback 777` は `profiles/work.toml` に書いた（`config.toml` には書かない）。`config profile bind default --repo target/p2p-repo` の後、`--repo target/p2p-repo` を付けた `get` は 12、`list --repo` の `*` は default。`export work` は work のファイル（コメントつき）をそのまま出した。`bind --unset` で外れ、`bind work`（`--repo` なし）は使い方の誤りで終了コード 2。
+  - ブラウザで確かめた（設定の adapter を、プロファイル work で `--a-bg` と `layout.sidebar.width = 333` を返す偽物に差し替え）: パレットに「設定プロファイルを切り替える: default／work」が出て、work を選ぶと再起動なしで背景が `rgb(9, 8, 7)`、サイドバーが 333px になった。設定画面のグローバル階層の名前が「グローバル（設定プロファイル: work）」、見出しの切り替え欄が work。欄で default に戻すと背景と幅が元に戻った。「開いているリポジトリに設定プロファイルを結び付ける」は開いているタスクのリポジトリ（web-app）で adapter を呼び、「設定プロファイルを TOML でコピー: work」でクリップボードに work の TOML が入った。
+  - 確かめていないこと: アプリで切り替えたときに別のウィンドウも読み直すこと（画面がロック中）。
+
 ## 朝の報告
 
 ### まず知ってほしいこと
@@ -521,6 +534,7 @@ P0 の境界（f814fe1 と cbfa994）の後に積んだもの。P1 だけを捨�
 - **K44**（P2）ユーザーコマンドは `terminal.commands.<名前>` に書き、画面のコマンド `user.<名前>`（新しいターミナルのタブで流す）。
 - **K45**（P2）エージェント別の上書きは `agents.profiles.<名前>.overrides`。4 階層の後ろに同じ順で重ねる（どの階層の上書きも普通の値より強い）。
 - **K46**（P2）配色テーマは `themes/<名前>.toml` を `appearance.color_theme` で選ぶ（テーマの明暗が `appearance.theme` より強い）。ファイルアイコンは組み込みの 3 つから。
+- **K47**（P2）設定プロファイルはグローバル階層のファイルの差し替え（`profiles/<名前>.toml`）。選択は `profiles.toml`（`active` とリポジトリごと）。`.asterism.toml` には書かない。
 - **K37**（P1）起動し直した会話には、偽のエージェントを「続き」として（台本を流さずに）つなぐ。
 - **K32〜K36**（P1）レイアウトは task の状態に JSON で、会話は asterism-session の追記だけの記録（承認の履歴は resolve の行）、起動し直したら当て直してエージェントは動かし直さない、ワークツリーは保存しない、会話は別ウィンドウと分け合わない。
 - **K30・K31**（P1）プロジェクトを core に持たせた（イベントは 085b7e2 で足した）。画面のコマンドを `project.addFromFolder` / `project.confirmRemove` に改名。

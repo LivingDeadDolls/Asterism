@@ -6,6 +6,7 @@ pub mod edit;
 pub mod json_to_toml;
 pub mod load;
 pub mod paths;
+pub mod profiles;
 pub mod read;
 pub mod seed;
 pub mod seen;

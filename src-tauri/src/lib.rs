@@ -27,6 +27,10 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::config_snapshot::config_snapshot,
+            commands::config_profiles::config_profiles,
+            commands::config_profile_use::config_profile_use,
+            commands::config_profile_bind::config_profile_bind,
+            commands::config_profile_export::config_profile_export,
             commands::config_schema::config_schema,
             commands::custom_css_read::custom_css_read,
             commands::themes_list::themes_list,

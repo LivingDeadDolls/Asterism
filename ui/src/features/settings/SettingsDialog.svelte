@@ -44,7 +44,7 @@
   const catSchema = $derived(root ? deref(root.properties?.[category], root) : null);
   const show = $derived(root && snap ? fieldFilter(root, category, parseSettingsQuery(query), snap.provenance) : () => true);
   const labels = $derived({
-    global: 'グローバル',
+    global: `グローバル（設定プロファイル: ${config.profiles?.current ?? 'default'}）`,
     repo: `リポジトリ（${task?.repo.name ?? '-'}）`,
     task: `タスク（${task?.slug ?? '-'}）`,
   });
@@ -98,6 +98,16 @@
           <span class="text-xs text-muted">書き込む階層</span>
           <LayerPicker bind:layer {labels} />
           <button class="rounded border border-line px-2 py-1 text-xs" onclick={openFile} {disabled}>ファイルを開く</button>
+          {#if config.profiles && config.profiles.names.length > 1}
+            <label class="flex items-center gap-1 text-xs text-muted" title="グローバル階層のファイルを切り替える（default は config.toml、ほかは profiles/<名前>.toml）。リポジトリに結び付けたものがあれば、そちらが使われる">
+              設定プロファイル
+              <select class="rounded border border-line bg-bg px-1 py-0.5 text-xs text-fg" value={config.profiles.active} {disabled}
+                onchange={(e) => void config.useProfile(e.currentTarget.value)}>
+                {#each config.profiles.names as n (n)}<option value={n}>{n}</option>{/each}
+              </select>
+              {#if config.profiles.repo}<span>（このリポジトリは {config.profiles.repo}）</span>{/if}
+            </label>
+          {/if}
           <button class="rounded border border-line px-2 py-1 text-xs" onclick={copyCategory} disabled={!snap}>TOML でコピー</button>
           <button class="rounded border px-2 py-1 text-xs {resetArmed ? 'border-err text-err' : 'border-line'}" onclick={resetCategory} {disabled}
             title="書き込む階層のファイルから、この分類の値をすべて消して下の階層に戻す">{resetArmed ? `もう一度押すと ${category}${RESET_ALSO[category] ?? ''} を消します` : 'この階層で既定に戻す'}</button>

@@ -7,6 +7,15 @@
       "additionalProperties": false,
       "description": "`task.add` の引数。",
       "properties": {
+        "meta": {
+          "additionalProperties": true,
+          "default": null,
+          "description": "画面の付帯情報（JSON のオブジェクト。エージェント・起動の条件・Issue など）。core は中身を見ずに保存して返す",
+          "type": [
+            "object",
+            "null"
+          ]
+        },
         "project": {
           "description": "プロジェクト名",
           "type": "string"

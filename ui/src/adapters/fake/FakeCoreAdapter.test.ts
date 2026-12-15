@@ -41,3 +41,14 @@ test('Rust と同じ動き: seed は何度渡しても並びと対応済みを�
   await assert.rejects(core.run('task.reopen', { task: 'p/none' }), /がない/);
   for (const bad of ['a/b', '@repo', 'API', '']) await assert.rejects(core.run('task.add', { project: 'p', title: 'x', slug: bad }), /slug/, bad);
 });
+
+test('Rust と同じ動き: task.add の meta を保存して task.list で返す（ないタスクには出さない）', async () => {
+  const core = new FakeCoreAdapter();
+  const meta = { agent: 'codex', issues: [{ number: 1 }] };
+  await core.run('task.add', { project: 'p', title: 'a', meta });
+  await core.run('task.add', { project: 'p', title: 'b' });
+  const list = (await core.run('task.list', {})) as { meta?: unknown }[];
+  assert.deepEqual(list[0].meta, meta);
+  assert.equal('meta' in list[1], false);
+  await assert.rejects(core.run('task.add', { project: 'p', title: 'c', meta: [1] }), /meta/);
+});

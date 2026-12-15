@@ -46,6 +46,16 @@ export interface Task {
   issues?: Issue[];
 }
 
+/**
+ * core に保存する画面の付帯情報（`task.add` の `meta`、`task.list` で戻る）。core は中身を見ない。
+ * 推測: worktree・session の責務の crate ができたら、launch はそちらの型に移す。
+ */
+export interface TaskMeta {
+  agent?: string;
+  launch?: TaskLaunch;
+  issues?: Issue[];
+}
+
 /** リポジトリそのものを作業場所として開くときの ID（タスクの ID と重ならない）。 */
 export const repoWorkspaceId = (repo: RepoRef) => `${repo.name}/@repo`;
 

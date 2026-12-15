@@ -6,6 +6,7 @@ use asterism_task::{
     repository::{RepositoryError, TaskRepository},
 };
 use rusqlite::{Connection, params};
+use serde_json::Value;
 
 use crate::schema::migrate;
 
@@ -34,16 +35,23 @@ impl SqliteTaskRepository {
 impl TaskRepository for SqliteTaskRepository {
     fn load(&self) -> Result<Vec<TaskView>, RepositoryError> {
         let mut stmt =
-            self.conn.prepare("SELECT id, project, title, done FROM tasks ORDER BY position").map_err(err)?;
+            self.conn.prepare("SELECT id, project, title, done, meta FROM tasks ORDER BY position").map_err(err)?;
         let rows = stmt
             .query_map([], |r| {
-                Ok(TaskView {
-                    task: TaskSummary { id: TaskId(r.get(0)?), project: r.get(1)?, title: r.get(2)? },
-                    done: r.get::<_, i64>(3)? != 0,
-                })
+                Ok((
+                    TaskSummary { id: TaskId(r.get(0)?), project: r.get(1)?, title: r.get(2)? },
+                    r.get::<_, i64>(3)? != 0,
+                    r.get::<_, Option<String>>(4)?,
+                ))
             })
             .map_err(err)?;
-        rows.collect::<Result<_, _>>().map_err(err)
+        rows.map(|row| {
+            let (task, done, meta) = row.map_err(err)?;
+            // 読めない付帯情報は、そのタスクだけ付帯情報なしで続ける（並びと対応済みは失わない）
+            let meta = meta.and_then(|m| serde_json::from_str(&m).ok()).unwrap_or(Value::Null);
+            Ok(TaskView { task, done, meta })
+        })
+        .collect()
     }
 
     /// 一覧を丸ごと書き直す（1 つのトランザクションで。途中で失敗したら前の内容のまま）。
@@ -52,11 +60,12 @@ impl TaskRepository for SqliteTaskRepository {
         tx.execute("DELETE FROM tasks", []).map_err(err)?;
         {
             let mut insert = tx
-                .prepare("INSERT INTO tasks (id, project, title, position, done) VALUES (?1, ?2, ?3, ?4, ?5)")
+                .prepare("INSERT INTO tasks (id, project, title, position, done, meta) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")
                 .map_err(err)?;
             for (i, v) in tasks.iter().enumerate() {
+                let meta = (!v.meta.is_null()).then(|| v.meta.to_string());
                 insert
-                    .execute(params![v.task.id.as_str(), v.task.project, v.task.title, i as i64, v.done as i64])
+                    .execute(params![v.task.id.as_str(), v.task.project, v.task.title, i as i64, v.done as i64, meta])
                     .map_err(err)?;
             }
         }
@@ -72,7 +81,38 @@ mod tests {
         TaskView {
             task: TaskSummary { id: TaskId(id.into()), project: "p".into(), title: format!("{id} の名前") },
             done,
+            meta: Value::Null,
         }
+    }
+
+    #[test]
+    fn meta_round_trips_as_json() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state.db");
+        let repo = SqliteTaskRepository::open(&path).unwrap();
+        let with_meta =
+            TaskView { meta: serde_json::json!({"agent": "codex", "issues": [{"number": 1}]}), ..view("p/a", false) };
+        repo.save(&[with_meta.clone(), view("p/b", true)]).unwrap();
+        assert_eq!(SqliteTaskRepository::open(&path).unwrap().load().unwrap(), vec![with_meta, view("p/b", true)]);
+    }
+
+    #[test]
+    fn a_version_1_db_is_migrated_and_keeps_its_rows() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state.db");
+        Connection::open(&path)
+            .unwrap()
+            .execute_batch(
+                "CREATE TABLE tasks (id TEXT PRIMARY KEY, project TEXT NOT NULL, title TEXT NOT NULL,
+                   position INTEGER NOT NULL, done INTEGER NOT NULL);
+                 INSERT INTO tasks VALUES ('p/b', 'p', 'p/b の名前', 0, 0), ('p/a', 'p', 'p/a の名前', 1, 1);
+                 PRAGMA user_version = 1;",
+            )
+            .unwrap();
+        let repo = SqliteTaskRepository::open(&path).unwrap();
+        assert_eq!(repo.load().unwrap(), vec![view("p/b", false), view("p/a", true)]);
+        let v: i64 = repo.conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+        assert_eq!(v, 2);
     }
 
     #[test]

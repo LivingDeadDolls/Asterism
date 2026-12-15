@@ -12,6 +12,7 @@ import type { CorePort } from '../../ports/CorePort';
 export class FakeCoreAdapter implements CorePort {
   private tasks: TaskSummary[] = [];
   private done = new Set<string>();
+  private meta = new Map<string, Record<string, unknown>>();
   private listeners = new Set<(e: CoreEvent) => void>();
 
   async commands(): Promise<CommandInfo[]> {
@@ -39,7 +40,7 @@ export class FakeCoreAdapter implements CorePort {
   private exec(id: string, a: CommandArgs, events: CoreEvent[]): unknown {
     switch (id) {
       case 'task.list':
-        return this.tasks.map((t): TaskView => ({ ...t, done: this.done.has(t.id) }));
+        return this.tasks.map((t): TaskView => ({ ...t, done: this.done.has(t.id), ...(this.meta.has(t.id) ? { meta: this.meta.get(t.id) } : {}) }));
       case 'task.seed':
         for (const t of a.tasks as TaskSummary[]) {
           if (this.tasks.some((x) => x.id === t.id)) continue;
@@ -53,7 +54,9 @@ export class FakeCoreAdapter implements CorePort {
         const project = String(a.project);
         const taken = this.tasks.filter((t) => t.id.startsWith(`${project}/`)).map((t) => t.id.slice(project.length + 1));
         const base = (a.slug as string | undefined) || slugify(String(a.title)) || 'task';
+        if (a.meta !== undefined && (typeof a.meta !== 'object' || a.meta === null || Array.isArray(a.meta))) throw new Error('meta はオブジェクトで渡す');
         const task = { id: `${project}/${uniqueSlug(base, taken)}`, project, title: String(a.title) };
+        if (a.meta) this.meta.set(task.id, a.meta as Record<string, unknown>);
         this.tasks.push(task);
         events.push({ type: 'taskAdded', task });
         return task;

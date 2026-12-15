@@ -21,6 +21,9 @@ struct AddArgs {
     /// ID の後半（英小文字・数字・`-`）。重なれば番号を付ける。省略するとタスク名から作る
     #[serde(default)]
     slug: Option<String>,
+    /// 画面の付帯情報（JSON のオブジェクト。エージェント・起動の条件・Issue など）。core は中身を見ずに保存して返す
+    #[serde(default)]
+    meta: Option<serde_json::Map<String, Value>>,
 }
 
 /// slug に使えるのは英小文字・数字・`-` だけ（`/` や `@` は ID の区切りやリポジトリの作業場所と衝突する）。
@@ -114,7 +117,8 @@ pub fn run(board: &mut TaskBoard, id: &str, args: Value) -> Result<(Value, Vec<E
                     format!("slug `{s}` には英小文字・数字・- だけを使う"),
                 ));
             }
-            let (task, e) = board.add(&a.project, &a.title, a.slug.as_deref());
+            let (task, e) =
+                board.add(&a.project, &a.title, a.slug.as_deref(), a.meta.map_or(Value::Null, Value::Object));
             Ok((json!(task), vec![e]))
         }
         "task.markDone" => {
@@ -187,6 +191,19 @@ mod tests {
         for bad in ["a/b", "@repo", "API", ""] {
             assert_eq!(add(&mut b, bad).unwrap_err().code, ErrorCode::InvalidArgs, "{bad}");
         }
+    }
+
+    #[test]
+    fn add_keeps_the_screens_meta_and_list_returns_it() {
+        let mut b = TaskBoard::default();
+        let meta = json!({"agent": "codex", "launch": {"model": "x"}, "issues": [{"number": 1}]});
+        run(&mut b, "task.add", json!({"project": "web", "title": "a", "meta": meta})).unwrap();
+        run(&mut b, "task.add", json!({"project": "web", "title": "b"})).unwrap();
+        let (list, _) = run(&mut b, "task.list", json!({})).unwrap();
+        assert_eq!(list[0]["meta"], meta);
+        assert!(list[1].get("meta").is_none(), "付帯情報のないタスクには meta を出さない");
+        let err = run(&mut b, "task.add", json!({"project": "web", "title": "c", "meta": [1]})).unwrap_err();
+        assert_eq!(err.code, ErrorCode::InvalidArgs, "meta はオブジェクトだけ");
     }
 
     #[test]

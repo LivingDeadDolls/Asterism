@@ -8,6 +8,7 @@ version.workspace = true
 asterism-kernel.workspace = true
 asterism-task.workspace = true
 rusqlite = "0.44.0"
+serde_json.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

@@ -5,9 +5,10 @@ export interface TaskSummary {
   title: string;
 }
 
-/** `task.list` の 1 件。 */
+/** `task.list` の 1 件。`meta` は画面の付帯情報（core は中身を見ずに保存して返す）。 */
 export interface TaskView extends TaskSummary {
   done: boolean;
+  meta?: Record<string, unknown>;
 }
 
 export type Cleanup = 'none' | 'worktree' | 'worktreeAndBranch';

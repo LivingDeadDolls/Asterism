@@ -15,6 +15,10 @@ test('Rust が書き出した core のコマンドを、偽の core がすべて
     'task.move': { task: 'p/a', to: 'p/b' },
     'task.seed': { tasks: [] },
     'task.list': {},
+    'project.seed': { projects: [{ name: 'p', root: '/w/p' }] },
+    'project.add': { root: '/w/q' },
+    'project.list': {},
+    'project.remove': { project: 'q' },
   };
   for (const spec of await core.commands()) {
     assert.ok(args[spec.id], `${spec.id} の試し方をこのテストに足す`);
@@ -51,4 +55,18 @@ test('Rust と同じ動き: task.add の meta を保存して task.list で返�
   assert.deepEqual(list[0].meta, meta);
   assert.equal('meta' in list[1], false);
   await assert.rejects(core.run('task.add', { project: 'p', title: 'c', meta: [1] }), /meta/);
+});
+
+test('Rust と同じ動き: プロジェクトの seed・add・remove（外したものは seed で戻らず、足し直すと戻る）', async () => {
+  const core = new FakeCoreAdapter();
+  const demo = { projects: [{ name: 'web-app', root: '/d/web-app' }, { name: 'cli-tool', root: '/d/cli-tool' }] };
+  await core.run('project.seed', demo);
+  assert.deepEqual(await core.run('project.add', { root: '/other/web-app/' }), { name: 'web-app-2', root: '/other/web-app/' });
+  await core.run('project.remove', { project: 'cli-tool' });
+  await core.run('project.seed', demo);
+  assert.deepEqual(((await core.run('project.list', {})) as { name: string }[]).map((p) => p.name), ['web-app', 'web-app-2']);
+  assert.deepEqual(await core.run('project.add', { root: '/d/cli-tool' }), { name: 'cli-tool', root: '/d/cli-tool' });
+  await assert.rejects(core.run('project.remove', { project: 'nope' }), /がない/);
+  await assert.rejects(core.run('project.add', { root: 'relative' }), /絶対パス/);
+  await assert.rejects(core.run('project.seed', { projects: [{ name: 'a/b', root: '/x' }] }), /使えない/);
 });

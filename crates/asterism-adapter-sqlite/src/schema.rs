@@ -1,8 +1,8 @@
 use rusqlite::Connection;
 
 /// 表の形の版（`PRAGMA user_version`）。表を変えたら上げ、`migrate` に古い版からの手順を足す。
-/// 1: tasks（id, project, title, position, done） / 2: tasks に meta（画面の付帯情報の JSON）
-pub(crate) const VERSION: i64 = 2;
+/// 1: tasks（id, project, title, position, done） / 2: tasks に meta（画面の付帯情報の JSON） / 3: projects（name, root, position, removed）
+pub(crate) const VERSION: i64 = 3;
 
 /// 表を今の版にする。知らない（新しすぎる）版の DB には触らず、誤りを返す（消したり作り直したりしない）。
 /// 各段の手順は 1 つのトランザクションで、版の書き換えも含めて当てる。
@@ -11,7 +11,7 @@ pub(crate) fn migrate(conn: &Connection) -> Result<(), String> {
     if found > VERSION {
         return Err(format!("この DB は新しい Asterism で作られています（版 {found}、この版は {VERSION} まで）"));
     }
-    let steps: [(i64, &str); 2] = [
+    let steps: [(i64, &str); 3] = [
         (
             1,
             "CREATE TABLE IF NOT EXISTS tasks (
@@ -23,6 +23,15 @@ pub(crate) fn migrate(conn: &Connection) -> Result<(), String> {
              );",
         ),
         (2, "ALTER TABLE tasks ADD COLUMN meta TEXT;"),
+        (
+            3,
+            "CREATE TABLE IF NOT EXISTS projects (
+               name     TEXT PRIMARY KEY,
+               root     TEXT NOT NULL,
+               position INTEGER NOT NULL,
+               removed  INTEGER NOT NULL
+             );",
+        ),
     ];
     for (to, sql) in steps.iter().filter(|(to, _)| *to > found) {
         conn.execute_batch(&format!("BEGIN; {sql} PRAGMA user_version = {to}; COMMIT;")).map_err(|e| e.to_string())?;

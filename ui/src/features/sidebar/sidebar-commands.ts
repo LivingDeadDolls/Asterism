@@ -21,7 +21,7 @@ export function registerSidebarCommands(app: AppContext): () => void {
 
   const offs = [
     commands.register({
-      id: 'project.add',
+      id: 'project.addFromFolder',
       title: 'プロジェクトを追加（フォルダを選ぶ）',
       when: '!taskWindow',
       run: async () => {
@@ -84,7 +84,7 @@ export function registerSidebarCommands(app: AppContext): () => void {
       },
     }),
     commands.register({
-      id: 'project.remove',
+      id: 'project.confirmRemove',
       title: 'プロジェクトを削除…',
       args: objectArgs(projectArg),
       when: '!taskWindow',

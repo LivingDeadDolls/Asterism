@@ -1,5 +1,97 @@
 [
   {
+    "id": "project.add",
+    "title": "プロジェクトを足す（フォルダを指定）",
+    "args": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`project.add` の引数。",
+      "properties": {
+        "root": {
+          "description": "プロジェクトのフォルダ（絶対パス）",
+          "type": "string"
+        }
+      },
+      "required": [
+        "root"
+      ],
+      "title": "AddArgs",
+      "type": "object"
+    },
+    "hidden": true
+  },
+  {
+    "id": "project.list",
+    "title": "プロジェクトの一覧",
+    "args": {
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "hidden": true
+  },
+  {
+    "id": "project.remove",
+    "title": "プロジェクトを一覧から外す（フォルダには触らない）",
+    "args": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`project.remove` の引数。",
+      "properties": {
+        "project": {
+          "description": "プロジェクト名",
+          "type": "string"
+        }
+      },
+      "required": [
+        "project"
+      ],
+      "title": "RemoveArgs",
+      "type": "object"
+    },
+    "hidden": true
+  },
+  {
+    "id": "project.seed",
+    "title": "プロジェクトを一覧に載せる（知らない名前だけ。外したものは戻さない）",
+    "args": {
+      "$defs": {
+        "Project": {
+          "description": "プロジェクト（リポジトリのフォルダ）。名前はタスクの ID の前半になるので、一度決めたら変えない。",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "root": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "root"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`project.seed` の引数。",
+      "properties": {
+        "projects": {
+          "items": {
+            "$ref": "#/$defs/Project"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "projects"
+      ],
+      "title": "SeedArgs",
+      "type": "object"
+    },
+    "hidden": true
+  },
+  {
     "id": "task.add",
     "title": "タスクを足す",
     "args": {

@@ -1,4 +1,5 @@
 import { AskAlwaysApprovalAdapter } from '../adapters/browser/AskAlwaysApprovalAdapter';
+import { CoreProjectAdapter } from '../adapters/core/CoreProjectAdapter';
 import { StaticConfigAdapter } from '../adapters/browser/StaticConfigAdapter';
 import { NoFolderPickerAdapter } from '../adapters/browser/NoFolderPickerAdapter';
 import { NoRepoIconAdapter } from '../adapters/browser/NoRepoIconAdapter';
@@ -38,9 +39,10 @@ import type { Ports } from '../ports';
 export function createPorts(): Ports {
   const tauri = isTauri();
   const repos = tauri ? new TauriDemoRepoAdapter() : new StaticRepoAdapter();
+  const core = tauri ? new TauriCoreAdapter() : new FakeCoreAdapter();
   return {
     config: tauri ? new TauriConfigAdapter() : new StaticConfigAdapter(),
-    core: tauri ? new TauriCoreAdapter() : new FakeCoreAdapter(),
+    core,
     approval: tauri ? new TauriApprovalAdapter() : new AskAlwaysApprovalAdapter(),
     tasks: new FakeTaskAdapter(repos),
     agent: new FakeAgentAdapter(),
@@ -54,7 +56,8 @@ export function createPorts(): Ports {
     taskInfo: new FakeTaskInfoAdapter(),
     issues: new FakeIssueAdapter(),
     folderPicker: tauri ? new TauriFolderPickerAdapter() : new NoFolderPickerAdapter(),
-    projects: new LocalStorageProjectAdapter(repos),
+    // アプリでは core に持たせる（再起動しても残る）。ブラウザは偽の core がメモリなので、今までどおり localStorage
+    projects: tauri ? new CoreProjectAdapter(core, repos, localStorage) : new LocalStorageProjectAdapter(repos),
     trash: tauri ? new TauriTrashAdapter() : new NoTrashAdapter(),
     repoGit: tauri ? new TauriRepoGitAdapter() : new UnknownRepoGitAdapter(),
     worktrees: new FakeWorktreeAdapter(),

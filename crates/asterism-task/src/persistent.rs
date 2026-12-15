@@ -5,39 +5,40 @@ use asterism_kernel::{
 use serde_json::Value;
 
 use crate::{
-    board::TaskBoard,
     commands,
     repository::{RepositoryError, TaskRepository},
+    state::State,
 };
 
-/// 保存先つきの TaskBoard。コマンドは写しに当て、保存できてから入れ替える（保存に失敗したらメモリも元のまま）。
+/// 保存先つきの状態（タスクとプロジェクト）。コマンドは写しに当て、保存できてから入れ替える（保存に失敗したらメモリも元のまま）。
 pub struct PersistentBoard {
-    board: TaskBoard,
+    state: State,
     repo: Option<Box<dyn TaskRepository>>,
 }
 
 impl PersistentBoard {
     /// 保存しない（メモリだけ）。
     pub fn in_memory() -> Self {
-        Self { board: TaskBoard::default(), repo: None }
+        Self { state: State::default(), repo: None }
     }
 
     /// 保存先から読み込んで始める。
     pub fn open(repo: Box<dyn TaskRepository>) -> Result<Self, RepositoryError> {
-        let board = TaskBoard::from_list(repo.load()?);
-        Ok(Self { board, repo: Some(repo) })
+        let state = State::from_rows(repo.load()?);
+        Ok(Self { state, repo: Some(repo) })
     }
 
-    /// コマンドを実行する。状態が変わった（イベントが出た）ときだけ保存する（起動のたびの task.seed で書かないように）。
-    // shortcut: 毎回、一覧を丸ごと書く。タスクが数千件になって遅くなったら、変わった行だけを書く
+    /// コマンドを実行する。状態が変わったときだけ保存する（起動のたびの seed で書かないように。
+    /// プロジェクトの変更はイベントを出さないので、イベントではなく前後の状態を比べる）。
+    // shortcut: 毎回、全体を丸ごと書く。タスクが数千件になって遅くなったら、変わった行だけを書く
     pub fn run(&mut self, id: &str, args: Value) -> Result<(Value, Vec<Event>), CommandError> {
-        let mut next = self.board.clone();
+        let mut next = self.state.clone();
         let (value, events) = commands::run(&mut next, id, args)?;
-        if let (false, Some(repo)) = (events.is_empty(), &self.repo) {
-            repo.save(&next.list())
-                .map_err(|e| CommandError::new(ErrorCode::Failed, format!("タスクの状態を保存できない: {e}")))?;
+        if let (true, Some(repo)) = (next != self.state, &self.repo) {
+            repo.save(&next.rows())
+                .map_err(|e| CommandError::new(ErrorCode::Failed, format!("状態を保存できない: {e}")))?;
         }
-        self.board = next;
+        self.state = next;
         Ok((value, events))
     }
 }
@@ -49,24 +50,24 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::board::TaskView;
+    use crate::state::StateRows;
 
     /// 書いたものを覚える保存先。`fail` なら保存に失敗する。
     #[derive(Clone, Default)]
     struct Memory {
-        saved: Arc<Mutex<Vec<Vec<TaskView>>>>,
+        saved: Arc<Mutex<Vec<StateRows>>>,
         fail: bool,
     }
 
     impl TaskRepository for Memory {
-        fn load(&self) -> Result<Vec<TaskView>, RepositoryError> {
+        fn load(&self) -> Result<StateRows, RepositoryError> {
             Ok(self.saved.lock().map_err(|_| RepositoryError("lock".into()))?.last().cloned().unwrap_or_default())
         }
-        fn save(&self, tasks: &[TaskView]) -> Result<(), RepositoryError> {
+        fn save(&self, state: &StateRows) -> Result<(), RepositoryError> {
             if self.fail {
                 return Err(RepositoryError("ディスクがいっぱい".into()));
             }
-            self.saved.lock().map_err(|_| RepositoryError("lock".into()))?.push(tasks.to_vec());
+            self.saved.lock().map_err(|_| RepositoryError("lock".into()))?.push(state.clone());
             Ok(())
         }
     }
@@ -94,6 +95,26 @@ mod tests {
             list,
             json!([{"id": "p/b", "project": "p", "title": "b", "done": false}, {"id": "p/a", "project": "p", "title": "a", "done": true}])
         );
+    }
+
+    #[test]
+    fn project_changes_are_saved_without_events_and_unchanged_seeds_are_not_written() {
+        let mem = Memory::default();
+        let mut b = PersistentBoard::open(Box::new(mem.clone())).unwrap();
+        let demo = json!({"projects": [{"name": "web-app", "root": "/d/web-app"}, {"name": "cli-tool", "root": "/d/cli-tool"}]});
+        b.run("project.seed", demo.clone()).unwrap();
+        let (_, events) = b.run("project.add", json!({"root": "/w/extra"})).unwrap();
+        assert!(events.is_empty(), "プロジェクトの変更はイベントを出さない");
+        b.run("project.remove", json!({"project": "cli-tool"})).unwrap();
+        let writes = mem.saved.lock().unwrap().len();
+        assert_eq!(writes, 3);
+        b.run("project.seed", demo.clone()).unwrap();
+        assert_eq!(mem.saved.lock().unwrap().len(), writes, "変わらない seed では書かない");
+
+        let mut again = PersistentBoard::open(Box::new(mem.clone())).unwrap();
+        again.run("project.seed", demo).unwrap();
+        let (list, _) = again.run("project.list", json!({})).unwrap();
+        assert_eq!(list, json!([{"name": "web-app", "root": "/d/web-app"}, {"name": "extra", "root": "/w/extra"}]));
     }
 
     #[test]

@@ -8,7 +8,7 @@ use schemars::{JsonSchema, schema_for};
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
-use crate::board::{TaskBoard, UnknownTask};
+use crate::{board::UnknownTask, project_commands, state::State};
 
 /// `task.add` の引数。
 #[derive(Deserialize, JsonSchema)]
@@ -99,10 +99,17 @@ pub fn specs() -> Vec<CommandSpec> {
             hidden: true, ..spec::<SeedArgs>("task.seed", "タスクを一覧に載せる（知らないものだけ）")
         },
     ]
+    .into_iter()
+    .chain(project_commands::specs())
+    .collect()
 }
 
-/// コマンドを実行し、結果と、配るべきイベントを返す。
-pub fn run(board: &mut TaskBoard, id: &str, args: Value) -> Result<(Value, Vec<Event>), CommandError> {
+/// コマンドを実行し、結果と、配るべきイベントを返す。`project.*` はプロジェクトの一覧へ回す。
+pub fn run(state: &mut State, id: &str, args: Value) -> Result<(Value, Vec<Event>), CommandError> {
+    if id.starts_with("project.") {
+        return project_commands::run(&mut state.projects, id, args);
+    }
+    let board = &mut state.tasks;
     let unknown = |UnknownTask(t)| CommandError::new(ErrorCode::Failed, format!("タスク `{t}` がない"));
     match id {
         "task.list" => {
@@ -143,10 +150,10 @@ pub fn run(board: &mut TaskBoard, id: &str, args: Value) -> Result<(Value, Vec<E
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Empty {}
+pub(crate) struct Empty {}
 
 /// 引数を型に読む。これが引数の検証になる（スキーマは説明として出すだけ）。null は `{}` と同じ。
-fn parse<A: DeserializeOwned>(args: Value) -> Result<A, CommandError> {
+pub(crate) fn parse<A: DeserializeOwned>(args: Value) -> Result<A, CommandError> {
     let args = if args.is_null() { json!({}) } else { args };
     serde_json::from_value(args)
         .map_err(|e| CommandError::new(ErrorCode::InvalidArgs, format!("引数が正しくない: {e}")))
@@ -158,9 +165,9 @@ mod tests {
 
     #[test]
     fn every_spec_is_runnable_and_namespaced() {
-        let mut b = TaskBoard::default();
+        let mut b = State::default();
         for s in specs() {
-            assert!(s.id.starts_with("task."), "{}", s.id);
+            assert!(s.id.starts_with("task.") || s.id.starts_with("project."), "{}", s.id);
             let err = run(&mut b, &s.id, json!({"bogus": 1})).unwrap_err();
             assert_eq!(err.code, ErrorCode::InvalidArgs, "{} は知らない引数を拒む", s.id);
         }
@@ -168,7 +175,7 @@ mod tests {
 
     #[test]
     fn mark_done_via_json() {
-        let mut b = TaskBoard::default();
+        let mut b = State::default();
         let (task, _) = run(&mut b, "task.add", json!({"project": "web", "title": "Fix login"})).unwrap();
         assert_eq!(task["id"], "web/fix-login");
         let (_, events) =
@@ -183,9 +190,8 @@ mod tests {
 
     #[test]
     fn add_takes_a_checked_slug_and_core_resolves_clashes() {
-        let mut b = TaskBoard::default();
-        let add =
-            |b: &mut TaskBoard, slug: &str| run(b, "task.add", json!({"project": "web", "title": "x", "slug": slug}));
+        let mut b = State::default();
+        let add = |b: &mut State, slug: &str| run(b, "task.add", json!({"project": "web", "title": "x", "slug": slug}));
         assert_eq!(add(&mut b, "issue-142").unwrap().0["id"], "web/issue-142");
         assert_eq!(add(&mut b, "issue-142").unwrap().0["id"], "web/issue-142-2");
         for bad in ["a/b", "@repo", "API", ""] {
@@ -195,7 +201,7 @@ mod tests {
 
     #[test]
     fn add_keeps_the_screens_meta_and_list_returns_it() {
-        let mut b = TaskBoard::default();
+        let mut b = State::default();
         let meta = json!({"agent": "codex", "launch": {"model": "x"}, "issues": [{"number": 1}]});
         run(&mut b, "task.add", json!({"project": "web", "title": "a", "meta": meta})).unwrap();
         run(&mut b, "task.add", json!({"project": "web", "title": "b"})).unwrap();
@@ -208,7 +214,7 @@ mod tests {
 
     #[test]
     fn missing_task_is_a_failure_not_a_panic() {
-        let mut b = TaskBoard::default();
+        let mut b = State::default();
         let err = run(&mut b, "task.reopen", json!({"task": "web/none"})).unwrap_err();
         assert_eq!(err.code, ErrorCode::Failed);
     }

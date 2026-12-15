@@ -13,6 +13,7 @@ export class FakeCoreAdapter implements CorePort {
   private tasks: TaskSummary[] = [];
   private done = new Set<string>();
   private meta = new Map<string, Record<string, unknown>>();
+  private projects: { name: string; root: string; removed: boolean }[] = [];
   private listeners = new Set<(e: CoreEvent) => void>();
 
   async commands(): Promise<CommandInfo[]> {
@@ -77,6 +78,35 @@ export class FakeCoreAdapter implements CorePort {
         if (from === to) return null;
         this.tasks = moveItem(this.tasks, from, to);
         events.push({ type: 'taskOrderChanged', order: this.tasks.map((t) => t.id) });
+        return null;
+      }
+      // プロジェクト（Rust の asterism-task の project_commands と同じ規則。イベントは出さない）
+      case 'project.list':
+        return this.projects.filter((p) => !p.removed).map(({ name, root }) => ({ name, root }));
+      case 'project.add': {
+        const root = String(a.root);
+        if (!root.startsWith('/')) throw new Error(`root は絶対パスで書く: ${root}`);
+        const found = this.projects.find((p) => p.root === root);
+        if (found) {
+          found.removed = false;
+          return { name: found.name, root: found.root };
+        }
+        const base = root.replace(/\/+$/, '').split('/').pop() || root;
+        const name = uniqueSlug(base, this.projects.map((p) => p.name));
+        this.projects.push({ name, root, removed: false });
+        return { name, root };
+      }
+      case 'project.remove': {
+        const p = this.projects.find((x) => x.name === a.project && !x.removed);
+        if (!p) throw new Error(`プロジェクト \`${String(a.project)}\` がない`);
+        p.removed = true;
+        return null;
+      }
+      case 'project.seed': {
+        const list = a.projects as { name: string; root: string }[];
+        const bad = list.find((p) => !p.name || p.name.includes('/'));
+        if (bad) throw new Error(`プロジェクト名に使えない: \`${bad.name}\``);
+        for (const p of list) if (!this.projects.some((x) => x.name === p.name)) this.projects.push({ ...p, removed: false });
         return null;
       }
       default:

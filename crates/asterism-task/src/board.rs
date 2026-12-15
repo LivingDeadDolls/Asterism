@@ -10,7 +10,7 @@ use serde_json::Value;
 use crate::slug::{slugify, unique_slug};
 
 /// タスクの一覧・並び順・対応済み・付帯情報。保存は `persistent::PersistentBoard` が port の向こうへ。
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Default, Clone, PartialEq)]
 pub struct TaskBoard {
     tasks: Vec<TaskSummary>,
     done: BTreeSet<TaskId>,

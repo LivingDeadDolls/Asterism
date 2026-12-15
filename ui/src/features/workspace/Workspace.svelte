@@ -7,6 +7,8 @@
   import { applyPreset, hasPanels, openPanel, retarget } from './layout-ops';
   import { PANELS } from './panel-registry';
   import { SvelteHeaderActions } from './SvelteHeaderActions';
+  import TabActions from './TabActions.svelte';
+  import TrafficLightSpacer from './TrafficLightSpacer.svelte';
   import { SveltePanelRenderer } from './SveltePanelRenderer';
   import { SvelteTabRenderer } from './SvelteTabRenderer';
 
@@ -46,7 +48,8 @@
       className: 'dockview-theme-asterism',
       defaultTabComponent: 'asterism-tab',
       createTabComponent: () => new SvelteTabRenderer(contexts),
-      createRightHeaderActionComponent: (group) => new SvelteHeaderActions(group, contexts),
+      createRightHeaderActionComponent: (group) => new SvelteHeaderActions(group, contexts, TabActions, 'flex h-full items-center pr-1'),
+      createPrefixHeaderActionComponent: (group) => new SvelteHeaderActions(group, contexts, TrafficLightSpacer, 'h-full'),
       createComponent: ({ name }) => {
         const component = PANELS[name as PanelKind];
         // 保存済みの配置に、もう無い種類のタブ（以前の settings など）があれば、show() がその保存を捨てる

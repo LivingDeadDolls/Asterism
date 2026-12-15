@@ -56,6 +56,44 @@ fn outside_registrations_use_the_same_form_and_can_call_back_into_core() {
 }
 
 #[test]
+fn an_opened_core_keeps_order_and_done_across_restarts() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("state.db");
+    let seed = json!({"tasks": [
+        {"id": "web-app/a", "project": "web-app", "title": "a"},
+        {"id": "web-app/b", "project": "web-app", "title": "b"},
+    ]});
+    {
+        let core = Core::open(&path).unwrap();
+        core.run("task.seed", seed.clone()).unwrap();
+        core.run("task.move", json!({"task": "web-app/b", "to": "web-app/a"})).unwrap();
+        core.run("task.markDone", json!({"task": "web-app/a"})).unwrap();
+    }
+    let before = Core::open(&path).unwrap().run("task.list", json!({})).unwrap();
+    let again = Core::open(&path).unwrap();
+    // 起動のたびに画面が同じ seed を流しても、並びと対応済みは変わらない
+    again.run("task.seed", seed).unwrap();
+    let after = again.run("task.list", json!({})).unwrap();
+    assert_eq!(before, after);
+    assert_eq!(
+        after,
+        json!([
+            {"id": "web-app/b", "project": "web-app", "title": "b", "done": false},
+            {"id": "web-app/a", "project": "web-app", "title": "a", "done": true},
+        ])
+    );
+}
+
+#[test]
+fn a_broken_db_is_an_error_so_the_app_can_fall_back_to_memory() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("state.db");
+    std::fs::write(&path, "壊れたファイル").unwrap();
+    assert!(Core::open(&path).is_err());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "壊れたファイル");
+}
+
+#[test]
 fn every_registered_command_is_namespaced_and_has_an_object_schema() {
     for s in Core::new().specs() {
         assert!(s.id.contains('.'), "{}", s.id);

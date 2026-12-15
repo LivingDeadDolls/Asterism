@@ -9,7 +9,7 @@ use serde::Serialize;
 use crate::slug::{slugify, unique_slug};
 
 /// タスクの一覧・並び順・対応済み。状態はメモリだけ（保存は P1）。
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct TaskBoard {
     tasks: Vec<TaskSummary>,
     done: BTreeSet<TaskId>,
@@ -28,6 +28,12 @@ pub struct TaskView {
 pub struct UnknownTask(pub TaskId);
 
 impl TaskBoard {
+    /// 保存した一覧（順番が並び順）から組み立てる。
+    pub fn from_list(list: Vec<TaskView>) -> Self {
+        let done = list.iter().filter(|v| v.done).map(|v| v.task.id.clone()).collect();
+        Self { tasks: list.into_iter().map(|v| v.task).collect(), done }
+    }
+
     pub fn list(&self) -> Vec<TaskView> {
         self.tasks.iter().map(|t| TaskView { task: t.clone(), done: self.done.contains(&t.id) }).collect()
     }

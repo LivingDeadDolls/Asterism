@@ -1,0 +1,13 @@
+[package]
+name = "asterism-adapter-sqlite"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+asterism-kernel.workspace = true
+asterism-task.workspace = true
+rusqlite = "0.44.0"
+
+[dev-dependencies]
+tempfile.workspace = true

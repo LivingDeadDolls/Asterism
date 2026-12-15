@@ -1,11 +1,15 @@
-use std::sync::{Arc, Mutex, RwLock};
+use std::{
+    path::Path,
+    sync::{Arc, Mutex, RwLock},
+};
 
+use asterism_adapter_sqlite::task_repository::SqliteTaskRepository;
 use asterism_command::{
     registry::{Handler, RegisterError, Registry},
     when::Context,
 };
 use asterism_kernel::command::{CommandOutcome, CommandSpec};
-use asterism_task::board::TaskBoard;
+use asterism_task::persistent::PersistentBoard;
 use serde_json::Value;
 
 use crate::dispatch::{Dispatcher, Subscriber};
@@ -23,14 +27,27 @@ impl Default for Core {
 }
 
 impl Core {
+    /// 保存しない core（テスト・ブラウザ用の書き出しなど）。
     pub fn new() -> Self {
+        Self::with_tasks(PersistentBoard::in_memory())
+    }
+
+    /// タスクの状態を SQLite（`path`）に保存する core。パスは呼び出し側（ADE）が決める（core は環境変数を読まない）。
+    pub fn open(path: &Path) -> Result<Self, String> {
+        let repo = SqliteTaskRepository::open(path).map_err(|e| e.to_string())?;
+        let board = PersistentBoard::open(Box::new(repo)).map_err(|e| e.to_string())?;
+        Ok(Self::with_tasks(board))
+    }
+
+    fn with_tasks(board: PersistentBoard) -> Self {
         let dispatcher = Arc::new(Dispatcher::default());
         let mut registry = Registry::default();
-        let board = Arc::new(Mutex::new(TaskBoard::default()));
+        // 並びと保存を 1 つのロックで守る（分けると、2 つのスレッドの保存が前後してディスクが古くなりうる）
+        let board = Arc::new(Mutex::new(board));
         for spec in asterism_task::commands::specs() {
             let (board, dispatcher, id) = (board.clone(), dispatcher.clone(), spec.id.clone());
             let handler: Handler = Arc::new(move |args| {
-                let (value, events) = asterism_task::commands::run(&mut board.lock().expect("lock"), &id, args)?;
+                let (value, events) = board.lock().unwrap_or_else(|e| e.into_inner()).run(&id, args)?;
                 events.iter().for_each(|e| dispatcher.dispatch(e));
                 Ok(value)
             });

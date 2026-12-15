@@ -4,7 +4,7 @@
 
 ## 責務
 
-タスクの一覧・並び順・対応済み。状態はメモリだけ（保存は P1 の `asterism-adapter-sqlite`）。自分のコマンド（`task.*`）を `commands::specs` と `commands::run` で差し出し、変化はイベント（kernel の `Event`）で知らせる。
+タスクの一覧・並び順・対応済み。保存は port（`repository::TaskRepository`、実装は asterism-adapter-sqlite）。`persistent::PersistentBoard` が写しに当てて保存できてから入れ替える。自分のコマンド（`task.*`）を `commands::specs` と `commands::run` で差し出し、変化はイベント（kernel の `Event`）で知らせる。
 
 ## 持ってよい依存
 

@@ -11,13 +11,29 @@ const approvalArgs = objectArgs({
  * 画面の部品に属するコマンド（タブを開くなど）は、その部品が自分で登録する。
  */
 export function registerAppCommands(app: AppContext): () => void {
-  const { commands, ui, tasks, sessions, windows } = app;
+  const { commands, ui, tasks, sessions, windows, files, config } = app;
   const offs = [
     commands.register({
       id: 'settings.open',
       title: '設定を開く',
       args: objectArgs({ category: { type: 'string', description: '最初に出すカテゴリ（例: keybindings）' } }),
       run: (a) => ui.openSettings((a.category as string | undefined) ?? null),
+    }),
+    commands.register({
+      id: 'settings.openFile',
+      title: '設定ファイル（TOML）を開く',
+      args: objectArgs({
+        layer: {
+          type: 'string',
+          oneOf: [
+            { const: 'global', title: 'グローバル' },
+            { const: 'repo', title: 'リポジトリ' },
+            { const: 'task', title: 'タスク' },
+          ],
+          description: '階層。省略するとグローバル',
+        },
+      }),
+      run: (a) => config.open((a.layer as 'global' | 'repo' | 'task' | undefined) ?? 'global'),
     }),
     commands.register({
       id: 'task.focus',
@@ -46,6 +62,19 @@ export function registerAppCommands(app: AppContext): () => void {
       args: approvalArgs,
       when: 'approvalPending',
       run: (a) => resolve(a, false),
+    }),
+    commands.register({
+      id: 'file.open',
+      title: 'ファイルを開く',
+      args: objectArgs(
+        {
+          path: { type: 'string', description: 'ワークツリーからの相対パス' },
+          line: { type: 'integer', minimum: 1, description: '行（1 から）' },
+        },
+        ['path'],
+      ),
+      // 開く先は差し替えられる（app/file-openers.ts）。今の既定は Diff タブ
+      run: (a) => files.open({ path: String(a.path), line: typeof a.line === 'number' ? a.line : undefined }),
     }),
   ];
 

@@ -2,7 +2,6 @@
   import { useApp } from '../../app/context';
   import Icon from '../../components/icons/Icon.svelte';
   import { filterProjects } from '../../domain/project-filter';
-  import NotGitDialog from './NotGitDialog.svelte';
   import RepoGroup from './RepoGroup.svelte';
   import SidebarResizer from './SidebarResizer.svelte';
 
@@ -16,17 +15,6 @@
   const iconBtn = 'rounded p-1 text-muted hover:bg-raised hover:text-fg disabled:opacity-40';
 
   let dragging = $state<string | null>(null);
-
-  /** git ではないフォルダを選んだときに、追加してよいかを聞いている間のパス */
-  let notGitRoot = $state<string | null>(null);
-
-  async function addProject() {
-    const root = await ports.folderPicker.pick();
-    if (!root) return;
-    const git = await tasks.checkGit(root);
-    if (git === false) notGitRoot = root;
-    else await tasks.addRepo(root, git);
-  }
 </script>
 
 <nav class="relative flex shrink-0 flex-col border-r border-line bg-bg" style:width="{ui.leftWidth}px" aria-label="タスク">
@@ -56,7 +44,7 @@
       aria-label="プロジェクトを追加"
       title={ports.folderPicker.available ? 'プロジェクトを追加（フォルダを選ぶ）' : 'ブラウザ版では使えません'}
       disabled={!ports.folderPicker.available}
-      onclick={addProject}
+      onclick={() => commands.run('project.add')}
     >
       <Icon name="folder-plus" />
     </button>
@@ -86,15 +74,3 @@
   {/if}
   <SidebarResizer />
 </nav>
-{#if notGitRoot}
-  {@const root = notGitRoot}
-  <NotGitDialog
-    {root}
-    gitAvailable={tasks.gitAvailable}
-    onAdd={async (initGit) => {
-      const repo = await tasks.addRepo(root, false);
-      if (initGit) await tasks.initGit(repo);
-    }}
-    onClose={() => (notGitRoot = null)}
-  />
-{/if}

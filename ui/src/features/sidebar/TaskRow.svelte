@@ -14,9 +14,7 @@
   import ContextMenu from '../../components/ContextMenu.svelte';
   import type { MenuItem } from '../../components/Menu.svelte';
   import Icon from '../../components/icons/Icon.svelte';
-  import { configContextOf, type Task } from '../../domain/task';
-  import type { WorktreeStatus } from '../../domain/worktree-status';
-  import MarkDoneDialog from './MarkDoneDialog.svelte';
+  import type { Task } from '../../domain/task';
   import StatusDot from './StatusDot.svelte';
 
   /**
@@ -27,7 +25,7 @@
    * 右クリックで「新しいウィンドウで開く」。別ウィンドウで開いているタスクを押すと、そのウィンドウを前に出す。
    */
   let { task, drag }: { task: Task; drag?: TaskDrag } = $props();
-  const { tasks, sessions, ports, config, windows } = useApp();
+  const { tasks, sessions, config, windows, commands } = useApp();
 
   const session = $derived(sessions.get(task.id));
   const active = $derived(tasks.activeId === task.id);
@@ -47,22 +45,13 @@
   };
 
   let dropping = $state(false);
-  let confirming = $state<{ status: WorktreeStatus; preselect: boolean } | null>(null);
-
-  async function toggleDone() {
-    if (done) return tasks.setDone(task.id, false);
-    // 片付けの提案は設定 worktree.cleanup に従う（このタスクの階層の上書きまで見る）。片付けるものがあるときだけ確認を出す
-    const cleanup = task.repo.git === false ? 'never' : (await ports.config.snapshot(configContextOf(task))).config.worktree.cleanup;
-    const s = cleanup === 'never' ? null : await ports.worktrees.status(task);
-    if (s && (s.worktreeExists || s.branchExists)) confirming = { status: s, preselect: cleanup === 'auto' };
-    else tasks.setDone(task.id, true);
-  }
+  const toggleDone = () => commands.run(done ? 'task.reopen' : 'task.confirmDone', { task: task.id });
 
   let menuAt = $state<{ x: number; y: number } | null>(null);
   const menu: MenuItem[] = $derived([
-    { label: '新しいウィンドウで開く', icon: 'new-window', run: () => void windows.open(task) },
+    { label: '新しいウィンドウで開く', icon: 'new-window', run: () => commands.run('task.openInNewWindow', { task: task.id }) },
     'separator',
-    done ? { label: '元に戻す', icon: 'undo', run: () => tasks.setDone(task.id, false) } : { label: '対応済みにする', icon: 'check', run: () => void toggleDone() },
+    { label: done ? '元に戻す' : '対応済みにする', icon: done ? 'undo' : 'check', run: toggleDone },
   ]);
 </script>
 
@@ -101,7 +90,7 @@
       ? 'border-line bg-raised text-fg'
       : 'border-transparent bg-raised/35 text-fg/80 hover:bg-raised/70 hover:text-fg'}"
 >
-  <button class="flex w-full flex-col gap-1 px-2.5 py-2 pr-7 text-left" title="{task.title}（{task.slug}）" onclick={() => void windows.select(task.id)}>
+  <button class="flex w-full flex-col gap-1 px-2.5 py-2 pr-7 text-left" title="{task.title}（{task.slug}）" onclick={() => commands.run('task.focus', { task: task.id })}>
     <span class="flex items-start gap-2">
       <!-- 点を 1 行目の文字の高さの真ん中にそろえる -->
       <span class="mt-[3px]"><StatusDot {status} /></span>
@@ -135,10 +124,9 @@
     class="absolute top-1.5 right-1.5 grid size-5 place-items-center rounded text-muted opacity-0 group-hover/task:opacity-100 hover:bg-raised hover:text-fg focus-visible:opacity-100"
     aria-label={done ? `${task.title} を元に戻す` : `${task.title} を対応済みにする`}
     title={done ? '元に戻す' : '対応済みにする'}
-    onclick={() => void toggleDone()}
+    onclick={toggleDone}
   >
     <Icon name={done ? 'undo' : 'check'} size={14} />
   </button>
 </div>
 {#if menuAt}<ContextMenu items={menu} at={menuAt} onClose={() => (menuAt = null)} />{/if}
-{#if confirming}<MarkDoneDialog {task} status={confirming.status} preselect={confirming.preselect} onClose={() => (confirming = null)} />{/if}

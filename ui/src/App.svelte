@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import { CommandRegistry } from './app/commands';
+  import { FileOpeners } from './app/file-openers';
   import { createPorts } from './app/composition';
   import { provideApp } from './app/context';
   import { registerAppCommands } from './app/app-commands';
@@ -22,9 +23,10 @@
   const tasks = new TaskStore(ports.tasks, ports.projects, ports.repoGit, ports.core, () => config.snapshot?.config.agents.default ?? 'claude');
   const sessions = new SessionStore(ports, () => config.snapshot?.config.timeline.max_events_in_memory ?? 500);
   const commands = new CommandRegistry();
+  const files = new FileOpeners();
   const ui = new UiStore();
   const windows = new WindowStore(ports.windows, tasks);
-  const app = { ports, config, tasks, sessions, commands, ui, windows };
+  const app = { ports, config, tasks, sessions, commands, files, ui, windows };
   provideApp(app);
 
   // タスク専用の別ウィンドウなら、サイドバーを出さずにそのタスクだけを開く

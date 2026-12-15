@@ -74,3 +74,54 @@
 - `asterism-task`: 一覧・並び順・対応済み（メモリ）。コマンド `task.list` / `task.add` / `task.markDone` / `task.reopen` / `task.move` と、画面が手持ちのタスクを載せるための `task.seed`（パレットに出さない。同じものを何度渡しても並び順と対応済みは変わらない）。
 - `asterism-core`: 登録簿への載せ替え、イベントと受け手の対応表（`routes.rs`。受け手は今は「購読者」だけ。網羅の match とテストで固定）、外からの登録（core の中と同じ「ID + JSON → JSON」の形）。
 - フロントの `when` 評価を `ui/src/domain/when.ts` に置き換えた。今ある割り当て（`approvalPending`、`terminalFocus`）も共有の期待値に入れた。値を import するために tsconfig に `allowImportingTsExtensions`（と `noEmit`）を足した。
+
+### 3 段目: 画面の操作をすべてコマンドにする・2 段のキー・パレット
+
+#### 画面の操作とコマンド ID の表
+
+core のコマンド（Rust の asterism-task が実装し、画面は中継として登録簿に載せる）:
+
+| ID | 中身 | 画面のどこから |
+|---|---|---|
+| `task.list` | タスクの一覧（hidden ではないが引数なし） | 起動時・イベントのたびに TaskStore が呼ぶ |
+| `task.add` | タスクを足す（slug は画面が渡す） | タスク作成のダイアログ |
+| `task.markDone` | 対応済みにする（片付けの選択を `cleanup` で受ける） | 対応済みの確認ダイアログ・確認が要らないとき |
+| `task.reopen` | 対応済みを取り消す | カードのチェック（対応済みのとき）・右クリックの「元に戻す」 |
+| `task.move` | 並べ替え | カードのドラッグ |
+| `task.seed` | 手持ちのタスクを載せる（hidden） | 起動時 |
+
+画面のコマンド（TS の登録簿。ID は名前空間つき）:
+
+| ID | 中身 | 画面のどこから |
+|---|---|---|
+| `settings.open` `{category?}` | 設定を開く | 歯車・「無視した設定」・⌘,・⌘K ⌘S（keybindings）・「ターミナルの設定...」 |
+| `settings.openFile` `{layer?}` | 設定ファイル（TOML）を開く | パレット（設定画面の「ファイルを開く」は開いたパスを出すのでダイアログの中のまま） |
+| `task.focus` `{index?, task?}` | タスクを開く（別ウィンドウなら前に出す） | カードのクリック・⌘1〜⌘9 |
+| `task.new` `{project?}` | タスク作成のダイアログ | プロジェクトの + |
+| `task.confirmDone` `{task?}` | 片付けを選んで対応済みにする（確認が要らなければそのまま `task.markDone`） | カードのチェック・右クリック |
+| `task.openInNewWindow` `{task?}` | 別ウィンドウで開く | カードの右クリック |
+| `project.add` | フォルダを選んで追加（git でなければ確認） | 検索欄の横のフォルダのボタン |
+| `project.openWorkspace` `{project?}` | プロジェクトのフォルダそのもので作業する | プロジェクト名 |
+| `project.toggleTasks` `{project?, open?}` | タスク一覧の開閉 | ⌄ ボタン・⋯ メニュー |
+| `project.toggleDoneTasks` `{project?}` | 「対応済み（件数）」の開閉 | 対応済みの見出し |
+| `project.openConfig` `{project?}` | `.asterism.toml` を開く | ⋯ メニュー |
+| `project.gitInit` `{project?}` | git init | ⋯ メニュー |
+| `project.remove` `{project?}` | 削除の確認ダイアログ | ⋯ メニュー |
+| `sidebar.toggle` / `rightPanel.toggle` | サイドバー・右パネルの開閉 | 右上の 2 つのアイコン |
+| `rightPanel.show` `{view}` | 右パネルの表示（explorer / scm / sidechat / subagents） | 右パネルの上のアイコン |
+| `sidebar.focusSearch` | 検索欄へ | パレット |
+| `panel.openChat` / `panel.openDiff` / `panel.openTerminal` `{group?}` | そのタブを開く（あれば前に出す） | ⌘T・⌘⇧D・⌘⇧T・⌄ メニューの Diff |
+| `terminal.new` `{group?, profile?, direction?}` | ターミナルをもう 1 つ（分割も） | タブ列の +・⌄ メニュー |
+| `tab.close` `{panel?, force?}` | タブを閉じる（動いている途中なら確認） | タブの ×（`force`、今までどおり確認なし）・タブ一覧の × |
+| `tab.focus` `{panel}` | タブに切り替える | タブ一覧の行 |
+| `layout.reset` / `layout.apply` `{name}` | レイアウト | ⌘⇧L・キー割り当て |
+| `approval.allow` / `approval.deny` `{session?, request?}` | 承認待ちに答える | 承認カードのボタン・⌘⏎・⌘⌫ |
+| `worktree.remove` / `branch.delete` `{task?}` | ワークツリー・ローカルブランチの削除（確認） | 情報の区画のゴミ箱 |
+| `file.open` `{path, line?}` | ファイルを開く（開く先は差し替えられる。既定は Diff タブ） | エクスプローラーのファイル行・ツールカードのファイル名・Diff の見出し |
+
+コマンドにしなかったもの（線引き: 状態を変える操作と、画面を開く・切り替える操作だけをコマンドにする）:
+
+- ダイアログの中のボタン（キャンセル・確定・選択肢）、設定画面の入力欄・ルールとキー割り当ての編集（フォームの中の操作）
+- 入力欄そのもの（チャットの送信、検索欄の文字、タスク作成の入力）。送信は入力の中身が要るため
+- その場の見た目だけの開閉（情報の区画の開閉、エクスプローラーのフォルダの開閉、設定のカテゴリ）
+- サイドバーの幅のドラッグ、プロジェクトのドラッグでの並べ替え（`ui.repoOrder`、保存しない画面の状態）。推測: P1 でプロジェクトの並びを core に持たせるときにコマンドにするのがよい

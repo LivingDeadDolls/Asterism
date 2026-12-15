@@ -1,4 +1,5 @@
 import { moveItem } from '../../domain/reorder';
+import type { DialogRequest } from './dialog-request';
 
 /** 右パネルで切り替える表示。 */
 export type RightView = 'explorer' | 'scm' | 'sidechat' | 'subagents';
@@ -50,5 +51,21 @@ export class UiStore {
   /** ドラッグでの並び替え。`shown` は今の表示順。 */
   moveRepo(shown: string[], from: string, to: string) {
     this.repoOrder = moveItem(shown, from, to);
+  }
+
+  /** タスク一覧を閉じているプロジェクト（名前） */
+  collapsedRepos = $state<string[]>([]);
+  /** 「対応済み」の中を開いているプロジェクト（名前）。初めは閉じておく */
+  doneOpenRepos = $state<string[]>([]);
+  /** 開いている確認・入力のダイアログ（コマンドから開くので、出す場所は画面に 1 か所） */
+  dialog = $state<DialogRequest | null>(null);
+  /** file.open で Diff タブに出してほしいファイル（seq は同じファイルを続けて開いたときも反応させるため） */
+  revealFile = $state<{ path: string; line?: number; seq: number } | null>(null);
+  /** ワークツリー・ブランチを消したら増やす（情報の区画が読み直す） */
+  worktreeEpoch = $state(0);
+
+  /** 名前の一覧に入れる・外す（`on` を省くと入れ替える）。 */
+  static toggle(list: string[], name: string, on = !list.includes(name)): string[] {
+    return on ? [...new Set([...list, name])] : list.filter((x) => x !== name);
   }
 }

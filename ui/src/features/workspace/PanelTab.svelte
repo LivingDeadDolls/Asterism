@@ -7,9 +7,11 @@
   import { PANEL_ICONS } from './panel-icons';
 
   /** title は開いたときに付けた名前（Terminal なら zsh・claude など）。Terminal 以外は種類の名前（保存した古いレイアウトの名前は使わない） */
-  let { kind, taskId, title, close }: { kind: PanelKind; taskId: string; title?: string; close: () => void } = $props();
+  let { kind, taskId, title, panelId }: { kind: PanelKind; taskId: string; title?: string; panelId: string } = $props();
   const name = $derived((kind === 'terminal' && title) || PANEL_TITLES[kind]);
-  const { tasks, config } = useApp();
+  const { tasks, config, commands } = useApp();
+  // × は今までどおり確認せずに閉じる（確認はタブ一覧・キー・パレットから閉じるとき）
+  const close = () => commands.run('tab.close', { panel: panelId, force: true });
 
   // Chat タブは、そのタスクのエージェントのプロバイダーのロゴを出す
   const provider = $derived.by(() => {

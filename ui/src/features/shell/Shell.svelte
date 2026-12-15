@@ -1,11 +1,23 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { useApp } from '../../app/context';
   import SettingsDialog from '../settings/SettingsDialog.svelte';
   import Sidebar from '../sidebar/Sidebar.svelte';
+  import { registerSidebarCommands } from '../sidebar/sidebar-commands';
+  import { registerTaskInfoCommands } from '../taskinfo/taskinfo-commands';
   import Workspace from '../workspace/Workspace.svelte';
+  import DialogHost from './DialogHost.svelte';
   import RightPanel from './RightPanel.svelte';
+  import { registerShellCommands } from './shell-commands';
 
-  const { ui } = useApp();
+  const app = useApp();
+  const { ui } = app;
+
+  // サイドバー・右パネルの部品は閉じると消えるので、その操作のコマンドは常にある Shell から登録する
+  onMount(() => {
+    const offs = [registerShellCommands(app), registerSidebarCommands(app), registerTaskInfoCommands(app)];
+    return () => offs.forEach((off) => off());
+  });
 </script>
 
 <!--
@@ -18,3 +30,4 @@
   {#if ui.rightOpen}<RightPanel />{/if}
 </div>
 {#if ui.settingsOpen}<SettingsDialog onClose={() => (ui.settingsOpen = false)} />{/if}
+<DialogHost />

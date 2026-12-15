@@ -15,7 +15,8 @@
   import { SvelteTabRenderer } from './SvelteTabRenderer';
   import { SvelteWatermark } from './SvelteWatermark';
 
-  const { tasks, config, commands, ports, ui } = useApp();
+  const app = useApp();
+  const { tasks, config, ports, ui } = app;
   const contexts = getAllContexts();
 
   let host: HTMLDivElement;
@@ -78,7 +79,7 @@
       if (shownTask && layoutConfig()?.remember_per_task) save(dock, shownTask);
     });
 
-    const offs = registerWorkspaceCommands(commands, dock, () => tasks.activeId, () => config.snapshot?.config);
+    const offs = registerWorkspaceCommands(app, dock);
     return () => {
       saveSoon.dispose();
       dragRegion.dispose();

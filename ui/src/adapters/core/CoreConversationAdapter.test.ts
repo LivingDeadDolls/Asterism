@@ -6,7 +6,7 @@ import { FakeCoreAdapter } from '../fake/FakeCoreAdapter.ts';
 import { CoreConversationAdapter } from './CoreConversationAdapter.ts';
 
 const task: Task = { id: 'web/fix', repo: { name: 'web', root: '/repos/web', git: true }, slug: 'fix', title: 'Fix', agent: 'claude' };
-const spec = { program: '/bin/fake', args: ['--acp'], env: { A: '1' } };
+const spec = { program: '/bin/fake', args: ['--acp'], env: { A: '1' }, mcpServers: [{ name: 'web', command: 'npx', args: [], env: {} }] };
 const noAttach = async () => () => {};
 
 test('始めるときは、タスクのワークツリーと承認の文脈を core の agent.start に渡す。2 回目は起こさない', async () => {
@@ -18,6 +18,7 @@ test('始めるときは、タスクのワークツリーと承認の文脈を c
   assert.deepEqual(await c.start(task, spec), { started: false, skippedEnv: [] });
   assert.equal(seen[0].cwd, '/wt/fix');
   assert.equal(seen[0].program, '/bin/fake');
+  assert.deepEqual(seen[0].mcpServers, [{ name: 'web', command: 'npx', args: [], env: {} }], 'MCP サーバーも渡す');
   assert.deepEqual(seen[0].context, { repoRoot: '/repos/web', repoName: 'web', task: 'fix', agent: 'claude' });
   await c.send('web/fix', 'やって');
   assert.deepEqual(await c.pending(), []);

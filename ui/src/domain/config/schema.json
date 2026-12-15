@@ -927,6 +927,61 @@
       },
       "type": "object"
     },
+    "Mcp": {
+      "additionalProperties": false,
+      "description": "MCP サーバー（エージェントとのセッションを作るときに、エージェントへ渡す。DESIGN §1 の「ブラウザ（エージェント用）」）",
+      "properties": {
+        "servers": {
+          "additionalProperties": {
+            "$ref": "#/$defs/McpServer"
+          },
+          "default": {},
+          "description": "サーバーの名前 → 起動のしかた。例: `[mcp.servers.playwright] command = \"npx\"`",
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "McpServer": {
+      "additionalProperties": false,
+      "description": "stdio で動く MCP サーバー 1 つ",
+      "properties": {
+        "agents": {
+          "default": [],
+          "description": "渡すエージェント（`agents.profiles` のキー）。空ならすべてのエージェントに渡す",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "args": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "command": {
+          "default": "",
+          "description": "起動するコマンド",
+          "type": "string"
+        },
+        "enabled": {
+          "default": true,
+          "description": "false にすると、どのエージェントにも渡さない",
+          "type": "boolean"
+        },
+        "env": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "description": "環境変数。値に `keychain:<名前>` と書くとキーチェーンを参照する（まだ読まずに飛ばす）",
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
     "MenuEntry": {
       "additionalProperties": false,
       "description": "メニューの 1 行。`command = \"-\"` は区切り線",
@@ -1966,6 +2021,12 @@
           "done_collapsed": true,
           "width": 260
         }
+      }
+    },
+    "mcp": {
+      "$ref": "#/$defs/Mcp",
+      "default": {
+        "servers": {}
       }
     },
     "notifications": {

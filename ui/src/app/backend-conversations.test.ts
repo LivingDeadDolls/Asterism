@@ -7,7 +7,7 @@ import type { ConversationMessage, ConversationPort } from '../ports/Conversatio
 import { BackendConversations, type BackendView } from './backend-conversations.ts';
 
 const task: Task = { id: 'web/a', repo: { name: 'web', root: '/r', git: true }, slug: 'a', title: 'A', agent: 'claude' };
-const spec = { program: '/bin/fake', args: [], env: {} };
+const spec = { program: '/bin/fake', args: [], env: {}, mcpServers: [] };
 
 /** バックエンドの代わり: 送ると、行と塊を受け口に流す */
 function fakePort(rows: ConversationRow[], pending: number[] = []) {

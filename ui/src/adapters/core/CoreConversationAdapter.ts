@@ -36,6 +36,7 @@ export class CoreConversationAdapter implements ConversationPort {
       program: agent.program,
       args: agent.args,
       env: agent.env,
+      mcpServers: agent.mcpServers,
       cwd: await this.cwd(task),
       // 承認ルールの判定に渡す文脈（ADE が設定を読む）
       context: { repoRoot: ctx.repoRoot, repoName: ctx.repoName, task: ctx.task, agent: ctx.agent },

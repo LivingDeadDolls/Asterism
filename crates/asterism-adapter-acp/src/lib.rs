@@ -19,9 +19,9 @@ use agent_client_protocol::{
     v1::{
         ConnectionTo,
         schema::{
-            CancelNotification, ContentBlock, InitializeRequest, LoadSessionRequest, NewSessionRequest, PromptRequest,
-            RequestPermissionOutcome, RequestPermissionRequest, RequestPermissionResponse, SelectedPermissionOutcome,
-            SessionNotification, SessionUpdate, TextContent,
+            CancelNotification, ContentBlock, EnvVariable, InitializeRequest, LoadSessionRequest, McpServer,
+            McpServerStdio, NewSessionRequest, PromptRequest, RequestPermissionOutcome, RequestPermissionRequest,
+            RequestPermissionResponse, SelectedPermissionOutcome, SessionNotification, SessionUpdate, TextContent,
         },
     },
 };
@@ -80,6 +80,17 @@ impl Drop for Handle {
 }
 
 /// 列挙の値を ACP の書き方（snake_case の文字列）にする。
+/// 設定の MCP サーバーを、ACP の `mcpServers`（stdio）にする。
+fn mcp_servers(spec: &AgentSpec) -> Vec<McpServer> {
+    spec.mcp_servers
+        .iter()
+        .map(|s| {
+            let env = s.env.iter().map(|(k, v)| EnvVariable::new(k, v)).collect();
+            McpServer::Stdio(McpServerStdio::new(&s.name, &s.command).args(s.args.clone()).env(env))
+        })
+        .collect()
+}
+
 fn wire<T: serde::Serialize>(v: &T) -> Option<String> {
     serde_json::to_value(v).ok().and_then(|v| v.as_str().map(String::from))
 }
@@ -141,9 +152,11 @@ impl AgentRuntime for AcpRuntime {
         let stdout = blocking::Unblock::new(child.stdout.take().ok_or("stdout を取れません")?);
         let (tx, rx) = mpsc::unbounded();
         let (cwd, load) = (spec.cwd.clone(), load.map(String::from));
+        let mcp = mcp_servers(spec);
         let done = reaped.clone();
         std::thread::spawn(move || {
-            let result = futures::executor::block_on(run(ByteStreams::new(stdin, stdout), cwd, load, rx, sink.clone()));
+            let result =
+                futures::executor::block_on(run(ByteStreams::new(stdin, stdout), cwd, mcp, load, rx, sink.clone()));
             let _ = child.wait();
             done.store(true, Ordering::SeqCst);
             if let Err(e) = result {
@@ -165,6 +178,7 @@ impl AgentRuntime for AcpRuntime {
 async fn run(
     transport: ByteStreams<blocking::Unblock<std::process::ChildStdin>, blocking::Unblock<std::process::ChildStdout>>,
     cwd: std::path::PathBuf,
+    mcp: Vec<McpServer>,
     load: Option<String>,
     mut rx: mpsc::UnboundedReceiver<Cmd>,
     sink: AgentSink,
@@ -230,14 +244,22 @@ async fn run(
             // 前のセッションがあり、エージェントが session/load できれば戻す。できなければ新しいセッション
             let mut session = None;
             if let Some(id) = load.filter(|_| init.agent_capabilities.load_session)
-                && cx.send_request(LoadSessionRequest::new(id.clone(), cwd.clone())).block_task().await.is_ok()
+                && cx
+                    .send_request(LoadSessionRequest::new(id.clone(), cwd.clone()).mcp_servers(mcp.clone()))
+                    .block_task()
+                    .await
+                    .is_ok()
             {
                 session = Some((id, true));
             }
             let (id, loaded) = match session {
                 Some(s) => s,
                 None => (
-                    cx.send_request(NewSessionRequest::new(cwd.clone())).block_task().await?.session_id.to_string(),
+                    cx.send_request(NewSessionRequest::new(cwd.clone()).mcp_servers(mcp.clone()))
+                        .block_task()
+                        .await?
+                        .session_id
+                        .to_string(),
                     false,
                 ),
             };

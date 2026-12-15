@@ -365,6 +365,9 @@
       "width": 260
     }
   },
+  "mcp": {
+    "servers": {}
+  },
   "notifications": {
     "enabled": true,
     "mute_when_focused": true,

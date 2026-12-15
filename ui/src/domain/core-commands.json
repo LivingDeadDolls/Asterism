@@ -113,6 +113,13 @@
           },
           "description": "エージェントに渡す環境変数（設定 `agents.profiles.<名前>.env`）。`keychain:` で始まる値は読まずに飛ばす",
           "default": {}
+        },
+        "mcpServers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/McpServerSpec"
+          },
+          "description": "セッションを作るときにエージェントへ渡す MCP サーバー（設定 `mcp.servers` のうち、このエージェントに渡すもの）"
         }
       },
       "required": [
@@ -122,7 +129,40 @@
       ],
       "description": "`agent.start` の引数。",
       "title": "StartArgs",
-      "$schema": "https://json-schema.org/draft/2020-12/schema"
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$defs": {
+        "McpServerSpec": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "command": {
+              "type": "string"
+            },
+            "args": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
+            },
+            "env": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "環境変数。`keychain:` で始まる値は読まずに飛ばす",
+              "default": {}
+            }
+          },
+          "required": [
+            "name",
+            "command"
+          ],
+          "description": "stdio で動く MCP サーバー（ACP の `session/new`・`session/load` の `mcpServers`）。"
+        }
+      }
     },
     "hidden": true
   },

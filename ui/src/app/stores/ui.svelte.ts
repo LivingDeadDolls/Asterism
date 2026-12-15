@@ -20,6 +20,8 @@ export class UiStore {
   rightOpen = $state(true);
   rightView = $state<RightView>('explorer');
   settingsOpen = $state(false);
+  /** 開いているパレット（コマンド ⌘⇧P / タスクの切り替え ⌘P） */
+  palette = $state<'commands' | 'tasks' | null>(null);
   /** 設定を開いたときに最初に出すカテゴリ（null なら前回のまま） */
   settingsCategory = $state<string | null>(null);
   pendingTerminal = $state<PendingTerminal | null>(null);

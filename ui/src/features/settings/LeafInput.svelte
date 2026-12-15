@@ -56,6 +56,18 @@
   <textarea class="{input} font-mono" rows="2" {disabled} placeholder="KEY=VALUE を 1 行に 1 つ" value={pairs(value)}
     onchange={(e) => commit(parsePairs(e.currentTarget.value))}
   ></textarea>
+{:else if kind === 'json'}
+  <input class="{input} font-mono" {disabled} placeholder={'JSON（例: {"index": 1}）'} value={value === undefined ? '' : JSON.stringify(value)}
+    onchange={(e) => {
+      const text = e.currentTarget.value.trim();
+      try {
+        commit(text ? JSON.parse(text) : null);
+      } catch {
+        e.currentTarget.setCustomValidity('JSON として読めません');
+        e.currentTarget.reportValidity();
+      }
+    }}
+  />
 {:else}
   <code class="text-xs text-muted">{JSON.stringify(value)}</code>
 {/if}

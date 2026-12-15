@@ -4,7 +4,8 @@
   import { getAllContexts, onMount, untrack } from 'svelte';
   import { useApp } from '../../app/context';
   import type { PanelKind } from '../../domain/config/types.gen';
-  import { applyPreset, hasPanels, openAnotherPanel, openPanel, retarget } from './layout-ops';
+  import { applyPreset, hasPanels, openAnotherPanel, retarget } from './layout-ops';
+  import { registerWorkspaceCommands } from './workspace-commands';
   import { PANELS } from './panel-registry';
   import { keepActiveTabVisible } from './scroll-active-tab';
   import { SvelteHeaderActions } from './SvelteHeaderActions';
@@ -77,25 +78,12 @@
       if (shownTask && layoutConfig()?.remember_per_task) save(dock, shownTask);
     });
 
-    const open = (kind: PanelKind) => () => tasks.activeId && openPanel(dock, kind, tasks.activeId);
-    const offs = [
-      commands.register('panel.openChat', open('chat')),
-      commands.register('panel.openDiff', open('diff')),
-      commands.register('panel.openTerminal', open('terminal')),
-      commands.register('layout.reset', () => {
-        const preset = layoutConfig()?.default;
-        if (preset && tasks.activeId) applyPreset(dock, preset, tasks.activeId);
-      }),
-      commands.registerPrefix('layout.apply.', (name) => {
-        const preset = layoutConfig()?.presets[name];
-        if (preset && tasks.activeId) applyPreset(dock, preset, tasks.activeId);
-      }),
-    ];
+    const offs = registerWorkspaceCommands(commands, dock, () => tasks.activeId, () => config.snapshot?.config);
     return () => {
       saveSoon.dispose();
       dragRegion.dispose();
       activeTabVisible.dispose();
-      offs.forEach((off) => off());
+      offs();
       dock.dispose();
     };
   });

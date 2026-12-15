@@ -237,15 +237,21 @@ export interface Keybindings {
  */
 export interface Keybinding {
   /**
+   * コマンドに渡す引数。例: `{ index = 1 }`
+   */
+  args?: {
+    [k: string]: unknown;
+  };
+  /**
    * 実行するコマンド ID。例: `"panel.openTerminal"`
    */
   command: string;
   /**
-   * 例: `"cmd+shift+t"`
+   * 例: `"cmd+shift+t"`。空白で区切ると 2 段のキー（例: `"cmd+k cmd+s"`）
    */
   key: string;
   /**
-   * 有効になる条件。例: `"approvalPending && !terminalFocus"`
+   * 有効になる条件。VS Code と同じ when 式。例: `"approvalPending && !terminalFocus"`
    */
   when?: string | null;
 }

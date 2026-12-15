@@ -3,7 +3,9 @@
   import { CommandRegistry } from './app/commands';
   import { createPorts } from './app/composition';
   import { provideApp } from './app/context';
+  import { registerAppCommands } from './app/app-commands';
   import { installKeybindings } from './app/keyboard';
+  import { whenContext } from './app/when-context';
   import { ConfigStore } from './app/stores/config.svelte';
   import { SessionStore } from './app/stores/sessions.svelte';
   import { TaskStore } from './app/stores/tasks.svelte';
@@ -21,7 +23,8 @@
   const commands = new CommandRegistry();
   const ui = new UiStore();
   const windows = new WindowStore(ports.windows, tasks);
-  provideApp({ ports, config, tasks, sessions, commands, ui, windows });
+  const app = { ports, config, tasks, sessions, commands, ui, windows };
+  provideApp(app);
 
   // タスク専用の別ウィンドウなら、サイドバーを出さずにそのタスクだけを開く
   const windowTask = ports.windows.currentTask();
@@ -37,26 +40,13 @@
       tasks.list.filter((t) => !windowTask || t.id === windowTask).forEach((t) => sessions.start(t));
       ready = true;
     })();
-    // 別ウィンドウはタスクを切り替えない
-    if (!windowTask)
-      commands.registerPrefix('task.focus.', (n) => {
-        const t = tasks.openTasks[Number(n) - 1];
-        if (t) void windows.select(t.id);
-      });
     const unwatch = windows.watch();
-    commands.register('settings.open', () => ui.openSettings());
-    commands.register('approval.allow', () => tasks.activeId && sessions.resolveOldest(tasks.activeId, true));
-    commands.register('approval.deny', () => tasks.activeId && sessions.resolveOldest(tasks.activeId, false));
-    const uninstall = installKeybindings(
-      () => config.snapshot?.config.keybindings.bindings ?? [],
-      () => ({
-        approvalPending: !!(tasks.activeId && sessions.get(tasks.activeId)?.pending),
-        terminalFocus: !!document.activeElement?.closest('.xterm'),
-      }),
-      commands,
-    );
+    commands.setContext(() => whenContext(app));
+    const unregister = registerAppCommands(app);
+    const uninstall = installKeybindings(() => config.snapshot?.config.keybindings.bindings ?? [], commands);
     return () => {
       uninstall();
+      unregister();
       unwatch();
     };
   });

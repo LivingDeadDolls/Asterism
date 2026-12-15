@@ -153,6 +153,7 @@ core のコマンド（Rust の asterism-task が実装し、画面は中継と�
 - ダイアログの中のボタン（キャンセル・確定・選択肢）、設定画面の入力欄・ルールとキー割り当ての編集（フォームの中の操作）
 - 入力欄そのもの（チャットの送信、検索欄の文字、タスク作成の入力）。送信は入力の中身が要るため
 - その場の見た目だけの開閉（情報の区画の開閉、エクスプローラーのフォルダの開閉、設定のカテゴリ）
+- サイドバーの幅のドラッグ、プロジェクトのドラッグでの並べ替え（`ui.repoOrder`、保存しない画面の状態）。推測: P1 でプロジェクトの並びを core に持たせるときにコマンドにするのがよい
 
 #### パレット・2 段のキー
 
@@ -205,4 +206,103 @@ core のコマンド（Rust の asterism-task が実装し、画面は中継と�
 - 直した後に回すと、`cargo clippy` が 1 件（`asterism-command` のテストの `redundant_closure`、dba0c6a で入れたもの）で落ちた。次のコミットで直した。
 - 推測: それ以前のコミット（ba58512〜e4881ca）は、fmt は毎回 `cargo fmt --all` をかけてから回し、`cargo test` / `pnpm check` / `pnpm test` / `pnpm depcruise` も途中で個別に回して通っていたので、落ちていたのは上の clippy 1 件だけと考えている。ただし、各コミットの時点で全部を回し直しては確かめていない。
 - 生成物（スキーマ・`core-commands.json`）の差分検査は、index と比べるので、生成し直したものを `git add` してから回す。
-- サイドバーの幅のドラッグ、プロジェクトのドラッグでの並べ替え（`ui.repoOrder`、保存しない画面の状態）。推測: P1 でプロジェクトの並びを core に持たせるときにコマンドにするのがよい
+
+### 5 段目: `pnpm tauri build` で CLI 入りの Asterism.app
+
+- 事実: `externalBin` を基本の `tauri.conf.json` に入れると、サイドカーのファイルがない状態で `cargo build -p asterism-ade` が、tauri-build の build script の次のエラーで落ちる（試して元に戻した）:
+  ``resource path `binaries/asterism-aarch64-apple-darwin` doesn't exist``
+  これだと、クリーンな checkout と CI の `cargo clippy` / `cargo test`、`tauri dev` が落ちる。
+- そこで、`externalBin` は build 専用の `src-tauri/tauri.bundle.conf.json` に分け、`ui/scripts/tauri.mjs`（`pnpm tauri` の入口）が `build` のときだけ `--config` で足すようにした。`beforeBuildCommand` で `ui/scripts/prepare-cli-sidecar.mjs` が CLI を release でビルドし、`src-tauri/binaries/asterism-<target triple>`（.gitignore 済み）へコピーする。
+- 確かめたこと:
+  - `pnpm tauri build` → 終了コード 0。`target/release/bundle/macos/Asterism.app`（18.69 MiB）。
+  - `Contents/MacOS/` に `asterism`（3.4 MB、CLI）と `asterism-ade`（14.6 MB、本体）の 2 つ。名前は衝突していない。`Info.plist` の `CFBundleExecutable` は `asterism-ade`。
+  - 中の `asterism` の shasum が `target/aarch64-apple-darwin/release/asterism` と一致。`--version` → `asterism 0.1.0（protocol 1）`、`config schema` → JSON Schema。
+  - 中の本体を `ASTERISM_HOME=…/target/ah` 付きで直接起動し（`open` は使っていない。環境変数が渡らず実物の `~/.asterism` に書くため）、中の `asterism` で `status` → 起動している、`run task.list` → seed の 5 件。release の画面（webview）とソケットが通っている。
+  - `src-tauri/binaries` をよけた状態（クリーンな checkout の再現）でチェック一式が ALL_OK。
+  - 入口を変えた後も `pnpm tauri dev` が起動し、CLI の `status` が通る。
+  - `git status` にバイナリは入っていない。
+- 未実施: PATH へのリンク（Orca のように `/usr/local/bin/asterism` などへ張る）。作業ツリーの外に書くため、今夜はしていない。`/Applications` への配置もしていない。
+
+追加の仮決め:
+
+- **K22. CLI のサイドカーは build 専用の設定で入れる**（上のとおり）。`pnpm tauri build` は入口のスクリプトを通るので、そのまま CLI 入りの .app ができる。
+  - 別の案 1: 基本の設定に入れ、サイドカーがなければ build.rs がプレースホルダーを置く。推測: tauri-build はサイドカーを triple を外した名前で `target/<profile>/` にコピーするので、CLI 本体（`target/debug/asterism`）を上書きするおそれがある（未確認）。
+  - 別の案 2: `bundle.macOS.files` で `Contents/MacOS` に入れる（tauri-build が存在を検査するかは未確認）。
+
+## 朝の報告
+
+### まず知ってほしいこと
+
+- **実物の画面は、一晩中 1 度も操作して確かめられていない。** cua-driver は全段で `screen_locked`（画面がパスワードでロックされている）を返し、アクセシビリティの木も操作も取れなかった。代わりに、同じフロントをブラウザ（vite + Playwright、fake / 偽の core の adapter）で操作し、実物のアプリの中の経路は CLI から確かめた（webview が起動時に core へタスクを載せ、CLI の `task.list` で返ってくる）。
+- 朝に最初に実物で見てほしい操作:
+  1. ⌘⇧P のパレット（一覧・絞り込み・Enter での実行）、⌘P のタスクの切り替え、パレットで日本語入力を確定する Enter で誤って実行されないか
+  2. 2 段のキー（⌘K ⌘S で設定のキーバインド）。⌘K の後に日本語を打ち始めても 1 文字目が消えないか（3 秒で待ちを解く）
+  3. カードのチェックで対応済み → 「対応済み（1）」、元に戻す、カードのドラッグでの並べ替え
+  4. 別ウィンドウで開く（カードの右クリック）。別ウィンドウ側でも対応済みや並びが同じになるか（core のイベントを全ウィンドウが受ける作り）
+  5. CLI（`asterism run task.add project=web-app title=…`）で足したタスクが、開いている画面のサイドバーに出るか。出たカードを押して落ちないか
+  6. エクスプローラーのファイル・ツールカードのファイル名を押すと Diff タブが開くか
+
+### やったこと（コミット一覧、古い順）
+
+| コミット | 中身 |
+|---|---|
+| ba58512 | 1 段目: crate を DESIGN §3.1 の形に（kernel・approval・adapter-config-fs・adapter-repo-fs、src-tauri の crate 名を asterism-ade）、依存の表（boundaries.toml）を cargo test で検査、crate ごとの AGENTS.md |
+| 2c86bb7 | `cargo metadata --locked`、config → approval の例外を未決として記録 |
+| dba0c6a | 2 段目: asterism-command（登録簿・ID の検査・VS Code と同じ演算子の when 式）、asterism-task（一覧・並び順・対応済み、`task.*` コマンド）、asterism-core（登録・イベントと受け手の対応表） |
+| 1fb0590 | `task.add` に slug を渡せるように、when の期待値を足す |
+| d89a199 | 3 段目: 画面の登録簿を 1 つに、args、2 段のキー、when の文脈（focus・タスクの状態・agent・`config.*`）、キー割り当ての画面で args と when の誤りを出す |
+| 81e24f7 | タスクの並び順と対応済みを core の写しに（CorePort、Tauri の core_run / core-event、ブラウザ用の偽の core） |
+| e4881ca | 画面の操作をすべてコマンドに（ダイアログは 1 か所の DialogHost）、`file.open` |
+| 09ec835 | コマンドパレット（⌘⇧P）とタスクの切り替え（⌘P） |
+| b32f2c7 | ログ（3 段目の確認） |
+| 9db6e26 | 偽の core に slug の検査、タスク作成の失敗をダイアログに出す、2 段のキーの待ちを解く、仮決め K8〜K17 |
+| 33e2c79 | 4 段目: asterism-protocol と asterism-cli |
+| 13aaff8 | ログ（4 段目と CLI の確認） |
+| bb4d7bb | 5 段目: `pnpm tauri build` で CLI をサイドカーとして .app に入れる |
+| 7d7acdf | パレットに、任意の引数の値ごとの行（ターミナルを右・下に分割） |
+
+### 画面と CLI で確かめたこと
+
+- ブラウザ（fake の adapter）: 3 段目の確認（このログの「3 段目の画面での確認」）。⌘2、⌘⏎、⌘K ⌘S、承認カード、対応済みの確認ダイアログと「対応済み（1）」、タスク作成のダイアログ、プロジェクトの開閉、エクスプローラー・ツールカードからの `file.open`、右パネルの切り替え、サイドバーの開閉、タブの ×、パレット（32 行、絞り込み、Enter）、⌘P の絞り込みと切り替え。
+- CLI（実物のアプリ、`pnpm tauri dev` と release の .app の両方）: 「4 段目の確認」と「5 段目」のとおり。`status`、`run task.list`（seed の 5 件）、`task.markDone` → `done: true`、`task.add`、`task.move`、失敗時の終了コード 1、未起動の終了コード 3、`commands` / `commands --json`、`config get / set / --unset / validate / schema`、ソケットの 0600。
+
+### 確かめられなかったこと
+
+- 実物の画面の操作すべて（上の「まず知ってほしいこと」）。
+- 別ウィンドウ（ブラウザ版では開けない）と、ウィンドウをまたいだ状態の一致。
+- パレットでの IME の確定（Chromium では再現しない）。
+- CLI で足した・変えたタスクが開いている画面に出るか（P1 の「できたら次へ」に当たる）。
+- PATH へのリンク（未実施）。
+- 各コミットの時点で、チェック一式を全部回し直したか（「チェック用スクリプトの不具合」のとおり、e4881ca までは最後の `pnpm build` しか合否に効いていなかった。今の HEAD では全部通る）。
+
+### 仮決めの一覧（決めてほしいこと）
+
+詳しくは上の「仮決め」。特に決めてほしいもの:
+
+- **K3** config → approval の依存（責務の crate どうしの依存）を例外として残している。案 A（型を複製して core で詰め替え）/ B（スキーマを合成）/ C（例外として認め DESIGN に但し書き）。
+- **K4** コマンドの説明の型を kernel に置いた（責務の crate が asterism-command に依存せずにコマンドを差し出すため）。
+- **K8** コマンドの `when` はキーとパレットでだけ見る（直接実行・CLI では見ない）。
+- **K9** P0 で core が持つのは並び順・対応済み・ID の一覧だけ（付帯情報は画面）。出どころは画面の `task.seed`。
+- **K10** `task.markDone`（core）と `task.confirmDone`（画面、片付けの確認）の 2 つの ID。
+- **K12** `file.open` の既定の開く先を Diff タブにした。
+- **K15** タブの × は確認なしのまま（キー・パレット・タブ一覧からは確認あり）。
+- **K18〜K21** protocol の置き場、protocol 越しの登録は未実装、画面のコマンドは CLI から呼べない、`commands` はアプリが要る。
+- **K22** CLI のサイドカーを build 専用の設定と `pnpm tauri` の入口スクリプトで入れる。
+- そのほか K1・K2・K5〜K7・K11・K13・K14・K16・K17。
+
+### 次にやること
+
+- **P1 には入っていない。** 理由: 実物の画面を確かめられていないこと、P1 は K4・K8・K9 の仮決めの上に積むので覆ると作り直しになること、P0 に残りがあること（下）。
+- P0 の残り:
+  - パレットから選べないメニュー操作: プロファイル別のターミナル（プロファイルは設定から決まるので引数のスキーマに値がない）、タブ一覧からのタブの切り替え（`tab.focus` はタブの ID が要る）。⌘P のようにタブを選ぶパレットを足すか、引数の値を実行時に出す仕組みを足すか。
+  - PATH へのリンク（.app の中の `asterism` を `/usr/local/bin` などへ）。
+  - 朝の確認（上の 6 つ）で見つかったものの手直し。
+- P1 の前に決めてほしいこと: K3・K4・K8・K9。
+
+### 残したもの
+
+- `target/ah/`（手での確認に使った `ASTERISM_HOME`。デモの設定・タスク・古い `asterism.sock`）。`target/` の下なので git には入らない。消してよい。
+- `target/release/bundle/macos/Asterism.app`（5 段目でビルドしたもの）。
+- `.git/info/exclude` に `.playwright-mcp/` を足した（Playwright の一時ファイルを git に入れないため）。
+- `src-tauri/binaries/`（サイドカー）は、確認のためにスクラッチパッドへよけたまま。次の `pnpm tauri build` で作り直される。
+- 止め残しのプロセス（`asterism-ade`、`tauri dev`、vite）はない（確認済み）。実物の `~/.asterism` には一度も書いていない（すべて `ASTERISM_HOME` を一時ディレクトリに向けた）。

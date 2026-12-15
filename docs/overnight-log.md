@@ -304,7 +304,7 @@ core のコマンド（Rust の asterism-task が実装し、画面は中継と�
 
 ### 次にやること
 
-- **P1 には入っていない。** 理由: 実物の画面を確かめられていないこと、P1 は K4・K8・K9 の仮決めの上に積むので覆ると作り直しになること、P0 に残りがあること（下）。
+- P1 は「タスクの並び順と対応済みの保存」の一切れだけ進めた（この後の「P1（途中）」の節）。それ以上は、画面の確認と K9 の判断が要るので止めた。
 - P0 の残り:
   - PATH へのリンク（.app の中の `asterism` を `/usr/local/bin` などへ）。
   - protocol 越しのコマンドとイベントの登録（プラグインの土台。K19）。PLAN P0 の項目だが、DESIGN §3.7「仕組みはまだ作らない」に合わせて封筒の形だけにした。
@@ -319,3 +319,42 @@ core のコマンド（Rust の asterism-task が実装し、画面は中継と�
 - `src-tauri/binaries/`（サイドカー）は、確認のためにスクラッチパッドへよけたまま。次の `pnpm tauri build` で作り直される。
 - 止め残しのプロセス（`asterism-ade`、`tauri dev`、vite）はない（確認済み）。
 - 実物の `~/.asterism`: 作業の開始より前の時刻（19 時半）より後に変わったファイルが 1 つもないことを `find -newermt` で確かめた（23 時 40 分ごろ）。アプリも CLI も、すべて `ASTERISM_HOME` を一時ディレクトリに向けて動かした。
+
+## P1（途中）: タスクの並び順と対応済みを保存する
+
+P0 の境界（f814fe1 と cbfa994）の後に積んだもの。P1 だけを捨てたいときは cbfa994 まで戻せばよい。
+
+### やったこと
+
+| コミット | 中身 |
+|---|---|
+| b5b870a | asterism-task に保存の port（`TaskRepository`）と `PersistentBoard`、`asterism-adapter-sqlite`（tasks 表）、`Core::open(パス)`、ADE が `<ASTERISM_HOME>/state.db` を開く |
+
+- 保存の流れ: コマンドを TaskBoard の写しに当て、イベントが出た（状態が変わった）ときだけ一覧を丸ごと書き、書けてから入れ替える。書けなければ `Failed` を返し、メモリもイベントも変えない。起動のたびに画面が流す `task.seed` は、知らないタスクがなければ書かない。
+- 表: `tasks(id PRIMARY KEY, project, title, position, done)`。版は `PRAGMA user_version`（今は 1）。全体の書き直しは 1 つのトランザクション。新しすぎる版・SQLite でないファイルは、消さず・作り直さずに誤りを返す。
+- DB を開けなければ、アプリは落とさずにメモリだけで続ける（標準エラーに出す）。
+- 置き場所 `<ASTERISM_HOME>/state.db`: 設定の監視（`watch_config`）は拡張子が `.toml` のファイルだけを見るので、DB とその journal の変化で設定を読み直すことはない（コードで確かめた）。
+- kernel・protocol・ui は触っていない（`git diff --stat f814fe1..b5b870a -- ui crates/asterism-kernel crates/asterism-protocol` が空）。
+
+### 確かめたこと
+
+- テスト: 保存に失敗する保存先で、`Failed` が返り、一覧が変わらず、イベントが出ない。保存 → 開き直しで並びと対応済みが同じ。新しすぎる版の DB は誤りで、ファイルも版も残る。壊れたファイルは誤り（ファイルは残る）。同じパスで 2 回 `Core::open` して `task.list` が同じ、同じ seed をもう一度流しても変わらない。
+- 実物のアプリ（`ASTERISM_HOME=target/ah` で `pnpm tauri dev`）を CLI で: `task.markDone web-app/add-export`、`task.move cli-tool/stream-test → web-app/fix-login の位置`、`task.add web-app "Persist me"` → アプリを止めて起動し直す → 起動直後の `task.list` も、画面が seed を流した 4 秒後の `task.list` も、止める前と同じ（並び・対応済み・足したタスク）。`state.db` が `target/ah` にできた。`dev.log` に `panicked` なし、DB の誤りの出力なし。
+- `~/.asterism` は今も作業の開始より後に変わったファイルがない（23 時 50 分ごろに `find -newermt` で確認）。
+
+### 確かめられなかったこと・P1 の残り
+
+- PLAN P1 の「できたら次へ」の 3 つのうち、満たしたのは「再起動しても並び順・対応済みが残る」の並び順と対応済みだけ。レイアウトは残らない（まだ localStorage）。「2 つのウィンドウで同じタスクの状態が食い違わない」は、並び順と対応済みについては全ウィンドウが core のイベントで取り直す作りだが、画面で確かめていない。「CLI でタスクを足すと、開いている画面に出る」も画面で確かめていない。
+- 残り: プロジェクト・ワークツリー・セッション・`session/update` イベント・承認履歴・レイアウトの保存、フロントの store を core の写しにする作り替え（会話・レイアウト・プロジェクト）、`tauri-specta` の採否。どれも画面の確認か、K9 の判断が要るので、今夜はここで止めた。P2 には進んでいない。
+
+### 朝に知っておいてほしいこと
+
+- **実物の `~/.asterism` で起動すると、`~/.asterism/state.db` ができ、デモの 5 件が入る。** 以後、並び順と対応済みが残る。消したいときは、アプリを止めてから `state.db` を消せば、次の起動でデモの 5 件から始まる。
+
+### 追加の仮決め
+
+- **K24. 保存の port は asterism-task に置き、SQLite の adapter を core が組み立てる**（`Core::open(パス)`。DESIGN §3.1 の「core は責務の crate と adapter をつなぐ」）。パスは ADE が渡し、core と adapter は環境変数も HOME も読まない（`export-commands` や `cargo test` が実物の `~/.asterism` に DB を作らないように）。
+  - 別の案: ADE が adapter を作って core に注入する（core が adapter の crate に依存しない）。
+- **K25. DB を開けないときはメモリだけで続け、標準エラーにだけ出す。** 画面への知らせ方（設定の警告と同じ所に出す、など）は決めていない。
+- **K26. rusqlite は `bundled` なし（macOS のシステムの SQLite）。** ビルドが軽く、リンクも通った。別の案: `bundled`（SQLite の版を固定できる。ビルドが重くなる）。
+- **K27. 保存は毎回一覧を丸ごと書き直す**（`shortcut:` コメントあり）。二重起動で同じ DB を開くと後に書いたほうが勝つ（二重起動を防ぐのはソケットの確認だけ）。

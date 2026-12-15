@@ -664,7 +664,7 @@
               "side_ratio": 0.4
             }
           },
-          "description": "名前付きのレイアウト。コマンド `layout.apply.<名前>` で適用する",
+          "description": "名前付きのレイアウト。コマンド `layout.apply`（引数 `{ name = \"<名前>\" }`）で適用する",
           "type": "object"
         },
         "remember_per_task": {

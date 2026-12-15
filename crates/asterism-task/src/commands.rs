@@ -13,14 +13,14 @@ use crate::board::{TaskBoard, UnknownTask};
 /// `task.add` の引数。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct AddArgs {
+struct AddArgs {
     /// プロジェクト名
-    pub project: String,
+    project: String,
     /// タスク名
-    pub title: String,
+    title: String,
     /// ID の後半（英小文字・数字・`-`）。重なれば番号を付ける。省略するとタスク名から作る
     #[serde(default)]
-    pub slug: Option<String>,
+    slug: Option<String>,
 }
 
 /// slug に使えるのは英小文字・数字・`-` だけ（`/` や `@` は ID の区切りやリポジトリの作業場所と衝突する）。
@@ -31,37 +31,37 @@ fn valid_slug(s: &str) -> bool {
 /// 対象のタスクを 1 つ取るコマンドの引数（画面から呼ぶときは省くと今開いているタスク）。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct TaskArgs {
+struct TaskArgs {
     /// タスクの ID（`<プロジェクト>/<slug>`）
-    pub task: TaskId,
+    task: TaskId,
 }
 
 /// `task.markDone` の引数。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct MarkDoneArgs {
+struct MarkDoneArgs {
     /// タスクの ID
-    pub task: TaskId,
+    task: TaskId,
     /// 片付け。省略すると片付けない
     #[serde(default)]
-    pub cleanup: Cleanup,
+    cleanup: Cleanup,
 }
 
 /// `task.move` の引数。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct MoveArgs {
+struct MoveArgs {
     /// 動かすタスク
-    pub task: TaskId,
+    task: TaskId,
     /// この位置へ（下へ動かすときはこの後ろ、上へは前）
-    pub to: TaskId,
+    to: TaskId,
 }
 
 /// `task.seed` の引数。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct SeedArgs {
-    pub tasks: Vec<TaskSummary>,
+struct SeedArgs {
+    tasks: Vec<TaskSummary>,
 }
 
 fn spec<A: JsonSchema>(id: &str, title: &str) -> CommandSpec {

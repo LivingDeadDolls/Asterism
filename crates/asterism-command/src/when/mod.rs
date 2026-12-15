@@ -1,9 +1,9 @@
 //! `when` 式（VS Code と同じ演算子）。仕様の細部は docs/overnight-log.md の仮決めと、
 //! tests/when-cases.json（Rust と TypeScript の両方が読む期待値）にある。
 
-pub mod ast;
-pub mod eval;
-pub mod parse;
+mod ast;
+mod eval;
+mod parse;
 
 pub use eval::Context;
 pub use parse::ParseError;

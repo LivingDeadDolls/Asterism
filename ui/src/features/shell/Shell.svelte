@@ -32,4 +32,5 @@
 </div>
 {#if ui.settingsOpen}<SettingsDialog onClose={() => (ui.settingsOpen = false)} />{/if}
 <DialogHost />
-{#if ui.palette}<Palette mode={ui.palette} />{/if}
+<!-- コマンドとタスクを切り替えたら作り直す（一覧は開いた瞬間に作るため） -->
+{#if ui.palette}{#key ui.palette}<Palette mode={ui.palette} />{/key}{/if}

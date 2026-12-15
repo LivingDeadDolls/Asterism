@@ -261,7 +261,7 @@ export interface Keybinding {
 export interface Layout {
   default?: LayoutPreset;
   /**
-   * 名前付きのレイアウト。コマンド `layout.apply.<名前>` で適用する
+   * 名前付きのレイアウト。コマンド `layout.apply`（引数 `{ name = "<名前>" }`）で適用する
    */
   presets?: {
     [k: string]: LayoutPreset1;

@@ -2,7 +2,7 @@
 //! 1 行 1 JSON の送り受け。core の中身は見せない（core には依存しない）。
 
 pub mod client;
-pub mod frame_io;
+mod frame_io;
 pub mod message;
 pub mod server;
 pub mod socket_path;

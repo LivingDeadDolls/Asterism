@@ -30,6 +30,23 @@ cargo run -p asterism-config --bin export-schema -- ui/src/domain/config
 cd ui && pnpm gen:config-types
 ```
 
+## core のコマンドを変えたとき
+
+責務の crate（asterism-task など）の `specs()` を変えたら（コマンドを足す・引数を変える・`when` や `hidden` を変える）:
+
+```sh
+cargo run -p asterism-core --bin export-commands -- ui/src/domain
+cd ui && pnpm test
+```
+
+- `ui/src/domain/core-commands.json` は CI が差分を検査する。書き出し直してコミットする
+- ブラウザ用の偽の core（`ui/src/adapters/fake/FakeCoreAdapter.ts`）は、この JSON の全 ID を実装していることをテストで確かめている。コマンドを足したら偽の core にも同じ動きを足す
+- 線に乗る型（kernel の `CommandSpec`・`CommandError`・`Event`）の形を変えたら、asterism-protocol の `VERSION` を上げる（`crates/asterism-protocol/AGENTS.md`）
+
+## when 式を変えたとき
+
+Rust（`crates/asterism-command/src/when/`）と TS（`ui/src/domain/when.ts`）の両方を直し、共有の期待値 `crates/asterism-command/tests/when-cases.json` に例を足す。キー入力のたびに同期で評価するため、TS にも評価器がある。
+
 ## 公開リポジトリとしての注意
 
 実在するユーザーのパス、アカウント名、メールアドレスを、コード・fixture・コミットに入れない。fixture の名前は汎用的なもの（web-app など）にすること。

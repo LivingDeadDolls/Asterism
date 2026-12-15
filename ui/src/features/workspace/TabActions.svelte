@@ -7,11 +7,11 @@
   import { PANEL_TITLES } from '../../domain/panel';
   import PanelToggles from '../shell/PanelToggles.svelte';
   import { GroupCorner } from './group-corner.svelte';
-  import { openPanel } from './layout-ops';
+  import { openAnotherPanel, openPanel } from './layout-ops';
   import type { HeaderActionProps } from './SvelteHeaderActions';
 
   /**
-   * タブの並びの右端。+ は新しいタブ、⌄ はこのグループのタブ一覧と操作。
+   * タブの並びの右端（常に表示）。+ は Terminal のタブを 1 つ足す。⌄ はタブの種類を選んで開く。
    * 右パネルを閉じているときは、右上のグループにだけパネルの開閉アイコンも出す（ここが窓の右上になるため）。
    */
   let { group, dock }: HeaderActionProps = $props();
@@ -22,22 +22,18 @@
 
   const KINDS = Object.keys(PANEL_TITLES) as PanelKind[];
   // svelte-ignore state_referenced_locally
-  const addItems: MenuItem[] = KINDS.map((kind) => ({
+  const kindItems: MenuItem[] = KINDS.map((kind) => ({
     label: PANEL_TITLES[kind],
     run: () => tasks.activeId && openPanel(dock, kind, tasks.activeId, group),
   }));
-  // メニューを開いた時点のタブを出したいので、開くたびに作り直す（Menu は items を開いたときに読む）
-  const listItems = (): MenuItem[] => [
-    ...group.panels.map((p) => ({ label: `${p.api.isActive ? '● ' : ''}${p.title ?? p.id}`, run: () => p.api.setActive() })),
-    { label: 'このグループのタブをすべて閉じる', run: () => [...group.panels].forEach((p) => p.api.close()) },
-  ];
+  const addTerminal = () => tasks.activeId && openAnotherPanel(dock, 'terminal', tasks.activeId, group);
   const btn = 'rounded p-1 text-muted hover:bg-raised hover:text-fg';
 </script>
 
-<Menu label="新しいタブ" items={addItems} class={btn}>
-  {#snippet button()}<Icon name="plus" size={14} />{/snippet}
-</Menu>
-<Menu label="タブの一覧" items={listItems} class={btn}>
+<button class={btn} aria-label="Terminal を追加" title="Terminal を追加" onclick={addTerminal}>
+  <Icon name="plus" size={14} />
+</button>
+<Menu label="タブを開く" items={kindItems} class={btn}>
   {#snippet button()}<Icon name="chevron-down" size={14} />{/snippet}
 </Menu>
 {#if !ui.rightOpen && corner.topRight}

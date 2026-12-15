@@ -16,13 +16,15 @@
   });
 </script>
 
-<div class="flex h-full items-center gap-1.5 px-2.5 text-xs">
+<!-- Chat タブは文字を出さず、プロバイダーのロゴと × だけにする（名前はツールチップと読み上げで出す） -->
+<div class="flex h-full items-center gap-1.5 px-2.5 text-xs" title={PANEL_TITLES[kind]}>
   {#if kind === 'chat'}
     <ProviderLogo {provider} size={14} />
+    <span class="sr-only">{PANEL_TITLES[kind]}</span>
   {:else}
     <Icon name={PANEL_ICONS[kind]} size={14} />
+    <span>{PANEL_TITLES[kind]}</span>
   {/if}
-  <span>{PANEL_TITLES[kind]}</span>
   <!-- タブのドラッグや切り替えが反応しないよう、押下はここで止める -->
   <button
     class="ml-0.5 rounded p-0.5 text-muted opacity-60 hover:bg-raised hover:text-fg hover:opacity-100"

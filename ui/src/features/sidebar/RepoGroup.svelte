@@ -4,6 +4,7 @@
   import RepoAvatar from '../../components/RepoAvatar.svelte';
   import Icon from '../../components/icons/Icon.svelte';
   import type { RepoRef, Task } from '../../domain/task';
+  import NewTaskDialog from './NewTaskDialog.svelte';
   import TaskRow from './TaskRow.svelte';
 
   let {
@@ -14,11 +15,12 @@
     onDragEnd,
     onDrop,
   }: { repo: RepoRef; list: Task[]; dragOver: boolean; onDragStart: () => void; onDragEnd: () => void; onDrop: () => void } = $props();
-  const { ports, tasks, sessions, config } = useApp();
+  const { ports, tasks, config } = useApp();
 
   let open = $state(true);
   let icon = $state<string | null>(null);
   let hovered = $state(false);
+  let creating = $state(false);
 
   // 設定ファイルが変わったら（project.icon の指定が変わったかもしれないので）取り直す
   $effect(() => {
@@ -28,7 +30,7 @@
 
   function addTask() {
     open = true;
-    sessions.start(tasks.add(repo));
+    creating = true;
   }
   const menu: MenuItem[] = $derived([
     { label: open ? 'タスク一覧を閉じる' : 'タスク一覧を開く', run: () => (open = !open) },
@@ -79,3 +81,4 @@
     <TaskRow {task} index={tasks.list.indexOf(task) + 1} />
   {/each}
 {/if}
+{#if creating}<NewTaskDialog {repo} onClose={() => (creating = false)} />{/if}

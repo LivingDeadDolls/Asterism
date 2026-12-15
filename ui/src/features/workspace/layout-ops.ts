@@ -3,20 +3,32 @@ import type { LayoutPreset, PanelKind } from '../../domain/config/types.gen';
 import type { Resolved } from '../../domain/config/resolved';
 import { PANEL_TITLES, type PanelParams } from '../../domain/panel';
 
-/** レイアウトはタスクごとに持つので、パネル ID は種類だけで一意になる。 */
+/** レイアウトはタスクごとに持つので、1 つ目のタブの ID は種類だけで一意になる。 */
 const panelId = (kind: PanelKind) => kind;
 
 /** そのタスクのタブを開く（group を省くと今のグループ）。すでにあれば前に出す。 */
 export function openPanel(api: DockviewApi, kind: PanelKind, taskId: string, group?: DockviewGroupPanel) {
   const existing = api.getPanel(panelId(kind));
   if (existing) return existing.api.setActive();
+  addPanel(api, panelId(kind), kind, taskId, group);
+}
+
+/** 同じ種類でも、もう 1 つタブを足す（Terminal を複数開くときなど）。 */
+export function openAnotherPanel(api: DockviewApi, kind: PanelKind, taskId: string, group?: DockviewGroupPanel) {
+  let n = 1;
+  while (api.getPanel(n === 1 ? panelId(kind) : `${kind}-${n}`)) n++;
+  addPanel(api, n === 1 ? panelId(kind) : `${kind}-${n}`, kind, taskId, group);
+}
+
+function addPanel(api: DockviewApi, id: string, kind: PanelKind, taskId: string, group?: DockviewGroupPanel) {
   const params: PanelParams = { kind, taskId };
+  const ref = group ?? api.activeGroup;
   api.addPanel({
-    id: panelId(kind),
+    id,
     component: kind,
     title: PANEL_TITLES[kind],
     params,
-    ...((group ?? api.activeGroup) ? { position: { referenceGroup: group ?? api.activeGroup!, direction: 'within' as const } } : {}),
+    ...(ref ? { position: { referenceGroup: ref, direction: 'within' as const } } : {}),
   });
 }
 

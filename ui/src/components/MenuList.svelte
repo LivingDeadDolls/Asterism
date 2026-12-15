@@ -85,7 +85,7 @@
         >
           <span class="w-4 text-muted">{#if item.icon}<Icon name={item.icon} size={14} />{/if}</span>
           <span class="flex-1">{item.label}</span>
-          {#if item.checked}<span class="text-accent group-hover/item:invisible"><Icon name="check" size={13} /></span>{/if}
+          {#if item.checked}<span class="text-accent group-hover/item:invisible"><Icon name={item.checkedIcon ?? 'check'} size={13} /></span>{/if}
           {#if item.submenu}<span class="text-muted"><Icon name="chevron-right" size={12} /></span>{/if}
         </button>
         {#if item.trailing}

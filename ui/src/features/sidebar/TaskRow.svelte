@@ -7,9 +7,9 @@
   import StatusDot from './StatusDot.svelte';
 
   /**
-   * タスクの 1 行（高さ 28px）。並び: [状態] タイトル …… [右端]
-   * 右端は 1 か所を使い回す（既存の OSS と同じ）: 承認待ち → 差分（+N −M）→ ⌘N の順に 1 つだけ。
-   * マウスを乗せる・選択中のときは右端を ⋯ に入れ替える（行の幅は動かない）。
+   * タスクのカード。1 件ずつ角丸の背景を付ける。
+   * 1 行目: 状態の点とタスク名（2 行まで折り返す）。2 行目: 小さい文字で承認待ちの印・変更行数・ショートカット。
+   * 右上の ⋯ はマウスを乗せたときと選択中だけ出す。
    */
   let { task, index }: { task: Task; index: number | null } = $props();
   const { tasks, sessions, ports } = useApp();
@@ -26,6 +26,8 @@
       changes = c.add || c.del ? c : null;
     });
   });
+  const shortcut = $derived(index !== null && index <= 9 ? `⌘${index}` : null);
+  const hasMeta = $derived(status === 'waiting' || !!changes || !!shortcut);
 
   const menu: MenuItem[] = $derived([
     done
@@ -34,26 +36,28 @@
   ]);
 </script>
 
-<div class="group/task flex h-7 items-center rounded-md pr-1 {active ? 'bg-raised text-fg' : 'text-fg/75 hover:bg-raised/60 hover:text-fg'}">
-  <button class="flex h-full min-w-0 flex-1 items-center gap-2 pl-6 text-left text-[13px]" title="{task.title}（{task.slug}）" onclick={() => tasks.focus(task.id)}>
-    <StatusDot {status} />
-    <span class="min-w-0 flex-1 truncate {done ? 'line-through decoration-muted/60' : ''}">{task.title}</span>
+<div
+  class="group/task relative mb-1 ml-5 rounded-lg border transition-colors {active
+    ? 'border-line bg-raised text-fg'
+    : 'border-transparent bg-raised/35 text-fg/80 hover:bg-raised/70 hover:text-fg'}"
+>
+  <button class="flex w-full flex-col gap-1 px-2.5 py-2 pr-7 text-left" title="{task.title}（{task.slug}）" onclick={() => tasks.focus(task.id)}>
+    <span class="flex items-start gap-2">
+      <!-- 点を 1 行目の文字の高さの真ん中にそろえる -->
+      <span class="mt-[3px]"><StatusDot {status} /></span>
+      <span class="line-clamp-2 min-w-0 flex-1 text-[13px] leading-snug break-words {done ? 'line-through decoration-muted/60' : ''}">{task.title}</span>
+    </span>
+    {#if hasMeta}
+      <span class="flex items-center gap-2 pl-[22px] font-mono text-[10px] leading-4 text-muted">
+        {#if status === 'waiting'}<span class="rounded-full bg-warn/15 px-1.5 font-sans font-semibold text-warn">承認待ち</span>{/if}
+        {#if changes}<span class="tabular-nums"><span class="text-ok">+{changes.add}</span> <span class="text-err">−{changes.del}</span></span>{/if}
+        {#if shortcut}<span class="ml-auto">{shortcut}</span>{/if}
+      </span>
+    {/if}
   </button>
-  <!-- 右端の 1 か所。優先順: 承認待ち → 差分 → ⌘N。マウスを乗せる・選択中は ⋯ に入れ替える -->
-  <div class="grid shrink-0 place-items-end pl-1">
-    <span class="col-start-1 row-start-1 flex h-5 items-center whitespace-nowrap {active ? 'invisible' : 'group-hover/task:invisible group-focus-within/task:invisible'}">
-      {#if status === 'waiting'}
-        <span class="rounded-full bg-warn/15 px-1.5 text-[10px] leading-4 font-semibold text-warn">承認待ち</span>
-      {:else if changes}
-        <span class="font-mono text-[10px] tabular-nums"><span class="text-ok">+{changes.add}</span> <span class="text-err">−{changes.del}</span></span>
-      {:else if index !== null && index <= 9}
-        <span class="font-mono text-[10px] text-muted">⌘{index}</span>
-      {/if}
-    </span>
-    <span class="col-start-1 row-start-1 {active ? '' : 'invisible group-hover/task:visible group-focus-within/task:visible'}">
-      <Menu label="{task.title} のメニュー" items={menu} class="grid size-5 place-items-center rounded text-muted hover:text-fg">
-        {#snippet button()}<Icon name="more" size={14} />{/snippet}
-      </Menu>
-    </span>
+  <div class="absolute top-1.5 right-1.5 {active ? '' : 'opacity-0 group-hover/task:opacity-100 focus-within:opacity-100'}">
+    <Menu label="{task.title} のメニュー" items={menu} class="grid size-5 place-items-center rounded text-muted hover:text-fg">
+      {#snippet button()}<Icon name="more" size={14} />{/snippet}
+    </Menu>
   </div>
 </div>

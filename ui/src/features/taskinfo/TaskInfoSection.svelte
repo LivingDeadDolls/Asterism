@@ -1,13 +1,14 @@
 <script lang="ts">
   import { useApp } from '../../app/context';
-  import Icon from '../../components/icons/Icon.svelte';
+  import Icon, { type IconName } from '../../components/icons/Icon.svelte';
   import type { TaskInfo } from '../../domain/task-info';
   import type { WorktreeStatus } from '../../domain/worktree-status';
   import CleanupDialog from './CleanupDialog.svelte';
 
   /**
    * VS Code のアウトラインのような、折りたためる「情報」の区画。開いている作業場所がどこで動いているかを出す。
-   * タスクのとき（ワークツリーが main でないとき）は、ワークツリーとローカルブランチを消すボタンも出す。
+   * 項目名はアイコンで出し、マウスを乗せると名前が出る。ワークツリーとブランチの行の右端にゴミ箱（削除）を置く。
+   * プロジェクト本体（main）ではゴミ箱を押せない状態にする。
    */
   let { taskId }: { taskId: string } = $props();
   const { ports, tasks } = useApp();
@@ -18,8 +19,9 @@
   let confirming = $state<'worktree' | 'branch' | null>(null);
 
   const task = $derived(tasks.byId(taskId));
-  // プロジェクトそのもの（main）と、git なしのプロジェクトのタスクでは片付けるものがない
-  const cleanable = $derived(!!task && task.kind !== 'repo' && task.repo.git !== false);
+  const isRepo = $derived(task?.kind === 'repo');
+  // git なしのプロジェクトのタスクには、消すワークツリーもブランチもない
+  const cleanable = $derived(!!task && !isRepo && task.repo.git !== false);
 
   async function load() {
     if (!task) return;
@@ -30,7 +32,25 @@
     void load();
   });
 
-  const btn = 'flex items-center gap-1.5 rounded-md border border-line px-2 py-1 text-[11px] text-muted hover:border-err/60 hover:text-err';
+  /** 行の右端のゴミ箱。null は出さない */
+  function trash(target: 'worktree' | 'branch'): { label: string; disabled: boolean } | null {
+    const label = target === 'worktree' ? 'ワークツリーを削除' : 'ローカルブランチを削除';
+    if (isRepo && task?.repo.git !== false) return { label: 'リポジトリ本体は削除できません', disabled: true };
+    if (!status) return null;
+    const exists = target === 'worktree' ? status.worktreeExists : status.branchExists;
+    return exists ? { label, disabled: false } : null;
+  }
+
+  const rows = $derived<{ icon: IconName; name: string; value: string; mono: boolean; rtl?: boolean; target?: 'worktree' | 'branch' }[]>(
+    info
+      ? [
+          { icon: 'git', name: 'ブランチ', value: info.branch, mono: true, target: 'branch' },
+          { icon: 'tree', name: 'ワークツリー', value: info.worktree, mono: true, target: 'worktree' },
+          { icon: 'folder', name: '場所', value: info.location, mono: true, rtl: true },
+          { icon: 'computer', name: 'マシン', value: `${info.machine.name}（${info.machine.kind === 'local' ? 'ローカル' : 'リモート'}）`, mono: false },
+        ]
+      : [],
+  );
 </script>
 
 <section class="shrink-0 border-t border-line">
@@ -39,27 +59,30 @@
     情報
   </button>
   {#if open && info}
-    <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 px-3 pb-2.5 text-xs">
-      <dt class="text-muted">ブランチ</dt>
-      <dd class="min-w-0 truncate font-mono" title={info.branch}>{info.branch}</dd>
-      <dt class="text-muted">ワークツリー</dt>
-      <dd class="min-w-0 truncate font-mono" title={info.worktree}>{info.worktree}</dd>
-      <dt class="text-muted">場所</dt>
-      <!-- 長いパスは先頭を省いて末尾（フォルダ名）を見せる -->
-      <dd class="min-w-0 truncate font-mono [direction:rtl] text-left" title={info.location}><bdi>{info.location}</bdi></dd>
-      <dt class="text-muted">マシン</dt>
-      <dd class="min-w-0 truncate">{info.machine.name}<span class="text-muted">（{info.machine.kind === 'local' ? 'ローカル' : 'リモート'}）</span></dd>
+    <dl class="flex flex-col gap-1 px-3 pb-2.5 text-xs">
+      {#each rows as row (row.name)}
+        {@const t = row.target ? trash(row.target) : null}
+        <div class="flex h-5 items-center gap-2.5">
+          <dt class="shrink-0 text-muted" title={row.name}><Icon name={row.icon} size={14} /><span class="sr-only">{row.name}</span></dt>
+          <dd class="min-w-0 flex-1 truncate {row.mono ? 'font-mono' : ''} {row.rtl ? '[direction:rtl] text-left' : ''}" title={row.value}>
+            {#if row.rtl}<bdi>{row.value}</bdi>{:else}{row.value}{/if}
+          </dd>
+          {#if t}
+            <!-- 押せないボタンはマウスの出来事を受けないので、説明は外側に付ける -->
+            <span class="shrink-0" title={t.label}>
+              <button
+                class="grid size-5 place-items-center rounded text-muted hover:text-err disabled:pointer-events-none disabled:opacity-35"
+                aria-label={t.label}
+                disabled={t.disabled}
+                onclick={() => row.target && (confirming = row.target)}
+              >
+                <Icon name="trash" size={13} />
+              </button>
+            </span>
+          {/if}
+        </div>
+      {/each}
     </dl>
-    {#if status && (status.worktreeExists || status.branchExists)}
-      <div class="flex flex-wrap gap-1.5 px-3 pb-3">
-        {#if status.worktreeExists}
-          <button class={btn} onclick={() => (confirming = 'worktree')}><Icon name="trash" size={12} />ワークツリーを削除</button>
-        {/if}
-        {#if status.branchExists}
-          <button class={btn} onclick={() => (confirming = 'branch')}><Icon name="trash" size={12} />ローカルブランチを削除</button>
-        {/if}
-      </div>
-    {/if}
   {/if}
 </section>
 {#if confirming && task && info && status}

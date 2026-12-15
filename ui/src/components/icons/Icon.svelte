@@ -23,6 +23,9 @@
     | 'check'
     | 'undo'
     | 'close'
+    | 'eye'
+    | 'tree'
+    | 'computer'
     | 'chevron-right';
 </script>
 
@@ -63,6 +66,12 @@
     <rect x="3" y="4.5" width="18" height="15" rx="2.5" /><path d="M3 12h18" />
   {:else if name === 'issue'}
     <circle cx="12" cy="12" r="8.5" /><circle cx="12" cy="12" r="1.5" fill="currentColor" />
+  {:else if name === 'eye'}
+    <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" /><circle cx="12" cy="12" r="2.8" />
+  {:else if name === 'tree'}
+    <path d="M12 21v-5M12 16l-4-3.5M12 16l4-3.5M12 12.5V9" /><path d="M12 3a4.5 4.5 0 0 1 4.3 3.2A4 4 0 0 1 16 14H8a4 4 0 0 1-.3-7.8A4.5 4.5 0 0 1 12 3z" />
+  {:else if name === 'computer'}
+    <rect x="3" y="4.5" width="18" height="12" rx="2" /><path d="M9 20h6M12 16.5V20" />
   {:else if name === 'close'}
     <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />
   {:else if name === 'undo'}

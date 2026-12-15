@@ -40,7 +40,8 @@
     </div>
     <PanelToggles />
   </div>
-  <div class="px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wide text-muted">{current.label}</div>
+  <!-- エクスプローラーはファイル一覧だけを出す（見出しなし）。ほかの表示は見出しを出す -->
+  {#if ui.rightView !== 'explorer'}<div class="px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wide text-muted">{current.label}</div>{/if}
   <div role="tabpanel" class="min-h-0 flex-1 overflow-y-auto">
     {#if tasks.activeId}
       {#key tasks.activeId}

@@ -11,7 +11,7 @@
 </script>
 
 {#if tasks.length}
-  <button class="flex h-7 w-full items-center gap-2 rounded-md pl-6 text-left text-[11px] text-muted hover:bg-raised/60 hover:text-fg" aria-expanded={shown} onclick={() => (open = !open)}>
+  <button class="mb-1 ml-5 flex h-7 w-[calc(100%-1.25rem)] items-center gap-2 rounded-lg px-2.5 text-left text-[11px] text-muted hover:bg-raised/60 hover:text-fg" aria-expanded={shown} onclick={() => (open = !open)}>
     <span class="transition-transform {shown ? 'rotate-90' : ''}"><Icon name="chevron-right" size={11} /></span>
     対応済み（{tasks.length}）
   </button>

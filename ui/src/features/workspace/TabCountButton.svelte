@@ -44,6 +44,7 @@
       label: p.title ?? p.id,
       icon: PANEL_ICONS[(p.params as PanelParams | undefined)?.kind ?? 'chat'],
       checked: p.api.isActive,
+      checkedIcon: 'eye',
       run: () => p.api.setActive(),
       trailing: { label: '閉じる', icon: 'close', run: (refresh) => close(p, refresh) },
     }));

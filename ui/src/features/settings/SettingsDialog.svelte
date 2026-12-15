@@ -11,6 +11,8 @@
   import SchemaField from './SchemaField.svelte';
   import SettingsHelp from './SettingsHelp.svelte';
   import WarningList from './WarningList.svelte';
+  import { toTomlText } from '../../domain/toml-text';
+  import { fieldFilter, parseSettingsQuery } from './settings-query';
 
   /**
    * 設定のポップアップ。左: 分類、中央: 設定項目、右: 選んでいる（マウスを乗せている）項目の説明。
@@ -23,6 +25,11 @@
   let category = $state(ui.settingsCategory ?? 'approval');
   let layer = $state<EditableLayer>('global');
   let openedPath = $state<string | null>(null);
+  let query = $state('');
+  /** 「TOML でコピー」「既定に戻す」の結果の一言 */
+  let notice = $state('');
+  /** 「この階層で既定に戻す」は 2 回押して消す（1 回目で確認に変わる） */
+  let resetArmed = $state(false);
   let dialog: HTMLDialogElement;
 
   const inspector = new SettingsInspector();
@@ -33,6 +40,7 @@
   const task = $derived(tasks.active);
   const disabled = $derived(!config.writable);
   const catSchema = $derived(root ? deref(root.properties?.[category], root) : null);
+  const show = $derived(root && snap ? fieldFilter(root, category, parseSettingsQuery(query), snap.provenance) : () => true);
   const labels = $derived({
     global: 'グローバル',
     repo: `リポジトリ（${task?.repo.name ?? '-'}）`,
@@ -42,7 +50,10 @@
   // 分類を変えたら、前の分類の項目の説明は消す
   $effect(() => {
     void category;
+    void layer;
     inspector.reset();
+    resetArmed = false;
+    notice = '';
   });
 
   onMount(() => dialog.showModal());
@@ -50,6 +61,19 @@
   const commit = (rel: string[], v: unknown) => void config.set(layer, [category, ...rel], v);
   async function openFile() {
     openedPath = await config.open(layer);
+  }
+  /** 今の分類の値（全階層を合わせた結果）を、設定ファイルに貼れる TOML でコピーする */
+  async function copyCategory() {
+    const value = (snap?.config as unknown as Record<string, unknown> | undefined)?.[category];
+    await navigator.clipboard.writeText(toTomlText([category], value));
+    notice = 'TOML をコピーしました';
+  }
+  /** 書き込む階層のファイルから、今の分類の表を消す（下の階層の値に戻る） */
+  async function resetCategory() {
+    if (!resetArmed) return void (resetArmed = true);
+    resetArmed = false;
+    await config.set(layer, [category], null);
+    notice = `${labels[layer]} の ${category} を消しました`;
   }
 </script>
 
@@ -61,7 +85,7 @@
   class="m-auto h-[min(760px,90vh)] w-[min(1240px,94vw)] overflow-hidden rounded-xl border border-line bg-panel p-0 text-fg shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm"
 >
   <div class="grid h-full grid-cols-[220px_minmax(0,1fr)_280px]">
-    <div class="min-h-0 border-r border-line"><CategoryNav bind:category {root} /></div>
+    <div class="min-h-0 border-r border-line"><CategoryNav bind:category bind:query {root} provenance={snap?.provenance ?? {}} /></div>
     <div class="flex min-h-0 min-w-0 flex-col">
       <header class="flex items-center gap-2 border-b border-line px-4 py-2.5">
         <h2 class="font-mono text-sm">{category}</h2>
@@ -72,7 +96,11 @@
           <span class="text-xs text-muted">書き込む階層</span>
           <LayerPicker bind:layer {labels} />
           <button class="rounded border border-line px-2 py-1 text-xs" onclick={openFile} {disabled}>ファイルを開く</button>
+          <button class="rounded border border-line px-2 py-1 text-xs" onclick={copyCategory} disabled={!snap}>TOML でコピー</button>
+          <button class="rounded border px-2 py-1 text-xs {resetArmed ? 'border-err text-err' : 'border-line'}" onclick={resetCategory} {disabled}
+            title="書き込む階層のファイルから、この分類の値をすべて消して下の階層に戻す">{resetArmed ? `もう一度押すと ${category} を消します` : 'この階層で既定に戻す'}</button>
           {#if openedPath}<code class="truncate text-[11px] text-muted">{openedPath}</code>{/if}
+          {#if notice}<span class="text-[11px] text-muted" role="status">{notice}</span>{/if}
         </div>
         {#if config.error}<div class="mb-2 text-xs text-err">{config.error}</div>{/if}
         {#if snap}
@@ -83,7 +111,7 @@
                 setBinding={(i, b) => void config.set(layer, ['keybindings', 'bindings', String(i)], b)} />
             {:else}
               {#each Object.entries(catSchema.properties ?? {}) as [key, sub] (key)}
-                {#if !(category === 'approval' && key === 'rules')}
+                {#if !(category === 'approval' && key === 'rules') && show(key)}
                   <SchemaField label={key} schema={sub} {root} path={`${category}.${key}`}
                     value={(snap.config as unknown as Record<string, Record<string, unknown>>)[category][key]}
                     provenance={snap.provenance} {layer} {disabled} commit={(rel, v) => commit([key, ...rel], v)} />

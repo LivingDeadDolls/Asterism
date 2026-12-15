@@ -26,6 +26,14 @@ pub fn set_value(file: &Path, key: &[String], value: Option<&serde_json::Value>)
             Some(item) => {
                 table.insert(last, item);
             }
+            // 分類（最上位の表）は見出しとその上のコメントを残して中身だけ消す。空の分類は既定値と同じ。
+            // 下の表（`agents.profiles.<名前>` など）は空でも「ある」意味になるので、丸ごと消す
+            None if parents.is_empty() => match table.get_mut(last).and_then(Item::as_table_mut) {
+                Some(t) => t.clear(),
+                None => {
+                    table.remove(last);
+                }
+            },
             None => {
                 table.remove(last);
             }
@@ -125,6 +133,20 @@ mod tests {
 
         let out = set_value(&file, &key("approval.rules.0"), None).unwrap();
         assert!(!out.contains("rm -rf*") && out.contains("action = \"maybe\""), "{out}");
+    }
+
+    #[test]
+    fn removing_a_category_empties_it_and_keeps_comments_and_the_rest() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("config.toml");
+        let src = "# 自分のメモ\n[terminal]\nfont_size = 14\n\n[terminal.profiles.zsh]\ncommand = \"/bin/zsh\"\n\n[appearance]\naccent = \"#ff0000\"\n";
+        std::fs::write(&file, src).unwrap();
+
+        let out = set_value(&file, &key("terminal"), None).unwrap();
+        assert!(!out.contains("font_size") && !out.contains("profiles"), "{out}");
+        assert!(out.starts_with("# 自分のメモ\n[terminal]\n"), "見出しとその上のコメントは残す: {out}");
+        let back: toml::Table = out.parse().unwrap();
+        assert_eq!(back["appearance"]["accent"].as_str(), Some("#ff0000"));
     }
 
     #[test]

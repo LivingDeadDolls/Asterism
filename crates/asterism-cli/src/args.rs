@@ -8,6 +8,8 @@ use serde_json::{Map, Value};
 pub struct Scope {
     pub repo: Option<PathBuf>,
     pub task: Option<String>,
+    /// エージェント別の上書き（`agents.profiles.<名前>.overrides`）を重ねるエージェント
+    pub agent: Option<String>,
 }
 
 /// コマンド行を読んだ結果。
@@ -117,6 +119,7 @@ fn parse_config(rest: &[String]) -> Result<Cli, UsageError> {
         match a.as_str() {
             "--repo" => scope.repo = Some(PathBuf::from(value("--repo")?)),
             "--task" => scope.task = Some(value("--task")?),
+            "--agent" => scope.agent = Some(value("--agent")?),
             "--layer" => {
                 layer = match value("--layer")?.as_str() {
                     "global" => Layer::Global,
@@ -182,7 +185,7 @@ mod tests {
                 key: "terminal.font_size".into(),
                 value: Some(json!(14)),
                 layer: Layer::Repo,
-                scope: Scope { repo: Some("/r".into()), task: None },
+                scope: Scope { repo: Some("/r".into()), task: None, agent: None },
             }
         );
         assert_eq!(

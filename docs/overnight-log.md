@@ -152,6 +152,13 @@
   - 理由: DESIGN §4 のカテゴリを増やさず、ターミナルで動かすものなので `terminal` の下にした。ID の `user.` は DESIGN §3.7 の名前空間。
   - 別の案: 新しいカテゴリ `commands`／core のコマンドにして CLI からも呼べるようにする（PTY が core に来る P4 の後）。
 
+- **K45. エージェント別の上書きは `agents.profiles.<名前>.overrides` に、設定ファイルと同じ形で書く**（例: `[agents.profiles.codex.overrides.approval] mode = "supervised"`）。4 つの階層を合成した後に、各階層のそのエージェントの上書きを同じ順で重ねる。来歴の階層の名前はそのまま（グローバルに書いた上書きは「グローバル」）。階層の種類は増やしていない。
+  - そのため、どの階層の上書きも、上書きの無い値より強い（グローバルに書いた codex の上書きが、リポジトリの `.asterism.toml` の普通の値に勝つ）。VS Code の言語別の設定と同じ順。
+  - 上書きの中の `agents`（上書きの中の上書き）と `approval.rules`（ルールは `agent` で絞れる）は警告して捨てる。キー割り当ては上書きできるが、when 式の `agent == codex` でも書ける。
+  - 文脈のエージェントは、画面は開いているタスクのエージェント（設定の読み直し・承認の判定の両方）、CLI は `--agent <名前>`。
+  - 設定画面は、開いているタスクのエージェントの上書きを重ねた値を出す。書き込む先は上書きでない普通のキーなので、上書きがあると、書いた値が画面に出ないことがある。上書きは設定画面では JSON の 1 行の欄で編集する（中身の型を決めない表なので。TOML ファイルで書くほうが読みやすい）。
+  - 別の案: 5 つ目の階層「エージェント」を足す（DESIGN §4 の 4 階層を変える）／`[agent.codex]` のような最上位の表にする。
+
 ## 朝に直してほしい文書の箇所
 
 - DESIGN.md §5「実装は `asterism-domain/src/approval/evaluate.rs` の純粋関数」→ 今は `crates/asterism-approval/src/evaluate.rs`。DESIGN の文面は決定を含むので書き換えていない。
@@ -379,6 +386,11 @@ P0 の境界（f814fe1 と cbfa994）の後に積んだもの。P1 だけを捨�
 - **P2-5**（できたら次への穴埋め）: 設定画面の表の配列（メニューの行など）に「＋ 項目を足す」と「↑ 上へ／↓ 下へ」を足した（前は「追加は TOML ファイルで」だった）。列挙の配列（`views`・`task_card_meta`）の欄に選べる値を出した。プロジェクトの ⋯ メニューも `layout.menus.project_context` にした（when の文脈に `projectTasksOpen`・`projectHasRoot`・`projectIsGit`・`gitAvailable`。前の「設定ファイルを開く」はフォルダの無いプロジェクトでは押せない形で出していたが、今は出さない）。承認ルールとキー割り当ての分類で「既定に戻す」を押したときの確認の文に、その階層のルール・割り当てもすべて消えることを書いた。
   - 書き込みの操作を画面で通した: ブラウザ版の設定の adapter を Playwright で「書けて、`set()` の引数を記録するだけ」のものに差し替え（来歴に `keybindings.bindings[0]` と `terminal.font_size` を global として入れた）、次を確かめた。`cmd+,` の行の when に `!taskWindow &&` と打つと欄に「15 文字目: 文脈のキーがない」が出て書かれず、`!taskWindow` にして Enter で `keybindings.bindings.0` に when 付きの行が書かれた。既定値の行の「上書き」で下の欄に `cmd+shift+p` が写り、追加で `keybindings.bindings.+` に書かれた。terminal の「この階層で既定に戻す」は 1 回目で「もう一度押すと terminal を消します」、2 回目で `["terminal"]` に null。layout の task_context で「＋ 項目を足す」は既定の 4 行 + `{ command: "" }` を、「↓ 下へ」は 1 行目と 2 行目を入れ替えた配列を、`layout.menus.task_context` にまとめて書いた。プロジェクトの ⋯ は「タスク一覧を閉じる／削除...」（git のある、フォルダの無い偽のプロジェクト）。
 
+- **P2-6**: エージェント別の上書き（K45）。
+  - テスト: Rust（そのエージェントのときだけ効く、グローバルの上書きがリポジトリの普通の値に勝つ、来歴、使えないキーの警告）。
+  - CLI で確かめた（`ASTERISM_HOME=target/p2a`、グローバルに `approval.mode = "full_access"` と codex の上書き `supervised`、上書きの中に `agents.default`）: `asterism config get approval.mode` は `"full_access"`、`--agent claude` も `"full_access"`、`--agent codex` は `"supervised"`。`config validate --agent codex` は `global	agents.profiles.codex.overrides.agents	エージェント別の上書きでは使えないので捨てた` を出して終了コード 1、`--agent` なしは「問題はありません」で 0。
+  - 確かめていないこと: アプリで codex のタスクを開いたときの承認の判定（画面がロック中。ブラウザ版の承認は設定を読まない）。
+
 ## 朝の報告
 
 ### まず知ってほしいこと
@@ -495,6 +507,7 @@ P0 の境界（f814fe1 と cbfa994）の後に積んだもの。P1 だけを捨�
 - **K40〜K42**（P2）設定の検索は `@modified`・`@layer:` を検索欄に書く形、分類ごとの「既定に戻す」は見出しとコメントを残して中身だけ消す、「TOML でコピー」は全階層を合わせた今の値。
 - **K43**（P2）キーの重なりは 3 種類（上書きされている・2 段の 1 打目・when 違いの同じキー）。when の編集は書き込む階層の行だけ、ほかは「上書き」で写して足す。
 - **K44**（P2）ユーザーコマンドは `terminal.commands.<名前>` に書き、画面のコマンド `user.<名前>`（新しいターミナルのタブで流す）。
+- **K45**（P2）エージェント別の上書きは `agents.profiles.<名前>.overrides`。4 階層の後ろに同じ順で重ねる（どの階層の上書きも普通の値より強い）。
 - **K37**（P1）起動し直した会話には、偽のエージェントを「続き」として（台本を流さずに）つなぐ。
 - **K32〜K36**（P1）レイアウトは task の状態に JSON で、会話は asterism-session の追記だけの記録（承認の履歴は resolve の行）、起動し直したら当て直してエージェントは動かし直さない、ワークツリーは保存しない、会話は別ウィンドウと分け合わない。
 - **K30・K31**（P1）プロジェクトを core に持たせた（イベントは 085b7e2 で足した）。画面のコマンドを `project.addFromFolder` / `project.confirmRemove` に改名。

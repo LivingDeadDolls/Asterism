@@ -72,6 +72,12 @@
           },
           "type": "array"
         },
+        "overrides": {
+          "additionalProperties": true,
+          "default": {},
+          "description": "このエージェントのタスクでだけ効かせる設定（VS Code の言語別の設定に当たる）。書き方は設定ファイルと同じ。\n例: `[agents.profiles.codex.overrides.approval] mode = \"supervised\"`。\n各階層の分を、4 つの階層を合成した後に同じ順で重ねる。中の `agents` と `approval.rules` は使えない（ルールは `agent` で絞る）",
+          "type": "object"
+        },
         "provider": {
           "description": "ロゴの表示に使うプロバイダー（anthropic / openai / google など）",
           "type": [
@@ -116,6 +122,7 @@
                 "claude-sonnet-5-5",
                 "claude-haiku-5-5"
               ],
+              "overrides": {},
               "provider": "anthropic",
               "terminal_command": "claude"
             },
@@ -133,6 +140,7 @@
                 "gpt-5-codex",
                 "gpt-5"
               ],
+              "overrides": {},
               "provider": "openai",
               "terminal_command": "codex"
             },
@@ -149,6 +157,7 @@
                 "gemini-2.5-pro",
                 "gemini-2.5-flash"
               ],
+              "overrides": {},
               "provider": "google",
               "terminal_command": "gemini"
             }
@@ -1522,6 +1531,7 @@
               "claude-sonnet-5-5",
               "claude-haiku-5-5"
             ],
+            "overrides": {},
             "provider": "anthropic",
             "terminal_command": "claude"
           },
@@ -1539,6 +1549,7 @@
               "gpt-5-codex",
               "gpt-5"
             ],
+            "overrides": {},
             "provider": "openai",
             "terminal_command": "codex"
           },
@@ -1555,6 +1566,7 @@
               "gemini-2.5-pro",
               "gemini-2.5-flash"
             ],
+            "overrides": {},
             "provider": "google",
             "terminal_command": "gemini"
           }

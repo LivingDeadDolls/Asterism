@@ -30,6 +30,10 @@ pub struct AgentProfile {
     /// その他の ACP config option の既定値
     pub config_options: BTreeMap<String, String>,
     pub enabled: bool,
+    /// このエージェントのタスクでだけ効かせる設定（VS Code の言語別の設定に当たる）。書き方は設定ファイルと同じ。
+    /// 例: `[agents.profiles.codex.overrides.approval] mode = "supervised"`。
+    /// 各階層の分を、4 つの階層を合成した後に同じ順で重ねる。中の `agents` と `approval.rules` は使えない（ルールは `agent` で絞る）
+    pub overrides: BTreeMap<String, serde_json::Value>,
 }
 
 impl Default for AgentProfile {
@@ -46,6 +50,7 @@ impl Default for AgentProfile {
             default_mode: None,
             config_options: BTreeMap::new(),
             enabled: true,
+            overrides: BTreeMap::new(),
         }
     }
 }

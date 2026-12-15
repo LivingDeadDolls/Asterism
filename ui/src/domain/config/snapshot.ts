@@ -33,4 +33,6 @@ export interface ConfigContext {
   repoRoot?: string;
   repoName?: string;
   task?: string;
+  /** 開いているタスクのエージェント。あれば agents.profiles.<名前>.overrides を重ねる */
+  agent?: string;
 }

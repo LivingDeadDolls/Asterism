@@ -9,4 +9,7 @@ pub struct ConfigContext {
     pub repo_root: Option<PathBuf>,
     pub repo_name: Option<String>,
     pub task: Option<String>,
+    /// 開いているタスクのエージェント。あれば `agents.profiles.<名前>.overrides` を重ねる
+    #[serde(default)]
+    pub agent: Option<String>,
 }

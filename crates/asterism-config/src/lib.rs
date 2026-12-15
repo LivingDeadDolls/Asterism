@@ -1,5 +1,6 @@
 //! 設定のモデル・階層の合成・検証・JSON Schema。I/O を持たない（ファイルは asterism-adapter-config-fs）。
 
+pub mod agent_overrides;
 pub mod merge;
 pub mod model;
 pub mod provenance;

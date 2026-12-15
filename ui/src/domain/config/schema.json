@@ -1237,12 +1237,21 @@
       "type": "object"
     },
     "PanelKind": {
-      "enum": [
-        "chat",
-        "diff",
-        "terminal"
-      ],
-      "type": "string"
+      "oneOf": [
+        {
+          "enum": [
+            "chat",
+            "diff",
+            "terminal"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "preview",
+          "description": "手元の開発サーバーのページ（子 WebView）",
+          "type": "string"
+        }
+      ]
     },
     "Project": {
       "additionalProperties": false,

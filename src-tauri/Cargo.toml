@@ -25,6 +25,6 @@ asterism-adapter-hooks.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 notify.workspace = true
-tauri = { version = "2.13", features = [] }
+tauri = { version = "2.13", features = ["unstable"] }
 tauri-plugin-dialog = "2.9"
 tauri-plugin-notification = "2"

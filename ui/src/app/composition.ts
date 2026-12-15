@@ -10,6 +10,7 @@ import { CoreProjectAdapter } from '../adapters/core/CoreProjectAdapter';
 import { CoreScmAdapter } from '../adapters/core/CoreScmAdapter';
 import { StaticConfigAdapter } from '../adapters/browser/StaticConfigAdapter';
 import { NoFolderPickerAdapter } from '../adapters/browser/NoFolderPickerAdapter';
+import { NoPreviewAdapter } from '../adapters/browser/NoPreviewAdapter';
 import { NoRepoIconAdapter } from '../adapters/browser/NoRepoIconAdapter';
 import { SampleThemeAdapter } from '../adapters/browser/SampleThemeAdapter';
 import { NoTrashAdapter } from '../adapters/browser/NoTrashAdapter';
@@ -34,6 +35,7 @@ import { TauriConfigAdapter } from '../adapters/tauri/TauriConfigAdapter';
 import { TauriCoreAdapter } from '../adapters/tauri/TauriCoreAdapter';
 import { TauriDemoRepoAdapter } from '../adapters/tauri/TauriDemoRepoAdapter';
 import { TauriFolderPickerAdapter } from '../adapters/tauri/TauriFolderPickerAdapter';
+import { TauriPreviewAdapter } from '../adapters/tauri/TauriPreviewAdapter';
 import { TauriRepoGitAdapter } from '../adapters/tauri/TauriRepoGitAdapter';
 import { TauriRepoIconAdapter } from '../adapters/tauri/TauriRepoIconAdapter';
 import { TauriThemeAdapter } from '../adapters/tauri/TauriThemeAdapter';
@@ -67,6 +69,7 @@ export function createPorts(): Ports {
     // アプリでは、ワークツリーを持つタスクの差分とソース管理は本物（core → git）。見本のタスクは偽のまま
     diff: worktrees ? new CoreDiffAdapter(core, worktrees, new FakeDiffAdapter()) : new FakeDiffAdapter(),
     terminal: terminal ?? new EchoTerminalAdapter(),
+    preview: tauri ? new TauriPreviewAdapter() : new NoPreviewAdapter(),
     // アプリでは core に保存する（再起動しても残る）。ブラウザは今までどおり localStorage
     layoutState: tauri ? new CoreLayoutAdapter(core, localStorage) : new LocalStorageLayoutAdapter(),
     repoIcon: tauri ? new TauriRepoIconAdapter() : new NoRepoIconAdapter(),

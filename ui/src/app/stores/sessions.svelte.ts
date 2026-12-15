@@ -26,7 +26,7 @@ export class SessionStore {
 
   start(task: Task) {
     // タスク作成で「最初の指示」があればそれを、なければタスク名を最初の発言にする
-    this.open(task.id, task, task, task.launch?.prompt.trim() || task.title);
+    this.open(task.id, task, task, task.launch?.prompt?.trim() || task.title);
   }
 
   /** プロジェクトそのものの作業場所のチャット。最初の発言はなく、エージェントの挨拶から始める。 */
@@ -42,9 +42,9 @@ export class SessionStore {
   }
 
   /**
-   * セッションを開く。core に会話の記録があれば、それを当て直してタイムラインを作り直す（エージェントは動かし直さない。
-   * ACP の `session/load` に当たる。本物のエージェントをつなぐ P5 で、ここから `session/load` を呼ぶ）。
-   * 記録がなければエージェントを動かし、出力・発言・承認への答えを記録していく。
+   * セッションを開く。core に会話の記録があれば、それを当て直してタイムラインを作り直し、エージェントは続きとして始める
+   * （最初の指示への返事は流し直さず、送った発言にだけ答える。ACP の `session/load` に当たる。本物は P5）。
+   * 記録がなければエージェントを最初から動かす。どちらも、出力・発言・承認への答えを記録していく。
    */
   private open(key: string, task: Task, agentTask: Task, prompt: string | null) {
     if (this.byTask.has(key)) return;
@@ -54,8 +54,10 @@ export class SessionStore {
       .run('session.events', { session: key })
       .then((rows) => {
         const log = rows as LogRow[];
-        if (log.length) this.restore(session, log);
-        else this.begin(key, session, task, agentTask, prompt);
+        if (log.length) {
+          this.restore(session, log);
+          this.begin(key, session, task, agentTask, null, true);
+        } else this.begin(key, session, task, agentTask, prompt);
       })
       // 記録を読めなくても、会話は始める（記録できないだけ）
       .catch(() => this.begin(key, session, task, agentTask, prompt));
@@ -70,11 +72,11 @@ export class SessionStore {
         if (ev?.type === 'permission') Object.assign(ev, { outcome: allow ? 'allowed' : 'denied', by });
       },
     });
-    // 記録の途中で止まった会話は、続きを動かすエージェントがいないので、終わったものとして見せる
+    // 記録の途中で止まった会話（台本の途中でアプリを閉じた）は、続きの台本は流れないので、ひと区切りついたものとして見せる
     if (!session.finished) session.finished = 'done';
   }
 
-  private begin(key: string, session: Session, task: Task, agentTask: Task, prompt: string | null) {
+  private begin(key: string, session: Session, task: Task, agentTask: Task, prompt: string | null, resume = false) {
     if (prompt) {
       session.user(prompt);
       this.recorder.record(key, 'user', { text: prompt });
@@ -87,7 +89,7 @@ export class SessionStore {
         ev.decision = decision;
         if (decision.action !== 'ask') this.resolve(key, ev.id, decision.action === 'allow', 'auto');
       });
-    });
+    }, { resume });
     this.agents.set(key, agent);
   }
 

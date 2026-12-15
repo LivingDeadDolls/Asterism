@@ -28,19 +28,23 @@ impl SqliteSessionLog {
 }
 
 impl SessionLog for SqliteSessionLog {
-    fn append(&mut self, session: &str, kind: &str, entry: &Value) -> Result<u64, LogError> {
+    fn append(&mut self, session: &str, rows: &[(String, Value)]) -> Result<u64, LogError> {
         let tx = self.conn.transaction().map_err(err)?;
         let last: Option<i64> = tx
             .query_row("SELECT MAX(seq) FROM session_log WHERE session = ?1", params![session], |r| r.get(0))
             .optional()
             .map_err(err)?
             .flatten();
-        let seq = last.unwrap_or(0) + 1;
-        tx.execute(
-            "INSERT INTO session_log (session, seq, kind, entry) VALUES (?1, ?2, ?3, ?4)",
-            params![session, seq, kind, entry.to_string()],
-        )
-        .map_err(err)?;
+        let mut seq = last.unwrap_or(0);
+        {
+            let mut insert = tx
+                .prepare("INSERT INTO session_log (session, seq, kind, entry) VALUES (?1, ?2, ?3, ?4)")
+                .map_err(err)?;
+            for (kind, entry) in rows {
+                seq += 1;
+                insert.execute(params![session, seq, kind, entry.to_string()]).map_err(err)?;
+            }
+        }
         tx.commit().map_err(err)?;
         Ok(seq as u64)
     }
@@ -90,9 +94,13 @@ mod tests {
         let path = dir.path().join("state.db");
         let mut log = SqliteSessionLog::open(&path).unwrap();
         for i in 1..=4 {
-            assert_eq!(log.append("web-app/a", if i == 3 { "resolve" } else { "emit" }, &json!({"n": i})).unwrap(), i);
+            assert_eq!(
+                log.append("web-app/a", &[(if i == 3 { "resolve" } else { "emit" }.to_string(), json!({"n": i}))])
+                    .unwrap(),
+                i
+            );
         }
-        log.append("side:web-app/a", "user", &json!({"text": "やあ"})).unwrap();
+        log.append("side:web-app/a", &[("user".to_string(), json!({"text": "やあ"}))]).unwrap();
         drop(log);
         let log = SqliteSessionLog::open(&path).unwrap();
         let latest: Vec<u64> = log.read("web-app/a", None, 2).unwrap().iter().map(|r| r.seq).collect();

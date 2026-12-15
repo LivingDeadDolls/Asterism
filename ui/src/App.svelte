@@ -47,7 +47,6 @@
       ]);
       unregisterCore = off;
       if (windowTask) tasks.activeId = tasks.byId(windowTask)?.id ?? null;
-      tasks.list.filter((t) => !windowTask || t.id === windowTask).forEach((t) => sessions.start(t));
       ready = true;
     })();
     const unwatch = windows.watch();
@@ -73,6 +72,22 @@
 
   $effect(() => {
     if (config.snapshot) applyAppearance(config.snapshot.config.appearance);
+  });
+
+  // 一覧にあるタスクのチャットを始める（起動時のものも、CLI や別ウィンドウで後から足されたものも）。
+  // 「ターミナルで起動」で作ったタスクはチャットを始めない。1 つが壊れていても、ほかは始める
+  $effect(() => {
+    if (!ready) return;
+    const targets = tasks.list.filter((t) => (!windowTask || t.id === windowTask) && t.launch?.mode !== 'terminal');
+    untrack(() => {
+      for (const t of targets) {
+        try {
+          sessions.start(t);
+        } catch (e) {
+          console.error(`タスク ${t.id} のチャットを始められない`, e);
+        }
+      }
+    });
   });
 </script>
 

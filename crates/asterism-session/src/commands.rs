@@ -73,11 +73,8 @@ pub fn run(log: &mut dyn SessionLog, id: &str, args: Value) -> Result<Value, Com
     match id {
         "session.append" => {
             let a: AppendArgs = parse(args)?;
-            let mut last = 0;
-            for r in &a.rows {
-                last = log.append(&a.session, &r.kind, &r.entry).map_err(failed)?;
-            }
-            Ok(json!({ "last": last }))
+            let rows: Vec<(String, Value)> = a.rows.into_iter().map(|r| (r.kind, r.entry)).collect();
+            Ok(json!({ "last": log.append(&a.session, &rows).map_err(failed)? }))
         }
         "session.events" => {
             let a: EventsArgs = parse(args)?;

@@ -15,8 +15,8 @@ pub struct LogEntry {
 /// 会話の記録の保存先（port）。追記だけで、書き換えも消去もしない（DESIGN §2「永続化」）。
 /// 実装は adapter の crate（asterism-adapter-sqlite）と、この crate のメモリ版。
 pub trait SessionLog: Send {
-    /// 末尾に足し、足した行の通し番号を返す。
-    fn append(&mut self, session: &str, kind: &str, entry: &Value) -> Result<u64, LogError>;
+    /// 末尾にまとめて足し（まとめて 1 回で書く）、最後の行の通し番号を返す。`rows` は（種類、中身）。
+    fn append(&mut self, session: &str, rows: &[(String, Value)]) -> Result<u64, LogError>;
     /// 新しいほうから `limit` 行（古い順に並べて返す）。`kind` を渡すとその種類だけ。
     fn read(&self, session: &str, kind: Option<&str>, limit: usize) -> Result<Vec<LogEntry>, LogError>;
     /// 記録のあるセッションと、その行数。
@@ -40,11 +40,13 @@ pub struct MemorySessionLog {
 }
 
 impl SessionLog for MemorySessionLog {
-    fn append(&mut self, session: &str, kind: &str, entry: &Value) -> Result<u64, LogError> {
-        let rows = self.rows.entry(session.to_string()).or_default();
-        let seq = rows.len() as u64 + 1;
-        rows.push(LogEntry { seq, kind: kind.to_string(), entry: entry.clone() });
-        Ok(seq)
+    fn append(&mut self, session: &str, rows: &[(String, Value)]) -> Result<u64, LogError> {
+        let log = self.rows.entry(session.to_string()).or_default();
+        for (kind, entry) in rows {
+            let seq = log.len() as u64 + 1;
+            log.push(LogEntry { seq, kind: kind.clone(), entry: entry.clone() });
+        }
+        Ok(log.len() as u64)
     }
 
     fn read(&self, session: &str, kind: Option<&str>, limit: usize) -> Result<Vec<LogEntry>, LogError> {
@@ -68,7 +70,7 @@ mod tests {
     fn memory_log_appends_and_reads_the_latest_rows_in_order() {
         let mut log = MemorySessionLog::default();
         for i in 0..5 {
-            log.append("web-app/a", if i == 2 { "resolve" } else { "emit" }, &json!(i)).unwrap();
+            log.append("web-app/a", &[(if i == 2 { "resolve" } else { "emit" }.to_string(), json!(i))]).unwrap();
         }
         let last2: Vec<u64> = log.read("web-app/a", None, 2).unwrap().iter().map(|r| r.seq).collect();
         assert_eq!(last2, [4, 5]);

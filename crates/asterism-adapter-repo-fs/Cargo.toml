@@ -1,5 +1,5 @@
 [package]
-name = "asterism-repo-fs"
+name = "asterism-adapter-repo-fs"
 edition.workspace = true
 license.workspace = true
 version.workspace = true

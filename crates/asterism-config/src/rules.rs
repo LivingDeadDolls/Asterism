@@ -1,10 +1,8 @@
-use asterism_domain::{
-    approval::{
-        matcher::invalid_globs,
-        rule::{ApprovalRule, RuleAction, ScopedRule},
-    },
-    layer::Layer,
+use asterism_approval::{
+    matcher::invalid_globs,
+    rule::{ApprovalRule, RuleAction, ScopedRule},
 };
+use asterism_kernel::layer::Layer;
 use toml::Value;
 
 use crate::{source::LayerSource, warning::ConfigWarning};

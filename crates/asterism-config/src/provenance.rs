@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use asterism_domain::layer::Layer;
+use asterism_kernel::layer::Layer;
 
 /// キー（`a.b.c` や `a.b[0]`）ごとに、値を決めた階層。
 pub type Provenance = BTreeMap<String, Layer>;

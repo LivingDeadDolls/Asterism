@@ -1,5 +1,5 @@
 use asterism_config::snapshot::ConfigSnapshot;
-use asterism_domain::layer::Layer;
+use asterism_kernel::layer::Layer;
 
 use crate::{context::ConfigContext, paths::ConfigPaths, read::read_layer};
 

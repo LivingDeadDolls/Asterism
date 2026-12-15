@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use asterism_config_fs::{paths::ConfigPaths, seen::SeenContents};
+use asterism_adapter_config_fs::{paths::ConfigPaths, seen::SeenContents};
 use notify::RecommendedWatcher;
 
 pub struct AppState {

@@ -5,7 +5,7 @@ use super::{
     request::PermissionRequest,
     rule::{RuleAction, ScopedRule},
 };
-use crate::layer::Layer;
+use asterism_kernel::layer::Layer;
 
 /// 1. グローバルの locked deny → 2. タスク → リポジトリ → グローバルの順で最初の一致 → 3. 承認モード。
 pub fn evaluate(rules: &[ScopedRule], mode: ApprovalMode, req: &PermissionRequest) -> Decision {
@@ -26,7 +26,7 @@ pub fn evaluate(rules: &[ScopedRule], mode: ApprovalMode, req: &PermissionReques
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::approval::rule::ApprovalRule;
+    use crate::rule::ApprovalRule;
 
     fn rule(
         layer: Layer,

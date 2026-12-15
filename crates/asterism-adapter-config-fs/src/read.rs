@@ -1,7 +1,7 @@
 use std::{io, path::Path};
 
 use asterism_config::{source::LayerSource, warning::ConfigWarning};
-use asterism_domain::layer::Layer;
+use asterism_kernel::layer::Layer;
 
 /// 1 階層分のファイルを読む。ファイルがなければ None、構文エラーなら警告だけ返す。
 pub fn read_layer(path: &Path, layer: Layer) -> Result<Option<LayerSource>, ConfigWarning> {

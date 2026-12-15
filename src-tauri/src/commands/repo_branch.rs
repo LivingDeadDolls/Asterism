@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use asterism_repo_fs::git::current_branch;
+use asterism_adapter_repo_fs::git::current_branch;
 
 /// プロジェクトの今のブランチ名。git でなければ null。
 #[tauri::command]

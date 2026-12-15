@@ -1,4 +1,4 @@
-use asterism_domain::approval::{mode::ApprovalMode, rule::ApprovalRule};
+use asterism_approval::{mode::ApprovalMode, rule::ApprovalRule};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

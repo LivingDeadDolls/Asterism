@@ -5,7 +5,7 @@ mod demo;
 mod state;
 mod watcher;
 
-use asterism_config_fs::paths::ConfigPaths;
+use asterism_adapter_config_fs::paths::ConfigPaths;
 use tauri::Manager;
 
 pub fn run() {

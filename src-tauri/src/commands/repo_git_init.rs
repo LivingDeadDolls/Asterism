@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
-use asterism_config_fs::{context::ConfigContext, load::load_snapshot};
-use asterism_repo_fs::git::{init_repo, initial_commit};
+use asterism_adapter_config_fs::{context::ConfigContext, load::load_snapshot};
+use asterism_adapter_repo_fs::git::{init_repo, initial_commit};
 use tauri::State;
 
 use crate::state::AppState;

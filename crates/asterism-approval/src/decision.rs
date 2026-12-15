@@ -1,7 +1,7 @@
 use serde::Serialize;
 
 use super::{mode::ApprovalMode, rule::RuleAction};
-use crate::layer::Layer;
+use asterism_kernel::layer::Layer;
 
 /// 判定結果と、その根拠。
 #[derive(Debug, Clone, PartialEq, Serialize)]

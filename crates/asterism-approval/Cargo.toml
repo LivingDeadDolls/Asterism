@@ -1,0 +1,11 @@
+[package]
+name = "asterism-approval"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+asterism-kernel.workspace = true
+serde.workspace = true
+schemars.workspace = true
+globset.workspace = true

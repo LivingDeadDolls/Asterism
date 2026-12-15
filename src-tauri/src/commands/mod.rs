@@ -14,6 +14,7 @@ pub mod core_run;
 pub mod custom_css_read;
 pub mod demo_repos;
 pub mod git_available;
+pub mod path_resolve;
 pub mod project_trash;
 pub mod repo_branch;
 pub mod repo_git_init;

@@ -177,6 +177,14 @@
   - 理由: 新しい表と口を作らずに、DB に残る状態の置き場を借りた（コードに `shortcut:` を書いた）。リサイズ中に何度も DB に書かないよう、閉じたときだけ書く。
   - 別の案: 画面の状態（窓の大きさ・サイドバーの幅など）の専用の表と口を作る／tauri-plugin-window-state を入れる（ウィンドウのラベルごとに覚えるので、タスクごとに別のラベルの別ウィンドウには効かない）。
 
+- **K49. ワークツリーの core のコマンドは、リポジトリ・ワークツリーのフォルダ・ブランチを引数で明示して受ける**（`worktree.create`・`status`・`remove`・`deleteBranch`）。タスクの付帯情報は読まない。画面はタスク作成で決めた場所（`launch.location`/`launch.worktreeName`）とブランチ（`launch.branch`）を渡す。
+  - 分岐元は「設定 `worktree.base_ref`（既定 `origin/HEAD`）→ 無ければ今の HEAD → コミットが 1 つも無ければ空のブランチ（`git worktree add --orphan`）」。今のデモの `web-app` は `git init` だけでコミットが無いので、空のブランチになる。
+  - 「未 push」は「このブランチにしかないコミット（ほかのローカルブランチにもリモートにも無いもの）」で数える。remote の無いリポジトリでも、ブランチを消すと失われるコミットの数になる。マージしてまだ push していないコミットは、マージ先のブランチにあるので数えない。
+  - `worktree.block_if_unpushed`（既定 true）のときは、core もそのようなコミットのあるブランチを force でも消さない。画面は「ブランチも消す」を選べなくし、理由を出す。
+  - 場所の `~/.asterism` は ASTERISM_HOME に、ほかの `~/` はホームに読み替える（Tauri の `path_resolve`。確認用のホームで動かしたときに実物の `~/.asterism/worktrees` に書かないため）。相対パスは受け付けない。
+  - タスク作成では、タスクを足す前にワークツリーを作る（作れなければタスクも作らず、理由をポップアップに出す）。準備（`worktree.setup`）の失敗はコンソールに出すだけ（ワークツリーは残す）。ワークツリーを作った後にタスクを足すのが失敗すると、ワークツリーが残る。
+  - 別の案: core がタスクの付帯情報からパスを決める／未 push を upstream（`@{u}`）との差で数える（remote の無いリポジトリでは数えられない）。
+
 ## 朝に直してほしい文書の箇所
 
 - DESIGN.md §5「実装は `asterism-domain/src/approval/evaluate.rs` の純粋関数」→ 今は `crates/asterism-approval/src/evaluate.rs`。DESIGN の文面は決定を含むので書き換えていない。
@@ -440,6 +448,13 @@ P2 の後、advisor の判断で P3 に進んだ。git の操作は、テスト�
 - **P3-1**（56db452）: 責務の crate `asterism-worktree`（`worktree.create`・`status`・`remove`・`deleteBranch` と git の port）と adapter `asterism-adapter-git`（`git` コマンドを呼ぶ）を作り、core に組み込んだ。依存の表と AGENTS.md も足した。`core_run` は `async` にして、メインスレッドで git を待たないようにした（事実: Tauri 2 の同期のコマンドはメインスレッドで動く）。
   - テスト: Rust（引数の検査、このブランチにしかないコミットがあれば force でも消さない。一時リポジトリで: remote が無いと HEAD から作る、コミットが無いと空のブランチ、変更があると force なしでは消せない、マージしていないブランチは -d で消せない、git でないフォルダ（外側に別のリポジトリがある）は拒否して外側を触らない、準備のコピー・リンク・コマンドと失敗で止まる、リポジトリの外を指す glob は拒否）。偽の core にも `worktree.*` を足した。
   - **事実: 56db452 は、画面の初期化が止まる状態でコミットした。** 画面のコマンドにもともと `worktree.remove`（情報の区画の「ワークツリーを削除…」）があり、core の `worktree.remove` の中継と ID がぶつかって、中継を登録するところで例外になる。アプリで起動したときの dev のログに `[Unhandled error] Error: コマンド worktree.remove はもう登録されている` が出て分かった。チェック一式（型・テスト・依存）では見つからなかった。次のコミットで、画面のコマンドを `worktree.confirmRemove`・`branch.confirmDelete` に改名し、画面のコマンドの ID が core のコマンドの ID と重ならないことを確かめるテスト（`ui/src/app/command-ids.test.ts`）を足した（直す前の状態で落ちることも確かめた）。
+  - アプリ（dev、`ASTERISM_HOME=target/p3app`）と CLI で確かめた（リポジトリはスクラッチパッドに作った、コミット 1 つ・remote なし・追跡していない `.env.local` あり）: `asterism run worktree.create`（準備: `.env*` のコピーと `echo ok > setup.txt`）が `base: head`（remote が無いので HEAD から）、`copied: [".env.local"]`、コマンド成功を返し、`git worktree list` に `[asterism/fix]` が出て、ワークツリーに `.env.local` と `setup.txt` があった。同じものをもう一度は「…はもうあります」で終了コード 1。git でないフォルダは「git のリポジトリ（の一番上）ではありません」。ワークツリーで 1 コミットし、追跡していないファイルを足すと `worktree.status` が `uncommitted: 3`（足したファイル・コピーした `.env.local`・`setup.txt`）、`unpushed: 1`。`worktree.remove` は force なしで git の「contains modified or untracked files」で失敗し、force で消えた。`worktree.deleteBranch`（force）は「asterism/fix にしかないコミットが 1 件あるので消しません」で止まり、`blockIfUnpushed: false` で消えた。最後に一時リポジトリのブランチは main だけ。dev のログの JS の誤りと panicked は 0（直した後）。Asterism 自身のリポジトリのブランチは main だけ、ワークツリーは 1 つのまま。
+  - 事実: 準備でコピーした `.env.local` などは追跡していないファイルなので、「コミットしていない変更」に数えられる（ワークツリーを消す確認に出る）。
+
+- **P3-2**: 画面のワークツリーをアプリでは core（本物の git）に替えた（ブラウザは今までどおり偽物）。タスク作成でワークツリーを作り、情報の区画と「対応済みにする」の片付けが本物の状態を見て消す（K49）。
+  - テスト: Rust（`~/.asterism` を ASTERISM_HOME に読み替える）、node（ワークツリーを持つタスクの判定とパス）。
+  - ブラウザで確かめた: Diff の固定データのある fix-login を「対応済みにする」と、選択肢が「片付けない／ワークツリーだけ削除」になり（このブランチにしかないコミットがあるので「ブランチも消す」は出ない）、「ローカルブランチは、このブランチにしかないコミットが 1 件あるので消せません…」の文が出た。「ワークツリーだけ」で対応済みになった。「web-app にタスクを追加」からタスク（P3 の確認タスク）を作れた。
+  - 確かめていないこと: アプリの画面からのタスク作成でワークツリーができること、片付けのポップアップから本物が消えること（画面がロック中）。core のコマンドの道は、CLI からアプリで確かめた（P3-1）。
 
 ## 朝の報告
 
@@ -570,6 +585,7 @@ P2 の後、advisor の判断で P3 に進んだ。git の操作は、テスト�
 - **K46**（P2）配色テーマは `themes/<名前>.toml` を `appearance.color_theme` で選ぶ（テーマの明暗が `appearance.theme` より強い）。ファイルアイコンは組み込みの 3 つから。
 - **K47**（P2）設定プロファイルはグローバル階層のファイルの差し替え（`profiles/<名前>.toml`）。選択は `profiles.toml`（`active` とリポジトリごと）。`.asterism.toml` には書かない。
 - **K48**（P2）別ウィンドウの最後の大きさは、タブの配置の保存先にキー `@window/task` で（閉じたときに 1 回だけ書く）。
+- **K49**（P3）ワークツリーのコマンドはパスとブランチを明示で受ける。分岐元は base_ref → HEAD → 空のブランチ。未 push は「このブランチにしかないコミット」。`~/.asterism` は ASTERISM_HOME。
 - **K37**（P1）起動し直した会話には、偽のエージェントを「続き」として（台本を流さずに）つなぐ。
 - **K32〜K36**（P1）レイアウトは task の状態に JSON で、会話は asterism-session の追記だけの記録（承認の履歴は resolve の行）、起動し直したら当て直してエージェントは動かし直さない、ワークツリーは保存しない、会話は別ウィンドウと分け合わない。
 - **K30・K31**（P1）プロジェクトを core に持たせた（イベントは 085b7e2 で足した）。画面のコマンドを `project.addFromFolder` / `project.confirmRemove` に改名。

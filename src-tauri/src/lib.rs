@@ -32,6 +32,7 @@ pub fn run() {
             commands::config_profile_bind::config_profile_bind,
             commands::config_profile_export::config_profile_export,
             commands::config_schema::config_schema,
+            commands::path_resolve::path_resolve,
             commands::custom_css_read::custom_css_read,
             commands::themes_list::themes_list,
             commands::config_set::config_set,

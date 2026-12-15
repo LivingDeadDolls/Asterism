@@ -30,6 +30,7 @@ import { TauriFolderPickerAdapter } from '../adapters/tauri/TauriFolderPickerAda
 import { TauriRepoGitAdapter } from '../adapters/tauri/TauriRepoGitAdapter';
 import { TauriRepoIconAdapter } from '../adapters/tauri/TauriRepoIconAdapter';
 import { TauriThemeAdapter } from '../adapters/tauri/TauriThemeAdapter';
+import { TauriWorktreeAdapter } from '../adapters/tauri/TauriWorktreeAdapter';
 import { TauriTrashAdapter } from '../adapters/tauri/TauriTrashAdapter';
 import { TauriWindowAdapter } from '../adapters/tauri/TauriWindowAdapter';
 import { isTauri } from '../adapters/tauri/isTauri';
@@ -65,7 +66,7 @@ export function createPorts(): Ports {
     projects: tauri ? new CoreProjectAdapter(core, repos, localStorage) : new LocalStorageProjectAdapter(repos),
     trash: tauri ? new TauriTrashAdapter() : new NoTrashAdapter(),
     repoGit: tauri ? new TauriRepoGitAdapter() : new UnknownRepoGitAdapter(),
-    worktrees: new FakeWorktreeAdapter(),
+    worktrees: tauri ? new TauriWorktreeAdapter() : new FakeWorktreeAdapter(),
     windows: tauri ? new TauriWindowAdapter() : new BrowserWindowAdapter(),
   };
 }

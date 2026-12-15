@@ -22,3 +22,13 @@ export function lossWarnings(status: WorktreeStatus, target: 'worktree' | 'branc
       : null,
   ].filter((w): w is string => !!w);
 }
+
+/** ワークツリーを作った結果（core の worktree.create）。 */
+export interface WorktreeCreated {
+  /** 作ったフォルダ（絶対パス） */
+  path: string;
+  /** 分岐元: 指定の ref／今の HEAD（ref が無いとき）／空のブランチ（コミットが無いとき） */
+  base: { kind: 'ref'; name: string } | { kind: 'head' } | { kind: 'orphan' };
+  /** 準備（worktree.setup）の結果。失敗してもワークツリーは残る */
+  setup: { copied: string[]; linked: string[]; ran: { command: string; ok: boolean; output: string }[]; error: string | null };
+}

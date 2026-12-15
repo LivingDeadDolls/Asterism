@@ -88,6 +88,14 @@
     let task;
     try {
       launchError = null;
+      // git のプロジェクトなら、先にワークツリーとブランチを作る（作れなければタスクも作らない）。
+      // 分岐元と準備は、作る先のリポジトリの設定（.asterism.toml を含む）から読む
+      if (!noGit) {
+        const target = (await ports.config.snapshot({ repoRoot: repo.root, repoName: repo.name })).config.worktree;
+        const made = await ports.worktrees.create(repo, l, { base: target.base_ref, setup: target.setup });
+        // shortcut: 準備の失敗はコンソールに出すだけ（ワークツリーは残る）。タスクの通知ができたらそこに出す
+        if (made.setup.error) console.error(`ワークツリーの準備が失敗しました（${made.path}）: ${made.setup.error}`, made.setup.ran);
+      }
       task = await tasks.add(repo, title.trim(), agent, l, slug, source === 'issue' && issue ? [issue] : undefined);
     } catch (e) {
       // 作れなかったらダイアログを閉じずに理由を出す

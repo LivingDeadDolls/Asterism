@@ -34,6 +34,7 @@ function fakePort(rows: ConversationRow[], pending: number[] = []) {
       emit({ type: 'row', session, seq: ++seq, kind: 'turn', entry: { stopReason: 'end_turn' } });
     },
     answer: async (id, allow) => void calls.push(`answer ${id} ${allow}`),
+    stop: async () => void calls.push('stop'),
   };
   return { port, calls, emit: (m: ConversationMessage) => emit(m) };
 }

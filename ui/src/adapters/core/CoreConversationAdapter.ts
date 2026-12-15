@@ -47,6 +47,11 @@ export class CoreConversationAdapter implements ConversationPort {
     await this.core.run('agent.send', { session, text });
   }
 
+  async stop(session: string): Promise<void> {
+    const running = ((await this.core.run('agent.status', {})) as { session: string }[]).some((s) => s.session === session);
+    if (running) await this.core.run('agent.stop', { session });
+  }
+
   async answer(id: number, allow: boolean): Promise<void> {
     await this.core.run('agent.answer', { id, allow });
   }

@@ -37,3 +37,12 @@ test('答えを待っている権限は、その会話のものだけ（番号�
   assert.deepEqual(await c.pending('web/fix'), [3]);
   assert.deepEqual(await c.pending('web/none'), []);
 });
+
+test('止めるのは動いている会話だけ（動いていなければ何もしないで成功する）', async () => {
+  const fake = new FakeCoreAdapter();
+  const c = new CoreConversationAdapter(fake, async () => '/wt/fix', noAttach);
+  await c.stop('web/fix');
+  await c.start(task, spec);
+  await c.stop('web/fix');
+  assert.deepEqual(await fake.run('agent.status', {}), []);
+});

@@ -21,5 +21,7 @@ export interface ConversationPort {
   /** 会話を始める（動いていれば何もしない）。作業フォルダはタスクのワークツリー。前の会話があれば session/load で戻す */
   start(task: Task, agent: AgentLaunchSpec): Promise<{ started: boolean; skippedEnv: string[] }>;
   send(session: string, text: string): Promise<void>;
+  /** 止める（動いていなければ何もしない）。ワークツリーを消す前に、その中で動いているエージェントを止めるため */
+  stop(session: string): Promise<void>;
   answer(id: number, allow: boolean): Promise<void>;
 }

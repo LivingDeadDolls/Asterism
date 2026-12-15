@@ -36,6 +36,35 @@ export function resolveKey(bindings: Keybinding[], pending: string[], key: strin
 /** `cmd+k  cmd+s` のような余分な空白をそろえる。 */
 const normalizeSeq = (key: string) => key.trim().split(/\s+/).join(' ');
 
+/** 割り当て 1 件の重なり（キー割り当ての一覧に出す）。 */
+export interface KeyOverlap {
+  /** 同じキー・同じ when の後の割り当てに負けている（その後のものの位置）。`-` で外されたものも含む */
+  shadowedBy?: number;
+  /** 同じキーで when が違う割り当ての位置（どちらが効くかは、そのときの文脈で決まる） */
+  sameKey: number[];
+  /** 2 段のキーの 1 打目と同じキーで、続きを待つほうが勝つので単独では効かない（その 2 段のキーの位置） */
+  prefixOf: number[];
+}
+
+/**
+ * 割り当ての重なりを調べる（resolveKey と同じ規則: 同じキーと when なら後が勝つ、2 段のキーの 1 打目は待つほうが勝つ）。
+ * when が違うものは、両方が成り立つことがあるかを決めきれないので「同じキー」として知らせるだけにする。
+ */
+export function keyOverlaps(bindings: Keybinding[]): KeyOverlap[] {
+  const keys = bindings.map((b) => normalizeSeq(b.key));
+  const whens = bindings.map((b) => b.when?.trim() ?? '');
+  const live = (j: number) => bindings[j].command !== '-' && !bindings.some((_, k) => k > j && keys[k] === keys[j] && whens[k] === whens[j]);
+  return bindings.map((b, i) => {
+    const later = bindings.findIndex((_, k) => k > i && keys[k] === keys[i] && whens[k] === whens[i]);
+    const others = (pred: (j: number) => boolean) => bindings.flatMap((_, j) => (j !== i && live(j) && pred(j) ? [j] : []));
+    return {
+      ...(later >= 0 ? { shadowedBy: later } : {}),
+      sameKey: b.command === '-' ? [] : others((j) => keys[j] === keys[i] && whens[j] !== whens[i]),
+      prefixOf: b.command === '-' || keys[i].includes(' ') ? [] : others((j) => keys[j].startsWith(`${keys[i]} `)),
+    };
+  });
+}
+
 /** 設定の key 表記を、メニューに出す記号にする（例: `cmd+shift+p` → `⌘⇧P`、`cmd+k cmd+s` → `⌘K ⌘S`）。 */
 export function keyLabel(key: string): string {
   const sym: Record<string, string> = { cmd: '⌘', shift: '⇧', alt: '⌥', ctrl: '⌃', enter: '⏎', backspace: '⌫', escape: '⎋', space: '␣' };

@@ -29,6 +29,7 @@ import { TauriDemoRepoAdapter } from '../adapters/tauri/TauriDemoRepoAdapter';
 import { TauriFolderPickerAdapter } from '../adapters/tauri/TauriFolderPickerAdapter';
 import { TauriRepoGitAdapter } from '../adapters/tauri/TauriRepoGitAdapter';
 import { TauriRepoIconAdapter } from '../adapters/tauri/TauriRepoIconAdapter';
+import { TauriTaskInfoAdapter } from '../adapters/tauri/TauriTaskInfoAdapter';
 import { TauriThemeAdapter } from '../adapters/tauri/TauriThemeAdapter';
 import { TauriWorktreeAdapter } from '../adapters/tauri/TauriWorktreeAdapter';
 import { TauriTrashAdapter } from '../adapters/tauri/TauriTrashAdapter';
@@ -59,7 +60,7 @@ export function createPorts(): Ports {
     files: new FakeFileTreeAdapter(),
     scm: new FakeScmAdapter(),
     subagents: new FakeSubagentAdapter(),
-    taskInfo: new FakeTaskInfoAdapter(),
+    taskInfo: tauri ? new TauriTaskInfoAdapter() : new FakeTaskInfoAdapter(),
     issues: new FakeIssueAdapter(),
     folderPicker: tauri ? new TauriFolderPickerAdapter() : new NoFolderPickerAdapter(),
     // アプリでは core に持たせる（再起動しても残る）。ブラウザは偽の core がメモリなので、今までどおり localStorage

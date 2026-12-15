@@ -17,13 +17,13 @@ impl Git for GitCli {
         let resolved = if self.has_commit(&root, base) {
             Base::Ref { name: base.to_string() }
         } else if self.has_commit(&root, "HEAD") {
-            Base::Head
+            Base::Head { commit: self.run(&root, &["rev-parse", "HEAD"])? }
         } else {
             Base::Orphan
         };
         let args: Vec<&str> = match &resolved {
             Base::Ref { name } => vec!["worktree", "add", "-b", branch, &path_s, name],
-            Base::Head => vec!["worktree", "add", "-b", branch, &path_s, "HEAD"],
+            Base::Head { commit } => vec!["worktree", "add", "-b", branch, &path_s, commit],
             Base::Orphan => vec!["worktree", "add", "--orphan", "-b", branch, &path_s],
         };
         self.run(&root, &args).map_err(|e| match resolved {

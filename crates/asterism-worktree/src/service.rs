@@ -27,6 +27,9 @@ pub(crate) struct AttachArgs {
     repo_root: String,
     path: String,
     branch: String,
+    /// 分岐元（`worktree.create` が返した ref の名前か HEAD のコミット）。差分を取るときのベース
+    #[serde(default)]
+    base: Option<String>,
 }
 
 /// `worktree.get` の引数。
@@ -58,7 +61,7 @@ impl Worktrees {
                         return Err(invalid(format!("{p} は絶対パスで書いてください")));
                     }
                 }
-                let record = WorktreeRecord { repo_root: a.repo_root, path: a.path, branch: a.branch };
+                let record = WorktreeRecord { repo_root: a.repo_root, path: a.path, branch: a.branch, base: a.base };
                 // 保存してからメモリを変える（保存に失敗したら覚えない）
                 self.store.lock().unwrap_or_else(|e| e.into_inner()).put(&a.task, Some(&record)).map_err(failed)?;
                 self.records.lock().unwrap_or_else(|e| e.into_inner()).insert(a.task, record);
@@ -126,7 +129,7 @@ mod tests {
 
     impl Git for FakeGit {
         fn add_worktree(&self, _: &Path, _: &Path, _: &str, _: &str) -> Result<Base, String> {
-            Ok(Base::Head)
+            Ok(Base::Head { commit: "c0ffee".into() })
         }
         fn status(&self, _: &Path, _: Option<&Path>, _: &str) -> Result<WorktreeStatus, String> {
             Ok(self.status.clone())

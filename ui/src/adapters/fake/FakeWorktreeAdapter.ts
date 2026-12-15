@@ -12,7 +12,7 @@ import { removedBranches, removedWorktrees } from './fake-worktree-state';
 export class FakeWorktreeAdapter implements WorktreePort {
   /** 何も作らない（ブラウザ版）。作ったことにして場所を返す */
   async create(_repo: RepoRef, launch: TaskLaunch): Promise<WorktreeCreated> {
-    return { path: `${launch.location}/${launch.worktreeName}`, base: { kind: 'head' }, setup: { copied: [], linked: [], ran: [], error: null } };
+    return { path: `${launch.location}/${launch.worktreeName}`, base: { kind: 'head', commit: '0000000' }, setup: { copied: [], linked: [], ran: [], error: null } };
   }
 
   async attach(): Promise<void> {}

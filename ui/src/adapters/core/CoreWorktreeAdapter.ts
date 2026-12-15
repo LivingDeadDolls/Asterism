@@ -36,9 +36,9 @@ export class CoreWorktreeAdapter implements WorktreePort {
     return { ...out, path: where.path };
   }
 
-  async attach(task: Task): Promise<void> {
+  async attach(task: Task, base: string | null = null): Promise<void> {
     const l = worktreeLaunch(task);
-    if (l) await this.core.run('worktree.attach', { task: task.id, ...(await this.where(task.repo, l)) });
+    if (l) await this.core.run('worktree.attach', { task: task.id, ...(await this.where(task.repo, l)), ...(base ? { base } : {}) });
   }
 
   /**

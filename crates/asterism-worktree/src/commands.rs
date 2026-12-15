@@ -174,7 +174,7 @@ mod tests {
     impl Git for FakeGit {
         fn add_worktree(&self, _: &Path, path: &Path, branch: &str, base: &str) -> Result<Base, String> {
             self.calls.lock().unwrap().push(format!("add {} {branch} {base}", path.display()));
-            Ok(Base::Head)
+            Ok(Base::Head { commit: "c0ffee".into() })
         }
         fn status(&self, _: &Path, _: Option<&Path>, _: &str) -> Result<WorktreeStatus, String> {
             Ok(WorktreeStatus { unpushed: self.unpushed, ..Default::default() })
@@ -202,7 +202,7 @@ mod tests {
             json!({ "repoRoot": "/r", "path": "/w/x", "branch": "asterism/x", "setup": { "commands": ["true"] } }),
         )
         .unwrap();
-        assert_eq!(out["base"], json!({ "kind": "head" }));
+        assert_eq!(out["base"], json!({ "kind": "head", "commit": "c0ffee" }));
         assert_eq!(*git.calls.lock().unwrap(), ["add /w/x asterism/x origin/HEAD", "setup [\"true\"]"]);
 
         let bad = |args: Value| run(&git, "worktree.create", args).unwrap_err().code;

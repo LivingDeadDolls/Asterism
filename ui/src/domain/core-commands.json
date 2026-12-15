@@ -984,6 +984,14 @@
         },
         "branch": {
           "type": "string"
+        },
+        "base": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "分岐元（`worktree.create` が返した ref の名前か HEAD のコミット）。差分を取るときのベース",
+          "default": null
         }
       },
       "required": [

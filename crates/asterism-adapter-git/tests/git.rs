@@ -31,7 +31,7 @@ fn creates_from_head_when_the_base_ref_is_missing_and_counts_what_would_be_lost(
 
     assert_eq!(
         git().add_worktree(&root, &wt, "asterism/fix", "origin/HEAD").unwrap(),
-        Base::Head,
+        Base::Head { commit: sh(&root, &["rev-parse", "HEAD"]) },
         "remote が無いので HEAD から"
     );
     assert!(sh(&root, &["worktree", "list"]).contains("[asterism/fix]"));

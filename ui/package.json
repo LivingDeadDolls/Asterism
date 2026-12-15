@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test": "node --test src/domain/*.test.ts",
+    "test": "node --test 'src/**/*.test.ts'",
     "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "depcruise": "depcruise src --config .dependency-cruiser.cjs",
     "gen:config-types": "node scripts/gen-config-types.mjs",

@@ -32,7 +32,7 @@ pub struct LayoutPreset {
     /// 分割する向き
     pub direction: SplitDirection,
     /// 分割した側の大きさ（全体に対する割合）
-    pub side_ratio: f32,
+    pub side_ratio: f64,
 }
 
 impl Default for LayoutPreset {

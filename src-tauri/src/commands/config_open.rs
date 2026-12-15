@@ -11,6 +11,6 @@ pub fn config_open(state: State<'_, AppState>, layer: Layer, ctx: ConfigContext)
     if !file.exists() {
         atomic_write(&file, "").map_err(|e| e.to_string())?;
     }
-    std::process::Command::new("open").arg(&file).spawn().map_err(|e| e.to_string())?;
+    std::process::Command::new("open").arg("-t").arg(&file).spawn().map_err(|e| e.to_string())?;
     Ok(file.display().to_string())
 }

@@ -32,3 +32,32 @@ pub fn watch_config(
     }
     Ok(watcher)
 }
+
+#[cfg(test)]
+mod tests {
+    use std::{sync::mpsc, time::Duration};
+
+    use super::*;
+
+    #[test]
+    fn reports_external_edits_but_not_own_writes() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("config.toml");
+        let seen = Arc::new(SeenContents::default());
+        let (tx, rx) = mpsc::channel();
+        let _w = watch_config(&[(dir.path().to_path_buf(), RecursiveMode::NonRecursive)], seen.clone(), move |p| {
+            let _ = tx.send(p.to_path_buf());
+        })
+        .unwrap();
+        std::thread::sleep(Duration::from_millis(300)); // FSEvents の監視開始を待つ
+
+        // アプリ自身の書き込み（内容を seen に記録してから書く）は通知しない
+        seen.update(&file, "a = 1\n");
+        std::fs::write(&file, "a = 1\n").unwrap();
+        assert!(rx.recv_timeout(Duration::from_secs(2)).is_err(), "自分の書き込みで通知された");
+
+        std::fs::write(&file, "a = 2\n").unwrap();
+        let got = rx.recv_timeout(Duration::from_secs(5)).expect("外からの変更が通知されない");
+        assert_eq!(got.file_name(), file.file_name());
+    }
+}

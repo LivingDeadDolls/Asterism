@@ -11,8 +11,3 @@ export function layerOf(provenance: Record<string, Layer>, path: string): Layer 
   }
   return best;
 }
-
-/** その階層が自分で書いた配列要素だけを取り出す（keybindings のように全階層を連結する配列用）。 */
-export function ownItems<T>(items: T[], provenance: Record<string, Layer>, path: string, layer: Layer): T[] {
-  return items.filter((_, i) => provenance[`${path}[${i}]`] === layer);
-}

@@ -1,11 +1,14 @@
 use std::{fs, io, path::Path};
 
-use toml_edit::{DocumentMut, Item, Table};
+use toml_edit::{ArrayOfTables, DocumentMut, Item, Table};
 
 use crate::{atomic::atomic_write, json_to_toml::to_item};
 
 /// 1 つのキーを書き換える（`value` が None なら消して、下の階層の値に戻す）。
 /// コメントや他のキーの書式は残す。書いた内容を返す。
+///
+/// `[[配列]]` の要素はキーの末尾に番号（ファイル内の位置）を付けて 1 件ずつ書き換える。
+/// `+` は末尾に追加。他の要素（不正なものも含む）とそのコメントには触らない。
 pub fn set_value(file: &Path, key: &[String], value: Option<&serde_json::Value>) -> io::Result<String> {
     let text = match fs::read_to_string(file) {
         Ok(t) => t,
@@ -14,18 +17,49 @@ pub fn set_value(file: &Path, key: &[String], value: Option<&serde_json::Value>)
     };
     let mut doc: DocumentMut = text.parse().map_err(|e| io::Error::other(format!("TOML の構文エラー: {e}")))?;
     let (last, parents) = key.split_last().ok_or_else(|| io::Error::other("キーが空"))?;
-    let table = parent_table(doc.as_table_mut(), parents)?;
-    match value.and_then(to_item) {
-        Some(item) => {
-            table.insert(last, item);
-        }
-        None => {
-            table.remove(last);
+    if last == "+" || last.parse::<usize>().is_ok() {
+        let (array_key, table_path) = parents.split_last().ok_or_else(|| io::Error::other("配列のキーがない"))?;
+        set_element(parent_table(doc.as_table_mut(), table_path)?, array_key, last, value)?;
+    } else {
+        let table = parent_table(doc.as_table_mut(), parents)?;
+        match value.and_then(to_item) {
+            Some(item) => {
+                table.insert(last, item);
+            }
+            None => {
+                table.remove(last);
+            }
         }
     }
     let out = doc.to_string();
     atomic_write(file, &out)?;
     Ok(out)
+}
+
+fn set_element(table: &mut Table, array_key: &str, at: &str, value: Option<&serde_json::Value>) -> io::Result<()> {
+    let new_table = match value.and_then(to_item) {
+        Some(Item::Table(t)) => Some(t),
+        Some(_) => return Err(io::Error::other("配列の要素はテーブルで指定してください")),
+        None => None,
+    };
+    let array = table
+        .entry(array_key)
+        .or_insert_with(|| Item::ArrayOfTables(ArrayOfTables::new()))
+        .as_array_of_tables_mut()
+        .ok_or_else(|| io::Error::other(format!("`{array_key}` が [[配列]] ではない")))?;
+    match (at.parse::<usize>().ok(), new_table) {
+        (None, Some(t)) => array.push(t),
+        (Some(i), Some(mut t)) => {
+            let old = array.get_mut(i).ok_or_else(|| io::Error::other(format!("{array_key}[{i}] がない")))?;
+            *t.decor_mut() = old.decor().clone(); // 要素の前のコメントを残す
+            *old = t;
+        }
+        (Some(i), None) if i < array.len() => {
+            array.remove(i);
+        }
+        _ => return Err(io::Error::other(format!("{array_key} の {at} を書き換えられない"))),
+    }
+    Ok(())
 }
 
 fn parent_table<'a>(mut table: &'a mut Table, parents: &[String]) -> io::Result<&'a mut Table> {
@@ -67,6 +101,30 @@ mod tests {
 
         let out = set_value(&file, &key("terminal.font_size"), None).unwrap();
         assert!(!out.contains("font_size"));
+    }
+
+    #[test]
+    fn element_edits_keep_comments_and_invalid_neighbours() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("config.toml");
+        let src = "# rm は禁止\n[[approval.rules]]\ncommand = \"rm -rf*\"\naction = \"deny\"\n\n# 壊れたルール（残す）\n[[approval.rules]]\naction = \"maybe\"\n\n# テストは許可\n[[approval.rules]]\ncommand = \"npm test*\"\naction = \"allow\"\n";
+        std::fs::write(&file, src).unwrap();
+
+        let changed = serde_json::json!({ "command": "npm run test*", "action": "allow" });
+        let out = set_value(&file, &key("approval.rules.2"), Some(&changed)).unwrap();
+        assert!(
+            out.contains("# rm は禁止") && out.contains("# 壊れたルール（残す）") && out.contains("# テストは許可"),
+            "{out}"
+        );
+        assert!(out.contains("action = \"maybe\""));
+        assert!(out.contains("npm run test*"));
+
+        let added = serde_json::json!({ "kind": "edit", "action": "ask" });
+        let out = set_value(&file, &key("approval.rules.+"), Some(&added)).unwrap();
+        assert_eq!(out.matches("[[approval.rules]]").count(), 4);
+
+        let out = set_value(&file, &key("approval.rules.0"), None).unwrap();
+        assert!(!out.contains("rm -rf*") && out.contains("action = \"maybe\""), "{out}");
     }
 
     #[test]

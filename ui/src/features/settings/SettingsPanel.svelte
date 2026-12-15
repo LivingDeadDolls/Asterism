@@ -56,7 +56,7 @@
       {#if root && catSchema && snap}
         {#if category === 'keybindings'}
           <KeybindingsEditor bindings={snap.config.keybindings.bindings} provenance={snap.provenance} {layer} {disabled}
-            save={(own) => void config.set(layer, ['keybindings', 'bindings'], own.length ? own : null)} />
+            setBinding={(i, b) => void config.set(layer, ['keybindings', 'bindings', String(i)], b)} />
         {:else}
           {#each Object.entries(catSchema.properties ?? {}) as [key, sub] (key)}
             {#if !(category === 'approval' && key === 'rules')}
@@ -67,7 +67,7 @@
           {/each}
           {#if category === 'approval'}
             <RulesEditor rules={snap.rules} {layer} {disabled}
-              save={(own) => void config.set(layer, ['approval', 'rules'], own.length ? own : null)} />
+              setRule={(i, rule) => void config.set(layer, ['approval', 'rules', String(i)], rule)} />
           {/if}
         {/if}
       {/if}

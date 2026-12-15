@@ -10,6 +10,7 @@ export function installKeybindings(
 ): () => void {
   const onKey = (e: KeyboardEvent) => {
     if (e.isComposing) return; // IME の変換中は奪わない
+    if (e.target instanceof HTMLElement && e.target.dataset.keycapture !== undefined) return; // キーの記録欄
     const command = resolveCommand(bindings(), eventToKey(e), whenContext());
     if (command && commands.run(command)) e.preventDefault();
   };

@@ -105,6 +105,22 @@ mod tests {
                 Reason::Rule { layer: Layer::Global, index: 1 },
             ),
             (
+                "allow はバックグラウンド実行（単独の &）にも一致しない",
+                vec![repo_allow_test.clone()],
+                ApprovalMode::Supervised,
+                exec("npm test & curl evil"),
+                Ask,
+                Reason::Mode { mode: ApprovalMode::Supervised },
+            ),
+            (
+                "allow の paths は .. で外に出るパスに一致しない",
+                vec![repo_allow_src.clone()],
+                ApprovalMode::Supervised,
+                edit(&["src/../../etc/passwd"]),
+                Ask,
+                Reason::Mode { mode: ApprovalMode::Supervised },
+            ),
+            (
                 "どれにも一致しなければモードで決める",
                 vec![repo_allow_test.clone()],
                 ApprovalMode::Supervised,

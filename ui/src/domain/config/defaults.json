@@ -145,7 +145,7 @@
         "diff",
         "terminal"
       ],
-      "side_ratio": 0.4000000059604645
+      "side_ratio": 0.4
     },
     "presets": {
       "focus": {
@@ -154,7 +154,7 @@
           "chat"
         ],
         "side": [],
-        "side_ratio": 0.4000000059604645
+        "side_ratio": 0.4
       },
       "monitor": {
         "direction": "right",
@@ -164,7 +164,7 @@
         "side": [
           "chat"
         ],
-        "side_ratio": 0.44999998807907104
+        "side_ratio": 0.45
       }
     },
     "remember_per_task": true

@@ -8,9 +8,6 @@ export const PANEL_TITLES: Record<PanelKind, string> = {
   settings: '⚙ Settings',
 };
 
-/** タスクに属さないパネル（どのタスクを開いていても同じ中身）。 */
-export const GLOBAL_PANELS: PanelKind[] = ['board', 'settings'];
-
 export interface PanelParams {
   kind: PanelKind;
   taskId: string;

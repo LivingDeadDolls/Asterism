@@ -39,8 +39,13 @@ export function nullable(s: Schema): boolean {
 
 export function enumOptions(s: Schema): { value: string; label: string }[] | null {
   if (s.enum) return s.enum.map((v) => ({ value: String(v), label: String(v) }));
-  if (s.oneOf?.every((o) => o.const !== undefined)) {
-    return s.oneOf.map((o) => ({ value: String(o.const), label: o.description ? `${o.const} — ${o.description}` : String(o.const) }));
+  // 説明つきの値は { const }、説明なしの値はまとめて { enum: [...] } で出てくる（schemars の出力）
+  if (s.oneOf?.length && s.oneOf.every((o) => o.const !== undefined || o.enum)) {
+    return s.oneOf.flatMap((o) =>
+      o.enum
+        ? o.enum.map((v) => ({ value: String(v), label: String(v) }))
+        : [{ value: String(o.const), label: o.description ? `${o.const} — ${o.description}` : String(o.const) }],
+    );
   }
   return null;
 }

@@ -37,7 +37,7 @@ pub struct Appearance {
     /// 基本の文字サイズ（px）
     pub font_size: u8,
     /// UI 全体の拡大率
-    pub ui_zoom: f32,
+    pub ui_zoom: f64,
     /// CSS 変数の上書き。例: `{ "--background" = "#101418" }`
     pub colors: BTreeMap<String, String>,
     /// 追加で読み込むユーザー CSS のパス

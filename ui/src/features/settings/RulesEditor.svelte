@@ -5,23 +5,20 @@
   import RuleRow from './RuleRow.svelte';
   import RuleTester from './RuleTester.svelte';
 
-  let {
-    rules,
-    layer,
-    disabled,
-    save,
-  }: { rules: ScopedRule[]; layer: EditableLayer; disabled: boolean; save: (own: ApprovalRule[]) => void } = $props();
+  /** index はファイル内の位置（不正で無視された行も数える）。'+' は末尾に追加、null は削除 */
+  type SetRule = (index: number | '+', rule: ApprovalRule | null) => void;
+  let { rules, layer, disabled, setRule }: { rules: ScopedRule[]; layer: EditableLayer; disabled: boolean; setRule: SetRule } =
+    $props();
 
   // 評価する順に並べる: locked deny → タスク → リポジトリ → グローバル
   const ordered = $derived([
     ...rules.filter((r) => r.rule.locked),
     ...(['task', 'repo', 'global'] as const).flatMap((l) => rules.filter((r) => r.layer === l && !r.rule.locked)),
   ]);
-  const own = $derived(rules.filter((r) => r.layer === layer).map((r) => r.rule));
-
-  const replace = (index: number, rule: ApprovalRule) => save(own.map((r, i) => (i === index ? rule : r)));
-  const remove = (index: number) => save(own.filter((_, i) => i !== index));
-  const add = () => save([...own, { agent: '*', kind: 'execute', action: 'ask' }]);
+  // 1 件ずつ書き換えるので、他の行のコメントや無視された行はファイルに残る
+  const replace = (index: number, rule: ApprovalRule) => setRule(index, rule);
+  const remove = (index: number) => setRule(index, null);
+  const add = () => setRule('+', { agent: '*', kind: 'execute', action: 'ask' });
 </script>
 
 <section class="mt-4">

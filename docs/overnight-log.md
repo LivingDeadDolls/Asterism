@@ -193,7 +193,7 @@
 - **K51. タスク階層の設定の置き場所（DESIGN §9-1）は `~/.asterism/tasks/<repo>/<task>.toml` のまま（今の作り）。** ワークツリーが本物になっても、ワークツリーの中には置かない（エージェントが書き換えられるため。DESIGN §9-1 の理由のとおり）。決定は DESIGN にあるとおり未決のまま。
 
 - **K52. 情報の区画の画面のコマンドを `worktree.confirmRemove`・`branch.confirmDelete` に改名した**（前は `worktree.remove`・`branch.delete`）。core の `worktree.remove` とぶつかって画面の初期化が止まったため（K31 の `project.confirmRemove` と同じ名前の付け方: 確認を出す画面のコマンドは `confirm…`）。設定のキー割り当てに古い ID を書いていたら、`worktree.remove` は core のコマンド（引数が要る）に当たる。
-- **K53. `core_run` は同期（メインスレッドで送った順に動く）のままにし、git を呼ぶ `worktree.*` だけ別スレッドの窓口（`core_run_slow`）に送る**（画面の `TauriCoreAdapter` が ID で分ける）。P3-1 で一度 `core_run` 全体を async にしたが、画面が待たずに続けて送る操作（並べ替え・対応済みなど）の順が保証されなくなるので戻した。
+- **K53. `core_run` は同期（メインスレッドで送った順に動く）のままにし、git を呼ぶ `worktree.*` だけ別スレッドの窓口（`core_run_slow`）に送る**（画面の `TauriCoreAdapter` が ID で分ける）。P3-1 で一度 `core_run` 全体を async にしたが、画面が待たずに続けて送る操作（並べ替え・対応済みなど）の順が保証されなくなるので戻した。事実: 対応済みにしたときのワークツリーの片付け（`TaskMarkedDone` の受け手）は、`task.markDone` を送った同期の `core_run` の中（メインスレッド）で git を呼ぶ。画面から片付けを選んだときは画面が先に消すので、受け手は状態を読むだけ（git を数回）。
   - 既知の限界: 準備のコマンド（`worktree.setup.commands`）は `sh -c` でアプリの環境のまま動く。Finder から起動した .app は PATH が短く（`/usr/bin:/bin` など）、`pnpm` や `node` が見つからない（`env -i PATH=/usr/bin:/bin` で再現した。`zsh -l` でもこの PC では見つからなかった）。別の案: 起動時に利用者のログインシェル（`$SHELL -ilc env`）から環境を読んで使う（VS Code と同じ）。
 
 ## 朝に直してほしい文書の箇所
@@ -494,16 +494,18 @@ P2 の後、advisor の判断で P3 に進んだ。git の操作は、テスト�
   - `~/Library/WebKit/asterism-ade/`: 1 段目で crate 名（実行ファイル名）を `asterism-ade` にしたので、今夜の `pnpm tauri dev` はここに書いた（22:32 にできた）。
   - `~/Library/WebKit/dev.asterism.app/`: release の .app（bundle の identifier）が書いた（23:31 にできた）。
   - そのため、**今夜より前に dev で足したプロジェクトや、保存したレイアウトは、今の dev では見えない**（`asterism-app` の下に残っていて、消えてはいない）。移したり消したりはしていない。
-- **実物の画面は、一晩中 1 度も操作して確かめられていない。** cua-driver を試したのは、最初のコミット（ba58512、22:32）より前・1 段目の後・2 段目の前（`caffeinate -u` で画面を起こしてから）・3 段目の後・P0 の締めの前（fa042e4、23:40 の前）の 5 回で、すべて `screen_locked`（画面がパスワードでロックされている）を返し、アクセシビリティの木も操作も取れなかった。2・4・5 段目の後には試していない。代わりに、同じフロントをブラウザ（vite + Playwright、fake / 偽の core の adapter）で操作し、実物のアプリの中の経路は CLI から確かめた（webview が起動時に core へタスクを載せ、CLI の `task.list` で返ってくる）。
+- **実物の画面は、一晩中 1 度も操作して確かめられていない。** cua-driver を試したのは、最初のコミット（ba58512、22:32）より前・1 段目の後・2 段目の前（`caffeinate -u` で画面を起こしてから）・3 段目の後・P0 の締めの前（fa042e4、23:40 の前）の 5 回で、すべて `screen_locked`（画面がパスワードでロックされている）を返し、アクセシビリティの木も操作も取れなかった。2・4・5 段目の後には試していない。再開後は、P2 を始めるとき（4 時 27 分の後）と P3 の途中（P3-3 の後）の 2 回試し、どちらも `screen_locked` だった。代わりに、同じフロントをブラウザ（vite + Playwright、fake / 偽の core の adapter）で操作し、実物のアプリの中の経路は CLI から確かめた（webview が起動時に core へタスクを載せ、CLI の `task.list` で返ってくる）。
 - **P0 はコミット f814fe1（とその次のログのコミット）まで。** それより後のコミットは `P1-` で始め、記録は「段ごとの記録」の「P1（途中）」に分けた。P1 だけを捨てたいときは、f814fe1 の次のログのコミット（「docs: P0 の境界」）まで戻せばよい。
 - 朝に最初に実物で見てほしい操作（ブラウザでは確かめたが、WKWebView の実物ではまだ）:
   1. ⌘⇧P のパレット（一覧・絞り込み・Enter での実行）、⌘P のタスクの切り替え、パレットで日本語入力を確定する Enter で誤って実行されないか
   2. 2 段のキー（⌘K ⌘S で設定のキーバインド）。⌘K の後に日本語を打ち始めても 1 文字目が消えないか（3 秒で待ちを解く）
   3. カードのチェックで対応済み → 「対応済み（1）」、元に戻す、カードのドラッグでの並べ替え、タスクの作成
-  4. 別ウィンドウで開く（カードの右クリック）。別ウィンドウ側でも対応済みや並びが同じになるか（core のイベントを全ウィンドウが受ける作り）
+  4. 別ウィンドウで開く（カードの右クリック）。別ウィンドウ側でも対応済みや並びが同じになるか（core のイベントを全ウィンドウが受ける作り）。閉じて開き直したときの大きさ（P2-10）
   5. CLI（`asterism run task.add project=web-app title=…`）で足したタスクが、開いている画面のサイドバーに出るか。出たカードを押して落ちないか（チャットが始まることは CLI から確かめた）
-  7. 起動し直したときのチャットの見た目（当て直したタイムライン）と、送った発言に返事が来るか
   6. エクスプローラーのファイル・ツールカードのファイル名を押すと Diff タブが開くか
+  7. 起動し直したときのチャットの見た目（当て直したタイムライン）と、送った発言に返事が来るか
+  8. （P2）設定画面: 検索欄の `@modified`・`@layer:global`、「この階層で既定に戻す」、「TOML でコピー」、キー割り当ての「キーで探す」・重なりの印・when の編集、メニューの行の「＋ 項目を足す」。⌘⇧P の「配色テーマを選ぶ」と「設定プロファイルを切り替える」で、再起動なしに見た目が変わるか
+  9. （P3）タスクを作ると、`~/.asterism/worktrees/web-app/<slug>` にワークツリーができ（デモの web-app はコミットが無いので空のブランチ）、情報の区画にその場所が出るか。「対応済みにする」で片付けを選ぶと消えるか
 
 ### やったこと（コミット一覧、古い順）
 
@@ -576,6 +578,12 @@ P2 の後、advisor の判断で P3 に進んだ。git の操作は、テスト�
   - ブラウザ（偽の core）: チャットが流れる、⌘2 → ⌘⏎ で承認待ちが次へ進む、タスク作成でカードとチャットができる、サイドチャットが出る、コンソールの誤りは favicon の 404 だけ。送信に返事が来なかったのは、偽のエージェントが前の承認待ち（`src/export/csv.ts`）で止まっているため（今までと同じ順番待ちの動き）。
   - クリーンな clone での CI の手順（6f92615）: 全部通った（crate が 1 つ増えた後でも）。
   - 止め残しのプロセスなし、`~/.asterism` に今夜変わったファイルなし（1 時 11 分ごろ）。
+
+- **P2・P3 の締め（9228a8b）:**
+  - クリーンな clone での CI の手順: 全部通った（`CI_ALL_OK`。crate が 2 つ増えた後）。
+  - release の .app を 9228a8b で作り直した（20.46 MiB）。中の CLI の shasum は `target/release/asterism` と一致。既存の `target/ah`（DB の版 5）から起動すると版 6 になった（protocol は 2 のまま）。中の CLI で `task.add` → `worktree.create`（準備のコマンドつき、`base: head`）→ `worktree.attach`、止めて起動し直しても `worktree.get` が結び付けた場所を返した。`task.markDone cleanup=worktreeAndBranch` は、準備のコマンドが置いた追跡していないファイルがあるので `receiverErrors`（「contains modified or untracked files」）で断り、ワークツリーは残った。そのファイルを外して `task.reopen` → もう一度 `task.markDone` でワークツリーとブランチが消えた。panicked は 0、止め残しのプロセスは 0。
+  - dev（P2 の設定を書いた `target/p2app`）: 起動時に画面がテーマを読み、CLI で設定プロファイルを切り替えるたびに画面が読み直した（「P2 の締め」）。
+  - Asterism 自身のリポジトリは main だけ、ワークツリーは 1 つのまま（git の確認はすべてスクラッチパッドと一時フォルダのリポジトリで行った）。
 
 ### 確かめられなかったこと
 
@@ -650,8 +658,10 @@ P2 の後、advisor の判断で P3 に進んだ。git の操作は、テスト�
 - `target/release/bundle/macos/Asterism.app`（5 段目でビルドしたもの）。
 - `.git/info/exclude` に `.playwright-mcp/` を足した（Playwright の一時ファイルを git に入れないため）。
 - `src-tauri/binaries/`（サイドカー）: 最後の `pnpm tauri build` で作り直したものがある（.gitignore 済み）。
-- `target/ah/` の DB は版 5（確認で足したタスク `web-app/persist-me`・`web-app/meta-survives`・`cli-tool/fix-login`・`web-app/refactor-api-2`・`web-app/fix-login-2` などと、その会話の記録・配置を含む）。
+- `target/ah/` の DB は版 6（P3 の release の確認で 5 から上がった。確認で足したタスク `web-app/persist-me`・`web-app/meta-survives`・`cli-tool/fix-login`・`web-app/refactor-api-2`・`web-app/fix-login-2` などと、その会話の記録・配置を含む）。
 - `/tmp/asterism-cli-test-<番号>-config` / `-down` / `-up`（2 回分で 8 個）: クリーンな clone でテストを回したときに、テストが作った一時ディレクトリ（作業ツリーの外なので消していない。消してよい）。
+- P2・P3 の確認に使った `ASTERISM_HOME`: `target/p2t`・`target/p2a`・`target/p2p`・`target/p2p-repo`・`target/p2app`・`target/p3app`・`target/p3done`（`target/` の下なので git には入らない。消してよい）。
+- スクラッチパッドの一時リポジトリ（`gitprobe/`・`p3/`・`p3d/`・`p3r/`。P3 の確認でワークツリーを作って消したもの。`p3d/` には残したワークツリー `wts/dirty` とブランチ `asterism/dirty` がある）。
 - スクラッチパッドの `ci-clone/`（3.2 GB、clone とそのビルド）。セッションのスクラッチパッドなので、作業ツリーには入っていない。
 - 止め残しのプロセス（`asterism-ade`、`tauri dev`、vite）はない（確認済み）。
 - 実物の `~/.asterism`: 作業の開始より前の時刻（19 時半）より後に変わったファイルが 1 つもないことを `find -newermt` で確かめた。アプリも CLI も、すべて `ASTERISM_HOME` を一時ディレクトリに向けて動かした。ただし画面の localStorage は `ASTERISM_HOME` の外（`~/Library/WebKit/` の下）に書いた（上の「まず知ってほしいこと」）。

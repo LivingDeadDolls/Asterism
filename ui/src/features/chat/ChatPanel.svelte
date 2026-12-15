@@ -14,7 +14,7 @@
 <div class="flex h-full flex-col bg-panel">
   {#if session && task}
     <Timeline {session} {taskId} />
-    <Composer {task} onSend={(text) => sessions.send(taskId, text)} />
+    <Composer {task} onSend={(text) => sessions.send(taskId, text)} onCancel={sessions.canCancel(taskId) ? () => sessions.cancel(taskId) : null} />
   {:else}
     <div class="p-4 text-muted">セッションがありません</div>
   {/if}

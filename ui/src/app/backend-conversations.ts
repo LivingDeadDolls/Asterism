@@ -91,6 +91,14 @@ export class BackendConversations {
     }
   }
 
+  /** 今のターンを止める。このクラスの会話でなければ false（失敗はタイムラインに出す） */
+  cancel(session: string): boolean {
+    const entry = this.entries.get(session);
+    if (!entry) return false;
+    void this.port.cancel(session).catch((e) => entry.view.apply({ type: 'error', text: e instanceof Error ? e.message : String(e) }));
+    return true;
+  }
+
   /** 人が答える。このクラスの会話の要求（番号が b で始まる）でなければ false */
   answer(session: string, requestId: string, allow: boolean): boolean {
     const entry = this.entries.get(session);

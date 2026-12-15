@@ -1,4 +1,5 @@
 import type { ConfigContext } from './config/snapshot';
+import type { Issue } from './issue';
 
 export interface RepoRef {
   name: string;
@@ -41,6 +42,8 @@ export interface Task {
   launch?: TaskLaunch;
   /** repo はタスクではなく、ワークツリーを作らずにリポジトリのフォルダそのもので作業するもの */
   kind?: 'task' | 'repo';
+  /** このタスクが対応する Issue（Issue から作ったときなど） */
+  issues?: Issue[];
 }
 
 /** リポジトリそのものを作業場所として開くときの ID（タスクの ID と重ならない）。 */

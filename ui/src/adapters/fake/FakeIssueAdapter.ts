@@ -2,10 +2,10 @@ import type { Issue } from '../../domain/issue';
 import type { RepoRef } from '../../domain/task';
 import type { IssuePort } from '../../ports/IssuePort';
 
-const ISSUES: Record<string, Issue[]> = {
+export const ISSUES: Record<string, Issue[]> = {
   'web-app': [
-    { number: 142, title: 'ログイン後に元のページへ戻らない', labels: ['bug'], author: 'alice' },
-    { number: 138, title: '一覧を CSV でダウンロードしたい', labels: ['enhancement'], author: 'bob' },
+    { number: 142, title: 'ログイン後に元のページへ戻らない', labels: ['bug'], author: 'alice', branches: ['fix/login-redirect'] },
+    { number: 138, title: '一覧を CSV でダウンロードしたい', labels: ['enhancement'], author: 'bob', branches: ['feat/csv-export', 'feat/csv-export-v2'] },
     { number: 131, title: 'API クライアントのエラー処理を共通化する', labels: ['refactor'], author: 'carol' },
     { number: 127, title: 'ダークモードで入力欄の文字が見えにくい', labels: ['bug', 'ui'], author: 'dave' },
   ],

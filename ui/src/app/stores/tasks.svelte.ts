@@ -111,10 +111,10 @@ export class TaskStore {
 
   /** プロジェクトにタスクを足して開く。slug は指定（Issue なら issue-N）か、タスク名の英数字から作る。 */
   // shortcut: 一覧に足すだけ。worktree を作る処理ができたら TaskPort 経由にする
-  add(repo: Task['repo'], title: string, agent: string, launch?: TaskLaunch, preferredSlug?: string): Task {
+  add(repo: Task['repo'], title: string, agent: string, launch?: TaskLaunch, preferredSlug?: string, issues?: Task['issues']): Task {
     const taken = this.list.filter((t) => t.repo.name === repo.name).map((t) => t.slug);
     const slug = uniqueSlug(preferredSlug || slugify(title) || 'task', taken);
-    const task: Task = { id: `${repo.name}/${slug}`, repo, slug, title, agent, launch };
+    const task: Task = { id: `${repo.name}/${slug}`, repo, slug, title, agent, launch, issues };
     this.list.push(task);
     this.activeId = task.id;
     return task;

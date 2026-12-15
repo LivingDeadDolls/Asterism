@@ -206,6 +206,11 @@
           "description": "UI のフォント",
           "type": "string"
         },
+        "task_title_overflow": {
+          "$ref": "#/$defs/TitleOverflow",
+          "default": "ellipsis",
+          "description": "長いタスク名の見せ方（サイドバー）"
+        },
         "theme": {
           "$ref": "#/$defs/ThemeMode",
           "default": "system",
@@ -932,6 +937,21 @@
       },
       "type": "object"
     },
+    "TitleOverflow": {
+      "description": "サイドバーで 1 行に収まらないタスク名の見せ方",
+      "oneOf": [
+        {
+          "const": "ellipsis",
+          "description": "末尾を「…」で省略する",
+          "type": "string"
+        },
+        {
+          "const": "slide",
+          "description": "マウスを乗せている間、横にスライドして続きを見せる",
+          "type": "string"
+        }
+      ]
+    },
     "ToolCallDisplay": {
       "enum": [
         "compact",
@@ -1057,6 +1077,7 @@
         "font_mono": "'SF Mono', Menlo, monospace",
         "font_size": 13,
         "font_ui": "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', sans-serif",
+        "task_title_overflow": "ellipsis",
         "theme": "system",
         "ui_zoom": 1.0
       }

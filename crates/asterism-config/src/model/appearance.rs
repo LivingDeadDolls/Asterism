@@ -20,6 +20,17 @@ pub enum Density {
     Comfortable,
 }
 
+/// サイドバーで 1 行に収まらないタスク名の見せ方
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum TitleOverflow {
+    /// 末尾を「…」で省略する
+    #[default]
+    Ellipsis,
+    /// マウスを乗せている間、横にスライドして続きを見せる
+    Slide,
+}
+
 /// 外観
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
@@ -38,6 +49,8 @@ pub struct Appearance {
     pub font_size: u8,
     /// UI 全体の拡大率
     pub ui_zoom: f64,
+    /// 長いタスク名の見せ方（サイドバー）
+    pub task_title_overflow: TitleOverflow,
     /// CSS 変数の上書き。例: `{ "--background" = "#101418" }`
     pub colors: BTreeMap<String, String>,
     /// 追加で読み込むユーザー CSS のパス
@@ -55,6 +68,7 @@ impl Default for Appearance {
             font_mono: "'SF Mono', Menlo, monospace".into(),
             font_size: 13,
             ui_zoom: 1.0,
+            task_title_overflow: TitleOverflow::Ellipsis,
             colors: BTreeMap::new(),
             custom_css: None,
         }

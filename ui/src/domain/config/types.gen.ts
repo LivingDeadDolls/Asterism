@@ -119,6 +119,10 @@ export interface Appearance {
    */
   font_ui?: string;
   /**
+   * 長いタスク名の見せ方（サイドバー）
+   */
+  task_title_overflow?: 'ellipsis' | 'slide';
+  /**
    * テーマ
    */
   theme?: 'system' | 'dark' | 'light';

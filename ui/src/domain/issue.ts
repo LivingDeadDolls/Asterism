@@ -4,4 +4,6 @@ export interface Issue {
   title: string;
   labels: string[];
   author: string;
+  /** Issue の Development 欄に紐付いたブランチ */
+  branches?: string[];
 }

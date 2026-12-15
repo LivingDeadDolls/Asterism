@@ -53,6 +53,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "asterism-adapter-git"
+version = "0.1.0"
+dependencies = [
+ "asterism-kernel",
+ "asterism-worktree",
+ "globset",
+ "tempfile",
+]
+
+[[package]]
 name = "asterism-adapter-repo-fs"
 version = "0.1.0"
 dependencies = [
@@ -147,11 +157,13 @@ dependencies = [
 name = "asterism-core"
 version = "0.1.0"
 dependencies = [
+ "asterism-adapter-git",
  "asterism-adapter-sqlite",
  "asterism-command",
  "asterism-kernel",
  "asterism-session",
  "asterism-task",
+ "asterism-worktree",
  "serde_json",
  "tempfile",
 ]
@@ -186,6 +198,16 @@ dependencies = [
 
 [[package]]
 name = "asterism-task"
+version = "0.1.0"
+dependencies = [
+ "asterism-kernel",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "asterism-worktree"
 version = "0.1.0"
 dependencies = [
  "asterism-kernel",

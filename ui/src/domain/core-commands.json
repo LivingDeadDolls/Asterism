@@ -451,5 +451,178 @@
       "type": "object"
     },
     "hidden": true
+  },
+  {
+    "id": "worktree.create",
+    "title": "ワークツリーとブランチを作り、準備（worktree.setup）を流す",
+    "args": {
+      "$defs": {
+        "Setup": {
+          "additionalProperties": false,
+          "description": "ワークツリーを作った直後の準備（設定 `worktree.setup` と同じ形）。",
+          "properties": {
+            "commands": {
+              "default": [],
+              "description": "ワークツリーの中で順に実行するコマンド（`sh -c`）。失敗したらそこで止める",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "copy": {
+              "default": [],
+              "description": "元のチェックアウトからコピーするファイルの glob（リポジトリからの相対）。例: `[\".env*\"]`",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "symlink": {
+              "default": [],
+              "description": "シンボリックリンクで共有するディレクトリ（リポジトリからの相対）。例: `[\"node_modules\"]`",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`worktree.create` の引数。パスはどれも絶対パス。",
+      "properties": {
+        "base": {
+          "default": "origin/HEAD",
+          "description": "分岐元の ref。無ければ今の HEAD、コミットが 1 つも無ければ空のブランチ（設定 `worktree.base_ref`）",
+          "type": "string"
+        },
+        "branch": {
+          "description": "作るブランチ（まだ無いこと）",
+          "type": "string"
+        },
+        "path": {
+          "description": "作るワークツリーのフォルダ（まだ無いこと）",
+          "type": "string"
+        },
+        "repoRoot": {
+          "description": "リポジトリの一番上のフォルダ",
+          "type": "string"
+        },
+        "setup": {
+          "$ref": "#/$defs/Setup",
+          "default": {
+            "commands": [],
+            "copy": [],
+            "symlink": []
+          },
+          "description": "作った直後の準備（設定 `worktree.setup`）"
+        }
+      },
+      "required": [
+        "repoRoot",
+        "path",
+        "branch"
+      ],
+      "title": "CreateArgs",
+      "type": "object"
+    },
+    "hidden": true
+  },
+  {
+    "id": "worktree.deleteBranch",
+    "title": "ローカルブランチを消す（git branch -d）",
+    "args": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`worktree.deleteBranch` の引数。",
+      "properties": {
+        "blockIfUnpushed": {
+          "default": true,
+          "description": "このブランチにしかないコミットがあれば、force でも消さない（設定 `worktree.block_if_unpushed`）",
+          "type": "boolean"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "force": {
+          "default": false,
+          "description": "マージしていなくても消す（`git branch -D`）",
+          "type": "boolean"
+        },
+        "repoRoot": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repoRoot",
+        "branch"
+      ],
+      "title": "DeleteBranchArgs",
+      "type": "object"
+    },
+    "hidden": true
+  },
+  {
+    "id": "worktree.remove",
+    "title": "ワークツリーを消す（git worktree remove）",
+    "args": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`worktree.remove` の引数。",
+      "properties": {
+        "force": {
+          "default": false,
+          "description": "コミットしていない変更があっても消す",
+          "type": "boolean"
+        },
+        "path": {
+          "type": "string"
+        },
+        "repoRoot": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repoRoot",
+        "path"
+      ],
+      "title": "RemoveArgs",
+      "type": "object"
+    },
+    "hidden": true
+  },
+  {
+    "id": "worktree.status",
+    "title": "ワークツリーとブランチの、失われるかもしれない変更を数える",
+    "args": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`worktree.status` の引数。",
+      "properties": {
+        "branch": {
+          "type": "string"
+        },
+        "path": {
+          "default": null,
+          "description": "ワークツリーのフォルダ（省略するとブランチだけを見る）",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "repoRoot": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repoRoot",
+        "branch"
+      ],
+      "title": "StatusArgs",
+      "type": "object"
+    },
+    "hidden": true
   }
 ]

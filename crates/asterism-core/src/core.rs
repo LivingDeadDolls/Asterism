@@ -3,6 +3,7 @@ use std::{
     sync::{Arc, Mutex, RwLock},
 };
 
+use asterism_adapter_git::cli::GitCli;
 use asterism_adapter_sqlite::{session_log::SqliteSessionLog, task_repository::SqliteTaskRepository};
 use asterism_command::{
     registry::{Handler, RegisterError, Registry},
@@ -11,6 +12,7 @@ use asterism_command::{
 use asterism_kernel::command::{CommandOutcome, CommandSpec};
 use asterism_session::log::{MemorySessionLog, SessionLog};
 use asterism_task::persistent::PersistentBoard;
+use asterism_worktree::git::Git;
 use serde_json::Value;
 
 use crate::dispatch::{Dispatcher, Subscriber};
@@ -63,6 +65,13 @@ impl Core {
                 asterism_session::commands::run(log.as_mut(), &id, args)
             });
             registry.register(spec, handler).expect("asterism-session のコマンドは正しい ID を持つ");
+        }
+        // ワークツリー: 状態を持たない（git から読む）ので、ロックなしで呼ぶ。git は長く走りうるので、呼ぶ側は別スレッドで
+        let git: Arc<dyn Git> = Arc::new(GitCli::new());
+        for spec in asterism_worktree::commands::specs() {
+            let (git, id) = (git.clone(), spec.id.clone());
+            let handler: Handler = Arc::new(move |args| asterism_worktree::commands::run(git.as_ref(), &id, args));
+            registry.register(spec, handler).expect("asterism-worktree のコマンドは正しい ID を持つ");
         }
         Self { registry: RwLock::new(registry), dispatcher }
     }

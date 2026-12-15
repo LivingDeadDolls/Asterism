@@ -16,6 +16,9 @@ export class FakeCoreAdapter implements CorePort {
   private projects: { name: string; root: string; removed: boolean }[] = [];
   private layouts = new Map<string, unknown>();
   private log = new Map<string, { seq: number; kind: string; entry: unknown }[]>();
+  /** ワークツリー（パス → リポジトリとブランチ）とブランチ（`<リポジトリ>#<ブランチ>`）。git は呼ばず、作った・消したことを覚えるだけ */
+  private worktrees = new Map<string, { root: string; branch: string }>();
+  private branches = new Set<string>();
   private listeners = new Set<(e: CoreEvent) => void>();
 
   async commands(): Promise<CommandInfo[]> {
@@ -138,8 +141,47 @@ export class FakeCoreAdapter implements CorePort {
         for (const p of list) if (!this.projects.some((x) => x.name === p.name)) this.projects.push({ ...p, removed: false });
         return null;
       }
+      // ワークツリー（Rust の asterism-worktree と同じ引数の検査。git は呼ばない）
+      case 'worktree.create': {
+        const [root, path, branch] = [abs(a.repoRoot), abs(a.path), branchName(a.branch)];
+        if (this.worktrees.has(path)) throw new Error(`${path} はもうあります`);
+        if (this.branches.has(`${root}#${branch}`)) throw new Error(`ブランチ ${branch} はもうあります`);
+        this.worktrees.set(path, { root, branch });
+        this.branches.add(`${root}#${branch}`);
+        return { base: { kind: 'head' }, setup: { copied: [], linked: [], ran: [], error: null } };
+      }
+      case 'worktree.status': {
+        const [root, branch] = [abs(a.repoRoot), branchName(a.branch)];
+        const path = a.path === undefined ? null : abs(a.path);
+        return { uncommitted: 0, unpushed: 0, worktreeExists: !!path && this.worktrees.has(path), branchExists: this.branches.has(`${root}#${branch}`) };
+      }
+      case 'worktree.remove': {
+        const path = abs(a.path);
+        if (!this.worktrees.delete(path)) throw new Error(`${path} はワークツリーではありません`);
+        return null;
+      }
+      case 'worktree.deleteBranch': {
+        const key = `${abs(a.repoRoot)}#${branchName(a.branch)}`;
+        if ([...this.worktrees.values()].some((w) => `${w.root}#${w.branch}` === key)) throw new Error('ワークツリーで使っているブランチは消せません');
+        if (!this.branches.delete(key)) throw new Error(`ブランチ ${String(a.branch)} はありません`);
+        return null;
+      }
       default:
         throw new Error(`コマンド \`${id}\` は登録されていない`);
     }
   }
+}
+
+/** 絶対パスだけを受け付ける（Rust と同じ）。 */
+function abs(v: unknown): string {
+  const s = String(v ?? '');
+  if (!s.startsWith('/')) throw new Error(`${s} は絶対パスで書いてください`);
+  return s;
+}
+
+/** ブランチ名の最低限の検査（Rust と同じ）。 */
+function branchName(v: unknown): string {
+  const s = String(v ?? '');
+  if (!s || s.startsWith('-') || /\s/.test(s)) throw new Error(`ブランチ名にできません: ${s}`);
+  return s;
 }

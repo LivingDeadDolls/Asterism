@@ -35,3 +35,13 @@ export function resolveKey(bindings: Keybinding[], pending: string[], key: strin
 
 /** `cmd+k  cmd+s` のような余分な空白をそろえる。 */
 const normalizeSeq = (key: string) => key.trim().split(/\s+/).join(' ');
+
+/** 設定の key 表記を、メニューに出す記号にする（例: `cmd+shift+p` → `⌘⇧P`、`cmd+k cmd+s` → `⌘K ⌘S`）。 */
+export function keyLabel(key: string): string {
+  const sym: Record<string, string> = { cmd: '⌘', shift: '⇧', alt: '⌥', ctrl: '⌃', enter: '⏎', backspace: '⌫', escape: '⎋', space: '␣' };
+  return key
+    .trim()
+    .split(/\s+/)
+    .map((step) => step.split('+').map((p) => sym[p] ?? p.toUpperCase()).join(''))
+    .join(' ');
+}

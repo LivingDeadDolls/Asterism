@@ -40,13 +40,19 @@ impl Core {
     }
 
     /// コマンドを実行する。処理を呼ぶ間は登録簿のロックを持たない（処理の中から別のコマンドを呼べるように）。
-    pub fn run(&self, id: &str, args: Value, ctx: &Context) -> CommandOutcome {
-        let handler = self.registry.read().expect("lock").resolve(id, ctx)?;
+    /// コマンドの `when` は見ない（見るのはパレットとキー割り当て。`enabled`）。
+    pub fn run(&self, id: &str, args: Value) -> CommandOutcome {
+        let handler = self.registry.read().expect("lock").resolve(id)?;
         handler(args)
     }
 
     pub fn specs(&self) -> Vec<CommandSpec> {
         self.registry.read().expect("lock").specs()
+    }
+
+    /// 今の文脈で `when` が成り立つか。
+    pub fn enabled(&self, id: &str, ctx: &Context) -> bool {
+        self.registry.read().expect("lock").enabled(id, ctx)
     }
 
     /// core の外（画面・将来のプラグイン）がコマンドを登録する。core の中と同じ形（DESIGN §3.7）。

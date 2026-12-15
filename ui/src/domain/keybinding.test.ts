@@ -57,3 +57,10 @@ test('修飾キーだけの押下は待ちを切らない', () => {
   assert.equal(isModifierOnly('Meta'), true);
   assert.equal(isModifierOnly('s'), false);
 });
+
+test('keyLabel', async () => {
+  const { keyLabel } = await import('./keybinding.ts');
+  assert.equal(keyLabel('cmd+shift+p'), '⌘⇧P');
+  assert.equal(keyLabel('cmd+k cmd+s'), '⌘K ⌘S');
+  assert.equal(keyLabel('cmd+enter'), '⌘⏎');
+});

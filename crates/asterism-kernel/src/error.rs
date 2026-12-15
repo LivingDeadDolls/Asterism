@@ -15,8 +15,6 @@ pub enum ErrorCode {
     NotFound,
     /// 引数が引数のスキーマに合わない
     InvalidArgs,
-    /// `when` が成り立たないので実行できない
-    Disabled,
     /// 実行したが失敗した（対象がない、など）
     Failed,
 }

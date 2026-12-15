@@ -6,6 +6,7 @@
   import { registerSidebarCommands } from '../sidebar/sidebar-commands';
   import { registerTaskInfoCommands } from '../taskinfo/taskinfo-commands';
   import Workspace from '../workspace/Workspace.svelte';
+  import Palette from '../palette/Palette.svelte';
   import DialogHost from './DialogHost.svelte';
   import RightPanel from './RightPanel.svelte';
   import { registerShellCommands } from './shell-commands';
@@ -31,3 +32,4 @@
 </div>
 {#if ui.settingsOpen}<SettingsDialog onClose={() => (ui.settingsOpen = false)} />{/if}
 <DialogHost />
+{#if ui.palette}<Palette mode={ui.palette} />{/if}

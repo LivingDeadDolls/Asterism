@@ -73,19 +73,24 @@ fn no_args() -> Value {
     json!({ "type": "object", "additionalProperties": false })
 }
 
-/// この crate が差し出すコマンドの説明。
+/// この crate が差し出すコマンドの説明。`when` と `hidden` はパレットとキー割り当てのためのもので、
+/// CLI などから直接実行するときは見ない。
 pub fn specs() -> Vec<CommandSpec> {
     vec![
+        // 一覧は CLI と画面の写しのためのもの。パレットには出さない
         CommandSpec {
-            id: "task.list".into(),
-            title: "タスクの一覧".into(),
-            args: no_args(),
-            when: None,
-            hidden: false,
+            id: "task.list".into(), title: "タスクの一覧".into(), args: no_args(), when: None, hidden: true
         },
         spec::<AddArgs>("task.add", "タスクを足す"),
-        spec::<MarkDoneArgs>("task.markDone", "タスクを対応済みにする"),
-        spec::<TaskArgs>("task.reopen", "対応済みを取り消す"),
+        // 画面のパレットでは、片付けを選べる task.confirmDone を出す
+        CommandSpec {
+            hidden: true,
+            ..spec::<MarkDoneArgs>("task.markDone", "タスクを対応済みにする（片付けを聞かない）")
+        },
+        CommandSpec {
+            when: Some("activeTask && taskDone".into()),
+            ..spec::<TaskArgs>("task.reopen", "対応済みを取り消す")
+        },
         spec::<MoveArgs>("task.move", "タスクを並べ替える"),
         CommandSpec {
             hidden: true, ..spec::<SeedArgs>("task.seed", "タスクを一覧に載せる（知らないものだけ）")

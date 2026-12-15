@@ -60,23 +60,27 @@ impl Registry {
         self.entries.values().map(|(s, _)| s.clone()).collect()
     }
 
-    /// 処理を取り出す。`when` が成り立たなければ Disabled。登録簿のロックを持ったまま処理を呼ばないために分けている。
-    pub fn resolve(&self, id: &str, ctx: &when::Context) -> Result<Handler, CommandError> {
-        let (spec, handler) = self
+    /// 処理を取り出す。登録簿のロックを持ったまま処理を呼ばないために分けている。
+    /// コマンドの `when` はここでは見ない。見るのはキー割り当てとパレット（`enabled`）だけで、
+    /// CLI・ボタン・ほかのコマンドから直接呼ぶときは見ない（VS Code の executeCommand と同じ）。
+    pub fn resolve(&self, id: &str) -> Result<Handler, CommandError> {
+        let (_, handler) = self
             .entries
             .get(id)
             .ok_or_else(|| CommandError::new(ErrorCode::NotFound, format!("コマンド `{id}` は登録されていない")))?;
-        if let Some(w) = &spec.when
-            && !when::evaluate(w, ctx).unwrap_or(false)
-        {
-            return Err(CommandError::new(ErrorCode::Disabled, format!("`{id}` は今は実行できない（when: {w}）")));
-        }
         Ok(handler.clone())
     }
 
     /// 取り出して実行する。
-    pub fn run(&self, id: &str, args: Value, ctx: &when::Context) -> CommandOutcome {
-        self.resolve(id, ctx)?(args)
+    pub fn run(&self, id: &str, args: Value) -> CommandOutcome {
+        self.resolve(id)?(args)
+    }
+
+    /// 今の文脈で `when` が成り立つか（パレットに出す・キーで実行するかの判断）。登録されていなければ false。
+    pub fn enabled(&self, id: &str, ctx: &when::Context) -> bool {
+        self.entries
+            .get(id)
+            .is_some_and(|(spec, _)| spec.when.as_deref().is_none_or(|w| when::evaluate(w, ctx).unwrap_or(false)))
     }
 }
 
@@ -97,14 +101,14 @@ mod tests {
     }
 
     fn echo() -> Handler {
-        Arc::new(|args| Ok(args))
+        Arc::new(Ok)
     }
 
     #[test]
     fn runs_registered_commands_with_json_args() {
         let mut r = Registry::default();
         r.register(spec("demo.echo", None), echo()).unwrap();
-        assert_eq!(r.run("demo.echo", json!({"n": 1}), &Default::default()), Ok(json!({"n": 1})));
+        assert_eq!(r.run("demo.echo", json!({"n": 1})), Ok(json!({"n": 1})));
     }
 
     #[test]
@@ -117,13 +121,16 @@ mod tests {
     }
 
     #[test]
-    fn unknown_and_disabled_commands_are_errors() {
+    fn unknown_commands_are_errors_and_when_only_gates_enabled() {
         let mut r = Registry::default();
         r.register(spec("approval.allow", Some("approvalPending")), echo()).unwrap();
-        assert_eq!(r.run("nope.x", json!({}), &Default::default()).unwrap_err().code, ErrorCode::NotFound);
-        assert_eq!(r.run("approval.allow", json!({}), &Default::default()).unwrap_err().code, ErrorCode::Disabled);
+        assert_eq!(r.run("nope.x", json!({})).unwrap_err().code, ErrorCode::NotFound);
+        assert!(!r.enabled("approval.allow", &Default::default()));
         let ctx = json!({"approvalPending": true}).as_object().unwrap().clone();
-        assert!(r.run("approval.allow", json!({}), &ctx).is_ok());
+        assert!(r.enabled("approval.allow", &ctx));
+        // 直接の実行では when を見ない
+        assert!(r.run("approval.allow", json!({})).is_ok());
+        assert!(!r.enabled("nope.x", &ctx));
     }
 
     #[test]

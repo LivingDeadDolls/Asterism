@@ -18,8 +18,8 @@ fn task_commands_reach_subscribers_as_events() {
     let s = seen.clone();
     core.subscribe(Arc::new(move |e: &Event| s.lock().unwrap().push(e.clone())));
 
-    core.run("task.add", json!({"project": "web-app", "title": "Fix login"}), &Default::default()).unwrap();
-    core.run("task.markDone", json!({"task": "web-app/fix-login"}), &Default::default()).unwrap();
+    core.run("task.add", json!({"project": "web-app", "title": "Fix login"})).unwrap();
+    core.run("task.markDone", json!({"task": "web-app/fix-login"})).unwrap();
 
     let seen = seen.lock().unwrap();
     assert_eq!(seen.len(), 2);
@@ -41,15 +41,17 @@ fn outside_registrations_use_the_same_form_and_can_call_back_into_core() {
     core.register(
         spec,
         Arc::new(move |_| {
-            let list = inner.run("task.list", json!({}), &Default::default())?;
+            let list = inner.run("task.list", json!({}))?;
             Ok(json!(list.as_array().map_or(0, Vec::len)))
         }),
     )
     .unwrap();
     assert!(core.specs().iter().any(|s| s.id == "ui.countTasks"));
-    assert_eq!(core.run("ui.countTasks", json!({}), &Default::default()).unwrap_err().code, ErrorCode::Disabled);
+    assert!(!core.enabled("ui.countTasks", &Default::default()));
     let ctx = json!({"windowFocus": true}).as_object().unwrap().clone();
-    assert_eq!(core.run("ui.countTasks", json!({}), &ctx).unwrap(), json!(0));
+    assert!(core.enabled("ui.countTasks", &ctx));
+    assert_eq!(core.run("ui.countTasks", json!({})).unwrap(), json!(0));
+    assert_eq!(core.run("ui.nope", json!({})).unwrap_err().code, ErrorCode::NotFound);
     assert!(core.unregister("ui.countTasks"));
 }
 

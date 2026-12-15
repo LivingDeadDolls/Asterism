@@ -19,6 +19,8 @@ export function registerAppCommands(app: AppContext): () => void {
       args: objectArgs({ category: { type: 'string', description: '最初に出すカテゴリ（例: keybindings）' } }),
       run: (a) => ui.openSettings((a.category as string | undefined) ?? null),
     }),
+    commands.register({ id: 'palette.commands', title: 'コマンドパレットを開く', run: () => (ui.palette = 'commands') }),
+    commands.register({ id: 'palette.tasks', title: 'タスクを切り替える…', when: '!taskWindow', run: () => (ui.palette = 'tasks') }),
     commands.register({
       id: 'settings.openFile',
       title: '設定ファイル（TOML）を開く',

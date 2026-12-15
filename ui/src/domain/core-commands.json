@@ -38,11 +38,12 @@
     "args": {
       "additionalProperties": false,
       "type": "object"
-    }
+    },
+    "hidden": true
   },
   {
     "id": "task.markDone",
-    "title": "タスクを対応済みにする",
+    "title": "タスクを対応済みにする（片付けを聞かない）",
     "args": {
       "$defs": {
         "Cleanup": {
@@ -89,7 +90,8 @@
       ],
       "title": "MarkDoneArgs",
       "type": "object"
-    }
+    },
+    "hidden": true
   },
   {
     "id": "task.move",
@@ -146,7 +148,8 @@
       ],
       "title": "TaskArgs",
       "type": "object"
-    }
+    },
+    "when": "activeTask && taskDone"
   },
   {
     "id": "task.seed",

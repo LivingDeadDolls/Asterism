@@ -69,6 +69,8 @@ body {
 
 /* dockview のテーマを Asterism の色に合わせる */
 .dockview-theme-asterism {
+  /* タブ列をサイドバー・右パネルの上段（h-10）と同じ高さにそろえる */
+  --dv-tabs-and-actions-container-height: 40px;
   --dv-background-color: var(--a-bg);
   --dv-group-view-background-color: var(--a-panel);
   --dv-tabs-and-actions-container-background-color: var(--a-bg);

@@ -65,6 +65,7 @@
   <button class="flex min-w-0 flex-1 items-center gap-2 py-0.5 text-left text-xs font-semibold text-muted hover:text-fg" aria-expanded={open} onclick={() => (open = !open)}>
     <RepoAvatar src={icon} name={repo.name} />
     <span class="truncate">{repo.name}</span>
+    <span class="text-muted transition-transform {open ? 'rotate-90' : ''}" aria-hidden="true"><Icon name="chevron-right" size={12} /></span>
   </button>
   <Menu label="{repo.name} のメニュー" items={menu} class={iconBtn}>
     {#snippet button()}<Icon name="more" size={14} />{/snippet}

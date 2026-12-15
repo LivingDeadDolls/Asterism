@@ -9,6 +9,7 @@ import { FakeFileTreeAdapter } from '../adapters/fake/FakeFileTreeAdapter';
 import { FakeScmAdapter } from '../adapters/fake/FakeScmAdapter';
 import { FakeSubagentAdapter } from '../adapters/fake/FakeSubagentAdapter';
 import { FakeTaskAdapter } from '../adapters/fake/FakeTaskAdapter';
+import { FakeTaskInfoAdapter } from '../adapters/fake/FakeTaskInfoAdapter';
 import { LocalStorageLayoutAdapter } from '../adapters/local/LocalStorageLayoutAdapter';
 import { TauriApprovalAdapter } from '../adapters/tauri/TauriApprovalAdapter';
 import { TauriConfigAdapter } from '../adapters/tauri/TauriConfigAdapter';
@@ -36,5 +37,6 @@ export function createPorts(): Ports {
     files: new FakeFileTreeAdapter(),
     scm: new FakeScmAdapter(),
     subagents: new FakeSubagentAdapter(),
+    taskInfo: new FakeTaskInfoAdapter(),
   };
 }

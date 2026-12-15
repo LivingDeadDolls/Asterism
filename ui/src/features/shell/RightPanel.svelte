@@ -6,6 +6,7 @@
   import ExplorerView from '../explorer/ExplorerView.svelte';
   import ScmView from '../scm/ScmView.svelte';
   import SubagentsView from '../subagents/SubagentsView.svelte';
+  import TaskInfoSection from '../taskinfo/TaskInfoSection.svelte';
 
   const { ui, tasks } = useApp();
 
@@ -13,7 +14,7 @@
     { id: 'explorer', label: 'エクスプローラー', icon: 'files' },
     { id: 'scm', label: 'ソース管理', icon: 'git' },
     { id: 'sidechat', label: 'サイドチャット', icon: 'chat' },
-    { id: 'subagents', label: 'サブエージェント', icon: 'agents' },
+    { id: 'subagents', label: 'サブエージェント', icon: 'bot' },
   ];
   const current = $derived(VIEWS.find((v) => v.id === ui.rightView)!);
   const btn = 'rounded p-1 hover:bg-raised hover:text-fg';
@@ -51,4 +52,7 @@
       {/key}
     {/if}
   </div>
+  {#if tasks.activeId}
+    {#key tasks.activeId}<TaskInfoSection taskId={tasks.activeId} />{/key}
+  {/if}
 </aside>

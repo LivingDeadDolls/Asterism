@@ -13,7 +13,9 @@
     | 'plus'
     | 'chevron-down'
     | 'more'
-    | 'warning';
+    | 'warning'
+    | 'bot'
+    | 'chevron-right';
 </script>
 
 <script lang="ts">
@@ -47,6 +49,10 @@
     <path d="m6 9 6 6 6-6" />
   {:else if name === 'more'}
     <circle cx="5.5" cy="12" r="1" fill="currentColor" /><circle cx="12" cy="12" r="1" fill="currentColor" /><circle cx="18.5" cy="12" r="1" fill="currentColor" />
+  {:else if name === 'bot'}
+    <rect x="4" y="8" width="16" height="12" rx="3" /><path d="M12 8V4.5M10.5 4h3M2 13v3M22 13v3" /><circle cx="9" cy="13.5" r="1.2" fill="currentColor" /><circle cx="15" cy="13.5" r="1.2" fill="currentColor" /><path d="M9.5 17h5" />
+  {:else if name === 'chevron-right'}
+    <path d="m9 6 6 6-6 6" />
   {:else if name === 'warning'}
     <path d="M10.3 4.2 2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0z" /><path d="M12 9.5v4M12 17h.01" />
   {/if}

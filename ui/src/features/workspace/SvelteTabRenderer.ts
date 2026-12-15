@@ -16,8 +16,8 @@ export class SvelteTabRenderer implements ITabRenderer {
   }
 
   init(parameters: TabPartInitParameters): void {
-    const { kind } = parameters.params as PanelParams;
-    this.host.mount({ kind, close: () => parameters.api.close() });
+    const { kind, taskId } = parameters.params as PanelParams;
+    this.host.mount({ kind, taskId, close: () => parameters.api.close() });
   }
 
   dispose(): void {

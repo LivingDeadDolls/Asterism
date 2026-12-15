@@ -1,14 +1,27 @@
 <script lang="ts">
+  import { useApp } from '../../app/context';
   import Icon from '../../components/icons/Icon.svelte';
+  import ProviderLogo from '../../components/icons/ProviderLogo.svelte';
   import type { PanelKind } from '../../domain/config/types.gen';
   import { PANEL_TITLES } from '../../domain/panel';
   import { PANEL_ICONS } from './panel-icons';
 
-  let { kind, close }: { kind: PanelKind; close: () => void } = $props();
+  let { kind, taskId, close }: { kind: PanelKind; taskId: string; close: () => void } = $props();
+  const { tasks, config } = useApp();
+
+  // Chat タブは、そのタスクのエージェントのプロバイダーのロゴを出す
+  const provider = $derived.by(() => {
+    const agent = tasks.byId(taskId)?.agent;
+    return agent ? config.snapshot?.config.agents.profiles[agent]?.provider : undefined;
+  });
 </script>
 
 <div class="flex h-full items-center gap-1.5 px-2.5 text-xs">
-  <Icon name={PANEL_ICONS[kind]} size={14} />
+  {#if kind === 'chat'}
+    <ProviderLogo {provider} size={14} />
+  {:else}
+    <Icon name={PANEL_ICONS[kind]} size={14} />
+  {/if}
   <span>{PANEL_TITLES[kind]}</span>
   <!-- タブのドラッグや切り替えが反応しないよう、押下はここで止める -->
   <button

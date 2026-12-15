@@ -4,7 +4,7 @@
   import { getAllContexts, onMount, untrack } from 'svelte';
   import { useApp } from '../../app/context';
   import type { PanelKind } from '../../domain/config/types.gen';
-  import { applyPreset, openPanel, retarget } from './layout-ops';
+  import { applyPreset, hasPanels, openPanel, retarget } from './layout-ops';
   import { PANELS } from './panel-registry';
   import { SvelteHeaderActions } from './SvelteHeaderActions';
   import { SveltePanelRenderer } from './SveltePanelRenderer';
@@ -19,15 +19,21 @@
 
   const layoutConfig = () => config.snapshot?.config.layout;
 
+  /** 今の配置を保存する。タブが 1 つもない配置は保存しない（次に開いたとき初期配置に戻すため） */
+  function save(dock: DockviewApi, taskId: string) {
+    if (dock.panels.length) ports.layoutState.save(taskId, dock.toJSON());
+    else ports.layoutState.forget(taskId);
+  }
+
   /** タスクを切り替える: 今の配置を保存し、次のタスクの配置（なければ初期配置）を出す。 */
   function show(taskId: string) {
     if (!api) return;
     const remember = layoutConfig()?.remember_per_task ?? true;
-    if (shownTask && remember) ports.layoutState.save(shownTask, api.toJSON());
+    if (shownTask && remember) save(api, shownTask);
     shownTask = taskId;
     const saved = remember ? ports.layoutState.load(taskId) : null;
     try {
-      if (saved) return api.fromJSON(retarget(saved, taskId) as ReturnType<DockviewApi['toJSON']>);
+      if (saved && hasPanels(saved)) return api.fromJSON(retarget(saved, taskId) as ReturnType<DockviewApi['toJSON']>);
     } catch {
       ports.layoutState.forget(taskId); // 壊れた保存は捨てて初期配置にする
     }
@@ -49,8 +55,10 @@
       },
     });
     api = dock;
+    // タブ列の空いている部分（タブの右）を掴んで窓を動かせるようにする（上の帯をなくしたので、ここが窓の上端になる）
+    const dragRegion = dock.onDidAddGroup((g) => g.element.querySelector('.dv-void-container')?.setAttribute('data-tauri-drag-region', ''));
     const saveSoon = dock.onDidLayoutChange(() => {
-      if (shownTask && layoutConfig()?.remember_per_task) ports.layoutState.save(shownTask, dock.toJSON());
+      if (shownTask && layoutConfig()?.remember_per_task) save(dock, shownTask);
     });
 
     const open = (kind: PanelKind) => () => tasks.activeId && openPanel(dock, kind, tasks.activeId);
@@ -70,6 +78,7 @@
     ];
     return () => {
       saveSoon.dispose();
+      dragRegion.dispose();
       offs.forEach((off) => off());
       dock.dispose();
     };

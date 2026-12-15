@@ -7,6 +7,7 @@ import type { LayoutStatePort } from './LayoutStatePort';
 import type { RepoIconPort } from './RepoIconPort';
 import type { ScmPort } from './ScmPort';
 import type { SubagentPort } from './SubagentPort';
+import type { TaskInfoPort } from './TaskInfoPort';
 import type { TaskPort } from './TaskPort';
 import type { TerminalPort } from './TerminalPort';
 
@@ -23,4 +24,5 @@ export interface Ports {
   files: FileTreePort;
   scm: ScmPort;
   subagents: SubagentPort;
+  taskInfo: TaskInfoPort;
 }

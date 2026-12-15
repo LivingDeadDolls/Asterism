@@ -36,14 +36,12 @@
       />
     {/each}
   </div>
-  <div class="flex items-center gap-2 border-t border-line p-2 text-xs">
-    <button class="flex items-center gap-1.5 rounded px-2 py-1 text-muted hover:bg-raised" onclick={() => commands.run('panel.openBoard')}>
-      <Icon name="board" size={14} />Board
-    </button>
-    {#if warnings}
-      <button class="ml-auto flex items-center gap-1 rounded px-2 py-1 text-warn hover:bg-raised" title="無視した設定があります" onclick={() => commands.run('settings.open')}>
-        <Icon name="warning" size={14} />{warnings}
+  <!-- 無視した設定があるときだけ、下端に知らせる -->
+  {#if warnings}
+    <div class="border-t border-line p-2 text-xs">
+      <button class="flex items-center gap-1 rounded px-2 py-1 text-warn hover:bg-raised" onclick={() => commands.run('settings.open')}>
+        <Icon name="warning" size={14} />無視した設定 {warnings} 件
       </button>
-    {/if}
-  </div>
+    </div>
+  {/if}
 </nav>

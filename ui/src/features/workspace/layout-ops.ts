@@ -39,6 +39,12 @@ export function applyPreset(api: DockviewApi, preset: Resolved<LayoutPreset>, ta
   main.api.setActive();
 }
 
+/** 保存したレイアウトにタブが 1 つでもあるか（空の配置は復元しない）。 */
+export function hasPanels(layout: unknown): boolean {
+  const panels = (layout as { panels?: Record<string, unknown> })?.panels;
+  return !!panels && Object.keys(panels).length > 0;
+}
+
 /** 保存したレイアウトのパネルが、いまのタスクを指すように直す。 */
 export function retarget(layout: unknown, taskId: string): unknown {
   const json = structuredClone(layout) as { panels?: Record<string, { params?: PanelParams }> };

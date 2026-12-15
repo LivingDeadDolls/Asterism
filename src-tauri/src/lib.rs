@@ -6,6 +6,7 @@ mod demo;
 mod socket;
 mod socket_handler;
 mod state;
+mod terminal_status;
 mod watcher;
 
 use asterism_adapter_config_fs::paths::ConfigPaths;
@@ -19,6 +20,7 @@ pub fn run() {
             demo::seed(&paths)?;
             let state = state::AppState::new(paths.clone());
             core_events::forward(app.handle().clone(), &state.core);
+            terminal_status::start(state.core.terminals());
             state.keep_socket(socket::start(&paths.home, state.core.clone()));
             let w = watcher::start(app.handle().clone(), &state)?;
             state.keep_watcher(w);
@@ -50,7 +52,15 @@ pub fn run() {
             commands::repo_branch::repo_branch,
             commands::task_window::task_window_open,
             commands::task_window::task_window_focus,
+            commands::terminal_attach::terminal_attach,
+            commands::terminal_attach::terminal_detach,
         ])
-        .run(tauri::generate_context!())
-        .expect("Asterism を起動できない");
+        .build(tauri::generate_context!())
+        .expect("Asterism を起動できない")
+        .run(|app, event| {
+            // 終わるときは、動いているシェルを全部止める（子のプロセスを残さない）
+            if let tauri::RunEvent::Exit = event {
+                app.state::<state::AppState>().core.terminals().close_all();
+            }
+        });
 }

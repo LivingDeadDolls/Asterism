@@ -1,6 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use asterism_kernel::event::Event;
+use asterism_terminal::terminals::Terminals;
 use asterism_worktree::service::Worktrees;
 
 use crate::routes::{Receiver, receivers};
@@ -11,11 +12,12 @@ pub type Subscriber = Arc<dyn Fn(&Event) + Send + Sync>;
 pub struct Dispatcher {
     subscribers: Mutex<Vec<Subscriber>>,
     worktrees: Arc<Worktrees>,
+    terminals: Arc<Terminals>,
 }
 
 impl Dispatcher {
-    pub fn new(worktrees: Arc<Worktrees>) -> Self {
-        Self { subscribers: Mutex::default(), worktrees }
+    pub fn new(worktrees: Arc<Worktrees>, terminals: Arc<Terminals>) -> Self {
+        Self { subscribers: Mutex::default(), worktrees, terminals }
     }
 
     pub fn subscribe(&self, s: Subscriber) {
@@ -31,6 +33,14 @@ impl Dispatcher {
                     // 受け手の中で購読が増えても固まらないよう、写してからロックを放して呼ぶ
                     let subs = self.subscribers.lock().expect("lock").clone();
                     subs.iter().for_each(|s| s(event));
+                }
+                Receiver::TerminalClose => {
+                    // ワークツリーを片付けるなら、その中で動いているシェルを先に止める
+                    if let Event::TaskMarkedDone { task, cleanup } = event
+                        && *cleanup != asterism_kernel::event::Cleanup::None
+                    {
+                        self.terminals.close_task(&task.0);
+                    }
                 }
                 Receiver::WorktreeCleanup => {
                     if let Event::TaskMarkedDone { task, cleanup } = event

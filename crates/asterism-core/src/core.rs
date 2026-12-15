@@ -4,6 +4,7 @@ use std::{
 };
 
 use asterism_adapter_git::cli::GitCli;
+use asterism_adapter_pty::NativePty;
 use asterism_adapter_sqlite::{
     session_log::SqliteSessionLog, task_repository::SqliteTaskRepository, worktree_store::SqliteWorktreeStore,
 };
@@ -14,6 +15,7 @@ use asterism_command::{
 use asterism_kernel::command::{CommandOutcome, CommandSpec};
 use asterism_session::log::{MemorySessionLog, SessionLog};
 use asterism_task::persistent::PersistentBoard;
+use asterism_terminal::terminals::Terminals;
 use asterism_worktree::{git::Git, records::MemoryRecordStore, service::Worktrees};
 use serde_json::{Value, json};
 
@@ -23,6 +25,7 @@ use crate::dispatch::{Dispatcher, Subscriber};
 pub struct Core {
     registry: RwLock<Registry>,
     dispatcher: Arc<Dispatcher>,
+    terminals: Arc<Terminals>,
 }
 
 impl Default for Core {
@@ -53,7 +56,8 @@ impl Core {
 
     fn with_parts(board: PersistentBoard, log: Box<dyn SessionLog>, worktrees: Worktrees) -> Self {
         let worktrees = Arc::new(worktrees);
-        let dispatcher = Arc::new(Dispatcher::new(worktrees.clone()));
+        let terminals = Arc::new(Terminals::new(Arc::new(NativePty)));
+        let dispatcher = Arc::new(Dispatcher::new(worktrees.clone(), terminals.clone()));
         let mut registry = Registry::default();
         // 並びと保存を 1 つのロックで守る（分けると、2 つのスレッドの保存が前後してディスクが古くなりうる）
         let board = Arc::new(Mutex::new(board));
@@ -81,12 +85,18 @@ impl Core {
             registry.register(spec, handler).expect("asterism-session のコマンドは正しい ID を持つ");
         }
         // ワークツリー: git は長く走りうるので、呼ぶ側（ADE）は別スレッドで呼ぶ
+        // ターミナル: セッションはタスクとパネルごと。出力は Event に載せず、ADE が受け口（Channel）で付けたウィンドウにだけ送る
+        for spec in asterism_terminal::commands::specs() {
+            let (terminals, id) = (terminals.clone(), spec.id.clone());
+            let handler: Handler = Arc::new(move |args| asterism_terminal::commands::run(&terminals, &id, args));
+            registry.register(spec, handler).expect("asterism-terminal のコマンドは正しい ID を持つ");
+        }
         for spec in asterism_worktree::commands::specs() {
             let (worktrees, id) = (worktrees.clone(), spec.id.clone());
             let handler: Handler = Arc::new(move |args| worktrees.run(&id, args));
             registry.register(spec, handler).expect("asterism-worktree のコマンドは正しい ID を持つ");
         }
-        Self { registry: RwLock::new(registry), dispatcher }
+        Self { registry: RwLock::new(registry), dispatcher, terminals }
     }
 
     /// コマンドを実行する。処理を呼ぶ間は登録簿のロックを持たない（処理の中から別のコマンドを呼べるように）。
@@ -115,6 +125,11 @@ impl Core {
     }
 
     /// イベントを受け取る。
+    /// ターミナルのセッション（ADE が出力の受け口を付ける・前面のコマンドを見る・終了で全部止めるのに使う）。
+    pub fn terminals(&self) -> Arc<Terminals> {
+        self.terminals.clone()
+    }
+
     pub fn subscribe(&self, s: Subscriber) {
         self.dispatcher.subscribe(s);
     }

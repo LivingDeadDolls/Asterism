@@ -7,14 +7,16 @@ pub enum Receiver {
     Subscribers,
     /// asterism-worktree: 対応済みにしたタスクのワークツリーとブランチを、選んだ片付け（`Cleanup`）のとおりに消す
     WorktreeCleanup,
+    /// asterism-terminal: ワークツリーを片付けるとき、そのタスクのターミナルを止める
+    TerminalClose,
 }
 
 /// イベントと受け手の対応表（DESIGN §3.4）。「ある操作をしたら何が起きるか」はここを見れば分かる。
 /// match を網羅しているので、イベントを足すと、ここに書くまでコンパイルが通らない。
 pub fn receivers(kind: EventKind) -> &'static [Receiver] {
     match kind {
-        // 片付けてから画面に知らせる（画面が先に消していれば、片付けは何もしない）
-        EventKind::TaskMarkedDone => &[Receiver::WorktreeCleanup, Receiver::Subscribers],
+        // シェルを止め、片付けてから画面に知らせる（画面が先に消していれば、片付けは何もしない）
+        EventKind::TaskMarkedDone => &[Receiver::TerminalClose, Receiver::WorktreeCleanup, Receiver::Subscribers],
         EventKind::TaskAdded => &[Receiver::Subscribers],
         EventKind::TaskReopened => &[Receiver::Subscribers],
         EventKind::TaskOrderChanged => &[Receiver::Subscribers],
@@ -34,7 +36,7 @@ mod tests {
             table,
             [
                 "TaskAdded → [Subscribers]",
-                "TaskMarkedDone → [WorktreeCleanup, Subscribers]",
+                "TaskMarkedDone → [TerminalClose, WorktreeCleanup, Subscribers]",
                 "TaskReopened → [Subscribers]",
                 "TaskOrderChanged → [Subscribers]",
                 "ProjectsChanged → [Subscribers]",

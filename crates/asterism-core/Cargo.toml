@@ -13,6 +13,8 @@ serde_json.workspace = true
 asterism-adapter-sqlite.workspace = true
 asterism-worktree.workspace = true
 asterism-adapter-git.workspace = true
+asterism-terminal.workspace = true
+asterism-adapter-pty.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

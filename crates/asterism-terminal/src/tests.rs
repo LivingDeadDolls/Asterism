@@ -1,0 +1,176 @@
+//! 偽の PTY で、持ち主の決まり（付け直しではコマンドを流さない・外しても止めない・末尾・前面のコマンド）を確かめる。
+
+use std::sync::{Arc, Mutex};
+
+use serde_json::json;
+
+use crate::{
+    commands,
+    pty::{ExitFn, OutputFn, Pty, PtyProcess, SpawnSpec},
+    terminals::{Output, TAIL_BYTES, Terminals, decode_tail},
+};
+
+/// 書いたものを覚え、出力と終了を外から起こせる偽の PTY。
+#[derive(Default)]
+struct FakePty {
+    spawned: Mutex<Vec<String>>,
+    written: Arc<Mutex<Vec<String>>>,
+    hung: Arc<Mutex<Vec<u32>>>,
+    front: Arc<Mutex<Option<String>>>,
+    outputs: Mutex<Vec<(OutputFn, ExitFn)>>,
+}
+
+struct FakeProc {
+    pid: u32,
+    written: Arc<Mutex<Vec<String>>>,
+    hung: Arc<Mutex<Vec<u32>>>,
+    front: Arc<Mutex<Option<String>>>,
+}
+
+impl PtyProcess for FakeProc {
+    fn pid(&self) -> Option<u32> {
+        Some(self.pid)
+    }
+    fn write(&mut self, data: &[u8]) -> Result<(), String> {
+        self.written.lock().unwrap().push(String::from_utf8_lossy(data).into_owned());
+        Ok(())
+    }
+    fn resize(&mut self, _: u16, _: u16) -> Result<(), String> {
+        Ok(())
+    }
+    fn foreground(&self) -> Option<String> {
+        self.front.lock().unwrap().clone()
+    }
+    fn hangup(&mut self) {
+        self.hung.lock().unwrap().push(self.pid);
+    }
+}
+
+impl Pty for FakePty {
+    fn spawn(&self, spec: &SpawnSpec, on_output: OutputFn, on_exit: ExitFn) -> Result<Box<dyn PtyProcess>, String> {
+        let mut spawned = self.spawned.lock().unwrap();
+        spawned.push(spec.program.clone());
+        self.outputs.lock().unwrap().push((on_output, on_exit));
+        Ok(Box::new(FakeProc {
+            pid: 100 + spawned.len() as u32,
+            written: self.written.clone(),
+            hung: self.hung.clone(),
+            front: self.front.clone(),
+        }))
+    }
+}
+
+fn spec() -> SpawnSpec {
+    SpawnSpec { cwd: "/w".into(), program: "/bin/sh".into(), args: vec![], env: vec![], cols: 80, rows: 24 }
+}
+
+#[test]
+fn reopening_attaches_to_the_running_shell_and_never_reruns_the_command() {
+    let pty = Arc::new(FakePty::default());
+    let t = Terminals::new(pty.clone());
+    let (id, created) = t.open("web/a", "terminal-2", &spec(), Some("make deploy")).unwrap();
+    assert!(created);
+    // 画面の部品が作り直されて（タスクの切り替え・起動し直した画面の配置の復元）同じパネルで開き直す
+    let (again, created) = t.open("web/a", "terminal-2", &spec(), Some("make deploy")).unwrap();
+    assert_eq!((again.as_str(), created), (id.as_str(), false));
+    assert_eq!(*pty.written.lock().unwrap(), ["make deploy\r"], "流すのは新しく起動した 1 回だけ");
+    assert_eq!(pty.spawned.lock().unwrap().len(), 1);
+    assert!(pty.hung.lock().unwrap().is_empty(), "開き直しで止めない");
+
+    // 別のパネルは別のシェル
+    let (other, created) = t.open("web/a", "terminal", &spec(), None).unwrap();
+    assert!(created && other != id);
+}
+
+#[test]
+fn detaching_keeps_the_shell_and_attaching_again_gets_the_tail() {
+    let pty = Arc::new(FakePty::default());
+    let t = Terminals::new(pty.clone());
+    let (id, _) = t.open("web/a", "p", &spec(), None).unwrap();
+    let got = Arc::new(Mutex::new(Vec::<u8>::new()));
+    let g = got.clone();
+    let (sub, tail) = t
+        .attach(
+            &id,
+            Arc::new(move |o: &Output| {
+                if let Output::Data(d) = o {
+                    g.lock().unwrap().extend_from_slice(d)
+                }
+            }),
+        )
+        .unwrap();
+    assert!(tail.is_empty());
+    let (out, exit) = pty.outputs.lock().unwrap()[0].clone();
+    out("hello ".as_bytes());
+    t.detach(&id, sub);
+    out("world".as_bytes());
+    assert_eq!(&*got.lock().unwrap(), b"hello ", "外した後は届かない");
+    let (_, tail) = t.attach(&id, Arc::new(|_: &Output| {})).unwrap();
+    assert_eq!(tail, b"hello world", "外していたあいだの分も末尾に残る");
+    assert!(pty.hung.lock().unwrap().is_empty());
+
+    exit();
+    assert!(t.list()[0].exited);
+    let (_, created) = t.open("web/a", "p", &spec(), None).unwrap();
+    assert!(created, "終わったシェルは同じパネルで開き直すと新しく起動する");
+    assert_eq!(t.list().len(), 1);
+}
+
+#[test]
+fn the_tail_is_bounded_and_a_cut_utf8_character_is_dropped_when_read() {
+    let pty = Arc::new(FakePty::default());
+    let t = Terminals::new(pty.clone());
+    let (id, _) = t.open("web/a", "p", &spec(), None).unwrap();
+    let (out, _) = pty.outputs.lock().unwrap()[0].clone();
+    let big = vec![b'x'; TAIL_BYTES + 10];
+    out(&big);
+    let (_, tail) = t.attach(&id, Arc::new(|_: &Output| {})).unwrap();
+    assert_eq!(tail.len(), TAIL_BYTES);
+
+    // 「日本」（各 3 バイト）を文字の途中で 2 つの塊に割って送っても、末尾は元の文字列になる
+    let text = "日本".as_bytes();
+    out(&text[..4]);
+    out(&text[4..]);
+    assert!(t.read(&id, 6).unwrap().ends_with("日本"));
+    assert_eq!(t.read(&id, 5).unwrap(), "本", "先頭が文字の途中なら、その端数は落とす");
+    assert_eq!(decode_tail(&"あ".as_bytes()[1..]), "");
+}
+
+#[test]
+fn status_is_sent_only_when_the_foreground_command_changes_and_close_hangs_up() {
+    let pty = Arc::new(FakePty::default());
+    let t = Terminals::new(pty.clone());
+    let (a, _) = t.open("web/a", "p", &spec(), None).unwrap();
+    t.open("web/a", "q", &spec(), None).unwrap();
+    t.open("web/b", "p", &spec(), None).unwrap();
+    let seen = Arc::new(Mutex::new(vec![]));
+    let s = seen.clone();
+    t.attach(
+        &a,
+        Arc::new(move |o: &Output| {
+            if let Output::Status { foreground } = o {
+                s.lock().unwrap().push(foreground.clone())
+            }
+        }),
+    );
+    t.poll_status();
+    *pty.front.lock().unwrap() = Some("sleep".into());
+    t.poll_status();
+    t.poll_status();
+    assert_eq!(*seen.lock().unwrap(), [Some("sleep".to_string())], "変わったときだけ");
+    let list = commands::run(&t, "terminal.list", json!({})).unwrap();
+    assert_eq!(list[0]["foreground"], "sleep");
+    assert_eq!(list[0]["busy"], true);
+
+    t.close_task("web/a");
+    assert_eq!(*pty.hung.lock().unwrap(), [101, 102]);
+    commands::run(&t, "terminal.close", json!({ "id": "t3" })).unwrap();
+    assert_eq!(*pty.hung.lock().unwrap(), [101, 102, 103]);
+    assert!(t.list().is_empty());
+    assert_eq!(
+        commands::run(&t, "terminal.open", json!({ "task": "x", "panel": "p", "cwd": "rel", "program": "/bin/sh" }))
+            .unwrap_err()
+            .code,
+        asterism_kernel::error::ErrorCode::InvalidArgs
+    );
+}

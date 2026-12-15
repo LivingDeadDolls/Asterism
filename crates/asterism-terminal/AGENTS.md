@@ -1,0 +1,23 @@
+# asterism-terminal
+
+役割: responsibility（責務の crate）。
+
+## 責務
+
+ターミナル（PTY）のセッションの持ち主（DESIGN §2「PTY」。DESIGN §3.1 の図には無い責務。仮決め K54）。キーはタスクとパネル。
+
+- `terminals::Terminals`: 開く（同じキーで動いているものがあれば付け直すだけで、`run` は流さない）・書く・大きさ・出力の末尾（上限 `TAIL_BYTES`）・受け口の付け外し（外してもシェルは止めない）・前面のコマンド・止める（タブを明示で閉じたとき、タスクの片付け、アプリの終了だけ）。
+- コマンドは `terminal.open`・`write`・`read`・`resize`・`close`・`list`（画面と CLI が使う。画面のコマンド `terminal.new` とは別）。
+- 出力は kernel の `Event` に載せない（全ウィンドウに配られ、protocol の版が上がるため）。ADE が受け口（Tauri の Channel）で付けたウィンドウにだけ送る。
+
+PTY は port（`pty::Pty`）越しに呼ぶ。実装は asterism-adapter-pty。
+
+## 持ってよい依存
+
+- workspace の crate: `asterism-kernel` だけ
+- 外部: `serde`、`serde_json`、`schemars`。I/O は入れない（PTY・プロセス・スレッドの読み取りは adapter）
+
+## 触ってよい範囲
+
+- この crate の中。止める操作は明示の呼び出しだけにする（受け口が外れた・画面の部品が消えたことで止めない）
+- コマンドを足したら `specs` と `run` の両方に足し、`cargo run -p asterism-core --bin export-commands -- ui/src/domain` と偽の core（`ui/src/adapters/fake/FakeCoreAdapter.ts`）も合わせる

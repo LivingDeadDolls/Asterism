@@ -20,6 +20,9 @@ export class FakeCoreAdapter implements CorePort {
   private worktrees = new Map<string, { root: string; branch: string }>();
   private branches = new Set<string>();
   private attached = new Map<string, { root: string; path: string; branch: string }>();
+  /** ターミナル（Rust の asterism-terminal と同じ決まり: 同じタスクとパネルなら付け直すだけで run は流さない）。シェルは動かさず、書いたものを出力として返す */
+  private terminals = new Map<string, { task: string; panel: string; out: string }>();
+  private nextTerminal = 1;
   private listeners = new Set<(e: CoreEvent) => void>();
 
   async commands(): Promise<CommandInfo[]> {
@@ -40,6 +43,12 @@ export class FakeCoreAdapter implements CorePort {
   onEvent(listener: (e: CoreEvent) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  private terminal(id: unknown): { task: string; panel: string; out: string } {
+    const t = this.terminals.get(String(id));
+    if (!t) throw new Error(`ターミナル ${String(id)} はありません`);
+    return t;
   }
 
   private find(id: unknown): TaskSummary {
@@ -151,6 +160,28 @@ export class FakeCoreAdapter implements CorePort {
         this.branches.add(`${root}#${branch}`);
         return { base: { kind: 'head' }, setup: { copied: [], linked: [], ran: [], error: null } };
       }
+      case 'terminal.open': {
+        abs(a.cwd);
+        const found = [...this.terminals].find(([, t]) => t.task === a.task && t.panel === a.panel);
+        if (found) return { id: found[0], created: false };
+        const id = `t${this.nextTerminal++}`;
+        this.terminals.set(id, { task: String(a.task), panel: String(a.panel), out: a.run ? `${String(a.run)}\r\n` : '' });
+        return { id, created: true };
+      }
+      case 'terminal.write':
+        this.terminal(a.id).out += String(a.data);
+        return null;
+      case 'terminal.read':
+        return this.terminal(a.id).out.slice(-Number(a.maxBytes ?? 4096));
+      case 'terminal.resize':
+        this.terminal(a.id);
+        return null;
+      case 'terminal.close':
+        this.terminal(a.id);
+        this.terminals.delete(String(a.id));
+        return null;
+      case 'terminal.list':
+        return [...this.terminals].map(([id, t]) => ({ id, task: t.task, panel: t.panel, pid: null, foreground: null, busy: false, exited: false }));
       case 'worktree.attach':
         abs(a.repoRoot);
         abs(a.path);

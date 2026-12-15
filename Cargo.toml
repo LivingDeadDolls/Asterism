@@ -21,6 +21,8 @@ asterism-adapter-repo-fs = { path = "crates/asterism-adapter-repo-fs" }
 asterism-adapter-sqlite = { path = "crates/asterism-adapter-sqlite" }
 asterism-worktree = { path = "crates/asterism-worktree" }
 asterism-adapter-git = { path = "crates/asterism-adapter-git" }
+asterism-terminal = { path = "crates/asterism-terminal" }
+asterism-adapter-pty = { path = "crates/asterism-adapter-pty" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 schemars = "1.2"

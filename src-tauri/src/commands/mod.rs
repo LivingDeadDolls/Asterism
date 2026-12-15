@@ -21,4 +21,5 @@ pub mod repo_git_init;
 pub mod repo_icon;
 pub mod repo_is_git;
 pub mod task_window;
+pub mod terminal_attach;
 pub mod themes_list;

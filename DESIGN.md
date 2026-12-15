@@ -49,6 +49,7 @@ ui/src/
   adapters/            ports の実装（tauri / fake / browser）
   app/                 組み立てと状態（store）
   features/            画面。ports だけを使う
+  components/          見た目だけの共有部品（アイコンなど）
 ```
 
 - 依存は外側から内側への一方向に限る。Rust 側の向きはコンパイラが、フロント側は dependency-cruiser が強制する。

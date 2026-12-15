@@ -16,6 +16,13 @@ module.exports = {
       to: { path: '^src/(ports|adapters|app|features)/' },
     },
     {
+      name: 'components-are-presentational',
+      comment: 'components は見た目だけの共有部品。状態や外の世界を知らない',
+      severity: 'error',
+      from: { path: '^src/components/' },
+      to: { path: '^src/(ports|adapters|app|features)/' },
+    },
+    {
       name: 'ports-depend-only-on-domain',
       severity: 'error',
       from: { path: '^src/ports/' },

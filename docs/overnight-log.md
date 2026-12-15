@@ -90,6 +90,9 @@
 - **K25. DB を開けないときはメモリだけで続け、標準エラーにだけ出す。** 画面への知らせ方（設定の警告と同じ所に出す、など）は決めていない。
 - **K26. rusqlite は `bundled` なし（macOS のシステムの SQLite）。** ビルドが軽く、リンクも通った。別の案: `bundled`（SQLite の版を固定できる。ビルドが重くなる）。
 - **K27. 保存は毎回一覧を丸ごと書き直す**（`shortcut:` コメントあり）。二重起動で同じ DB を開くと後に書いたほうが勝つ（二重起動を防ぐのはソケットの確認だけ）。
+- **K28. タスクの付帯情報（エージェント・起動の条件・Issue）は、core が中身を見ない JSON（`meta`）として asterism-task に保存する。**
+  - 理由: worktree・session の責務の crate がまだない（DESIGN §3.6 空の crate は先に作らない）。`launch` などを task の型にすると、他の責務のデータを task に置くことになる。kernel の `TaskSummary`・`Event` は線に乗るので変えず、task の行と `task.list` の値にだけ足した。
+  - 別の案: 付帯情報を型にして asterism-task に持たせる / worktree・session の crate ができるまで保存しない。
 
 ## 朝に直してほしい文書の箇所
 
@@ -247,6 +250,7 @@ P0 の境界（f814fe1 と cbfa994）の後に積んだもの。P1 だけを捨�
 | コミット | 中身 |
 |---|---|
 | b5b870a | asterism-task に保存の port（`TaskRepository`）と `PersistentBoard`、`asterism-adapter-sqlite`（tasks 表）、`Core::open(パス)`、ADE が `<ASTERISM_HOME>/state.db` を開く |
+| 7dd7a75 | 付帯情報（エージェント・起動の条件・Issue）を `task.add` の `meta` で core に渡し、DB（表の版 2、`tasks.meta`）に保存する。画面で作ったタスクは core から戻った `meta` で組み立てる（K28） |
 
 - 保存の流れ: コマンドを TaskBoard の写しに当て、イベントが出た（状態が変わった）ときだけ一覧を丸ごと書き、書けてから入れ替える。書けなければ `Failed` を返し、メモリもイベントも変えない。起動のたびに画面が流す `task.seed` は、知らないタスクがなければ書かない。
 - 表: `tasks(id PRIMARY KEY, project, title, position, done)`。版は `PRAGMA user_version`（今は 1）。全体の書き直しは 1 つのトランザクション。新しすぎる版・SQLite でないファイルは、消さず・作り直さずに誤りを返す。
@@ -261,6 +265,10 @@ P0 の境界（f814fe1 と cbfa994）の後に積んだもの。P1 だけを捨�
 - release の .app（b60302e の時点で `pnpm tauri build` し直した）でも: 中の本体を `ASTERISM_HOME=…/target/ah` で直接起動し、中の `asterism` で `status` → 起動している、`task.list` → 6 件、止めて起動し直す → 同じ一覧。`otool -L` で本体が `/usr/lib/libsqlite3.dylib` を指している（K26）。
 - DB を開けないとき（`state.db` をよけて「これは DB ではない」という文字のファイルを置いた）: 本体の標準エラーに「asterism: タスクの状態を保存できないので、メモリだけで動きます: …/state.db: file is not a database」と出て、アプリは起動し、`task.list` は 5 件（メモリ）。置いたファイルは元のまま。確認の後で DB を戻した。
 - `~/.asterism` は今も作業の開始より後に変わったファイルがない（23 時 50 分ごろに `find -newermt` で確認）。
+
+- 付帯情報（7dd7a75）: テストで、`meta` を保存して `task.list` で返す（ないタスクには出さない、オブジェクト以外は誤り）、SQLite で往復する、版 1 の DB を開くと版 2 に移り行が残る。偽の core も同じ動きをテストで固定した。
+- 実物（`pnpm tauri dev`、`ASTERISM_HOME=target/ah`）: 前の確認で残っていた版 1 の DB（6 件）で起動 → 版が 2 になり、6 件のまま。CLI で `task.add` に `meta`（`agent: codex`、`launch.model: o9`）を付けて足す → 止めて起動し直す → `task.list` の 7 件目にその `meta` が残っている。`dev.log` に `panicked` なし。
+- ブラウザ（偽の core）: タスク作成でエージェントに「Gemini CLI」（既定ではない）を選んで作る → Chat の下のエージェント名が「Gemini CLI」。⌘1 で別のタスクへ行ってカードで戻っても「Gemini CLI」（付帯情報を core の `meta` から組み立て直している）。
 
 #### 確かめられなかったこと・P1 の残り
 
@@ -306,6 +314,8 @@ P0 の境界（f814fe1 と cbfa994）の後に積んだもの。P1 だけを捨�
 | cbfa994 | ログ（P0 の境界） |
 | b5b870a | P1-1: タスクの並び順と対応済みを SQLite に保存する（「段ごとの記録」の「P1（途中）」） |
 | b60302e | ログ（P1） |
+| 0f63745 | ログ（報告の並びを直す） |
+| 7dd7a75 | P1-2: タスクの付帯情報も core と DB に保存する（表の版 2） |
 
 ### 画面と CLI で確かめたこと
 
@@ -337,7 +347,7 @@ P0 の境界（f814fe1 と cbfa994）の後に積んだもの。P1 だけを捨�
 - **K18〜K21** protocol の置き場、protocol 越しの登録は未実装、画面のコマンドは CLI から呼べない、`commands` はアプリが要る。
 - **K22** CLI のサイドカーを build 専用の設定と `pnpm tauri` の入口スクリプトで入れる。
 - **K23** パレットの行を、実行時に決まる引数の値（開いているタブ・プロファイル・レイアウト）からも作る。
-- **K24〜K27**（P1）保存の port と組み立て、DB を開けないときはメモリで続ける、rusqlite は `bundled` なし、毎回丸ごと書く。
+- **K24〜K28**（P1）保存の port と組み立て、DB を開けないときはメモリで続ける、rusqlite は `bundled` なし、毎回丸ごと書く、付帯情報は中身を見ない JSON で保存。
 - そのほか K1・K2・K5〜K7・K11・K13・K14・K16・K17。
 
 ### 次にやること
@@ -351,7 +361,7 @@ P0 の境界（f814fe1 と cbfa994）の後に積んだもの。P1 だけを捨�
 
 ### 既知の限界
 
-- 画面で作ったタスクは、再起動すると名前・並び・対応済みは戻るが、エージェント・起動の条件・Issue は既定に戻る（付帯情報は画面のメモリだけ。P1 のスライス 1 で直す）。
+- 7dd7a75 より前に画面で作ったタスク（DB に `meta` がないもの）は、再起動すると既定のエージェントで戻る。7dd7a75 からは付帯情報も残る。
 - `task.remove` がないので、一覧から外したプロジェクトのタスクは DB に残る。同じ名前のプロジェクトを足し直すと戻ってくる。
 - 同じ DB を 2 つのアプリが開くと、後に書いたほうが勝つ（二重起動を防ぐのはソケットの確認だけ）。
 

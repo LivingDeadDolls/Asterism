@@ -26,6 +26,7 @@ pub fn run() {
             commands::config_open::config_open,
             commands::approval_decide::approval_decide,
             commands::demo_repos::demo_repos,
+            commands::repo_icon::repo_icon,
         ])
         .run(tauri::generate_context!())
         .expect("Asterism を起動できない");

@@ -184,6 +184,7 @@
       }
     ]
   },
+  "project": {},
   "terminal": {
     "copy_on_select": false,
     "cursor_blink": true,

@@ -15,6 +15,7 @@ tauri-build = { version = "2.8", features = [] }
 asterism-domain.workspace = true
 asterism-config.workspace = true
 asterism-config-fs.workspace = true
+asterism-repo-fs.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 notify.workspace = true

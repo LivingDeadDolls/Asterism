@@ -3,6 +3,7 @@ import type { ApprovalPort } from './ApprovalPort';
 import type { ConfigPort } from './ConfigPort';
 import type { DiffPort } from './DiffPort';
 import type { LayoutStatePort } from './LayoutStatePort';
+import type { RepoIconPort } from './RepoIconPort';
 import type { TaskPort } from './TaskPort';
 import type { TerminalPort } from './TerminalPort';
 
@@ -15,4 +16,5 @@ export interface Ports {
   diff: DiffPort;
   terminal: TerminalPort;
   layoutState: LayoutStatePort;
+  repoIcon: RepoIconPort;
 }

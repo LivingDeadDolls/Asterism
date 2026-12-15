@@ -45,6 +45,7 @@ dependencies = [
  "asterism-config",
  "asterism-config-fs",
  "asterism-domain",
+ "asterism-repo-fs",
  "notify",
  "serde",
  "serde_json",
@@ -84,6 +85,14 @@ dependencies = [
  "globset",
  "schemars 1.2.3",
  "serde",
+]
+
+[[package]]
+name = "asterism-repo-fs"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "tempfile",
 ]
 
 [[package]]

@@ -12,7 +12,7 @@
   let { kind }: PanelParams = $props();
   const { config, tasks } = useApp();
 
-  const ORDER = ['appearance', 'keybindings', 'layout', 'agents', 'approval', 'worktree', 'notifications', 'terminal', 'diff', 'hooks', 'timeline'];
+  const ORDER = ['appearance', 'keybindings', 'layout', 'project', 'agents', 'approval', 'worktree', 'notifications', 'terminal', 'diff', 'hooks', 'timeline'];
   let category = $state('approval');
   let layer = $state<EditableLayer>('global');
   let openedPath = $state<string | null>(null);

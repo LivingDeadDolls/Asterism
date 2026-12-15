@@ -17,6 +17,7 @@ export interface Config {
   keybindings?: Keybindings;
   layout?: Layout;
   notifications?: Notifications;
+  project?: Project;
   terminal?: Terminal;
   timeline?: Timeline;
   worktree?: Worktree;
@@ -322,6 +323,15 @@ export interface NotifyRule {
    * 鳴らす音（ファイルパスか macOS のサウンド名）
    */
   sound?: string | null;
+}
+/**
+ * プロジェクト（リポジトリ）
+ */
+export interface Project {
+  /**
+   * サイドバーに出すアイコン画像。リポジトリからの相対パスか絶対パス。省略するとリポジトリの favicon やロゴを自動で探す
+   */
+  icon?: string | null;
 }
 /**
  * ターミナル

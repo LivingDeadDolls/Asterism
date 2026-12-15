@@ -697,6 +697,20 @@
       ],
       "type": "string"
     },
+    "Project": {
+      "additionalProperties": false,
+      "description": "プロジェクト（リポジトリ）",
+      "properties": {
+        "icon": {
+          "description": "サイドバーに出すアイコン画像。リポジトリからの相対パスか絶対パス。省略するとリポジトリの favicon やロゴを自動で探す",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "RuleAction": {
       "enum": [
         "allow",
@@ -1111,6 +1125,10 @@
           }
         ]
       }
+    },
+    "project": {
+      "$ref": "#/$defs/Project",
+      "default": {}
     },
     "terminal": {
       "$ref": "#/$defs/Terminal",

@@ -42,6 +42,7 @@ crates/
   asterism-domain      純粋なドメイン（承認ルールの評価、階層 Layer）。I/O なし
   asterism-config      設定のモデル・階層の合成・検証・JSON Schema。I/O なし
   asterism-config-fs   設定の adapter（ファイルの読み書き、toml_edit での書き戻し、ファイル監視）
+  asterism-repo-fs     リポジトリの中身を読む adapter（いまはアイコンの検出だけ）
 src-tauri/             組み立て（composition root）と Tauri コマンドだけ
 ui/src/
   domain/              型と純粋関数（設定の型は JSON Schema から生成する）
@@ -127,7 +128,7 @@ locked  = false        # true にできるのはグローバルの deny だけ
 | — | キーバインド | `keybindings.bindings`（`when` 式あり、階層ごとに連結） | 実装済み |
 | — | テーマ | `appearance`（CSS 変数とユーザー CSS） | CSS 変数は実装済み。`custom_css` はスキーマのみ |
 
-カテゴリは appearance / keybindings / layout / agents / approval / worktree / notifications / terminal / diff / hooks / timeline。
+カテゴリは appearance / keybindings / layout / project / agents / approval / worktree / notifications / terminal / diff / hooks / timeline。
 
 ## 7. 軽さ
 

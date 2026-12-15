@@ -8,6 +8,7 @@ pub mod hooks;
 pub mod keybindings;
 pub mod layout;
 pub mod notifications;
+pub mod project;
 pub mod terminal;
 pub mod timeline;
 pub mod worktree;
@@ -22,6 +23,7 @@ pub struct Config {
     pub appearance: appearance::Appearance,
     pub keybindings: keybindings::Keybindings,
     pub layout: layout::Layout,
+    pub project: project::Project,
     pub agents: agents::Agents,
     pub approval: approval::Approval,
     pub worktree: worktree::Worktree,

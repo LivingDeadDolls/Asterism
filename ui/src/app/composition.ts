@@ -1,5 +1,6 @@
 import { AskAlwaysApprovalAdapter } from '../adapters/browser/AskAlwaysApprovalAdapter';
 import { StaticConfigAdapter } from '../adapters/browser/StaticConfigAdapter';
+import { NoRepoIconAdapter } from '../adapters/browser/NoRepoIconAdapter';
 import { StaticRepoAdapter } from '../adapters/browser/StaticRepoAdapter';
 import { EchoTerminalAdapter } from '../adapters/fake/EchoTerminalAdapter';
 import { FakeAgentAdapter } from '../adapters/fake/FakeAgentAdapter';
@@ -9,6 +10,7 @@ import { LocalStorageLayoutAdapter } from '../adapters/local/LocalStorageLayoutA
 import { TauriApprovalAdapter } from '../adapters/tauri/TauriApprovalAdapter';
 import { TauriConfigAdapter } from '../adapters/tauri/TauriConfigAdapter';
 import { TauriDemoRepoAdapter } from '../adapters/tauri/TauriDemoRepoAdapter';
+import { TauriRepoIconAdapter } from '../adapters/tauri/TauriRepoIconAdapter';
 import { isTauri } from '../adapters/tauri/isTauri';
 import type { Ports } from '../ports';
 
@@ -27,5 +29,6 @@ export function createPorts(): Ports {
     diff: new FakeDiffAdapter(),
     terminal: new EchoTerminalAdapter(),
     layoutState: new LocalStorageLayoutAdapter(),
+    repoIcon: tauri ? new TauriRepoIconAdapter() : new NoRepoIconAdapter(),
   };
 }

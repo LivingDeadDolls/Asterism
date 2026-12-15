@@ -148,6 +148,101 @@
     "hidden": true
   },
   {
+    "id": "session.append",
+    "title": "会話の記録に足す（追記だけ）",
+    "args": {
+      "$defs": {
+        "Row": {
+          "additionalProperties": false,
+          "description": "`session.append` の 1 行。",
+          "properties": {
+            "entry": {
+              "description": "中身（JSON。core は見ない）"
+            },
+            "kind": {
+              "description": "種類（例: `emit` はエージェントの出力、`user` は利用者の発言、`resolve` は承認への答え）",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "entry"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`session.append` の引数。",
+      "properties": {
+        "rows": {
+          "items": {
+            "$ref": "#/$defs/Row"
+          },
+          "type": "array"
+        },
+        "session": {
+          "description": "セッション（タスクの ID、サイドチャットの `side:<ID>`、プロジェクトの `<名前>/@repo`）",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session",
+        "rows"
+      ],
+      "title": "AppendArgs",
+      "type": "object"
+    },
+    "hidden": true
+  },
+  {
+    "id": "session.events",
+    "title": "会話の記録を読む",
+    "args": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`session.events` の引数。",
+      "properties": {
+        "kind": {
+          "default": null,
+          "description": "この種類だけ（例: `resolve` で承認の履歴）",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "limit": {
+          "default": null,
+          "description": "新しいほうから何行か（省略すると上限まで）",
+          "format": "uint",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "session": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "session"
+      ],
+      "title": "EventsArgs",
+      "type": "object"
+    },
+    "hidden": true
+  },
+  {
+    "id": "session.list",
+    "title": "記録のあるセッションの一覧",
+    "args": {
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "hidden": true
+  },
+  {
     "id": "task.add",
     "title": "タスクを足す",
     "args": {

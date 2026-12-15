@@ -3,12 +3,13 @@ use std::{
     sync::{Arc, Mutex, RwLock},
 };
 
-use asterism_adapter_sqlite::task_repository::SqliteTaskRepository;
+use asterism_adapter_sqlite::{session_log::SqliteSessionLog, task_repository::SqliteTaskRepository};
 use asterism_command::{
     registry::{Handler, RegisterError, Registry},
     when::Context,
 };
 use asterism_kernel::command::{CommandOutcome, CommandSpec};
+use asterism_session::log::{MemorySessionLog, SessionLog};
 use asterism_task::persistent::PersistentBoard;
 use serde_json::Value;
 
@@ -29,17 +30,18 @@ impl Default for Core {
 impl Core {
     /// 保存しない core（テスト・ブラウザ用の書き出しなど）。
     pub fn new() -> Self {
-        Self::with_tasks(PersistentBoard::in_memory())
+        Self::with_parts(PersistentBoard::in_memory(), Box::new(MemorySessionLog::default()))
     }
 
-    /// タスクの状態を SQLite（`path`）に保存する core。パスは呼び出し側（ADE）が決める（core は環境変数を読まない）。
+    /// タスクの状態と会話の記録を SQLite（`path`）に保存する core。パスは呼び出し側（ADE）が決める（core は環境変数を読まない）。
     pub fn open(path: &Path) -> Result<Self, String> {
         let repo = SqliteTaskRepository::open(path).map_err(|e| e.to_string())?;
         let board = PersistentBoard::open(Box::new(repo)).map_err(|e| e.to_string())?;
-        Ok(Self::with_tasks(board))
+        let log = SqliteSessionLog::open(path).map_err(|e| e.to_string())?;
+        Ok(Self::with_parts(board, Box::new(log)))
     }
 
-    fn with_tasks(board: PersistentBoard) -> Self {
+    fn with_parts(board: PersistentBoard, log: Box<dyn SessionLog>) -> Self {
         let dispatcher = Arc::new(Dispatcher::default());
         let mut registry = Registry::default();
         // 並びと保存を 1 つのロックで守る（分けると、2 つのスレッドの保存が前後してディスクが古くなりうる）
@@ -52,6 +54,15 @@ impl Core {
                 Ok(value)
             });
             registry.register(spec, handler).expect("asterism-task のコマンドは正しい ID を持つ");
+        }
+        let log = Arc::new(Mutex::new(log));
+        for spec in asterism_session::commands::specs() {
+            let (log, id) = (log.clone(), spec.id.clone());
+            let handler: Handler = Arc::new(move |args| {
+                let mut log = log.lock().unwrap_or_else(|e| e.into_inner());
+                asterism_session::commands::run(log.as_mut(), &id, args)
+            });
+            registry.register(spec, handler).expect("asterism-session のコマンドは正しい ID を持つ");
         }
         Self { registry: RwLock::new(registry), dispatcher }
     }

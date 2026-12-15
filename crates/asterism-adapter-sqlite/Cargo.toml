@@ -7,6 +7,7 @@ version.workspace = true
 [dependencies]
 asterism-kernel.workspace = true
 asterism-task.workspace = true
+asterism-session.workspace = true
 rusqlite = "0.44.0"
 serde_json.workspace = true
 

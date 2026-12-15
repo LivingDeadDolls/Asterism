@@ -15,6 +15,7 @@ export class FakeCoreAdapter implements CorePort {
   private meta = new Map<string, Record<string, unknown>>();
   private projects: { name: string; root: string; removed: boolean }[] = [];
   private layouts = new Map<string, unknown>();
+  private log = new Map<string, { seq: number; kind: string; entry: unknown }[]>();
   private listeners = new Set<(e: CoreEvent) => void>();
 
   async commands(): Promise<CommandInfo[]> {
@@ -85,6 +86,19 @@ export class FakeCoreAdapter implements CorePort {
         events.push({ type: 'taskOrderChanged', order: this.tasks.map((t) => t.id) });
         return null;
       }
+      // 会話の記録（Rust の asterism-session と同じ。追記だけ、イベントは出さない）
+      case 'session.append': {
+        const rows = this.log.get(String(a.session)) ?? [];
+        for (const r of a.rows as { kind: string; entry: unknown }[]) rows.push({ seq: rows.length + 1, kind: r.kind, entry: r.entry });
+        this.log.set(String(a.session), rows);
+        return { last: rows.length };
+      }
+      case 'session.events': {
+        const rows = (this.log.get(String(a.session)) ?? []).filter((r) => a.kind === undefined || r.kind === a.kind);
+        return rows.slice(-Math.min(Number(a.limit ?? 5000), 5000));
+      }
+      case 'session.list':
+        return [...this.log].sort(([x], [y]) => x.localeCompare(y)).map(([session, rows]) => ({ session, count: rows.length }));
       // タブの配置（Rust の layout_commands と同じ。中身は見ない。イベントは出さない）
       case 'layout.list':
         return Object.fromEntries(this.layouts);

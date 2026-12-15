@@ -182,7 +182,7 @@ mod tests {
         let repo = SqliteTaskRepository::open(&path).unwrap();
         assert_eq!(repo.load().unwrap(), tasks(vec![view("p/b", false), view("p/a", true)]));
         let v: i64 = repo.conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
-        assert_eq!(v, 4);
+        assert_eq!(v, 5);
     }
 
     #[test]
@@ -203,7 +203,7 @@ mod tests {
         assert_eq!(loaded.tasks, vec![TaskView { meta: serde_json::json!({"agent": "codex"}), ..view("p/a", true) }]);
         assert_eq!(loaded.projects, vec![], "版 2 にはプロジェクトがない（画面が seed する）");
         let v: i64 = repo.conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
-        assert_eq!(v, 4);
+        assert_eq!(v, 5);
     }
 
     #[test]

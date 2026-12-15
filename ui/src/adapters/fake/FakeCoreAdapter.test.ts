@@ -22,6 +22,9 @@ test('Rust が書き出した core のコマンドを、偽の core がすべて
     'layout.list': {},
     'layout.save': { key: 'p/a', layout: { grid: 1 } },
     'layout.forget': { key: 'p/a' },
+    'session.append': { session: 'p/a', rows: [{ kind: 'user', entry: { text: 'x' } }] },
+    'session.events': { session: 'p/a' },
+    'session.list': {},
   };
   for (const spec of await core.commands()) {
     assert.ok(args[spec.id], `${spec.id} の試し方をこのテストに足す`);

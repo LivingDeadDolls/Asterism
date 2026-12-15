@@ -66,6 +66,7 @@ name = "asterism-adapter-sqlite"
 version = "0.1.0"
 dependencies = [
  "asterism-kernel",
+ "asterism-session",
  "asterism-task",
  "rusqlite",
  "serde_json",
@@ -149,6 +150,7 @@ dependencies = [
  "asterism-adapter-sqlite",
  "asterism-command",
  "asterism-kernel",
+ "asterism-session",
  "asterism-task",
  "serde_json",
  "tempfile",
@@ -168,6 +170,16 @@ name = "asterism-protocol"
 version = "0.1.0"
 dependencies = [
  "asterism-kernel",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "asterism-session"
+version = "0.1.0"
+dependencies = [
+ "asterism-kernel",
+ "schemars 1.2.3",
  "serde",
  "serde_json",
 ]

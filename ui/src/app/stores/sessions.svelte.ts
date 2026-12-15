@@ -2,6 +2,8 @@ import { SvelteMap } from 'svelte/reactivity';
 import { configContextOf, type Task } from '../../domain/task';
 import type { Ports } from '../../ports';
 import type { AgentSession } from '../../ports/AgentPort';
+import { type LogRow, SessionRecorder } from '../session-recorder';
+import { replay } from '../session-replay';
 import { Session } from './session.svelte';
 
 export const sideKey = (taskId: string) => `side:${taskId}`;
@@ -13,11 +15,14 @@ export const sideKey = (taskId: string) => `side:${taskId}`;
 export class SessionStore {
   readonly byTask = new SvelteMap<string, Session>();
   private agents = new Map<string, AgentSession>();
+  private readonly recorder: SessionRecorder;
 
   constructor(
-    private readonly ports: Pick<Ports, 'agent' | 'approval'>,
+    private readonly ports: Pick<Ports, 'agent' | 'approval' | 'core'>,
     private readonly limit: () => number,
-  ) {}
+  ) {
+    this.recorder = new SessionRecorder(ports.core);
+  }
 
   start(task: Task) {
     // タスク作成で「最初の指示」があればそれを、なければタスク名を最初の発言にする
@@ -36,12 +41,46 @@ export class SessionStore {
     return key;
   }
 
+  /**
+   * セッションを開く。core に会話の記録があれば、それを当て直してタイムラインを作り直す（エージェントは動かし直さない。
+   * ACP の `session/load` に当たる。本物のエージェントをつなぐ P5 で、ここから `session/load` を呼ぶ）。
+   * 記録がなければエージェントを動かし、出力・発言・承認への答えを記録していく。
+   */
   private open(key: string, task: Task, agentTask: Task, prompt: string | null) {
     if (this.byTask.has(key)) return;
     const session = new Session(this.limit);
     this.byTask.set(key, session);
-    if (prompt) session.user(prompt);
+    void this.ports.core
+      .run('session.events', { session: key })
+      .then((rows) => {
+        const log = rows as LogRow[];
+        if (log.length) this.restore(session, log);
+        else this.begin(key, session, task, agentTask, prompt);
+      })
+      // 記録を読めなくても、会話は始める（記録できないだけ）
+      .catch(() => this.begin(key, session, task, agentTask, prompt));
+  }
+
+  private restore(session: Session, rows: LogRow[]) {
+    replay(rows, {
+      user: (text) => session.user(text),
+      apply: (e) => void session.apply(e),
+      resolved: (id, allow, by) => {
+        const ev = session.events.find((x) => x.type === 'permission' && x.id === id);
+        if (ev?.type === 'permission') Object.assign(ev, { outcome: allow ? 'allowed' : 'denied', by });
+      },
+    });
+    // 記録の途中で止まった会話は、続きを動かすエージェントがいないので、終わったものとして見せる
+    if (!session.finished) session.finished = 'done';
+  }
+
+  private begin(key: string, session: Session, task: Task, agentTask: Task, prompt: string | null) {
+    if (prompt) {
+      session.user(prompt);
+      this.recorder.record(key, 'user', { text: prompt });
+    }
     const agent = this.ports.agent.start(agentTask, (emission) => {
+      this.recorder.record(key, 'emit', emission);
       const ev = session.apply(emission);
       if (ev?.type !== 'permission') return;
       void this.ports.approval.decide(configContextOf(task), ev.request).then((decision) => {
@@ -61,6 +100,8 @@ export class SessionStore {
     if (ev?.type !== 'permission' || ev.outcome) return;
     ev.outcome = allow ? 'allowed' : 'denied';
     ev.by = by;
+    // 承認の履歴として、要求・判定・答えをまとめて残す（`session.events` の kind = resolve で読める）
+    this.recorder.record(taskId, 'resolve', { requestId, allow, by, request: ev.request, decision: ev.decision });
     this.agents.get(taskId)?.respond(requestId, allow);
   }
 
@@ -72,6 +113,7 @@ export class SessionStore {
 
   send(taskId: string, text: string) {
     this.get(taskId)?.user(text);
+    this.recorder.record(taskId, 'user', { text });
     this.agents.get(taskId)?.send(text);
   }
 }

@@ -65,9 +65,13 @@ uses = ["asterism-kernel"]
 role = "responsibility"
 uses = ["asterism-kernel"]
 
+[crates.asterism-session]
+role = "responsibility"
+uses = ["asterism-kernel"]
+
 [crates.asterism-core]
 role = "core"
-uses = ["asterism-kernel", "asterism-command", "asterism-task", "asterism-adapter-sqlite"]
+uses = ["asterism-kernel", "asterism-command", "asterism-task", "asterism-session", "asterism-adapter-sqlite"]
 
 [crates.asterism-protocol]
 role = "protocol"
@@ -83,7 +87,7 @@ uses = ["asterism-kernel", "asterism-config"]
 
 [crates.asterism-adapter-sqlite]
 role = "adapter"
-uses = ["asterism-kernel", "asterism-task"]
+uses = ["asterism-kernel", "asterism-task", "asterism-session"]
 
 [crates.asterism-adapter-repo-fs]
 role = "adapter"

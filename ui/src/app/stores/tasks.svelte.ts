@@ -1,6 +1,6 @@
 import type { Cleanup, TaskSummary, TaskView } from '../../domain/core-event';
 import { slugify } from '../../domain/slug';
-import { repoWorkspaceId, type RepoRef, type Task, type TaskLaunch, type TaskMeta } from '../../domain/task';
+import { readTaskMeta, repoWorkspaceId, type RepoRef, type Task, type TaskLaunch, type TaskMeta } from '../../domain/task';
 import type { CorePort } from '../../ports/CorePort';
 import type { ProjectPort } from '../../ports/ProjectPort';
 import type { RepoGitPort } from '../../ports/RepoGitPort';
@@ -16,7 +16,7 @@ import type { TaskPort } from '../../ports/TaskPort';
 export class TaskStore {
   repos = $state<RepoRef[]>([]);
   /** core の写し: タスクの並び */
-  private order = $state<(TaskSummary & { meta?: TaskMeta })[]>([]);
+  private order = $state<(TaskSummary & { meta?: unknown })[]>([]);
   /** core の写し: 対応済みにしたタスクの ID（サイドバーの「対応済み」の中に移す） */
   doneIds = $state<string[]>([]);
   /** 画面だけが持つ付帯情報（ID で引く） */
@@ -74,11 +74,11 @@ export class TaskStore {
    * core のタスクに付帯情報を付ける。デモのタスクは fixture（`details`）、画面で作ったタスクは core に保存した `meta` から。
    * CLI などから足された付帯情報のないタスクは既定値で組み立てる。
    */
-  private compose(s: TaskSummary & { meta?: TaskMeta }): Task | undefined {
+  private compose(s: TaskSummary & { meta?: unknown }): Task | undefined {
     const repo = this.repos.find((r) => r.name === s.project);
     if (!repo) return undefined;
     if (this.details[s.id]) return this.details[s.id];
-    const meta = s.meta ?? {};
+    const meta = readTaskMeta(s.meta);
     return {
       id: s.id,
       repo,

@@ -85,6 +85,26 @@ fn an_opened_core_keeps_order_and_done_across_restarts() {
 }
 
 #[test]
+fn the_session_log_survives_restarts_next_to_the_task_state() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("state.db");
+    {
+        let core = Core::open(&path).unwrap();
+        core.run("task.seed", json!({"tasks": [{"id": "web-app/a", "project": "web-app", "title": "a"}]})).unwrap();
+        let rows = json!({"session": "web-app/a", "rows": [
+            {"kind": "user", "entry": {"text": "直して"}},
+            {"kind": "resolve", "entry": {"requestId": "r1", "allow": false, "by": "user"}},
+        ]});
+        core.run("session.append", rows).unwrap();
+    }
+    let core = Core::open(&path).unwrap();
+    let events = core.run("session.events", json!({"session": "web-app/a"})).unwrap();
+    assert_eq!(events.as_array().map(Vec::len), Some(2));
+    assert_eq!(events[1]["entry"]["allow"], false);
+    assert_eq!(core.run("task.list", json!({})).unwrap()[0]["id"], "web-app/a", "タスクの状態も同じ DB に残る");
+}
+
+#[test]
 fn a_broken_db_is_an_error_so_the_app_can_fall_back_to_memory() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("state.db");

@@ -14,6 +14,7 @@
   import { UiStore } from './app/stores/ui.svelte';
   import { WindowStore } from './app/stores/windows.svelte';
   import { applyAppearance, applyCustomCss } from './app/theme';
+  import { agentLaunchSpec } from './domain/agent-launch';
   import { configContextOf } from './domain/task';
   import Shell from './features/shell/Shell.svelte';
 
@@ -21,7 +22,11 @@
   const ports = createPorts();
   const config = new ConfigStore(ports.config);
   const tasks = new TaskStore(ports.tasks, ports.projects, ports.repoGit, ports.core, () => config.snapshot?.config.agents.default ?? 'claude');
-  const sessions = new SessionStore(ports, () => config.snapshot?.config.timeline.max_events_in_memory ?? 500);
+  const sessions = new SessionStore(
+    ports,
+    () => config.snapshot?.config.timeline.max_events_in_memory ?? 500,
+    (t) => agentLaunchSpec(config.snapshot?.config, t.agent),
+  );
   const commands = new CommandRegistry();
   const files = new FileOpeners();
   const ui = new UiStore();

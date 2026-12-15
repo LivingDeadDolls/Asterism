@@ -56,6 +56,7 @@ export function createPorts(): Ports {
     approval: tauri ? new TauriApprovalAdapter() : new AskAlwaysApprovalAdapter(),
     tasks: new FakeTaskAdapter(repos),
     agent: new FakeAgentAdapter(),
+    conversations: null,
     diff: new FakeDiffAdapter(),
     terminal: worktrees ? new CoreTerminalAdapter(core, worktrees, attachTerminal) : new EchoTerminalAdapter(),
     // アプリでは core に保存する（再起動しても残る）。ブラウザは今までどおり localStorage

@@ -1,4 +1,5 @@
 import type { ConversationRow } from '../domain/conversation-rows.ts';
+import type { AgentLaunchSpec } from '../domain/agent-launch.ts';
 import type { Task } from '../domain/task.ts';
 
 /** バックエンドの会話の受け口に届くもの（src-tauri の agent_attach）。全セッション分が 1 本で届く。 */
@@ -7,12 +8,7 @@ export type ConversationMessage =
   | { type: 'chunk'; session: string; kind: 'agent' | 'thought'; text: string }
   | { type: 'status'; session: string; running: boolean; exited: boolean };
 
-/** 起動するエージェント（設定 agents.profiles.<名前> の command・args・env）。 */
-export interface AgentLaunchSpec {
-  program: string;
-  args: string[];
-  env: Record<string, string>;
-}
+export type { AgentLaunchSpec } from '../domain/agent-launch.ts';
 
 /** バックエンド（core の asterism-session）が持つ、エージェントとの会話。画面は付けて写すだけ。 */
 export interface ConversationPort {

@@ -40,7 +40,8 @@ export class BackendConversations {
     return this.entries.has(session);
   }
 
-  async open(task: Task, view: BackendView, prompt: string | null): Promise<void> {
+  /** 記録から戻したら true */
+  async open(task: Task, view: BackendView, prompt: string | null): Promise<boolean> {
     const entry: Entry = { task, view, seen: 0, live: new Set(), queue: [] };
     this.entries.set(task.id, entry);
     this.attached ??= this.port.attach((m) => this.route(m));
@@ -57,6 +58,7 @@ export class BackendConversations {
     entry.queue = null;
     queued.forEach((m) => this.route(m));
     if (!rows.length && prompt) await this.send(task.id, prompt);
+    return rows.length > 0;
   }
 
   private route(m: ConversationMessage) {

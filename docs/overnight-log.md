@@ -433,6 +433,14 @@ P0 の境界（f814fe1 と cbfa994）の後に積んだもの。P1 だけを捨�
   - 配置のキー `web-app/fix-login` が core に保存された（画面の Workspace が動いた）。
   - 確かめていないこと: 画面の見た目（テーマの色、ツールバーのボタン）は、アプリではなくブラウザでだけ確かめた。
 
+### P3: git とワークツリー（本物）
+
+P2 の後、advisor の判断で P3 に進んだ。git の操作は、テストは `tempfile` の一時フォルダ、アプリでの確認はスクラッチパッド（Asterism の作業ツリーの外）の一時リポジトリだけで行う。
+
+- **P3-1**（56db452）: 責務の crate `asterism-worktree`（`worktree.create`・`status`・`remove`・`deleteBranch` と git の port）と adapter `asterism-adapter-git`（`git` コマンドを呼ぶ）を作り、core に組み込んだ。依存の表と AGENTS.md も足した。`core_run` は `async` にして、メインスレッドで git を待たないようにした（事実: Tauri 2 の同期のコマンドはメインスレッドで動く）。
+  - テスト: Rust（引数の検査、このブランチにしかないコミットがあれば force でも消さない。一時リポジトリで: remote が無いと HEAD から作る、コミットが無いと空のブランチ、変更があると force なしでは消せない、マージしていないブランチは -d で消せない、git でないフォルダ（外側に別のリポジトリがある）は拒否して外側を触らない、準備のコピー・リンク・コマンドと失敗で止まる、リポジトリの外を指す glob は拒否）。偽の core にも `worktree.*` を足した。
+  - **事実: 56db452 は、画面の初期化が止まる状態でコミットした。** 画面のコマンドにもともと `worktree.remove`（情報の区画の「ワークツリーを削除…」）があり、core の `worktree.remove` の中継と ID がぶつかって、中継を登録するところで例外になる。アプリで起動したときの dev のログに `[Unhandled error] Error: コマンド worktree.remove はもう登録されている` が出て分かった。チェック一式（型・テスト・依存）では見つからなかった。次のコミットで、画面のコマンドを `worktree.confirmRemove`・`branch.confirmDelete` に改名し、画面のコマンドの ID が core のコマンドの ID と重ならないことを確かめるテスト（`ui/src/app/command-ids.test.ts`）を足した（直す前の状態で落ちることも確かめた）。
+
 ## 朝の報告
 
 ### まず知ってほしいこと

@@ -634,7 +634,11 @@ P2 の後、advisor の判断で P3 に進んだ。git の操作は、テスト�
 - 記録だけ: MCP は stdio のサーバーだけ（HTTP・SSE は無い）。リポジトリの階層（`.asterism.toml`）にも `mcp.servers` を書けるので、clone したリポジトリが、エージェントに起動させるコマンドを書けることになる（`worktree.setup.commands` と同じ信頼の置き方。決めてほしいことに入れた）。
 - **Preview タブは飛ばした**（P7 の後半）。子 WebView は DOM の上に重なる OS の層なので、ダイアログ・パレット・メニューを覆わないように隠す・大きさを合わせる・別ウィンドウ、を画面で見ないと確かめられない（画面のロック）。プレビューで開いたページから Tauri の IPC（`core_run` など）を呼べないようにする権限の設計も要る。Tauri の `unstable` を入れると release のビルドも変わる。
 
-### P8: フック・通知（まだ）
+### P8: フック・通知（途中）
+
+- **P8-1a・P8-1**（77cf3af・5c76644）: フックを本物にした。当たり判定は asterism-config（`Hooks::matching`・`Notifications::matching`。起きたこと・エージェント名・リポジトリ名の glob。`any` はどれにも当たる）。会話の持ち主（asterism-session）に「起きたこと」（人に聞く権限の要求・ターンの終わり・誤り）を受け取るもの（`Observer`）を差し込めるようにし、ADE（`hooks_observer.rs`）が、その会話を始めたときの文脈（リポジトリ・タスク・エージェント）で設定を読んで、当たったフックを別スレッドで動かす。動かすのは新しい adapter の `asterism-adapter-hooks`: `run` は作業フォルダで `/bin/sh -c`、イベントの JSON（`event`・`session`・`agent`・`repo`・`task`・`cwd`・`detail`）を `ASTERISM_EVENT` で渡す。`webhook` は `curl` で POST（http・https だけ）。どちらも `timeout_secs` で打ち切り、失敗は stderr に出す。DESIGN §2「リポジトリの設定」のとおり、リポジトリの階層のフックもそのまま動く。
+  - テスト: Rust（当たり判定、承認ルールで決まった要求は「起きたこと」に入らない・文脈が届く、本物の sh で環境変数・失敗の理由・時間切れで止める、手元の TCP（127.0.0.1）で webhook の POST と Content-Type、http 以外の URL を断る）。
+  - アプリ（dev）と CLI で確かめた（`p8-hooks.sh`）: 確認用のホームの設定に `event = "any"` のフック（`ASTERISM_EVENT` をスクラッチパッドのファイルに足す）を書き、チャットのタスクを足す → ターンの終わり（`turn_finished`、`stopReason`）と、人に聞く権限の要求（`approval_requested`、要求の中身）の 2 行が書かれた。フックの失敗・JS の誤り・panicked は 0。webhook は外に出るので、アプリでは試していない（テストの 127.0.0.1 だけ）。
 
 
 ## 朝の報告
@@ -772,6 +776,9 @@ P2 の後、advisor の判断で P3 に進んだ。git の操作は、テスト�
 | e1fc5db | P7-1: MCP サーバーの設定と、セッションを作るときの受け渡し |
 | 5cdb246 | ログ（P6 の締め、P7-1） |
 | 223c3b8 | P7-1 の直し: 起こすタスクの文脈で設定を読む |
+| 89701d4 | ログ（P7-1 の直し、K65、Preview は飛ばした） |
+| 77cf3af | P8-1a: フックと通知の当たり判定、会話の「起きたこと」を受け取る口 |
+| 5c76644 | P8-1: フックを本物に（asterism-adapter-hooks） |
 
 ### 画面と CLI で確かめたこと
 

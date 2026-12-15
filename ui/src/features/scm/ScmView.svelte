@@ -6,14 +6,62 @@
   const { ports, tasks } = useApp();
 
   let status = $state<ScmStatus | null>(null);
+  /** 読み直すたびに増やす */
+  let round = $state(0);
+  let message = $state('');
+  let busy = $state<'commit' | 'push' | null>(null);
+  let error = $state<string | null>(null);
+  let notice = $state<string | null>(null);
   $effect(() => {
     const task = tasks.byId(taskId);
-    if (task) void ports.scm.status(task).then((s) => (status = s));
+    void round;
+    if (task)
+      ports.scm.status(task).then(
+        (s) => (status = s),
+        (e) => (error = e instanceof Error ? e.message : String(e)),
+      );
   });
 
   const tone: Record<ChangeKind, string> = { M: 'text-warn', A: 'text-ok', D: 'text-err', R: 'text-info', '?': 'text-muted' };
   const staged = $derived(status?.changes.filter((c) => c.staged) ?? []);
   const unstaged = $derived(status?.changes.filter((c) => !c.staged) ?? []);
+  const canCommit = $derived(!busy && !!message.trim() && (status?.changes.length ?? 0) > 0);
+
+  /** コミット・push の共通部分: 二度押しを防ぎ、失敗は理由をそのまま出し、終わったら読み直す */
+  async function act(kind: 'commit' | 'push', run: () => Promise<string>) {
+    busy = kind;
+    error = notice = null;
+    try {
+      notice = await run();
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      busy = null;
+      round++;
+    }
+  }
+
+  function commit() {
+    const task = tasks.byId(taskId);
+    if (!task || !canCommit) return;
+    void act('commit', async () => {
+      const hash = await ports.scm.commit(task, message.trim());
+      message = '';
+      return `${hash} をコミットしました`;
+    });
+  }
+
+  function push() {
+    const task = tasks.byId(taskId);
+    if (task) void act('push', async () => (await ports.scm.push(task), `${status?.branch ?? ''} を push しました`));
+  }
+
+  function onKey(e: KeyboardEvent) {
+    if (e.key === 'Enter' && e.metaKey && !e.isComposing) {
+      e.preventDefault();
+      commit();
+    }
+  }
 </script>
 
 {#snippet changes(title: string, list: ScmStatus['changes'])}
@@ -30,9 +78,30 @@
 
 {#if status}
   <div class="text-xs">
+    <div class="flex items-start gap-2 border-b border-line px-3 py-2">
+      <div class="min-w-0 flex-1">
+        <div class="truncate font-mono">⎇ {status.branch}</div>
+        <div class="mt-0.5 text-[11px] text-muted">{status.base ? `${status.base.slice(0, 12)} より ↑${status.ahead} ↓${status.behind}` : 'ベースなし'}</div>
+      </div>
+      <button class="rounded px-1.5 text-muted hover:bg-raised" onclick={() => round++}>読み直す</button>
+    </div>
     <div class="border-b border-line px-3 py-2">
-      <div class="font-mono">⎇ {status.branch}</div>
-      <div class="mt-0.5 text-[11px] text-muted">{status.base ? `${status.base} より ↑${status.ahead} ↓${status.behind}` : 'ベースなし'}</div>
+      <textarea
+        bind:value={message}
+        onkeydown={onKey}
+        rows="2"
+        placeholder="コミットのメッセージ（⌘Enter でコミット）"
+        aria-label="コミットのメッセージ"
+        class="w-full resize-none rounded border border-line bg-bg px-2 py-1 outline-none focus:border-accent"
+      ></textarea>
+      <div class="mt-1 flex gap-1.5">
+        <button class="flex-1 rounded bg-accent px-2 py-1 text-bg disabled:opacity-40" disabled={!canCommit} onclick={commit}>
+          {busy === 'commit' ? 'コミット中…' : '全部コミット'}
+        </button>
+        <button class="rounded border border-line px-2 py-1 disabled:opacity-40" disabled={!!busy} onclick={push}>{busy === 'push' ? 'push 中…' : 'push'}</button>
+      </div>
+      {#if error}<div class="mt-1 whitespace-pre-wrap text-err">{error}</div>{/if}
+      {#if notice}<div class="mt-1 text-ok">{notice}</div>{/if}
     </div>
     {@render changes('ステージ済み', staged)}
     {@render changes('変更', unstaged)}
@@ -43,4 +112,6 @@
       <div class="px-3 text-muted">まだありません</div>
     {/each}
   </div>
+{:else if error}
+  <div class="px-3 py-2 text-xs text-err">{error}</div>
 {/if}

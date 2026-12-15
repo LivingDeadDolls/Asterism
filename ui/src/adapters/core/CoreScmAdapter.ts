@@ -28,4 +28,16 @@ export class CoreScmAdapter implements ScmPort {
     };
     return { ...s, branch: s.branch ?? '（ブランチなし）' };
   }
+
+  async commit(task: Task, message: string): Promise<string> {
+    const tree = await this.worktrees.tree(task);
+    if (!tree) return this.fallback.commit(task, message);
+    return ((await this.core.run('scm.commit', { path: tree.path, message, all: true })) as { hash: string }).hash;
+  }
+
+  async push(task: Task): Promise<void> {
+    const tree = await this.worktrees.tree(task);
+    if (!tree) return this.fallback.push(task);
+    await this.core.run('scm.push', { path: tree.path });
+  }
 }

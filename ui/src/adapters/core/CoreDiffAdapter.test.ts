@@ -56,3 +56,13 @@ test('ブランチに居ない作業ツリーは、ブランチの名前の代�
   assert.equal(status.branch, '（ブランチなし）');
   assert.equal(status.base, null);
 });
+
+test('コミットと push は、ワークツリーのフォルダで core に頼む（見本のタスクは理由を付けて断る）', async () => {
+  const { core, seen } = spy();
+  const w = new CoreWorktreeAdapter(core, resolve);
+  const scm = new CoreScmAdapter(core, w, new FakeScmAdapter());
+  await assert.rejects(scm.commit(task, 'fix'), /変更がありません/);
+  await scm.push(task);
+  assert.deepEqual(seen, [['scm.commit', { path: '/ah/worktrees/web/fix', message: 'fix', all: true }], ['scm.push', { path: '/ah/worktrees/web/fix' }]]);
+  await assert.rejects(scm.commit(demo, 'x'), /ワークツリーが無い/);
+});

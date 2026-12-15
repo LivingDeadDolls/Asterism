@@ -21,4 +21,12 @@ export class FakeScmAdapter implements ScmPort {
       commits: diffs.length ? [{ hash: 'a1b2c3d', subject: `${task.title}（途中）` }] : [],
     };
   }
+
+  async commit(): Promise<string> {
+    throw new Error('見本のタスクにはワークツリーが無いので、コミットできません');
+  }
+
+  async push(): Promise<void> {
+    throw new Error('見本のタスクにはワークツリーが無いので、push できません');
+  }
 }

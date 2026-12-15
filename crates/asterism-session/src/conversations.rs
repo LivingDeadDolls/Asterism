@@ -1,0 +1,295 @@
+//! エージェントとの会話の持ち主（セッションのキー = タスクの ID など）。画面が付いていなくても動き、記録を書く（書き手はここ 1 か所）。
+//! - 発言（`user`）・エージェントの発言（`agent`。ターンか権限の要求の区切りでまとめて 1 行）・ターンの終わり（`turn`）・
+//!   エージェントのセッション ID（`acp`。起動し直したら `session/load` に使う）・承認の答え（`resolve`）を記録に足す
+//! - 権限は、外から差し込む判定（`Decider`）で決める。判定が「聞く」なら、答え（`answer`）が来るまで待つ（時間切れで許可しない）
+
+use std::{
+    collections::BTreeMap,
+    sync::{
+        Arc, Mutex, Weak,
+        atomic::{AtomicU64, Ordering},
+    },
+};
+
+use serde::Serialize;
+use serde_json::{Value, json};
+
+use crate::{
+    agent::{AgentEvent, AgentHandle, AgentRuntime, AgentSpec, PermissionAsk, PermissionChoice, Reply},
+    log::SessionLog,
+};
+
+/// 権限の判定。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Verdict {
+    Allow(String),
+    Deny(String),
+    /// 人に聞く
+    Ask,
+}
+
+/// 判定（承認ルール）を差し込む口。`context` は開始時に渡した文脈（リポジトリ・タスク・エージェント）。
+pub type Decider = Arc<dyn Fn(&Value, &PermissionAsk) -> Verdict + Send + Sync>;
+
+/// 答えを待っている権限（CLI の `agent.pending`）。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PendingInfo {
+    pub id: u64,
+    pub session: String,
+    pub ask: PermissionAsk,
+}
+
+/// 会話の一覧の 1 行（CLI の `agent.status`）。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationInfo {
+    pub session: String,
+    pub agent_session: Option<String>,
+    /// ターンの途中か
+    pub running: bool,
+    pub exited: bool,
+}
+
+struct Conversation {
+    handle: Box<dyn AgentHandle>,
+    context: Value,
+    agent_session: Option<String>,
+    running: bool,
+    exited: bool,
+    /// まだ記録に書いていないエージェントの発言
+    text: String,
+    /// `session/load` で戻している途中（エージェントが流し直す過去の会話は、記録にもうあるので書かない）
+    replaying: bool,
+}
+
+struct Pending {
+    session: String,
+    ask: PermissionAsk,
+    reply: Reply,
+}
+
+pub struct Conversations {
+    runtime: Arc<dyn AgentRuntime>,
+    log: Arc<Mutex<Box<dyn SessionLog>>>,
+    decider: Mutex<Decider>,
+    items: Mutex<BTreeMap<String, Conversation>>,
+    pending: Mutex<BTreeMap<u64, Pending>>,
+    next: AtomicU64,
+    me: Weak<Conversations>,
+}
+
+/// 何も決めない判定（差し込まれるまでは、全部人に聞く）。
+fn ask_everything() -> Decider {
+    Arc::new(|_, _| Verdict::Ask)
+}
+
+impl Conversations {
+    pub fn new(runtime: Arc<dyn AgentRuntime>, log: Arc<Mutex<Box<dyn SessionLog>>>) -> Arc<Self> {
+        Arc::new_cyclic(|me| Self {
+            runtime,
+            log,
+            decider: Mutex::new(ask_everything()),
+            items: Mutex::default(),
+            pending: Mutex::default(),
+            next: AtomicU64::new(1),
+            me: me.clone(),
+        })
+    }
+
+    /// 承認ルールでの判定を差し込む（ADE が設定と asterism-approval でつくる）。
+    pub fn set_decider(&self, d: Decider) {
+        *self.decider.lock().unwrap_or_else(|e| e.into_inner()) = d;
+    }
+
+    fn items(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, Conversation>> {
+        self.items.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn write(&self, session: &str, kind: &str, entry: Value) {
+        let mut log = self.log.lock().unwrap_or_else(|e| e.into_inner());
+        if let Err(e) = log.append(session, &[(kind.to_string(), entry)]) {
+            eprintln!("asterism: 会話の記録を書けません（{session}）: {e}");
+        }
+    }
+
+    /// エージェントの発言のたまり分を 1 行にして書く。
+    fn flush_text(&self, session: &str) {
+        let text = self.items().get_mut(session).map(|c| std::mem::take(&mut c.text)).unwrap_or_default();
+        if !text.is_empty() {
+            self.write(session, "agent", json!({ "text": text }));
+        }
+    }
+
+    /// 会話を始める。動いていれば何もしない（false）。前に記録したエージェントのセッションがあれば、それを戻す（`session/load`）。
+    pub fn start(&self, session: &str, spec: &AgentSpec, context: Value) -> Result<bool, String> {
+        if self.items().get(session).is_some_and(|c| !c.exited) {
+            return Ok(false);
+        }
+        let load = {
+            let log = self.log.lock().unwrap_or_else(|e| e.into_inner());
+            let rows = log.read(session, Some("acp"), 1).map_err(|e| e.to_string())?;
+            rows.last().and_then(|r| r.entry.get("agentSession")).and_then(Value::as_str).map(String::from)
+        };
+        let (me, key) = (self.me.clone(), session.to_string());
+        let sink = Arc::new(move |ev: AgentEvent| {
+            if let Some(me) = me.upgrade() {
+                me.on_event(&key, ev);
+            }
+        });
+        let handle = self.runtime.start(spec, load.as_deref(), sink)?;
+        self.items().insert(
+            session.into(),
+            Conversation {
+                handle,
+                context,
+                replaying: load.is_some(),
+                agent_session: load,
+                running: false,
+                exited: false,
+                text: String::new(),
+            },
+        );
+        Ok(true)
+    }
+
+    /// 発言を送る（ターンの終わりは待たない）。
+    pub fn send(&self, session: &str, text: &str) -> Result<(), String> {
+        self.flush_text(session);
+        let mut items = self.items();
+        let c = items.get_mut(session).filter(|c| !c.exited).ok_or_else(|| not_running(session))?;
+        c.handle.prompt(text)?;
+        c.running = true;
+        drop(items);
+        self.write(session, "user", json!({ "text": text }));
+        Ok(())
+    }
+
+    pub fn cancel(&self, session: &str) -> Result<(), String> {
+        self.items().get(session).ok_or_else(|| not_running(session))?.handle.cancel();
+        Ok(())
+    }
+
+    pub fn stop(&self, session: &str) -> Result<(), String> {
+        let mut c = self.items().remove(session).ok_or_else(|| not_running(session))?;
+        c.handle.stop();
+        // 答えを待っていた権限は取り消す
+        let ids: Vec<u64> = self.pending().iter().filter(|(_, p)| p.session == session).map(|(id, _)| *id).collect();
+        for id in ids {
+            if let Some(p) = self.pending().remove(&id) {
+                (p.reply)(None);
+            }
+        }
+        Ok(())
+    }
+
+    pub fn stop_all(&self) {
+        let sessions: Vec<String> = self.items().keys().cloned().collect();
+        sessions.iter().for_each(|s| drop(self.stop(s)));
+    }
+
+    fn pending(&self) -> std::sync::MutexGuard<'_, BTreeMap<u64, Pending>> {
+        self.pending.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn pending_list(&self) -> Vec<PendingInfo> {
+        self.pending()
+            .iter()
+            .map(|(id, p)| PendingInfo { id: *id, session: p.session.clone(), ask: p.ask.clone() })
+            .collect()
+    }
+
+    /// 人が答える。
+    pub fn answer(&self, id: u64, allow: bool) -> Result<(), String> {
+        let p = self.pending().remove(&id).ok_or_else(|| format!("答えを待っている権限 {id} はありません"))?;
+        let verdict = if allow {
+            Verdict::Allow("利用者が許可".into())
+        } else {
+            Verdict::Deny("利用者が拒否".into())
+        };
+        self.resolve(&p.session, &p.ask, p.reply, &verdict, "user");
+        Ok(())
+    }
+
+    pub fn status(&self) -> Vec<ConversationInfo> {
+        self.items()
+            .iter()
+            .map(|(s, c)| ConversationInfo {
+                session: s.clone(),
+                agent_session: c.agent_session.clone(),
+                running: c.running,
+                exited: c.exited,
+            })
+            .collect()
+    }
+
+    fn resolve(&self, session: &str, ask: &PermissionAsk, reply: Reply, verdict: &Verdict, by: &str) {
+        let (allow, reason) = match verdict {
+            Verdict::Allow(r) => (true, r.clone()),
+            Verdict::Deny(r) => (false, r.clone()),
+            Verdict::Ask => return,
+        };
+        reply(choose(&ask.options, allow));
+        self.write(session, "resolve", json!({ "request": ask, "allow": allow, "reason": reason, "by": by }));
+    }
+
+    fn on_event(&self, session: &str, ev: AgentEvent) {
+        match ev {
+            AgentEvent::Ready { agent_session, loaded } => {
+                let changed = self.items().get_mut(session).is_some_and(|c| {
+                    let changed = c.agent_session.as_deref() != Some(agent_session.as_str());
+                    c.agent_session = Some(agent_session.clone());
+                    c.replaying = false;
+                    changed
+                });
+                if changed || !loaded {
+                    self.write(session, "acp", json!({ "agentSession": agent_session, "loaded": loaded }));
+                }
+            }
+            AgentEvent::Text(t) => {
+                if let Some(c) = self.items().get_mut(session).filter(|c| !c.replaying) {
+                    c.text.push_str(&t);
+                }
+            }
+            AgentEvent::Permission { ask, reply } => {
+                self.flush_text(session);
+                let context = self.items().get(session).map(|c| c.context.clone()).unwrap_or(Value::Null);
+                let verdict = (self.decider.lock().unwrap_or_else(|e| e.into_inner()).clone())(&context, &ask);
+                if verdict == Verdict::Ask {
+                    let id = self.next.fetch_add(1, Ordering::SeqCst);
+                    self.write(session, "permission", json!({ "id": id, "request": ask }));
+                    self.pending().insert(id, Pending { session: session.into(), ask, reply });
+                } else {
+                    self.resolve(session, &ask, reply, &verdict, "auto");
+                }
+            }
+            AgentEvent::TurnEnd { stop_reason } => {
+                self.flush_text(session);
+                if let Some(c) = self.items().get_mut(session) {
+                    c.running = false;
+                }
+                self.write(session, "turn", json!({ "stopReason": stop_reason }));
+            }
+            AgentEvent::Failed(message) => {
+                self.flush_text(session);
+                self.write(session, "error", json!({ "message": message }));
+            }
+            AgentEvent::Exit => {
+                self.flush_text(session);
+                if let Some(c) = self.items().get_mut(session) {
+                    c.exited = true;
+                    c.running = false;
+                }
+            }
+        }
+    }
+}
+
+/// 許可なら allow_once（無ければ allow_always）、拒否なら reject_once（無ければ reject_always）の選択肢。無ければ取り消し。
+fn choose(options: &[PermissionChoice], allow: bool) -> Option<String> {
+    let order: &[&str] = if allow { &["allow_once", "allow_always"] } else { &["reject_once", "reject_always"] };
+    order.iter().find_map(|k| options.iter().find(|o| o.kind == *k).map(|o| o.id.clone()))
+}
+
+fn not_running(session: &str) -> String {
+    format!("会話 {session} は始まっていません")
+}

@@ -1,0 +1,93 @@
+//! src/bin/fake-acp-agent.rs（stdio で ACP v1 を話す偽のエージェント）を、本物の adapter と会話の持ち主で動かす。
+
+use std::{
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
+
+use asterism_adapter_acp::AcpRuntime;
+use asterism_session::{
+    agent::{AgentSpec, PermissionAsk},
+    conversations::{Conversations, Verdict},
+    log::{MemorySessionLog, SessionLog},
+};
+use serde_json::{Value, json};
+
+/// cargo が作った偽のエージェント（src/bin/fake-acp-agent.rs）。
+fn fake_agent() -> String {
+    env!("CARGO_BIN_EXE_fake-acp-agent").to_string()
+}
+
+fn eventually(what: &str, mut ok: impl FnMut() -> bool) {
+    let start = Instant::now();
+    while !ok() {
+        assert!(start.elapsed() < Duration::from_secs(10), "{what} にならない");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+fn rows(log: &Arc<Mutex<Box<dyn SessionLog>>>) -> Vec<(String, Value)> {
+    log.lock().unwrap().read("web/a", None, 100).unwrap().into_iter().map(|r| (r.kind, r.entry)).collect()
+}
+
+fn agent_texts(log: &Arc<Mutex<Box<dyn SessionLog>>>) -> Vec<String> {
+    rows(log).into_iter().filter(|(k, _)| k == "agent").map(|(_, e)| e["text"].as_str().unwrap().to_string()).collect()
+}
+
+#[test]
+fn a_fake_agent_talks_asks_for_permission_and_is_loaded_again_after_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let spec = AgentSpec { program: fake_agent(), args: vec![], env: vec![], cwd: dir.path().to_path_buf() };
+    let log: Arc<Mutex<Box<dyn SessionLog>>> = Arc::new(Mutex::new(Box::new(MemorySessionLog::default())));
+    let c = Conversations::new(Arc::new(AcpRuntime), log.clone());
+    c.set_decider(Arc::new(|_: &Value, a: &PermissionAsk| {
+        let cmd = a.raw_input.as_ref().and_then(|r| r["command"].as_str()).unwrap_or("");
+        if cmd.starts_with("rm -rf") && a.title.as_deref().is_some_and(|t| t.contains("deny-me")) {
+            Verdict::Deny("テスト: rm -rf は拒否".into())
+        } else {
+            Verdict::Ask
+        }
+    }));
+    c.start("web/a", &spec, json!({ "task": "web/a" })).unwrap();
+    eventually("セッションができる", || rows(&log).iter().any(|(k, _)| k == "acp"));
+
+    c.send("web/a", "hello").unwrap();
+    eventually("ターンが終わる", || rows(&log).iter().any(|(k, _)| k == "turn"));
+    assert_eq!(agent_texts(&log), ["受け取りました: hello"]);
+
+    // 承認ルールで決まらないものは人に聞き、答えるまで進まない
+    c.send("web/a", "please permission").unwrap();
+    eventually("権限の答えを待つ", || !c.pending_list().is_empty());
+    let p = c.pending_list().remove(0);
+    assert_eq!(p.ask.kind.as_deref(), Some("execute"));
+    assert_eq!(p.ask.raw_input.as_ref().unwrap()["command"], "rm -rf build");
+    assert_eq!(p.ask.options.iter().map(|o| o.kind.as_str()).collect::<Vec<_>>(), ["allow_once", "reject_once"]);
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(rows(&log).iter().filter(|(k, _)| k == "turn").count(), 1, "答えるまでターンは終わらない");
+    c.answer(p.id, true).unwrap();
+    eventually("2 つ目のターンが終わる", || rows(&log).iter().filter(|(k, _)| k == "turn").count() == 2);
+    assert_eq!(agent_texts(&log).last().unwrap(), " / 権限の答え: allow");
+    let resolve = rows(&log).into_iter().find(|(k, _)| k == "resolve").unwrap().1;
+    assert_eq!((resolve["allow"].as_bool(), resolve["by"].as_str()), (Some(true), Some("user")));
+
+    // 止めて、同じ記録で始め直すと、前のエージェントのセッションを session/load で戻す
+    let agent_session = rows(&log).into_iter().find(|(k, _)| k == "acp").unwrap().1["agentSession"].clone();
+    c.stop("web/a").unwrap();
+    let again = Conversations::new(Arc::new(AcpRuntime), log.clone());
+    again.start("web/a", &spec, Value::Null).unwrap();
+    eventually("戻した", || again.status().first().is_some_and(|s| s.agent_session.is_some()));
+    again.send("web/a", "after restart").unwrap();
+    eventually("3 つ目のターン", || rows(&log).iter().filter(|(k, _)| k == "turn").count() == 3);
+    assert_eq!(
+        again.status()[0].agent_session.as_ref().map(|s| json!(s)),
+        Some(agent_session.clone()),
+        "同じセッションに戻した"
+    );
+    let texts = agent_texts(&log);
+    assert!(
+        !texts.iter().any(|t| t.starts_with("続きから: ")),
+        "戻すときに流し直した過去の会話は記録しない: {texts:?}"
+    );
+    assert_eq!(texts.last().unwrap(), "受け取りました: after restart");
+    again.stop("web/a").unwrap();
+}

@@ -1,0 +1,132 @@
+//! テストと手での確認に使う、stdio で ACP v1 を話す偽のエージェント（.app には入れない。入るのは本体と CLI だけ）。
+//! - 発言を受け取ると、`受け取りました: <発言>` を 2 つの塊に分けて流し、ターンを終える
+//! - 発言に `permission` を含むと、コマンド（`permission:<コマンド>` で指定。省略すると `rm -rf build`）を実行してよいか権限を求め、
+//!   答え（allow / reject / cancelled）を流してから終える
+//! - 発言に `slow` を含むと、終える前に 3 秒待つ（cancel の確認用。cancel が来たら `cancelled` で終える）
+//! - `session/load` を受け付ける（`loadSession` の能力を出す）。読み込んだら `続きから: <ID>` を流す
+
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+    },
+    time::Duration,
+};
+
+use agent_client_protocol::v1::schema::{
+    AgentCapabilities, CancelNotification, ContentBlock, ContentChunk, InitializeRequest, InitializeResponse,
+    LoadSessionRequest, LoadSessionResponse, NewSessionRequest, NewSessionResponse, PermissionOption,
+    PermissionOptionKind, PromptRequest, PromptResponse, RequestPermissionOutcome, RequestPermissionRequest,
+    SessionNotification, SessionUpdate, StopReason, TextContent, ToolCallUpdate, ToolCallUpdateFields, ToolKind,
+};
+use agent_client_protocol::{Agent, Stdio};
+
+fn chunk(session: &agent_client_protocol::v1::schema::SessionId, text: &str) -> SessionNotification {
+    SessionNotification::new(
+        session.clone(),
+        SessionUpdate::AgentMessageChunk(ContentChunk::new(ContentBlock::Text(TextContent::new(text)))),
+    )
+}
+
+fn text_of(prompt: &PromptRequest) -> String {
+    prompt
+        .prompt
+        .iter()
+        .filter_map(|b| if let ContentBlock::Text(t) = b { Some(t.text.clone()) } else { None })
+        .collect::<Vec<_>>()
+        .join("")
+}
+
+fn main() -> agent_client_protocol::Result<()> {
+    let sessions = Arc::new(AtomicU64::new(1));
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let on_cancel = cancelled.clone();
+    futures::executor::block_on(
+        Agent
+            .v1()
+            .name("asterism-fake-agent")
+            .on_receive_request(
+                async move |init: InitializeRequest, responder, _cx| {
+                    responder.respond(
+                        InitializeResponse::new(init.protocol_version)
+                            .agent_capabilities(AgentCapabilities::new().load_session(true)),
+                    )
+                },
+                agent_client_protocol::on_receive_request!(),
+            )
+            .on_receive_request(
+                async move |_new: NewSessionRequest, responder, _cx| {
+                    let n = sessions.fetch_add(1, Ordering::SeqCst);
+                    responder.respond(NewSessionResponse::new(format!("fake-session-{n}")))
+                },
+                agent_client_protocol::on_receive_request!(),
+            )
+            .on_receive_request(
+                async move |load: LoadSessionRequest, responder, cx| {
+                    cx.send_notification(chunk(&load.session_id, &format!("続きから: {}", load.session_id)))?;
+                    responder.respond(LoadSessionResponse::new())
+                },
+                agent_client_protocol::on_receive_request!(),
+            )
+            .on_receive_notification(
+                async move |_c: CancelNotification, _cx| {
+                    on_cancel.store(true, Ordering::SeqCst);
+                    Ok(())
+                },
+                agent_client_protocol::on_receive_notification!(),
+            )
+            .on_receive_request(
+                async move |prompt: PromptRequest, responder, cx| {
+                    // 権限の返事を待つので、受け手の外（spawn した中）で進める（受け手の中で待つと固まる）
+                    let cancelled = cancelled.clone();
+                    cancelled.store(false, Ordering::SeqCst);
+                    let task_cx = cx.clone();
+                    cx.spawn(async move {
+                        let cx = task_cx;
+                        let session = prompt.session_id.clone();
+                        let text = text_of(&prompt);
+                        cx.send_notification(chunk(&session, "受け取りました: "))?;
+                        cx.send_notification(chunk(&session, &text))?;
+                        if text.contains("permission") {
+                            let command = text
+                                .split_once("permission:")
+                                .map(|(_, c)| c.trim())
+                                .filter(|c| !c.is_empty())
+                                .unwrap_or("rm -rf build");
+                            let call = ToolCallUpdate::new(
+                                "call-1",
+                                ToolCallUpdateFields::new()
+                                    .title(format!("{command} を実行"))
+                                    .kind(ToolKind::Execute)
+                                    .raw_input(serde_json::json!({ "command": command })),
+                            );
+                            let options = vec![
+                                PermissionOption::new("allow", "許可", PermissionOptionKind::AllowOnce),
+                                PermissionOption::new("reject", "拒否", PermissionOptionKind::RejectOnce),
+                            ];
+                            let answer = cx
+                                .send_request(RequestPermissionRequest::new(session.clone(), call, options))
+                                .block_task()
+                                .await?;
+                            let said = match answer.outcome {
+                                RequestPermissionOutcome::Selected(s) => s.option_id.to_string(),
+                                _ => "cancelled".to_string(),
+                            };
+                            cx.send_notification(chunk(&session, &format!(" / 権限の答え: {said}")))?;
+                        }
+                        if text.contains("slow") {
+                            for _ in 0..30 {
+                                if cancelled.load(Ordering::SeqCst) {
+                                    return responder.respond(PromptResponse::new(StopReason::Cancelled));
+                                }
+                                std::thread::sleep(Duration::from_millis(100));
+                            }
+                        }
+                        responder.respond(PromptResponse::new(StopReason::EndTurn))
+                    })
+                },
+                agent_client_protocol::on_receive_request!(),
+            )
+            .connect_to(Stdio::new()),
+    )
+}

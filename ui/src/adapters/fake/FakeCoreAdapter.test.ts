@@ -10,6 +10,8 @@ test('Rust が書き出した core のコマンドを、偽の core がすべて
   await core.run('task.seed', { tasks: [t('p/a'), t('p/b')] });
   // ID の名前順に試すので、閉じるターミナルは先に開き、消すブランチは先に作ってワークツリーだけ外しておく
   await core.run('terminal.open', { task: 'p/a', panel: 'closing', cwd: '/w/a', program: '/bin/sh' });
+  await core.run('agent.start', { session: 'p/a', program: '/bin/fake', cwd: '/w/a' });
+  await core.run('agent.start', { session: 'p/b', program: '/bin/fake', cwd: '/w/a' });
   await core.run('terminal.open', { task: 'p/a', panel: 'terminal', cwd: '/w/a', program: '/bin/sh' });
   await core.run('worktree.create', { repoRoot: '/r', path: '/w/b', branch: 'asterism/b' });
   await core.run('worktree.remove', { repoRoot: '/r', path: '/w/b' });
@@ -40,13 +42,22 @@ test('Rust が書き出した core のコマンドを、偽の core がすべて
     'terminal.list': {},
     'terminal.close': { id: 't1' },
     'terminal.closeTask': { task: 'p/zzz' },
+    'agent.start': { session: 'p/a', program: '/bin/fake', cwd: '/w/a' },
+    'agent.send': { session: 'p/a', text: 'hi' },
+    'agent.cancel': { session: 'p/a' },
+    'agent.pending': {},
+    'agent.status': {},
+    'agent.stop': { session: 'p/b' },
+    'agent.answer': { id: 1, allow: true },
     'worktree.status': { repoRoot: '/r', path: '/w/a', branch: 'asterism/a' },
     'worktree.remove': { repoRoot: '/r', path: '/w/a' },
     'worktree.deleteBranch': { repoRoot: '/r', branch: 'asterism/b' },
   };
   for (const spec of await core.commands()) {
     assert.ok(args[spec.id], `${spec.id} の試し方をこのテストに足す`);
-    await assert.doesNotReject(core.run(spec.id, args[spec.id]), spec.id);
+    // 答えを待つ権限が無いときの agent.answer は、失敗するのが正しい（Rust と同じ）
+    if (spec.id === 'agent.answer') await assert.rejects(core.run(spec.id, args[spec.id]), /ありません/);
+    else await assert.doesNotReject(core.run(spec.id, args[spec.id]), spec.id);
   }
 });
 

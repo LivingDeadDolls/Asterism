@@ -16,6 +16,7 @@ asterism-kernel.workspace = true
 asterism-approval.workspace = true
 asterism-core.workspace = true
 asterism-terminal.workspace = true
+asterism-session.workspace = true
 asterism-protocol.workspace = true
 asterism-config.workspace = true
 asterism-adapter-config-fs.workspace = true

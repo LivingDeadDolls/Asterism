@@ -23,6 +23,8 @@ export class FakeCoreAdapter implements CorePort {
   /** ターミナル（Rust の asterism-terminal と同じ決まり: 同じタスクとパネルなら付け直すだけで run は流さない）。シェルは動かさず、書いたものを出力として返す */
   private terminals = new Map<string, { task: string; panel: string; out: string }>();
   private nextTerminal = 1;
+  /** エージェントとの会話（Rust の asterism-session の Conversations と同じ引数の検査。エージェントは動かさない）。ブラウザ版の画面は使わない */
+  private conversations = new Map<string, { sent: string[] }>();
   private listeners = new Set<(e: CoreEvent) => void>();
 
   async commands(): Promise<CommandInfo[]> {
@@ -43,6 +45,12 @@ export class FakeCoreAdapter implements CorePort {
   onEvent(listener: (e: CoreEvent) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  private conversation(session: unknown): { sent: string[] } {
+    const c = this.conversations.get(String(session));
+    if (!c) throw new Error(`会話 ${String(session)} は始まっていません`);
+    return c;
   }
 
   private terminal(id: unknown): { task: string; panel: string; out: string } {
@@ -160,6 +168,28 @@ export class FakeCoreAdapter implements CorePort {
         this.branches.add(`${root}#${branch}`);
         return { base: { kind: 'head' }, setup: { copied: [], linked: [], ran: [], error: null } };
       }
+      case 'agent.start': {
+        abs(a.cwd);
+        const started = !this.conversations.has(String(a.session));
+        if (started) this.conversations.set(String(a.session), { sent: [] });
+        return { started };
+      }
+      case 'agent.send':
+        this.conversation(a.session).sent.push(String(a.text));
+        return null;
+      case 'agent.cancel':
+        this.conversation(a.session);
+        return null;
+      case 'agent.stop':
+        this.conversation(a.session);
+        this.conversations.delete(String(a.session));
+        return null;
+      case 'agent.pending':
+        return [];
+      case 'agent.answer':
+        throw new Error(`答えを待っている権限 ${String(a.id)} はありません`);
+      case 'agent.status':
+        return [...this.conversations.keys()].map((session) => ({ session, agentSession: null, running: false, exited: false }));
       case 'terminal.open': {
         abs(a.cwd);
         const found = [...this.terminals].find(([, t]) => t.task === a.task && t.panel === a.panel);

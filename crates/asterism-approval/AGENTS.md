@@ -9,7 +9,7 @@
 ## 持ってよい依存
 
 - workspace の crate: `asterism-kernel` だけ。ほかの責務の crate には依存しない
-- 外部: `serde`、`schemars`、`globset`。I/O は入れない
+- 外部: `serde_json`（権限の要求の `rawInput` からコマンドを取り出す `extract`）、`serde`、`schemars`、`globset`。I/O は入れない
 
 ## 触ってよい範囲
 

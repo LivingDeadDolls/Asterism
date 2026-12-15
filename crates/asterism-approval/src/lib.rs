@@ -3,6 +3,7 @@
 pub mod compound;
 pub mod decision;
 pub mod evaluate;
+pub mod extract;
 pub mod matcher;
 pub mod mode;
 pub mod request;

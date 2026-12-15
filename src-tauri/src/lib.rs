@@ -1,5 +1,6 @@
 //! 組み立て（composition root）。ロジックは crates/ 側に置く。
 
+mod approval_decider;
 mod commands;
 mod core_events;
 mod demo;
@@ -21,6 +22,7 @@ pub fn run() {
             let state = state::AppState::new(paths.clone());
             core_events::forward(app.handle().clone(), &state.core);
             terminal_status::start(state.core.terminals());
+            state.core.conversations().set_decider(approval_decider::decider(paths.clone()));
             state.keep_socket(socket::start(&paths.home, state.core.clone()));
             let w = watcher::start(app.handle().clone(), &state)?;
             state.keep_watcher(w);
@@ -58,9 +60,10 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("Asterism を起動できない")
         .run(|app, event| {
-            // 終わるときは、動いているシェルを全部止める（子のプロセスを残さない）
+            // 終わるときは、動いているシェルとエージェントを全部止める（子のプロセスを残さない）
             if let tauri::RunEvent::Exit = event {
                 app.state::<state::AppState>().core.terminals().close_all();
+                app.state::<state::AppState>().core.conversations().stop_all();
             }
         });
 }

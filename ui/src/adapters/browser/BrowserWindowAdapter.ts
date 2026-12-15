@@ -1,7 +1,7 @@
 import type { Task } from '../../domain/task';
 import type { WindowPort } from '../../ports/WindowPort';
 
-/** ブラウザ版: 別のタブ（`?task=<ID>`）で開く。開いているかは分からないので、前に出すことはしない。 */
+/** ブラウザ版: 別のタブ（`?task=<ID>`）で開く。開いているか・閉じたかは分からないので、前に出すことはしない。 */
 export class BrowserWindowAdapter implements WindowPort {
   currentTask(): string | null {
     return new URLSearchParams(location.search).get('task');
@@ -14,5 +14,9 @@ export class BrowserWindowAdapter implements WindowPort {
 
   async focusTask(): Promise<boolean> {
     return false;
+  }
+
+  onClosed(): () => void {
+    return () => {};
   }
 }

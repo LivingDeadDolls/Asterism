@@ -94,12 +94,6 @@ export class TaskStore {
     return { workspace: this.repoWorkspaces.at(-1)!, created: true };
   }
 
-  /** 1 始まりの番号でタスクを開く（`task.focus.N`）。 */
-  focusNth(n: number) {
-    const t = this.openTasks[n - 1];
-    if (t) this.activeId = t.id;
-  }
-
   /** 対応済みにしたタスクの ID（サイドバーの「対応済み」の中に移す）。 */
   // shortcut: 保存しない。SQLite の adapter ができたらタスクと一緒に保存する
   doneIds = $state<string[]>([]);

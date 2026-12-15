@@ -27,7 +27,7 @@
    * 右クリックで「新しいウィンドウで開く」。別ウィンドウで開いているタスクを押すと、そのウィンドウを前に出す。
    */
   let { task, drag }: { task: Task; drag?: TaskDrag } = $props();
-  const { tasks, sessions, ports, config } = useApp();
+  const { tasks, sessions, ports, config, windows } = useApp();
 
   const session = $derived(sessions.get(task.id));
   const active = $derived(tasks.activeId === task.id);
@@ -58,20 +58,9 @@
     else tasks.setDone(task.id, true);
   }
 
-  async function select() {
-    if (await ports.windows.focusTask(task.id)) return;
-    tasks.focus(task.id);
-  }
-
-  // VS Code の「新しいウィンドウに移動」のように、こちらでは開いたままにしない
-  async function openInWindow() {
-    await ports.windows.openTask(task);
-    if (tasks.activeId === task.id) tasks.activeId = null;
-  }
-
   let menuAt = $state<{ x: number; y: number } | null>(null);
   const menu: MenuItem[] = $derived([
-    { label: '新しいウィンドウで開く', icon: 'new-window', run: () => void openInWindow() },
+    { label: '新しいウィンドウで開く', icon: 'new-window', run: () => void windows.open(task) },
     'separator',
     done ? { label: '元に戻す', icon: 'undo', run: () => tasks.setDone(task.id, false) } : { label: '対応済みにする', icon: 'check', run: () => void toggleDone() },
   ]);
@@ -112,7 +101,7 @@
       ? 'border-line bg-raised text-fg'
       : 'border-transparent bg-raised/35 text-fg/80 hover:bg-raised/70 hover:text-fg'}"
 >
-  <button class="flex w-full flex-col gap-1 px-2.5 py-2 pr-7 text-left" title="{task.title}（{task.slug}）" onclick={() => void select()}>
+  <button class="flex w-full flex-col gap-1 px-2.5 py-2 pr-7 text-left" title="{task.title}（{task.slug}）" onclick={() => void windows.select(task.id)}>
     <span class="flex items-start gap-2">
       <!-- 点を 1 行目の文字の高さの真ん中にそろえる -->
       <span class="mt-[3px]"><StatusDot {status} /></span>
@@ -122,6 +111,9 @@
           style="transform: translateX(-{shift}px); transition-duration: {shift ? shift * 25 : 150}ms">{task.title}</span
         >
       </span>
+      {#if windows.isDetached(task.id)}
+        <span class="mt-[2px] text-muted" title="別ウィンドウで開いています" aria-label="別ウィンドウで開いています"><Icon name="new-window" size={12} /></span>
+      {/if}
     </span>
     {#if hasMeta}
       <span class="flex items-center gap-2 pl-[22px] font-mono text-[10px] leading-4 text-muted">

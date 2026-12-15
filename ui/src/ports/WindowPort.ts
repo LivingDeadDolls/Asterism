@@ -8,4 +8,6 @@ export interface WindowPort {
   openTask(task: Task): Promise<void>;
   /** そのタスクのウィンドウがあれば前に出して true を返す */
   focusTask(taskId: string): Promise<boolean>;
+  /** タスクのウィンドウが閉じたら呼ぶ。戻り値で購読をやめる */
+  onClosed(listener: (taskId: string) => void): () => void;
 }

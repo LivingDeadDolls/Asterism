@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import type { Task } from '../../domain/task';
 import type { WindowPort } from '../../ports/WindowPort';
 
@@ -21,5 +22,10 @@ export class TauriWindowAdapter implements WindowPort {
 
   focusTask(taskId: string): Promise<boolean> {
     return invoke('task_window_focus', { taskId });
+  }
+
+  onClosed(listener: (taskId: string) => void): () => void {
+    const off = listen<string>('task-window-closed', (e) => listener(e.payload));
+    return () => void off.then((f) => f());
   }
 }

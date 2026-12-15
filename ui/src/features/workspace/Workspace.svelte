@@ -45,6 +45,13 @@
     if (preset) applyPreset(api, preset, taskId);
   }
 
+  function hide() {
+    if (!api || !shownTask) return;
+    if (layoutConfig()?.remember_per_task ?? true) save(api, shownTask);
+    shownTask = null;
+    api.clear();
+  }
+
   onMount(() => {
     const dock = createDockview(host, {
       className: 'dockview-theme-asterism',
@@ -98,6 +105,8 @@
     const id = tasks.activeId;
     const ready = api && config.snapshot;
     if (id && ready && id !== shownTask) untrack(() => show(id));
+    // タスクを選んでいない（別ウィンドウに出した直後など）ときは、前のタスクの表示を残さない
+    if (!id && api && shownTask) untrack(() => hide());
   });
 
   // 「ターミナルで起動」で作ったタスク: そのタスクを開いたら、エージェントの CLI を動かすターミナルを足す

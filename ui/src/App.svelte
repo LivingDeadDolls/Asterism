@@ -8,6 +8,7 @@
   import { SessionStore } from './app/stores/sessions.svelte';
   import { TaskStore } from './app/stores/tasks.svelte';
   import { UiStore } from './app/stores/ui.svelte';
+  import { WindowStore } from './app/stores/windows.svelte';
   import { applyAppearance } from './app/theme';
   import { configContextOf } from './domain/task';
   import Shell from './features/shell/Shell.svelte';
@@ -19,7 +20,8 @@
   const sessions = new SessionStore(ports, () => config.snapshot?.config.timeline.max_events_in_memory ?? 500);
   const commands = new CommandRegistry();
   const ui = new UiStore();
-  provideApp({ ports, config, tasks, sessions, commands, ui });
+  const windows = new WindowStore(ports.windows, tasks);
+  provideApp({ ports, config, tasks, sessions, commands, ui, windows });
 
   // タスク専用の別ウィンドウなら、サイドバーを出さずにそのタスクだけを開く
   const windowTask = ports.windows.currentTask();
@@ -36,11 +38,16 @@
       ready = true;
     })();
     // 別ウィンドウはタスクを切り替えない
-    if (!windowTask) commands.registerPrefix('task.focus.', (n) => tasks.focusNth(Number(n)));
+    if (!windowTask)
+      commands.registerPrefix('task.focus.', (n) => {
+        const t = tasks.openTasks[Number(n) - 1];
+        if (t) void windows.select(t.id);
+      });
+    const unwatch = windows.watch();
     commands.register('settings.open', () => ui.openSettings());
     commands.register('approval.allow', () => tasks.activeId && sessions.resolveOldest(tasks.activeId, true));
     commands.register('approval.deny', () => tasks.activeId && sessions.resolveOldest(tasks.activeId, false));
-    return installKeybindings(
+    const uninstall = installKeybindings(
       () => config.snapshot?.config.keybindings.bindings ?? [],
       () => ({
         approvalPending: !!(tasks.activeId && sessions.get(tasks.activeId)?.pending),
@@ -48,6 +55,10 @@
       }),
       commands,
     );
+    return () => {
+      uninstall();
+      unwatch();
+    };
   });
 
   // 開いているタスクが変わったら、その文脈（リポジトリ・タスク階層）で設定を読み直す

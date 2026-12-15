@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { useApp } from '../../app/context';
   import type { ChangedFile } from '../../domain/diff';
   import type { PanelParams } from '../../domain/panel';
   import FileDiffView from './FileDiffView.svelte';
 
   let { taskId }: PanelParams = $props();
-  const { ports, tasks, config, ui } = useApp();
+  const { ports, tasks, config, ui, sessions } = useApp();
 
   let files = $state<ChangedFile[] | null>(null);
   let error = $state<string | null>(null);
@@ -26,6 +26,15 @@
     );
   });
   const opts = $derived(config.snapshot?.config.diff);
+
+  // エージェントのターンが終わったら読み直す（会話の後に Diff を開いたままでも、書き換えた分が出るように）
+  const finished = $derived(sessions.get(taskId)?.finished ?? null);
+  let lastFinished = untrack(() => finished);
+  $effect(() => {
+    const f = finished;
+    if (f === 'done' && lastFinished !== 'done') untrack(() => round++);
+    lastFinished = f;
+  });
 
   function load(file: ChangedFile) {
     const task = tasks.byId(taskId);

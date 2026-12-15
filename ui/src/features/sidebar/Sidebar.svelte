@@ -20,9 +20,6 @@
     <button class="{iconBtn} ml-auto" aria-label="設定" title="設定（⌘,）" onclick={() => commands.run('settings.open')}>
       <Icon name="gear" />
     </button>
-    <button class={iconBtn} aria-label="サイドバーを閉じる" title="サイドバーを閉じる" onclick={() => (ui.leftOpen = false)}>
-      <Icon name="sidebar-left" />
-    </button>
   </div>
   <div class="flex-1 overflow-y-auto px-2">
     {#each groups as [name, list] (name)}

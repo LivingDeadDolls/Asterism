@@ -7,6 +7,7 @@
   import ScmView from '../scm/ScmView.svelte';
   import SubagentsView from '../subagents/SubagentsView.svelte';
   import TaskInfoSection from '../taskinfo/TaskInfoSection.svelte';
+  import PanelToggles from './PanelToggles.svelte';
 
   const { ui, tasks } = useApp();
 
@@ -37,9 +38,7 @@
         </button>
       {/each}
     </div>
-    <button class="{btn} ml-auto text-muted" aria-label="右パネルを閉じる" title="右パネルを閉じる" onclick={() => (ui.rightOpen = false)}>
-      <Icon name="sidebar-right" />
-    </button>
+    <PanelToggles />
   </div>
   <div class="px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wide text-muted">{current.label}</div>
   <div role="tabpanel" class="min-h-0 flex-1 overflow-y-auto">

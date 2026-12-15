@@ -58,9 +58,11 @@
     };
   });
 
-  // 開いているタスクが変わったら、その文脈（リポジトリ・タスク階層）で設定を読み直す
+  // 開いているタスクが変わったら、その文脈（リポジトリ・タスク階層）で設定を読み直す。
+  // タスクのオブジェクトは core のイベントのたびに作り直されるので、文脈を文字列にして、変わったときだけ読み直す
+  const configContextKey = $derived(JSON.stringify(configContextOf(tasks.active)));
   $effect(() => {
-    const ctx = configContextOf(tasks.active);
+    const ctx = JSON.parse(configContextKey);
     untrack(() => void config.useContext(ctx)); // useContext は ctx を書き換えるので追跡しない
   });
 

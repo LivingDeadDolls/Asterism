@@ -287,6 +287,11 @@ P0 の境界（f814fe1 と cbfa994）の後に積んだもの。P1 だけを捨�
 ### まず知ってほしいこと
 
 - **（P1）実物の `~/.asterism` で起動すると、`~/.asterism/state.db` ができ、デモの 5 件が入る。** 以後、並び順と対応済みが残る。消したいときは、アプリを止めてから `state.db` を消せば、次の起動でデモの 5 件から始まる。
+- **画面の localStorage（プロジェクトの追加・隠したもの、レイアウト）の置き場所が、dev では変わった。** WKWebView は実行ファイル名（または bundle の identifier）ごとに `~/Library/WebKit/<名前>/` に保存する（読むだけで確かめた。中は見ていない）。
+  - `~/Library/WebKit/asterism-app/`: 今夜より前の dev（実行ファイル名 `asterism-app`）のもの。最後の更新は 12-15 の 14:50 で、今夜は書いていない。
+  - `~/Library/WebKit/asterism-ade/`: 1 段目で crate 名（実行ファイル名）を `asterism-ade` にしたので、今夜の `pnpm tauri dev` はここに書いた（22:32 にできた）。
+  - `~/Library/WebKit/dev.asterism.app/`: release の .app（bundle の identifier）が書いた（23:31 にできた）。
+  - そのため、**今夜より前に dev で足したプロジェクトや、保存したレイアウトは、今の dev では見えない**（`asterism-app` の下に残っていて、消えてはいない）。移したり消したりはしていない。
 - **実物の画面は、一晩中 1 度も操作して確かめられていない。** cua-driver を試したのは、最初のコミット（ba58512、22:32）より前・1 段目の後・2 段目の前（`caffeinate -u` で画面を起こしてから）・3 段目の後・P0 の締めの前（fa042e4、23:40 の前）の 5 回で、すべて `screen_locked`（画面がパスワードでロックされている）を返し、アクセシビリティの木も操作も取れなかった。2・4・5 段目の後には試していない。代わりに、同じフロントをブラウザ（vite + Playwright、fake / 偽の core の adapter）で操作し、実物のアプリの中の経路は CLI から確かめた（webview が起動時に core へタスクを載せ、CLI の `task.list` で返ってくる）。
 - **P0 はコミット f814fe1（とその次のログのコミット）まで。** それより後のコミットは `P1-` で始め、記録は「段ごとの記録」の「P1（途中）」に分けた。P1 だけを捨てたいときは、f814fe1 の次のログのコミット（「docs: P0 の境界」）まで戻せばよい。
 - 朝に最初に実物で見てほしい操作（ブラウザでは確かめたが、WKWebView の実物ではまだ）:
@@ -380,4 +385,4 @@ P0 の境界（f814fe1 と cbfa994）の後に積んだもの。P1 だけを捨�
 - `.git/info/exclude` に `.playwright-mcp/` を足した（Playwright の一時ファイルを git に入れないため）。
 - `src-tauri/binaries/`（サイドカー）は、確認のためにスクラッチパッドへよけたまま。次の `pnpm tauri build` で作り直される。
 - 止め残しのプロセス（`asterism-ade`、`tauri dev`、vite）はない（確認済み）。
-- 実物の `~/.asterism`: 作業の開始より前の時刻（19 時半）より後に変わったファイルが 1 つもないことを `find -newermt` で確かめた（23 時 40 分ごろ）。アプリも CLI も、すべて `ASTERISM_HOME` を一時ディレクトリに向けて動かした。
+- 実物の `~/.asterism`: 作業の開始より前の時刻（19 時半）より後に変わったファイルが 1 つもないことを `find -newermt` で確かめた。アプリも CLI も、すべて `ASTERISM_HOME` を一時ディレクトリに向けて動かした。ただし画面の localStorage は `ASTERISM_HOME` の外（`~/Library/WebKit/` の下）に書いた（上の「まず知ってほしいこと」）。

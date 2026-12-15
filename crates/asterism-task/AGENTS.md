@@ -15,4 +15,5 @@
 
 - この crate の中。コマンドを足したら `specs` と `run` の両方に足す（テストが、すべての説明が実行できることを確かめる）
 - 片付け（ワークツリーの削除）はこの crate の仕事ではない。`TaskMarkedDone` に `Cleanup` を載せるだけ
+- 画面の付帯情報（エージェント・起動の条件・Issue）は `meta`（JSON のオブジェクト）として、中身を見ずに保存して `task.list` で返す。中身の型を持たない（worktree・session の責務の crate ができたら、そちらに移す）
 - 画面は自分で作った slug（NFKC をかけたもの、`issue-N` など）を `task.add` の `slug` で渡し、重なりの解消だけをここで行う。引数の無いときの `slugify` は TS とほぼ同じだが NFKC をかけない（全角英数だけの名前は `task` になる。docs/overnight-log.md の K7）

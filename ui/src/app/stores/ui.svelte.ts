@@ -12,7 +12,7 @@ export interface PendingTerminal {
 /** 画面の開閉状態や並び順（保存はしない）。 */
 export class UiStore {
   leftOpen = $state(true);
-  readonly defaultLeftWidth = 224;
+  readonly defaultLeftWidth = 260;
   /** サイドバーの幅（px）。境目のドラッグで変える */
   leftWidth = $state(this.defaultLeftWidth);
   rightOpen = $state(true);

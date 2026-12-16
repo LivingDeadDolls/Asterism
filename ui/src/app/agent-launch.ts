@@ -16,6 +16,8 @@ export async function launchAgent(app: Pick<AppContext, 'ports' | 'tasks' | 'ui'
   const profile = cfg.agents.profiles[r.agent];
   const launch: TaskLaunch = { branch: '', worktreeName: '', location: '', model: r.model ?? null, effort: r.effort ?? null, permission: 'normal', prompt: r.prompt, issue: null, mode: 'terminal', deferred: !!task.launch?.deferred };
   const command = profile?.terminal_command || r.agent;
+  // コマンドが空だと、最初の指示そのものをシェルが実行してしまう
+  if (!command.trim()) throw new Error('起動するエージェントのコマンドが空です（agents.profiles か、定期実行の agent を確かめてください）');
   // 調査中（リポジトリ本体）は、読み取りだけで起動できるエージェント（Claude Code・Codex）に限る
   if (task.launch?.deferred && !canStartReadOnly(command)) {
     throw new Error(`調査中のタスクでは、${r.agent} をターミナルで起動できません（ファイルの書き換えを止められないため）`);

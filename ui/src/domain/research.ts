@@ -10,14 +10,16 @@ export const RESEARCH_NOTE =
  * 調査のあいだの承認ルール（タスクの階層に書き、ワークツリーを作ったら消す）: ファイルの編集・削除・移動を止め、
  * シェルのコマンドは全許可でも毎回人に聞く（コマンドからファイルを書き換えられるので、編集の禁止だけでは止められない）
  */
+// agent は「**」（どのエージェントにも一致する点は「*」と同じ）。利用者が足した同じ内容のルール（agent は「*」）と見分け、
+// ワークツリーを作ったときに調査のものだけを外すため
 export const READ_ONLY_RULES: ApprovalRule[] = [
-  ...(['edit', 'delete', 'move'] as const).map((kind): ApprovalRule => ({ agent: '*', kind, action: 'deny' })),
-  { agent: '*', kind: 'execute', action: 'ask' },
+  ...(['edit', 'delete', 'move'] as const).map((kind): ApprovalRule => ({ agent: '**', kind, action: 'deny' })),
+  { agent: '**', kind: 'execute', action: 'ask' },
 ];
 
 /** 調査のために足したルールか（ワークツリーを作ったら、これだけを外す。利用者が足したルールは残す） */
 export const isReadOnlyRule = (r: ApprovalRule) =>
-  READ_ONLY_RULES.some((x) => x.kind === r.kind && x.action === r.action && (r.agent ?? '*') === '*' && !r.command && !r.paths?.length && !r.locked);
+  READ_ONLY_RULES.some((x) => x.kind === r.kind && x.action === r.action && r.agent === x.agent && !r.command && !r.paths?.length && !r.locked);
 
 /**
  * エージェントに渡す最初の指示。Issue の URL と本文・利用者の指示・調査の指示をつなぐ

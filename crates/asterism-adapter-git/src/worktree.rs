@@ -109,6 +109,9 @@ impl Git for GitCli {
                 .and_then(|()| self.ensure_ignored(path, &made));
             // 無視させられた・確かめられたと言えないときは、置いたばかりの写しとリンクを全部取り除く（「全部コミット」に入らないように）
             if let Err(e) = ignored {
+                // 足した無視の区画も外す（取り除いた名前を、本体やほかのワークツリーで隠し続けないように）
+                let tag = path.to_string_lossy();
+                let _ = self.edit_exclude(path, |old| exclude::without_block(old, &tag));
                 let left: Vec<&str> = made
                     .iter()
                     .filter(|r| {
@@ -148,6 +151,10 @@ impl GitCli {
 
     /// リポジトリの `info/exclude`（コミットしない、手元だけの無視の一覧。本体と全ワークツリーで 1 つ）の、このワークツリーの区画に書く。
     fn exclude(&self, worktree: &Path, rels: &[&String]) -> Result<(), String> {
+        // 改行を含む名前は 1 行に書けない（書くと別の名前の無視の行になる）ので、書かずに断る
+        if let Some(bad) = rels.iter().find(|r| r.contains(['\n', '\r'])) {
+            return Err(format!("{bad:?} は名前に改行を含むので、無視の一覧に書けません"));
+        }
         let lines: Vec<String> = rels.iter().map(|r| exclude::literal_line(r)).collect();
         let tag = worktree.to_string_lossy().into_owned();
         self.edit_exclude(worktree, |old| exclude::with_block(old, &tag, &lines))

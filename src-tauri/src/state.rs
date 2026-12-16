@@ -10,7 +10,7 @@ pub struct AppState {
     pub seen: Arc<SeenContents>,
     /// 状態の持ち主。画面（Tauri コマンド）と CLI（ソケット）の両方がここにつなぐ
     pub core: Arc<Core>,
-    watcher: Mutex<Option<RecommendedWatcher>>,
+    watcher: Mutex<Option<Arc<Mutex<RecommendedWatcher>>>>,
     /// CLI の口。持っている間だけ開いている（落とすとソケットのファイルを消す）
     socket: Mutex<Option<Server>>,
 }
@@ -27,7 +27,7 @@ impl AppState {
     }
 
     /// 監視はハンドルを持っている間だけ続くので、アプリが生きている間ここで持つ。
-    pub fn keep_watcher(&self, watcher: RecommendedWatcher) {
+    pub fn keep_watcher(&self, watcher: Arc<Mutex<RecommendedWatcher>>) {
         *self.watcher.lock().expect("lock") = Some(watcher);
     }
 

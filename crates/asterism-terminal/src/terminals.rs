@@ -387,10 +387,24 @@ impl Terminals {
                 exit.notify(&Output::Exit);
             }),
         )?;
-        if let Some(cmd) = run.filter(|c| !c.trim().is_empty()) {
-            proc.write(format!("{cmd}\r").as_bytes())?;
+        let cmd = run.filter(|c| !c.trim().is_empty()).map(|c| format!("{c}\r"));
+        let input = proc.input();
+        // 書く口が無ければ、今までどおり一覧のロックの中で書く
+        if let (Some(cmd), None) = (&cmd, &input) {
+            proc.write(cmd.as_bytes())?;
         }
         sessions.insert(id.clone(), Session { task: task.into(), panel: panel.into(), proc, shared });
+        drop(sessions);
+        // 起動のコマンドは一覧のロックを放してから書く（読まないプログラムに長いコマンドを渡して詰まっても、ほかのターミナルを止めない）。
+        // 書けなければ、起動したものを止めて一覧から外す
+        if let (Some(cmd), Some(input)) = (cmd, input)
+            && let Err(e) = input(cmd.as_bytes())
+        {
+            if let Some(mut s) = self.sessions().remove(&id) {
+                s.proc.hangup();
+            }
+            return Err(e);
+        }
         // 残した出力を消すのは、再開のコマンドを書けて一覧に入れてから（途中で失敗したら、次に開き直したときにまた戻せるように）
         if restored.is_some() {
             self.forget(task, panel);

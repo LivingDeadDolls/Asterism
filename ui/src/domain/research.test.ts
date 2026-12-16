@@ -36,3 +36,9 @@ test('isReadOnlyRule は調査のために足したルールだけを見分け�
   assert.equal(isReadOnlyRule({ agent: '*', kind: 'execute', action: 'deny', command: 'rm *' }), false);
   assert.equal(isReadOnlyRule({ agent: 'claude', kind: 'edit', action: 'deny' }), false);
 });
+
+test('調査のルールだけを見分ける（利用者が足した同じ内容のルールは残す）', () => {
+  assert.ok(READ_ONLY_RULES.every(isReadOnlyRule));
+  assert.equal(isReadOnlyRule({ agent: '*', kind: 'execute', action: 'ask' }), false);
+  assert.equal(isReadOnlyRule({ agent: '*', kind: 'edit', action: 'deny' }), false);
+});

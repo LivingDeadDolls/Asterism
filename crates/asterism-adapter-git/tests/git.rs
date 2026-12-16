@@ -195,6 +195,8 @@ fn a_copy_that_gitignore_unignores_is_removed_and_a_later_failure_still_ignores_
     let r = git().setup(&root, &wt, &setup);
     assert!(r.error.as_deref().is_some_and(|e| e.contains(".env.local")), "{r:?}");
     assert!(!wt.join(".env.local").exists() && r.ran.is_empty(), "取り除いて、コマンドは流さない");
+    let exclude = fs::read_to_string(root.join(".git/info/exclude")).unwrap_or_default();
+    assert!(!exclude.contains(".env.local"), "足した無視の区画も外す: {exclude}");
 
     // コピーの後でリンクが失敗しても、コピーしたものは無視させる
     let wt2 = t.path().join("wt2");

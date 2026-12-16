@@ -1,5 +1,5 @@
 import { commandName } from '../domain/agent-command-line';
-import { chatTranscript, handoffPrompt, isReadOnlyRule } from '../domain/research';
+import { chatTranscript, handoffPrompt, isReadOnlyRule, READ_ONLY_RULES } from '../domain/research';
 import { configContextOf, type Task, type TaskLaunch } from '../domain/task';
 import { LAUNCHED_PANEL_PREFIX } from '../domain/terminal-saved';
 import { baseOf } from '../domain/worktree-status';
@@ -56,10 +56,15 @@ export async function createWorktreeLater(app: App, task: Task, where: Pick<Task
   // 調査のために足したルールだけを外す（調査中に利用者が足したルールは残す）。
   // 外せなければ調査中に戻す（調査中の印が無いと、やり直しの口が閉じ、編集を止めるルールだけが残るため）
   try {
-    const snap = await ports.config.snapshot(ctx);
-    const kept = snap.rules.filter((r) => r.layer === 'task' && !isReadOnlyRule(r.rule)).map((r) => r.rule);
-    // 読んだときの版を添える（その間にほかの窓・CLI がルールを書いていたら、古い一覧で消さずに断られる）
-    await ports.config.set('task', ctx, ['approval', 'rules'], kept.length ? kept : null, snap.versions?.task);
+    // 1 つずつ番号で消す（配列ごと書き戻すと、読めずに無視されている利用者のルールの原文まで消えるため）。
+    // 後ろから消し、毎回読み直した版を添える（その間にほかの窓・CLI がルールを書いていたら、断られる）
+    // 回数に上限を付ける（消したはずのルールが残り続けるときに回り続けないように）
+    for (let i = 0; i <= READ_ONLY_RULES.length * 2; i++) {
+      const snap = await ports.config.snapshot(ctx);
+      const last = snap.rules.filter((r) => r.layer === 'task' && isReadOnlyRule(r.rule)).at(-1);
+      if (!last) break;
+      await ports.config.set('task', ctx, ['approval', 'rules', String(last.index)], null, snap.versions?.task);
+    }
   } catch (e) {
     await tasks.setLaunch(task.id, before).catch(() => {});
     throw new Error(`調査のためのルールを外せなかったので、調査中に戻しました（もう一度作ってください）: ${e instanceof Error ? e.message : String(e)}`);

@@ -59,6 +59,7 @@ export function scheduleProblem(s: Schedule, projects: string[], ids: string[]):
   if (!s.interval_minutes && !/^\d{2}:\d{2}$/.test(s.time ?? '')) return 'time（HH:MM）か interval_minutes がありません';
   if (!projects.includes(s.project)) return `プロジェクト「${s.project}」がありません（フォルダの名前: ${projects.join('・') || 'なし'}）`;
   if (!s.prompt.trim()) return 'prompt（指示）が空です';
+  if (!s.agent.trim()) return 'agent（エージェント）が空です';
   return null;
 }
 

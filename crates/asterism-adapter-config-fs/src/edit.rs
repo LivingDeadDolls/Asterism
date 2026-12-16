@@ -48,8 +48,8 @@ fn set_value_locked(
         Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
         Err(e) => return Err(e),
     };
-    let by_index = key.last().is_some_and(|k| k.parse::<usize>().is_ok());
-    if by_index && expected.is_some_and(|v| v != version_of(&text)) {
+    // 版を添えた書き込みは、番号での書き込みでも配列ごとの書き戻しでも照らす（読んだ後のほかの変更を消さない）
+    if expected.is_some_and(|v| v != version_of(&text)) {
         return Err(io::Error::other(
             "設定ファイルが、画面に出している内容から変わっています。読み直してから、もう一度してください",
         ));
@@ -241,5 +241,8 @@ mod tests {
         // 読み直した版なら書ける
         let now = version_of(&fs::read_to_string(&file).unwrap());
         set_value(&file, &key("approval.rules.0"), None, Some(&now)).unwrap();
+        // 配列ごとの書き戻しも、版を添えたら照らす
+        let all = serde_json::json!([rule("z")]);
+        assert!(set_value(&file, &key("approval.rules"), Some(&all), Some(&seen)).is_err());
     }
 }

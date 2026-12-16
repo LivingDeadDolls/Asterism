@@ -44,6 +44,12 @@ export function agentLaunchLine(command: string, mode: ApprovalModeName): string
   return agentCommandLine(command, bare, mode);
 }
 
+/** Claude Code なら、セッションを分岐して続きから始めるコマンド（--resume --fork-session）。ほかのエージェントは null */
+export function forkCommand(command: string, sessionId: string): string | null {
+  const name = command.trim().split(/\s+/)[0]?.split('/').pop();
+  return name === 'claude' ? `${command} --resume ${shellQuote(sessionId)} --fork-session` : null;
+}
+
 /**
  * エージェントのセッションの続きから（fork なら分岐した別のセッションとして）起動するコマンド行。フックと通知の引数も足す。
  * Codex でセッション ID が分からないときは、このフォルダの最後のセッション（`codex resume --last`。作業フォルダで絞られる）。

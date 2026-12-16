@@ -1,4 +1,4 @@
-import { agentCommandLine } from '../domain/agent-command-line';
+import { agentCommandLine, forkCommand } from '../domain/agent-command-line';
 import { configContextOf, type TaskLaunch } from '../domain/task';
 import type { LaunchRequest } from '../domain/terminal-saved';
 import type { AppContext } from './context';
@@ -14,7 +14,8 @@ export async function launchAgent(app: Pick<AppContext, 'ports' | 'tasks' | 'ui'
   const cfg = (await app.ports.config.snapshot(configContextOf(task))).config;
   const profile = cfg.agents.profiles[r.agent];
   const launch: TaskLaunch = { branch: '', worktreeName: '', location: '', model: r.model ?? null, effort: r.effort ?? null, permission: 'normal', prompt: r.prompt, issue: null, mode: 'terminal' };
-  const line = agentCommandLine(profile?.terminal_command || r.agent, launch, cfg.approval.mode ?? 'supervised');
+  const command = profile?.terminal_command || r.agent;
+  const line = agentCommandLine((r.forkFrom && forkCommand(command, r.forkFrom)) || command, launch, cfg.approval.mode ?? 'supervised');
   const shell = cfg.terminal.profiles[cfg.terminal.default_profile];
   const sink = { data: () => {}, status: () => {}, exit: () => {} };
   const s = await app.ports.terminal.open(

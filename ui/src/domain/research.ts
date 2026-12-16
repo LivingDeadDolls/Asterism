@@ -28,8 +28,10 @@ export function chatTranscript(events: SessionEvent[]): string {
 export const HANDOFF_MAX = 40_000;
 
 /** ワークツリーを作ったあと、新しく起動するエージェントへの最初の指示（調査の会話を引き継ぐ） */
-export function handoffPrompt(o: { transcript: string | null; branch: string; path: string }): string {
+export function handoffPrompt(o: { transcript: string | null; branch: string; path: string; resumed?: boolean }): string {
   const head = `ここまでリポジトリ本体で調査しました。ここからはワークツリー ${o.path}（ブランチ ${o.branch}）で、調査の結果に沿って実装してください。`;
+  // セッションを続きから始めたとき（Claude Code）は、会話はもうエージェントが持っている
+  if (o.resumed) return `${head}ファイルの編集もできます。`;
   if (!o.transcript?.trim()) return `${head}\n（調査の会話は見つかりませんでした。必要なら利用者に聞いてください）`;
   const t = o.transcript.length > HANDOFF_MAX ? o.transcript.slice(-HANDOFF_MAX) : o.transcript;
   return `${head}\n\n## これまでの調査の会話\n${t}`;

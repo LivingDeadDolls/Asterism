@@ -26,6 +26,8 @@ export interface LaunchRequest {
   /** モデルとエフォート（省略するとエージェントの既定） */
   model?: string | null;
   effort?: Effort | null;
+  /** Claude Code のセッション ID。そのセッションを分岐して続きから始める（ほかのエージェントでは使わない） */
+  forkFrom?: string;
 }
 
 /** CLI から起動したエージェントのタブ（panel の ID の頭） */

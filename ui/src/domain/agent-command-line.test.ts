@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { agentCommandLine, agentLaunchLine, resumeLine } from './agent-command-line.ts';
+import { agentCommandLine, agentLaunchLine, forkCommand, resumeLine } from './agent-command-line.ts';
 import type { TaskLaunch } from './task.ts';
 
 const launch = (over: Partial<TaskLaunch> = {}): TaskLaunch => ({
@@ -36,6 +36,13 @@ test('調査（ワークツリーをあとで作る）は、ファイルを書�
   const codex = agentCommandLine('codex', launch({ deferred: true, permission: 'full' }), 'supervised');
   assert.match(codex, /--sandbox read-only/);
   assert.doesNotMatch(codex, /dangerously/);
+});
+
+test('forkCommand は Claude Code だけ、セッションを分岐して続きから始める', () => {
+  assert.equal(forkCommand('claude', 'abc'), "claude --resume 'abc' --fork-session");
+  assert.equal(forkCommand('codex', 'abc'), null);
+  // フック・権限のモード・最初の指示は、そのあとに付く
+  assert.match(agentCommandLine(forkCommand('claude', 'abc')!, launch({ prompt: 'go' }), 'supervised'), /^claude --resume 'abc' --fork-session --settings .* --permission-mode manual 'go'$/);
 });
 
 test('ほかのコマンド: 最初の指示だけ', () => {

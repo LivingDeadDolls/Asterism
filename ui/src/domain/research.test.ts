@@ -25,4 +25,5 @@ test('handoffPrompt は場所とブランチを伝え、長い会話は終わり
   assert.match(p, /ワークツリー \/w（ブランチ b）/);
   assert.ok(p.endsWith('END') && !p.includes('x'.repeat(HANDOFF_MAX + 1)));
   assert.match(handoffPrompt({ transcript: null, branch: 'b', path: '/w' }), /見つかりませんでした/);
+  assert.doesNotMatch(handoffPrompt({ transcript: null, branch: 'b', path: '/w', resumed: true }), /見つかりませんでした|## これまで/, '続きから始めたときは会話を渡さない');
 });

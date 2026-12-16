@@ -39,6 +39,9 @@ impl std::fmt::Display for ServeError {
     }
 }
 
+/// 次の要求を待つ時間の上限
+const IDLE: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+
 /// ソケットを開き、接続ごとにスレッドを立てて要求を処理する。
 /// すでにファイルがあるときは、つながれば別の起動とみなして開かない。つながらなければ古いものとして消す。
 pub fn serve(path: &Path, handler: RequestHandler) -> Result<Server, ServeError> {
@@ -67,6 +70,9 @@ pub fn serve(path: &Path, handler: RequestHandler) -> Result<Server, ServeError>
 
 /// 1 つの接続で、閉じられるまで 1 行ずつ答える。読めない行にも誤りを返し、接続は切らない。
 fn serve_connection(stream: UnixStream, handler: &(dyn Fn(Request) -> Response + Send + Sync)) -> io::Result<()> {
+    // 次の要求を待つのは IDLE まで（何も送らない接続がスレッドを持ち続けないように）。
+    // 要求の処理中（terminal.wait・agent.wait の長い待ち）は読んでいないので、この上限は掛からない
+    stream.set_read_timeout(Some(IDLE))?;
     let mut reader = BufReader::new(stream.try_clone()?);
     let mut writer = stream;
     while let Some(line) = read_line(&mut reader)? {

@@ -96,7 +96,7 @@ impl Git for GitCli {
 impl GitCli {
     /// リポジトリの `info/exclude`（コミットしない、手元だけの無視の一覧。本体と全ワークツリーで 1 つ）の、このワークツリーの区画に書く。
     fn exclude(&self, worktree: &Path, rels: &[&String]) -> Result<(), String> {
-        let lines: Vec<String> = rels.iter().map(|r| format!("/{}", r.trim_start_matches("./"))).collect();
+        let lines: Vec<String> = rels.iter().map(|r| exclude::literal_line(r)).collect();
         let tag = worktree.to_string_lossy().into_owned();
         self.edit_exclude(worktree, |old| exclude::with_block(old, &tag, &lines))
     }

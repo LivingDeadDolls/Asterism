@@ -251,9 +251,19 @@ impl Terminals {
     fn saved_of(s: &Session, hibernated: bool) -> Saved {
         let tail: Vec<u8> = s.shared.tail.lock().unwrap_or_else(|e| e.into_inner()).iter().copied().collect();
         let foreground = if s.shared.exited.load(Ordering::SeqCst) { None } else { s.proc.foreground() };
-        let agent = s.shared.agent_session.lock().unwrap_or_else(|e| e.into_inner()).clone().or_else(|| {
-            foreground.filter(|f| RESUMABLE_AGENTS.contains(&f.as_str())).map(|agent| AgentSession { agent, id: None })
-        });
+        let agent = s
+            .shared
+            .agent_session
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+            .or_else(|| {
+                foreground
+                    .filter(|f| RESUMABLE_AGENTS.contains(&f.as_str()))
+                    .map(|agent| AgentSession { agent, id: None })
+            })
+            // 戻したが「再開」を押さずにまた閉じたときも、前のセッションを残す（押すか × で消すまで）
+            .or_else(|| s.shared.resumable.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|r| r.agent.clone()));
         Saved { text: decode_tail(&tail), agent, hibernated }
     }
 
@@ -457,6 +467,8 @@ impl Terminals {
             let turn = shared.turns.load(Ordering::SeqCst);
             let state = shared.agent();
             let outcome = match &state {
+                // シェルごと終わったら、エージェントの状態が作業中のまま残っていても終わり
+                _ if shared.exited.load(Ordering::SeqCst) => Some(AgentOutcome::Ended),
                 Some(AgentState::Waiting { message }) => Some(AgentOutcome::Waiting { message: message.clone() }),
                 Some(AgentState::Idle) if turn > after_turn => Some(AgentOutcome::Done),
                 None if seen || shared.exited.load(Ordering::SeqCst) || shared.agent_ended.load(Ordering::SeqCst) => {

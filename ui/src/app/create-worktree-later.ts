@@ -23,28 +23,33 @@ export async function createWorktreeLater(app: App, task: Task, where: Pick<Task
   // 会話は先に取る（ワークツリーに移すと、タスクの作業フォルダが変わるため）
   const research = await researchOf(app, task);
   const launch: TaskLaunch = { ...before, ...where, deferred: false };
-  // ワークツリーを持つ形のタスク。調査中の印（launch.deferred）は最後に外す（途中で失敗しても、もう一度押してやり直せるように）
+  // ワークツリーを持つ形のタスク
   const moved: Task = { ...task, launch };
   const cfg = (await ports.config.snapshot({ repoRoot: task.repo.root, repoName: task.repo.name })).config.worktree;
-  // やり直しのとき: 前に作ったワークツリーが残っていれば作り直さない
-  let base: string | null = null;
-  let path = worktreePath(launch.location, launch.worktreeName);
-  if (!(await ports.worktrees.status(moved)).worktreeExists) {
+  // やり直しのとき: このタスクに結び付けたワークツリーが前の試みで残っていれば、それを使う
+  // （その場所にあるだけのワークツリーは使わない。別のタスクのものかもしれないので、作ろうとして断られる）
+  const record = (await ports.core.run('worktree.get', { task: task.id })) as { path: string } | null;
+  let path = record?.path ?? worktreePath(launch.location, launch.worktreeName);
+  if (!record) {
     const made = await ports.worktrees.create(task.repo, launch, { base: cfg.base_ref, setup: cfg.setup });
     if (made.setup.error) console.error(`ワークツリーの準備が失敗しました（${made.path}）: ${made.setup.error}`, made.setup.ran);
-    base = baseOf(made.base);
     path = made.path;
+    await ports.worktrees.attach(moved, baseOf(made.base));
   }
-  await ports.worktrees.attach(moved, base);
-  // 調査のために足したルールだけを外す（調査中に利用者が足したルールは残す）
+  // 調査中の印を外してから、調査のために足したルールを外す（逆だと、外す途中で失敗したときに、調査中なのに編集を止めるルールだけが無くなる）
+  await tasks.setLaunch(task.id, launch);
   const ctx = configContextOf(moved);
+  // 調査のために足したルールだけを外す（調査中に利用者が足したルールは残す）
   const kept = (await ports.config.snapshot(ctx)).rules.filter((r) => r.layer === 'task' && !isReadOnlyRule(r.rule)).map((r) => r.rule);
   await ports.config.set('task', ctx, ['approval', 'rules'], kept.length ? kept : null);
-  await tasks.setLaunch(task.id, launch);
   const forkFrom = research.claudeSession;
   const prompt = handoffPrompt({ transcript: forkFrom ? null : research.transcript, resumed: !!forkFrom, branch: launch.branch, path });
-  // 調査と同じモデル・エフォートで起動する
-  await launchAgent(app, { task: task.id, panel: `${LAUNCHED_PANEL_PREFIX}${Date.now()}-w`, agent: task.agent, prompt, model: launch.model, effort: launch.effort, forkFrom });
+  // 調査と同じモデル・エフォートで起動する。起動に失敗しても、ワークツリーへの移行は済んでいる（タブの ⌄ から起動できる）
+  try {
+    await launchAgent(app, { task: task.id, panel: `${LAUNCHED_PANEL_PREFIX}${Date.now()}-w`, agent: task.agent, prompt, model: launch.model, effort: launch.effort, forkFrom });
+  } catch (e) {
+    throw new Error(`ワークツリーは作りましたが、エージェントを起動できませんでした（タブの ⌄ から起動してください）: ${e instanceof Error ? e.message : String(e)}`);
+  }
 }
 
 /**

@@ -7,6 +7,7 @@ mod approval_decider;
 mod claude_settings;
 mod commands;
 mod core_events;
+mod home_lock;
 mod hooks_observer;
 mod notify_observer;
 mod socket;
@@ -21,6 +22,14 @@ use tauri::Manager;
 
 pub fn run() {
     let paths = ConfigPaths::from_env().expect("HOME か ASTERISM_HOME が必要");
+    // 同じホームのアプリは 1 つだけ（DB を 2 つのアプリで持たない）。終わるまでロックを持つ
+    let _home = match home_lock::acquire(&paths.home) {
+        Ok(lock) => lock,
+        Err(m) => {
+            eprintln!("asterism: {m}。こちらは起動しません");
+            std::process::exit(1);
+        }
+    };
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())

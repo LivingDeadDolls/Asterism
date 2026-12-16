@@ -456,3 +456,33 @@ fn agent_wait_counts_turns_so_a_send_does_not_look_done_and_reports_waiting_and_
     t.report(&id, &Report::End, None).unwrap();
     assert_eq!(t.wait_agent(&id, 2, ms(200)).unwrap().outcome, AgentOutcome::Ended);
 }
+
+#[test]
+fn a_shell_that_ends_while_the_agent_works_is_reported_as_ended_not_timeout() {
+    let pty = Arc::new(FakePty::default());
+    let t = Terminals::new(pty.clone());
+    let (id, _) = t.open("web/a", "p", &spec(), None).unwrap();
+    t.report(&id, &crate::agent::Report::Prompt, None).unwrap();
+    pty.outputs.lock().unwrap()[0].1();
+    let w = t.wait_agent(&id, 0, std::time::Duration::from_secs(5)).unwrap();
+    assert_eq!(w.outcome, crate::terminals::AgentOutcome::Ended);
+}
+
+#[test]
+fn closing_again_without_resuming_keeps_the_restored_session() {
+    let pty = Arc::new(FakePty::default());
+    let t = Terminals::new(pty.clone());
+    let store = Arc::new(MemoryStore::default());
+    t.set_store(store.clone());
+    let session = crate::saved::AgentSession { agent: "claude".into(), id: Some("s1".into()) };
+    crate::saved::SavedStore::save(
+        &*store,
+        "web/a",
+        "p",
+        &crate::saved::Saved { text: "x".into(), agent: Some(session.clone()), hibernated: true },
+    );
+    t.open("web/a", "p", &spec(), None).unwrap();
+    // 「再開」を押さずに、もう一度アプリを閉じる
+    t.close_all();
+    assert_eq!(t.saved("web/a", "p").and_then(|s| s.agent), Some(session), "次に開いたときも再開できる");
+}

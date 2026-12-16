@@ -1,6 +1,6 @@
 import type { DockviewApi, DockviewGroupPanel } from 'dockview-core';
 import type { AppContext } from '../../app/context';
-import { agentLaunchLine } from '../../domain/agent-command-line';
+import { agentLaunchLine, canStartReadOnly } from '../../domain/agent-command-line';
 import { objectArgs } from '../../domain/command';
 import type { Launcher } from '../../domain/config/types.gen';
 import { openAnotherPanel, openPanel } from './layout-ops';
@@ -29,6 +29,11 @@ export function registerLauncherCommands(app: AppContext, dock: DockviewApi, lau
           const cfg = config.snapshot?.config;
           if (l.kind === 'diff') return openPanel(dock, 'diff', taskId, group);
           const deferred = !!tasks.byId(taskId)?.launch?.deferred;
+          // 調査中（リポジトリ本体）は、読み取りだけで起動できないエージェントを起動しない
+          if (deferred && l.kind === 'command' && !canStartReadOnly(l.command!)) {
+            ui.notice = `調査中のタスクでは ${l.label} を起動できません（ファイルの書き換えを止められないため）`;
+            return;
+          }
           const command = l.kind === 'command' ? agentLaunchLine(l.command!, cfg?.approval.mode ?? 'supervised', deferred) : undefined;
           openAnotherPanel(dock, 'terminal', taskId, {
             group,

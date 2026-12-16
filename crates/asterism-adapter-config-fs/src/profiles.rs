@@ -57,6 +57,20 @@ pub fn read_choice(paths: &ConfigPaths) -> ProfileChoice {
     fs::read_to_string(paths.profile_choice()).ok().and_then(|t| toml::from_str(&t).ok()).unwrap_or_default()
 }
 
+/// 書き換えるために読む。無いときだけ空から始め、読めない・壊れているときはエラーにする（今の結び付けを消さないように）
+fn read_choice_for_update(paths: &ConfigPaths) -> io::Result<ProfileChoice> {
+    match fs::read_to_string(paths.profile_choice()) {
+        Ok(t) => toml::from_str(&t).map_err(|e| {
+            io::Error::other(format!(
+                "{} を読めません（直してから、もう一度してください）: {e}",
+                paths.profile_choice().display()
+            ))
+        }),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(ProfileChoice::default()),
+        Err(e) => Err(e),
+    }
+}
+
 pub fn write_choice(paths: &ConfigPaths, choice: &ProfileChoice) -> io::Result<()> {
     let text = toml::to_string(choice).map_err(io::Error::other)?;
     atomic_write(&paths.profile_choice(), &format!("# 設定プロファイルの選択（Asterism が書きます）\n{text}"))
@@ -95,7 +109,7 @@ pub fn use_profile(paths: &ConfigPaths, name: &str) -> io::Result<()> {
         )));
     }
     with_lock(&paths.profile_choice(), || {
-        let mut choice = read_choice(paths);
+        let mut choice = read_choice_for_update(paths)?;
         choice.active = (name != DEFAULT_PROFILE).then(|| name.to_string());
         write_choice(paths, &choice)
     })
@@ -104,7 +118,7 @@ pub fn use_profile(paths: &ConfigPaths, name: &str) -> io::Result<()> {
 /// リポジトリにプロファイルを結び付ける（None で外す）。
 pub fn bind_repo(paths: &ConfigPaths, repo_root: &str, name: Option<&str>) -> io::Result<()> {
     with_lock(&paths.profile_choice(), || {
-        let mut choice = read_choice(paths);
+        let mut choice = read_choice_for_update(paths)?;
         match name {
             Some(n) if list_profiles(paths).iter().any(|x| x == n) => {
                 choice.repos.insert(repo_root.to_string(), n.to_string());
@@ -171,5 +185,17 @@ mod tests {
         fs::create_dir_all(paths.profiles_dir()).unwrap();
         fs::write(profile_file(&paths, "bad"), [0xff, 0xfe]).unwrap();
         assert!(super::export_profile(&paths, "bad").is_err(), "読めない中身を空として渡さない");
+    }
+
+    #[test]
+    fn a_broken_choice_file_is_not_rewritten_from_scratch() {
+        let t = tempfile::tempdir().unwrap();
+        let paths = ConfigPaths::new(t.path());
+        fs::create_dir_all(paths.profiles_dir()).unwrap();
+        fs::write(profile_file(&paths, "work"), "").unwrap();
+        fs::write(paths.profile_choice(), "repos = { broken").unwrap();
+        assert!(use_profile(&paths, "work").is_err());
+        assert!(bind_repo(&paths, "/r", Some("work")).is_err());
+        assert_eq!(fs::read_to_string(paths.profile_choice()).unwrap(), "repos = { broken", "壊れたファイルを消さない");
     }
 }

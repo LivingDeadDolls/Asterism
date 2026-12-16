@@ -153,9 +153,16 @@
     // 選んだ権限を、このタスクの設定（タスク階層）の承認モードにする: 「全許可」は full_access、
     // 「通常（確認あり）」なのに上の階層から全許可を引き継いでいるときは supervised に戻す（調査のあいだは、タスク作成が書いた編集の禁止のほうが先に効く）
     const ctx = configContextOf(task);
-    const inherited = (await ports.config.snapshot(ctx)).config.approval.mode ?? 'supervised';
-    const chosen = chosenPermission === 'full' ? 'full_access' : inherited === 'full_access' ? 'supervised' : inherited;
-    if (chosen !== inherited) await ports.config.set('task', ctx, ['approval', 'mode'], chosen);
+    let chosen: Awaited<ReturnType<typeof ports.config.snapshot>>['config']['approval']['mode'];
+    try {
+      const inherited = (await ports.config.snapshot(ctx)).config.approval.mode ?? 'supervised';
+      chosen = chosenPermission === 'full' ? 'full_access' : inherited === 'full_access' ? 'supervised' : inherited;
+      if (chosen !== inherited) await ports.config.set('task', ctx, ['approval', 'mode'], chosen);
+    } catch (e) {
+      // 選んだ権限にできないまま起動しない（上の階層の全許可で動いてしまうため）
+      launchError = `タスクは作りましたが、権限を設定できなかったので起動していません（タスクの設定で承認モードを直してから起動してください）: ${e instanceof Error ? e.message : String(e)}`;
+      return;
+    }
     if (mode === 'chat') sessions.start(task);
     else ui.pendingTerminal = { taskId: task.id, command: agentCommandLine(chosenProfile?.terminal_command || chosenAgent, l, chosen) };
     dialog.close();

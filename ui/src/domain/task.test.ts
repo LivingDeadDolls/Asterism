@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readTaskMeta } from './task.ts';
+import { readTaskMeta, terminalCommandLine, type TaskLaunch } from './task.ts';
 
 const launch = {
   branch: 'asterism/a',
@@ -21,4 +21,9 @@ test('付帯情報: そろった launch は使い、欠けた launch や形の�
   assert.deepEqual(readTaskMeta({ agent: 1, issues: 'x' }), { agent: undefined, launch: undefined, issues: undefined });
   assert.deepEqual(readTaskMeta(null), {});
   assert.deepEqual(readTaskMeta([1]), {});
+});
+
+test('ターミナルで起動するコマンド行: 最初の指示はシェルで展開されない 1 語にする', () => {
+  const l: TaskLaunch = { branch: '', worktreeName: '', location: '', model: 'opus', effort: '', permission: 'normal', prompt: " it's $(rm -rf ~) `id` ", issue: null, mode: 'terminal' };
+  assert.equal(terminalCommandLine('claude', l), "claude --model 'opus' 'it'\\''s $(rm -rf ~) `id`'");
 });

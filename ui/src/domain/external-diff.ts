@@ -1,7 +1,5 @@
 import type { ChangedFile } from './diff.ts';
-
-/** シェルの 1 語として渡すための引用（`'` で囲み、中の `'` は `'\''` にする）。 */
-export const shellQuote = (s: string) => `'${s.replaceAll("'", "'\\''")}'`;
+import { shellQuote } from './shell-quote.ts';
 
 /**
  * 設定 `diff.external_tool`（例: `difft {left} {right}`）から、ターミナルで流すコマンドを作る。

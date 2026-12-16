@@ -89,6 +89,10 @@ fn set_element(table: &mut Table, array_key: &str, at: &str, value: Option<&serd
         Some(_) => return Err(io::Error::other("配列の要素はテーブルで指定してください")),
         None => None,
     };
+    // 空の配列（`rules = []`。CLI で空にしたときなど）は、消してから [[配列]] で作り直す（キーの飾りも付け直す）
+    if table.get(array_key).and_then(Item::as_array).is_some_and(|a| a.is_empty()) {
+        table.remove(array_key);
+    }
     let array = table
         .entry(array_key)
         .or_insert_with(|| Item::ArrayOfTables(ArrayOfTables::new()))
@@ -175,6 +179,11 @@ mod tests {
 
         let out = set_value(&file, &key("approval.rules.0"), None, None).unwrap();
         assert!(!out.contains("rm -rf*") && out.contains("action = \"maybe\""), "{out}");
+
+        // CLI で空にした配列（rules = []）にも、画面から足せる
+        std::fs::write(&file, "[approval]\nrules = []\n").unwrap();
+        let out = set_value(&file, &key("approval.rules.+"), Some(&added), None).unwrap();
+        assert!(out.contains("[[approval.rules]]") && out.contains("kind = \"edit\""), "{out}");
     }
 
     #[test]

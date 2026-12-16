@@ -45,7 +45,7 @@ pub struct NativePty;
 struct Proc {
     pid: Option<u32>,
     master: Box<dyn MasterPty + Send>,
-    writer: Box<dyn Write + Send>,
+    writer: Arc<Mutex<Box<dyn Write + Send>>>,
     /// 前面のグループとその名前（グループが変わったときだけ ps を呼ぶ）
     front: std::cell::RefCell<Option<(libc::pid_t, String)>>,
     /// シェルを回収した（pid はもう別のプロセスに使い回されうるので、シグナルを送らない）
@@ -171,8 +171,19 @@ impl Pty for NativePty {
                 break;
             }
         });
-        Ok(Box::new(Proc { pid, master: pair.master, writer, front: Default::default(), reaped }))
+        Ok(Box::new(Proc {
+            pid,
+            master: pair.master,
+            writer: Arc::new(Mutex::new(writer)),
+            front: Default::default(),
+            reaped,
+        }))
     }
+}
+
+fn write_to(writer: &Mutex<Box<dyn Write + Send>>, data: &[u8]) -> Result<(), String> {
+    let mut w = writer.lock().unwrap_or_else(|e| e.into_inner());
+    w.write_all(data).and_then(|()| w.flush()).map_err(|e| e.to_string())
 }
 
 impl PtyProcess for Proc {
@@ -181,7 +192,12 @@ impl PtyProcess for Proc {
     }
 
     fn write(&mut self, data: &[u8]) -> Result<(), String> {
-        self.writer.write_all(data).and_then(|()| self.writer.flush()).map_err(|e| e.to_string())
+        write_to(&self.writer, data)
+    }
+
+    fn input(&self) -> Option<asterism_terminal::pty::InputFn> {
+        let writer = self.writer.clone();
+        Some(Arc::new(move |data: &[u8]| write_to(&writer, data)))
     }
 
     fn resize(&mut self, cols: u16, rows: u16) -> Result<(), String> {

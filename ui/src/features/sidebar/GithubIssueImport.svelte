@@ -31,15 +31,17 @@
     busy = true;
     error = null;
     pending = null;
+    const asked = ref.trim();
     try {
-      const issue = await ports.issues.get(repo, ref.trim(), issueRepo);
-      if (!alive) return;
+      const issue = await ports.issues.get(repo, asked, issueRepo);
+      // 閉じた・読み込みの間に入力を変えたなら、前の入力の答えは使わない
+      if (!alive || ref.trim() !== asked) return;
       const closed = issue.state === 'closed';
       const existing = taskFromIssue(tasks.list, repo.name, issue);
       if (closed || existing) pending = { issue, closed, existing };
       else onImport(issue);
     } catch (e) {
-      if (alive) error = e instanceof Error ? e.message : String(e);
+      if (alive && ref.trim() === asked) error = e instanceof Error ? e.message : String(e);
     } finally {
       busy = false;
     }

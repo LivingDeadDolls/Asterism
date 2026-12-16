@@ -541,3 +541,47 @@ fn closing_again_without_resuming_keeps_the_restored_session() {
     t.close_all();
     assert_eq!(t.saved("web/a", "p").and_then(|s| s.agent), Some(session), "次に開いたときも再開できる");
 }
+
+#[test]
+fn a_stuck_write_does_not_block_other_terminals() {
+    // 書き込みが 2 秒詰まるターミナル
+    struct Slow;
+    impl PtyProcess for Slow {
+        fn pid(&self) -> Option<u32> {
+            None
+        }
+        fn write(&mut self, _: &[u8]) -> Result<(), String> {
+            Ok(())
+        }
+        fn input(&self) -> Option<crate::pty::InputFn> {
+            Some(Arc::new(|_: &[u8]| {
+                std::thread::sleep(std::time::Duration::from_secs(2));
+                Ok(())
+            }))
+        }
+        fn resize(&mut self, _: u16, _: u16) -> Result<(), String> {
+            Ok(())
+        }
+        fn foreground(&self) -> Option<String> {
+            None
+        }
+        fn hangup(&mut self) {}
+    }
+    struct SlowPty;
+    impl Pty for SlowPty {
+        fn spawn(&self, _: &SpawnSpec, _: OutputFn, _: ExitFn) -> Result<Box<dyn PtyProcess>, String> {
+            Ok(Box::new(Slow))
+        }
+    }
+    let t = Arc::new(Terminals::new(Arc::new(SlowPty)));
+    let (a, _) = t.open("web/a", "p", &spec(), None).unwrap();
+    let (b, _) = t.open("web/b", "p", &spec(), None).unwrap();
+    let (t2, a2) = (t.clone(), a.clone());
+    let stuck = std::thread::spawn(move || t2.write(&a2, b"x"));
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    let start = std::time::Instant::now();
+    t.resize(&b, 80, 24).unwrap();
+    t.close(&b).unwrap();
+    assert!(start.elapsed() < std::time::Duration::from_secs(1), "ほかのターミナルの操作が書き込みを待っている");
+    stuck.join().unwrap().unwrap();
+}

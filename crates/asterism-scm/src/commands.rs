@@ -43,6 +43,9 @@ struct DiffArgs {
     /// 空白だけの違いを無視する（設定 `diff.ignore_whitespace`）
     #[serde(default)]
     ignore_whitespace: bool,
+    /// 名前を変えたファイルの前の名前（`scm.changes` の oldPath）
+    #[serde(default)]
+    old_file: Option<String>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -137,7 +140,8 @@ pub fn run(git: &dyn ScmGit, id: &str, args: Value) -> Result<Value, CommandErro
             let dir = absolute(&a.path)?;
             let file = relative(&a.file)?;
             let from = from(git, &dir, a.base.as_deref())?;
-            let opts = DiffOptions { context: a.context, ignore_whitespace: a.ignore_whitespace };
+            let old_file = a.old_file.as_deref().map(relative).transpose()?.map(String::from);
+            let opts = DiffOptions { context: a.context, ignore_whitespace: a.ignore_whitespace, old_file };
             let text = git.file_diff(&dir, &from, file, a.untracked, &opts).map_err(failed)?;
             let mut out = json!(parse::unified(file, &text));
             // 比べた先のコミット（外部の diff ツールで、ベースの側を `git show <from>:<file>` で出すため）。空のツリーなら null
@@ -323,10 +327,10 @@ mod tests {
             untracked: bool,
             o: &DiffOptions,
         ) -> Result<String, String> {
-            self.calls
-                .lock()
-                .unwrap()
-                .push(format!("diff {from} {file} {untracked} {:?} {}", o.context, o.ignore_whitespace));
+            self.calls.lock().unwrap().push(format!(
+                "diff {from} {file} {untracked} {:?} {} {:?}",
+                o.context, o.ignore_whitespace, o.old_file
+            ));
             Ok("@@ -1 +1 @@\n-a\n+b\n".into())
         }
         fn grep(&self, _: &Path, query: &str) -> Result<Vec<u8>, String> {
@@ -402,13 +406,13 @@ mod tests {
         let g = FakeGit::default();
         let out = run(&g, "scm.diff", json!({ "path": "/w", "file": "src/a.ts", "untracked": true })).unwrap();
         assert_eq!(out["hunks"][0]["lines"][1], json!({ "type": "add", "text": "b" }));
-        assert_eq!(calls(&g), [format!("diff {EMPTY_TREE} src/a.ts true None false")]);
+        assert_eq!(calls(&g), [format!("diff {EMPTY_TREE} src/a.ts true None false None")]);
         assert_eq!(out["from"], Value::Null, "空のツリーと比べたときは null");
         let head = FakeGit { bases: vec![("HEAD", "h1")], ..Default::default() };
         let out = run(&head, "scm.diff", json!({ "path": "/w", "file": "a", "context": 1, "ignoreWhitespace": true }))
             .unwrap();
         assert_eq!(out["from"], "h1");
-        assert_eq!(calls(&head), ["diff h1 a false Some(1) true"], "設定の行数と空白の無視を git に渡す");
+        assert_eq!(calls(&head), ["diff h1 a false Some(1) true None"], "設定の行数と空白の無視を git に渡す");
         for bad in ["../x", "/etc/passwd", "-p", "a/../../b", ""] {
             let err = run(&g, "scm.diff", json!({ "path": "/w", "file": bad })).unwrap_err();
             assert_eq!(err.code, ErrorCode::InvalidArgs, "{bad}");

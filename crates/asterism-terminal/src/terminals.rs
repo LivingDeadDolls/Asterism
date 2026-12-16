@@ -491,14 +491,20 @@ impl Terminals {
     }
 
     pub fn write(&self, id: &str, data: &[u8]) -> Result<(), String> {
-        let mut sessions = self.sessions();
-        let s = sessions.get_mut(id).ok_or_else(|| unknown(id))?;
-        s.proc.write(data)?;
-        // 入力待ちのエージェントに打ち始めたら、使っていない時間を数え直す（書きかけの指示ごと休止しないように）
-        if let Some(since) = s.shared.idle_since.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
-            *since = Instant::now();
-        }
-        Ok(())
+        let input = {
+            let mut sessions = self.sessions();
+            let s = sessions.get_mut(id).ok_or_else(|| unknown(id))?;
+            // 入力待ちのエージェントに打ち始めたら、使っていない時間を数え直す（書きかけの指示ごと休止しないように）
+            if let Some(since) = s.shared.idle_since.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+                *since = Instant::now();
+            }
+            match s.proc.input() {
+                Some(input) => input,
+                None => return s.proc.write(data),
+            }
+        };
+        // 一覧のロックを放してから書く（書き込みが詰まっても、ほかのターミナルの操作と閉じる操作を止めない）
+        input(data)
     }
 
     pub fn resize(&self, id: &str, cols: u16, rows: u16) -> Result<(), String> {

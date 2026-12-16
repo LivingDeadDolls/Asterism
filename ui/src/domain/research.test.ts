@@ -8,6 +8,8 @@ test('launchPrompt は Issue・利用者の指示・調査の指示を、ある�
   assert.equal(launchPrompt({ issue: null, prompt: ' ', deferred: false }), '');
   assert.equal(launchPrompt({ issue, prompt: '急いで', deferred: false }), 'https://github.com/o/r/issues/1\n\n本文\n\n急いで');
   assert.equal(launchPrompt({ issue: null, prompt: '', deferred: true }), RESEARCH_NOTE);
+  assert.equal(launchPrompt({ issue: null, prompt: '', deferred: true, title: 'ログインが遅い' }), `ログインが遅い\n\n${RESEARCH_NOTE}`, '調査でタスク名だけなら、それを調べる対象にする');
+  assert.equal(launchPrompt({ issue: null, prompt: '', deferred: false, title: 'ログインが遅い' }), '', '調査でなければタスク名は起動する側が使う');
 });
 
 test('chatTranscript は人とエージェントの発言だけを並べる', () => {

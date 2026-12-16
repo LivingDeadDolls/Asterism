@@ -17,8 +17,11 @@ export const isReadOnlyRule = (r: ApprovalRule) =>
  * エージェントに渡す最初の指示。Issue の URL と本文・利用者の指示・調査の指示をつなぐ
  * （Issue と調査の指示は画面の欄には入れず、起動するときに裏で渡す）
  */
-export function launchPrompt(o: { issue: ImportedIssue | null; prompt: string; deferred: boolean }): string {
-  return [o.issue ? issuePrompt(o.issue) : '', o.prompt.trim(), o.deferred ? RESEARCH_NOTE : ''].filter(Boolean).join('\n\n');
+export function launchPrompt(o: { issue: ImportedIssue | null; prompt: string; deferred: boolean; title?: string }): string {
+  // 調査だけを渡すと何を調べるかが伝わらないので、Issue も指示も無ければタスク名を添える
+  // （調査でなければ空のまま返し、起動する側がタスク名を最初の発言にする）
+  const subject = o.deferred && !o.issue && !o.prompt.trim() ? (o.title?.trim() ?? '') : '';
+  return [o.issue ? issuePrompt(o.issue) : '', o.prompt.trim(), subject, o.deferred ? RESEARCH_NOTE : ''].filter(Boolean).join('\n\n');
 }
 
 /** チャットの会話から、人とエージェントの発言の文字を取り出す（引き継ぎに使う） */

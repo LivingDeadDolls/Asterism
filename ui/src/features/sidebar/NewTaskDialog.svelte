@@ -136,7 +136,7 @@
       model,
       effort,
       permission: chosenPermission,
-      prompt: launchPrompt({ issue, prompt, deferred }),
+      prompt: launchPrompt({ issue, prompt, deferred, title }),
       issue: issue?.number ?? null,
       mode,
       ...(deferred ? { deferred: true } : {}),

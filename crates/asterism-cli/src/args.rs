@@ -143,7 +143,8 @@ fn parse_config(rest: &[String]) -> Result<Cli, UsageError> {
         let mut value =
             |name: &str| it.next().cloned().ok_or_else(|| UsageError(format!("{name} の後に値を書いてください")));
         match a.as_str() {
-            "--repo" => scope.repo = Some(PathBuf::from(value("--repo")?)),
+            // 画面と同じ絶対パスにそろえる（`.` のまま覚えると、別のリポジトリでも同じ結び付けが効く）
+            "--repo" => scope.repo = Some(absolute_repo(&value("--repo")?)?),
             "--task" => scope.task = Some(value("--task")?),
             "--agent" => scope.agent = Some(value("--agent")?),
             "--profile" => scope.profile = Some(value("--profile")?),
@@ -196,6 +197,13 @@ fn parse_config(rest: &[String]) -> Result<Cli, UsageError> {
     }
 }
 
+/// `--repo` のパスを絶対パスにする（今のフォルダから。`.` と末尾の `/` は落とす。リンクはたどらない）
+fn absolute_repo(path: &str) -> Result<PathBuf, UsageError> {
+    std::path::absolute(path)
+        .map(|p| p.components().collect())
+        .map_err(|e| UsageError(format!("--repo のパスを決められません（{path}）: {e}")))
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -222,6 +230,12 @@ mod tests {
         assert_eq!(p("hook claude Stop").unwrap(), Cli::Hook { agent: "claude".into(), event: "Stop".into() });
         assert!(p("hook claude").is_err());
         assert!(p("run task.add oops").is_err());
+    }
+
+    #[test]
+    fn a_relative_repo_becomes_absolute() {
+        let Cli::ConfigGet { scope, .. } = p("config get x --repo ./sub/").unwrap() else { panic!() };
+        assert_eq!(scope.repo.unwrap(), std::env::current_dir().unwrap().join("sub"));
     }
 
     #[test]

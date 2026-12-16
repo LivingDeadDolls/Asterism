@@ -76,7 +76,10 @@ impl ScmGit for GitCli {
             args.extend(["--no-index", "--", "/dev/null", file]);
             self.run_bytes(&dir, &args, &[0, 1])?
         } else {
-            args.extend(["-M", from, "--", file]);
+            args.extend(["-M", from, "--"]);
+            // 名前を変えたものは前の名前も渡す（-M で名前の変更として比べる）
+            args.extend(opts.old_file.as_deref());
+            args.push(file);
             self.run_bytes(&dir, &args, &[0])?
         };
         Ok(String::from_utf8_lossy(&out).into_owned())

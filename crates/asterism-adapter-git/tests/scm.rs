@@ -96,6 +96,13 @@ fn changes_against_the_base_include_commits_edits_renames_deletes_and_untracked_
     assert!(lines.contains(&("del".into(), "two".into())) && lines.contains(&("add".into(), "TWO".into())));
     assert!(lines.contains(&("ctx".into(), "three ".into())), "行末の空白を残す: {lines:?}");
 
+    // 名前を変えたファイルは前の名前も渡すと、中身が同じなら差が出ない（新しい名前だけだと全行が足したことになる）
+    let renamed =
+        scm("scm.diff", json!({ "path": path, "base": "main", "file": "new name.txt", "oldFile": "old name.txt" }));
+    assert_eq!(renamed["hunks"].as_array().map_or(0, Vec::len), 0, "{renamed}");
+    let only_new = scm("scm.diff", json!({ "path": path, "base": "main", "file": "new name.txt" }));
+    assert_eq!(only_new["hunks"][0]["lines"][0], json!({ "type": "add", "text": "rename me" }), "比べ方の確かめ");
+
     let new = scm("scm.diff", json!({ "path": path, "file": "日本語 ファイル.md", "untracked": true }));
     assert_eq!(new["hunks"][0]["lines"][0], json!({ "type": "add", "text": "# 見出し" }));
     let bin = scm("scm.diff", json!({ "path": path, "file": "img.bin", "untracked": true }));

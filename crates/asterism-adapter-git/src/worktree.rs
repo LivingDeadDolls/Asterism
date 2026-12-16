@@ -53,7 +53,8 @@ impl Git for GitCli {
             self.check_top(p).is_ok()
                 && root_common.is_some()
                 && common(p) == root_common
-                && self.run(p, &["symbolic-ref", "-q", "--short", "HEAD"]).map_or(true, |b| b.is_empty() || b == branch)
+                // --short は同じ名前のタグがあると heads/<名前> を返すので、完全な名前で比べる
+                && self.run(p, &["symbolic-ref", "-q", "HEAD"]).map_or(true, |b| b.is_empty() || b == head)
         });
         let uncommitted = match worktree {
             Some(p) => self.run(p, &["status", "--porcelain"])?.lines().filter(|l| !l.is_empty()).count(),

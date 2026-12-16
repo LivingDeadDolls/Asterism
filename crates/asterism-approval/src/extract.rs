@@ -19,7 +19,7 @@ pub fn command_of(raw_input: Option<&serde_json::Value>) -> Option<String> {
 }
 
 /// 要求のパス（ACP の `locations`。絶対パスで届く）を、作業フォルダ（ワークツリー）からの相対パスにする（ルールの glob は相対で書くため）。
-/// 作業フォルダの外のパスと、`..` を含むパスは絶対パスのまま残す（相対の glob に一致しないので、allow は効かない）。
+/// 作業フォルダの外のパスと、`..` を含むパスは絶対パスのまま残す（相対の glob に一致しないので、allow は効かない）。作業フォルダ自身は `.`。
 pub fn relative_paths(paths: &[String], base: &Path) -> Vec<String> {
     paths
         .iter()
@@ -27,7 +27,9 @@ pub fn relative_paths(paths: &[String], base: &Path) -> Vec<String> {
             let path = Path::new(p);
             let has_parent = path.components().any(|c| c == Component::ParentDir);
             match path.strip_prefix(base) {
-                Ok(rel) if !has_parent && !rel.as_os_str().is_empty() => rel.to_string_lossy().into_owned(),
+                // 作業フォルダ自身は "."（外の絶対パスと取り違えて、paths を省いた allow まで外さないように）
+                Ok(rel) if !has_parent && rel.as_os_str().is_empty() => ".".into(),
+                Ok(rel) if !has_parent => rel.to_string_lossy().into_owned(),
                 _ => p.clone(),
             }
         })
@@ -64,7 +66,7 @@ mod tests {
             .map(String::from);
         assert_eq!(
             relative_paths(&paths, base),
-            ["src/a.ts", "/w/web/other/b.ts", "/w/web/fix/../other/c.ts", "/w/web/fix", "rel/d.ts"]
+            ["src/a.ts", "/w/web/other/b.ts", "/w/web/fix/../other/c.ts", ".", "rel/d.ts"]
         );
     }
 }

@@ -33,7 +33,10 @@ export const commandName = (command: string) => command.trim().split(/\s+/)[0]?.
  * 1 つのコマンドとして読めるものに限る（`claude && x` のような複合コマンドでは、読み取りの引数が後ろのコマンドに付いてしまう）
  */
 export const canStartReadOnly = (command: string) =>
-  ['claude', 'codex'].includes(commandName(command)) && !/[;&|<>`$()\n]/.test(command);
+  ['claude', 'codex'].includes(commandName(command)) &&
+  !/[;&|<>`$()\n]/.test(command) &&
+  // オプションの終わり（--）があると、後ろに付ける読み取りの引数がオプションとして読まれない
+  !command.trim().split(/\s+/).includes('--');
 
 export function agentCommandLine(command: string, launch: TaskLaunch, mode: ApprovalModeName): string {
   const name = commandName(command);

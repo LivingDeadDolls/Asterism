@@ -12,7 +12,8 @@ export async function launchAgent(app: Pick<AppContext, 'ports' | 'tasks' | 'ui'
   // 作ったばかりのタスクは、一覧の取り直しが追い越されてまだ載っていないことがあるので、呼ぶ側が持っていればそれを使う
   const task = known ?? app.tasks.byId(r.task);
   if (!task) throw new Error(`タスク ${r.task} が見つからないので、エージェントを起動できません`);
-  const cfg = (await app.ports.config.snapshot(configContextOf(task))).config;
+  // 起動するエージェント（タスクのエージェントと違うことがある）の上書き（agents.profiles.<名前>.overrides）で読む
+  const cfg = (await app.ports.config.snapshot({ ...configContextOf(task), agent: r.agent })).config;
   const profile = cfg.agents.profiles[r.agent];
   const launch: TaskLaunch = { branch: '', worktreeName: '', location: '', model: r.model ?? null, effort: r.effort ?? null, permission: 'normal', prompt: r.prompt, issue: null, mode: 'terminal', deferred: !!task.launch?.deferred };
   const command = terminalCommandOf(profile, r.agent);

@@ -99,6 +99,9 @@ fn a_place_reused_by_another_task_is_not_this_tasks_worktree() {
         "前のタスクからは、無いものとして見える"
     );
     assert!(git().status(&root, Some(&wt), "asterism/b").unwrap().worktree_exists);
+    // 同じ名前のタグがあっても、このタスクのワークツリーと分かる
+    sh(&root, &["tag", "asterism/b"]);
+    assert!(git().status(&root, Some(&wt), "asterism/b").unwrap().worktree_exists);
     // 別のリポジトリが、同じ場所に同じブランチ名で置いたものも、このリポジトリのものとはみなさない
     git().remove_worktree(&root, &wt, false).unwrap();
     let other = t.path().join("other");

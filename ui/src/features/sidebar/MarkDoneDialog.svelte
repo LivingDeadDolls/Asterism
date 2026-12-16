@@ -50,7 +50,9 @@
       if (worktree && status.worktreeExists) await teardownWorktree(ports, task);
       if (worktree && status.worktreeExists) await ports.terminal.closeTask(task);
       if (worktree && status.worktreeExists) await ports.conversations?.stop(task.id);
-      if (worktree && status.worktreeExists) await ports.worktrees.removeWorktree(task, true);
+      // 消してよいと知らせたのは、開いた時点のコミットしていない変更だけ。無かったなら force にしない
+      // （確かめている間や後片付けのコマンドで新しく書かれた変更を、知らせずに消さないように。あれば git が断る）
+      if (worktree && status.worktreeExists) await ports.worktrees.removeWorktree(task, status.uncommitted > 0);
       if (deleteBranch) await ports.worktrees.deleteBranch(task, true, block);
       await tasks.setDone(task.id, true, choice === 'all' ? 'worktreeAndBranch' : choice);
       dialog.close();

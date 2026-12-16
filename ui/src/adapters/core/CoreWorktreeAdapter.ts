@@ -50,7 +50,12 @@ export class CoreWorktreeAdapter implements WorktreePort {
     // ブランチとワークツリーをあとで作るタスクは、作るまでリポジトリ本体で調査する
     if (!l) return (task.kind === 'repo' || task.launch?.deferred) && task.repo.root ? { path: task.repo.root, base: null } : null;
     const record = (await this.core.run('worktree.get', { task: task.id })) as { path: string; base?: string } | null;
-    return record ? { path: record.path, base: record.base ?? null } : { path: (await this.where(task.repo, l)).path, base: null };
+    if (record) return { path: record.path, base: record.base ?? null };
+    // 記録が無い（結び付ける前の古いタスク・同じ場所を別のタスクが使い直して外れた）: 別のタスクが持っている場所は使わない
+    const where = await this.where(task.repo, l);
+    const status = (await this.core.run('worktree.status', where)) as WorktreeStatus & { taken?: boolean };
+    if (status.taken) throw new Error(`タスク ${task.title} のワークツリーの場所（${where.path}）は、別のタスクが使っています`);
+    return { path: where.path, base: null };
   }
 
   async attach(task: Task, base: string | null = null): Promise<void> {

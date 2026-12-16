@@ -19,6 +19,9 @@ pub struct WorktreeStatus {
     /// 同じ場所を別のタスクが使い直したかを、記録と照らして見分けるのに使う
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub head: Option<String>,
+    /// 同じ場所を別のタスクが結び付けている（このタスクのワークツリーではない。core が記録から決める）
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub taken: bool,
 }
 
 /// ワークツリーを作った直後の準備（設定 `worktree.setup` と同じ形）。

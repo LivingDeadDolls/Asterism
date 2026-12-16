@@ -159,7 +159,11 @@ pub fn run(git: &dyn ScmGit, id: &str, args: Value) -> Result<Value, CommandErro
                 None => (0, 0),
             };
             let commits = git.log(&dir, (from != EMPTY_TREE).then_some(from.as_str())).map_err(failed)?;
+            // 直前のコミットを直せるか: ベースがあれば、このブランチで足したコミットがあるとき（分岐元のコミットは直させない）。
+            // ベースが無い（リポジトリ本体）なら、HEAD があるとき（HEAD..HEAD の一覧は空なので、一覧では決めない）
+            let amendable = if base.is_some() { !commits.is_empty() } else { from != EMPTY_TREE };
             Ok(json!({
+                "amendable": amendable,
                 "branch": git.branch(&dir).map_err(failed)?,
                 "base": base,
                 "ahead": ahead,

@@ -79,5 +79,7 @@ test('読み取りだけで起動できるのは claude・codex の 1 つのコ�
   assert.equal(canStartReadOnly('claude "--"'), false, '引用符で囲んでも同じ');
   assert.equal(canStartReadOnly("codex '--'"), false);
   assert.equal(canStartReadOnly('codex # 作業用'), false, 'コメントで後ろの引数が消える');
+  assert.equal(canStartReadOnly('codex\n'), false, '末尾の改行で、読み取りの引数の前に実行される');
+  assert.equal(canStartReadOnly(' claude '), true, '前後のスペースはよい');
   assert.equal(canStartReadOnly('claude --model opus-4'), true, '単純な引数は使える');
 });

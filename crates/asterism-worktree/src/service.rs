@@ -97,6 +97,7 @@ impl Worktrees {
                     status = WorktreeStatus {
                         branch_exists: status.branch_exists,
                         unpushed: status.unpushed,
+                        taken: true,
                         ..Default::default()
                     };
                 }
@@ -248,6 +249,7 @@ mod tests {
             .unwrap();
         let s = w.run("worktree.status", json!({ "repoRoot": "/r", "path": "/w/a", "branch": "asterism/a" })).unwrap();
         assert_eq!(s["worktreeExists"], false, "前のタスクからは無いものとして見える");
+        assert_eq!(s["taken"], true, "別のタスクが持っていると分かる");
         let s = w.run("worktree.status", json!({ "repoRoot": "/r", "path": "/w/a", "branch": "asterism/b" })).unwrap();
         assert_eq!(s["worktreeExists"], true);
         let remove = json!({ "repoRoot": "/r", "path": "/w/a", "branch": "asterism/a", "force": true });

@@ -28,15 +28,21 @@ pub fn start(app: AppHandle, state: &AppState) -> notify::Result<Arc<Mutex<Recom
     let profiles = std::fs::read_dir(state.paths.profiles_dir())
         .map(|d| d.flatten().map(|e| e.path()).collect::<Vec<_>>())
         .unwrap_or_default();
+    // リンク先のファイルそのものも覚える（拡張子が無くても知らせる）
+    let targets: Arc<Mutex<BTreeSet<PathBuf>>> = Arc::default();
     for file in std::iter::once(state.paths.global()).chain(profiles) {
-        if let Some(dir) = link_target_dir(&file).filter(|d| !dirs.iter().any(|(w, _)| w == d)) {
-            dirs.push((dir, RecursiveMode::NonRecursive));
+        if let Some(target) = link_target(&file) {
+            if let Some(dir) = target.parent().map(PathBuf::from).filter(|d| !dirs.iter().any(|(w, _)| w == d)) {
+                dirs.push((dir, RecursiveMode::NonRecursive));
+            }
+            targets.lock().unwrap_or_else(|e| e.into_inner()).insert(target);
         }
     }
-    let watcher = Arc::new(Mutex::new(watch_config(&dirs, state.seen.clone(), move |path| {
+    let watcher = Arc::new(Mutex::new(watch_config(&dirs, targets.clone(), state.seen.clone(), move |path| {
         let _ = app.emit(CONFIG_CHANGED, path.display().to_string());
     })?));
-    let repos = Arc::new(Repos { watcher: watcher.clone(), core: state.core.clone(), watched: Mutex::default() });
+    let repos =
+        Arc::new(Repos { watcher: watcher.clone(), core: state.core.clone(), watched: Mutex::default(), targets });
     repos.sync();
     state.core.subscribe(Arc::new(move |e| {
         if matches!(e, Event::ProjectsChanged) {
@@ -51,6 +57,8 @@ struct Repos {
     watcher: Arc<Mutex<RecommendedWatcher>>,
     core: Arc<Core>,
     watched: Mutex<BTreeSet<PathBuf>>,
+    /// 拡張子にかかわらず見るファイル（リンク先）。watch_config と共有する
+    targets: Arc<Mutex<BTreeSet<PathBuf>>>,
 }
 
 impl Repos {
@@ -64,12 +72,11 @@ impl Repos {
             .filter_map(|p| p.get("root").and_then(Value::as_str).map(PathBuf::from))
             .filter(|p| p.is_dir())
             .collect();
-        // プロジェクトのフォルダと、その .asterism.toml がリンクならリンク先のフォルダ
-        let roots: BTreeSet<PathBuf> = projects
-            .iter()
-            .cloned()
-            .chain(projects.iter().filter_map(|p| link_target_dir(&p.join(".asterism.toml"))))
-            .collect();
+        // プロジェクトのフォルダと、その .asterism.toml がリンクならリンク先のフォルダ（リンク先のファイルも覚える）
+        let linked: Vec<PathBuf> = projects.iter().filter_map(|p| link_target(&p.join(".asterism.toml"))).collect();
+        self.targets.lock().unwrap_or_else(|e| e.into_inner()).extend(linked.iter().cloned());
+        let roots: BTreeSet<PathBuf> =
+            projects.iter().cloned().chain(linked.iter().filter_map(|t| t.parent().map(PathBuf::from))).collect();
         let mut watched = self.watched.lock().unwrap_or_else(|e| e.into_inner());
         let mut watcher = self.watcher.lock().unwrap_or_else(|e| e.into_inner());
         for gone in watched.difference(&roots).cloned().collect::<Vec<_>>() {
@@ -87,11 +94,11 @@ impl Repos {
     }
 }
 
-/// 設定ファイルがリンクなら、リンク先のファイルのあるフォルダ（リンクでなければ・先が無ければ None）
-fn link_target_dir(file: &std::path::Path) -> Option<PathBuf> {
+/// 設定ファイルがリンクなら、リンク先のファイル（リンクでなければ・先が無ければ None）
+fn link_target(file: &std::path::Path) -> Option<PathBuf> {
     let meta = std::fs::symlink_metadata(file).ok()?;
     if !meta.file_type().is_symlink() {
         return None;
     }
-    std::fs::canonicalize(file).ok()?.parent().map(PathBuf::from)
+    std::fs::canonicalize(file).ok()
 }

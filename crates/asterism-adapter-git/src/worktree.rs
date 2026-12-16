@@ -68,7 +68,14 @@ impl Git for GitCli {
         } else {
             0
         };
-        Ok(WorktreeStatus { uncommitted, unpushed, worktree_exists: worktree.is_some(), branch_exists, head: current })
+        Ok(WorktreeStatus {
+            uncommitted,
+            unpushed,
+            worktree_exists: worktree.is_some(),
+            branch_exists,
+            head: current,
+            taken: false,
+        })
     }
 
     fn remove_worktree(&self, root: &Path, path: &Path, force: bool) -> Result<(), String> {

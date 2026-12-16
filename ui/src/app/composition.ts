@@ -51,7 +51,7 @@ import type { Ports } from '../ports';
 
 /**
  * どの adapter を使うかを決める唯一の場所。
- * アプリ（Tauri）では設定・承認・ワークツリー・ターミナル・タスク作成で作ったタスクの会話と差分・ソース管理・ファイル一覧（ワークツリーを持つタスク）が本物。見本のタスクの会話・差分などは偽物。
+ * アプリ（Tauri）では設定・承認・ワークツリー・ターミナル・タスク作成で作ったタスクの会話と差分・ソース管理・ファイル一覧（ワークツリーを持つタスクとプロジェクトそのもの）が本物。見本のタスクの会話・差分などは偽物。
  */
 export function createPorts(): Ports {
   const tauri = isTauri();
@@ -68,7 +68,7 @@ export function createPorts(): Ports {
     agent: new FakeAgentAdapter(),
     // アプリでは、タスク作成で作ったチャットのタスクを本物のエージェント（core → ACP）で動かす。作業フォルダはターミナルと同じ規則
     conversations: terminal ? new CoreConversationAdapter(core, (t) => terminal.cwd(t), attachConversations) : null,
-    // アプリでは、ワークツリーを持つタスクの差分・ソース管理・ファイル一覧は本物（core → git）。見本のタスクは偽のまま
+    // アプリでは、ワークツリーを持つタスクとプロジェクトそのもの（リポジトリ本体）の差分・ソース管理・ファイル一覧は本物（core → git）。見本のタスクは偽のまま
     diff: worktrees ? new CoreDiffAdapter(core, worktrees, new FakeDiffAdapter()) : new FakeDiffAdapter(),
     terminal: terminal ?? new EchoTerminalAdapter(),
     preview: tauri ? new TauriPreviewAdapter() : new NoPreviewAdapter(),

@@ -37,12 +37,13 @@ export class CoreWorktreeAdapter implements WorktreePort {
   }
 
   /**
-   * 差分とソース管理に使う、タスクのワークツリーのフォルダと分岐元。ワークツリーを持たないタスクは null。
-   * 分岐元は結び付けたときの記録から読む（記録が無い・古い記録なら null。そのときは HEAD と比べる）。
+   * 差分・ソース管理・ファイル一覧に使う、タスクのフォルダと分岐元。ワークツリーを持つタスクはそのワークツリー、
+   * プロジェクトそのもの（リポジトリ本体で作業する）はリポジトリのフォルダ（分岐元なし = HEAD と比べる。K67）。
+   * それ以外（見本のタスクなど）は null。分岐元は結び付けたときの記録から読む（記録が無い・古い記録なら null）。
    */
   async tree(task: Task): Promise<{ path: string; base: string | null } | null> {
     const l = worktreeLaunch(task);
-    if (!l) return null;
+    if (!l) return task.kind === 'repo' && task.repo.root ? { path: task.repo.root, base: null } : null;
     const record = (await this.core.run('worktree.get', { task: task.id })) as { path: string; base?: string } | null;
     return record ? { path: record.path, base: record.base ?? null } : { path: (await this.where(task.repo, l)).path, base: null };
   }

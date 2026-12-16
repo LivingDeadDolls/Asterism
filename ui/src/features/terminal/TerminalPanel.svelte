@@ -5,6 +5,7 @@
   import { useApp } from '../../app/context';
   import { terminalTitle, type PanelParams } from '../../domain/panel';
   import type { TerminalSession } from '../../ports/TerminalPort';
+  import { repaintIfPaused } from './render-pause';
 
   /**
    * ターミナルのタブ。シェルの持ち主は core（タスクとパネルごと）で、この部品はそれに付けて写すだけ。
@@ -51,7 +52,8 @@
         task,
         { panel: panelId, profile: name, program: p?.command ?? '/bin/zsh', args: p?.args ?? ['-l'], run, cols: term.cols, rows: term.rows },
         {
-          data: (chunk) => term.write(chunk),
+          // 見えているのに描画が止まったままなら描き直す（タブを付け直した後に xterm.js が再開しないことがある）
+          data: (chunk) => term.write(chunk, () => void (host.isConnected && host.offsetWidth > 0 && repaintIfPaused(term))),
           status: (fg) => {
             ui.terminalForeground.set(panelId, fg);
             tab?.setTitle(terminalTitle(base, fg, config.snapshot?.config.terminal.tab_title ?? '{command}', name));
@@ -72,10 +74,17 @@
       if (config.snapshot?.config.terminal.copy_on_select && term.hasSelection()) void navigator.clipboard.writeText(term.getSelection());
     });
     const ro = new ResizeObserver(() => fit.fit());
+    const offVisible = tab?.onVisible(() =>
+      requestAnimationFrame(() => {
+        fit.fit();
+        repaintIfPaused(term);
+      }),
+    );
     ro.observe(host);
     return () => {
       disposed = true;
       ro.disconnect();
+      offVisible?.();
       input.dispose();
       resized.dispose();
       selection.dispose();

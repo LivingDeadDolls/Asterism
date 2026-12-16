@@ -57,6 +57,7 @@ test('Rust が書き出した core のコマンドを、偽の core がすべて
     'scm.status': { path: '/w/a' },
     'scm.commit': { path: '/w/a', message: 'fix' },
     'scm.push': { path: '/w/a' },
+    'scm.files': { path: '/w/a' },
     'forge.prStatus': { path: '/w/a' },
     'forge.issues': { path: '/r' },
     'forge.prCreate': { path: '/w/a', title: 'Fix' },

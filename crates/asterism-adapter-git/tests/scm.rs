@@ -76,6 +76,16 @@ fn changes_against_the_base_include_commits_edits_renames_deletes_and_untracked_
     let renamed = changes.as_array().unwrap().iter().find(|c| c["kind"] == "R").unwrap();
     assert_eq!(renamed["oldPath"], "old name.txt");
 
+    // エクスプローラーの一覧: 今あるファイルだけ（消したもの・.gitignore のものは出さない）
+    fs::write(wt.join(".gitignore"), "*.log\n").unwrap();
+    fs::write(wt.join("debug.log"), "x\n").unwrap();
+    assert_eq!(
+        scm("scm.files", json!({ "path": path })),
+        json!([".gitignore", "a.txt", "img.bin", "new name.txt", "日本語 ファイル.md"])
+    );
+    fs::remove_file(wt.join(".gitignore")).unwrap();
+    fs::remove_file(wt.join("debug.log")).unwrap();
+
     let a = scm("scm.diff", json!({ "path": path, "base": "main", "file": "a.txt" }));
     let lines: Vec<(String, String)> = a["hunks"][0]["lines"]
         .as_array()

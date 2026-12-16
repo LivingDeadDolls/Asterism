@@ -36,7 +36,14 @@ impl ScmGit for GitCli {
     fn untracked(&self, dir: &Path) -> Result<Vec<String>, String> {
         let dir = self.check_top(dir)?;
         let out = self.run_bytes(&dir, &["ls-files", "--others", "--exclude-standard", "-z"], &[0])?;
-        Ok(out.split(|b| *b == 0).filter(|f| !f.is_empty()).map(|f| String::from_utf8_lossy(f).into_owned()).collect())
+        Ok(nul_list(&out))
+    }
+
+    fn files(&self, dir: &Path) -> Result<Vec<String>, String> {
+        let dir = self.check_top(dir)?;
+        let out = self.run_bytes(&dir, &["ls-files", "--cached", "--others", "--exclude-standard", "-z"], &[0])?;
+        // 消したがまだコミットしていないファイルも --cached に出るので、今あるものだけ
+        Ok(nul_list(&out).into_iter().filter(|f| dir.join(f).symlink_metadata().is_ok()).collect())
     }
 
     fn file_diff(
@@ -106,4 +113,9 @@ impl ScmGit for GitCli {
         // 今のブランチを同じ名前で。force はしない
         self.run(&dir, &["push", "-q", "-u", remote, "HEAD"]).map(|_| ())
     }
+}
+
+/// `-z` で区切った名前の並び
+fn nul_list(out: &[u8]) -> Vec<String> {
+    out.split(|b| *b == 0).filter(|f| !f.is_empty()).map(|f| String::from_utf8_lossy(f).into_owned()).collect()
 }

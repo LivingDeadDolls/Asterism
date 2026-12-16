@@ -47,6 +47,13 @@ struct DiffArgs {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct PathArgs {
+    /// 作業ツリーの一番上の絶対パス
+    path: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct CommitArgs {
     path: String,
     message: String,
@@ -83,6 +90,7 @@ pub fn specs() -> Vec<CommandSpec> {
         spec::<TreeArgs>("scm.status", "ブランチ・ベースとの差・ステージ済みと未ステージの変更・ベースからのコミット"),
         spec::<CommitArgs>("scm.commit", "コミットする"),
         spec::<PushArgs>("scm.push", "今のブランチを push する（追跡するブランチにする）"),
+        spec::<PathArgs>("scm.files", "作業ツリーのファイル（.gitignore のものを除く。名前順）"),
     ]
 }
 
@@ -144,6 +152,14 @@ pub fn run(git: &dyn ScmGit, id: &str, args: Value) -> Result<Value, CommandErro
             }
             git.push(&absolute(&a.path)?, &a.remote).map_err(failed)?;
             Ok(Value::Null)
+        }
+        "scm.files" => {
+            let a: PathArgs = parse_args(args)?;
+            let mut files = git.files(&absolute(&a.path)?).map_err(failed)?;
+            // 衝突中のファイルは段ごとに出るので 1 つにする
+            files.sort();
+            files.dedup();
+            Ok(json!(files))
         }
         _ => Err(CommandError::new(ErrorCode::NotFound, format!("{id} は asterism-scm のコマンドではありません"))),
     }
@@ -228,6 +244,9 @@ mod tests {
         fn untracked(&self, _: &Path) -> Result<Vec<String>, String> {
             Ok(self.untracked.clone())
         }
+        fn files(&self, _: &Path) -> Result<Vec<String>, String> {
+            Ok(self.untracked.clone())
+        }
         fn file_diff(
             &self,
             _: &Path,
@@ -284,6 +303,13 @@ mod tests {
         let g = FakeGit { untracked: vec!["new.ts".into(), "a.ts".into()], ..Default::default() };
         let out = run(&g, "scm.changes", json!({ "path": "/w" })).unwrap();
         assert_eq!(out, json!([{ "path": "a.ts", "kind": "M" }, { "path": "new.ts", "kind": "?" }]));
+    }
+
+    #[test]
+    fn files_are_sorted_once_and_need_an_absolute_path() {
+        let g = FakeGit { untracked: vec!["b.ts".into(), "a.ts".into(), "b.ts".into()], ..Default::default() };
+        assert_eq!(run(&g, "scm.files", json!({ "path": "/w" })).unwrap(), json!(["a.ts", "b.ts"]));
+        assert!(run(&g, "scm.files", json!({ "path": "w" })).is_err());
     }
 
     #[test]

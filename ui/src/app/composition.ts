@@ -1,5 +1,6 @@
 import { AskAlwaysApprovalAdapter } from '../adapters/browser/AskAlwaysApprovalAdapter';
 import { CoreDiffAdapter } from '../adapters/core/CoreDiffAdapter';
+import { CoreFileTreeAdapter } from '../adapters/core/CoreFileTreeAdapter';
 import { CoreConversationAdapter } from '../adapters/core/CoreConversationAdapter';
 import { CoreLayoutAdapter } from '../adapters/core/CoreLayoutAdapter';
 import { CoreTaskInfoAdapter } from '../adapters/core/CoreTaskInfoAdapter';
@@ -49,7 +50,7 @@ import type { Ports } from '../ports';
 
 /**
  * どの adapter を使うかを決める唯一の場所。
- * アプリ（Tauri）では設定・承認・ワークツリー・ターミナル・タスク作成で作ったタスクの会話と差分・ソース管理が本物。見本のタスクの会話・差分などは偽物。
+ * アプリ（Tauri）では設定・承認・ワークツリー・ターミナル・タスク作成で作ったタスクの会話と差分・ソース管理・ファイル一覧が本物。見本のタスクの会話・差分などは偽物。
  */
 export function createPorts(): Ports {
   const tauri = isTauri();
@@ -74,7 +75,8 @@ export function createPorts(): Ports {
     layoutState: tauri ? new CoreLayoutAdapter(core, localStorage) : new LocalStorageLayoutAdapter(),
     repoIcon: tauri ? new TauriRepoIconAdapter() : new NoRepoIconAdapter(),
     themes: tauri ? new TauriThemeAdapter() : new SampleThemeAdapter(),
-    files: new FakeFileTreeAdapter(),
+    // アプリでは、タスクが動くフォルダ（ワークツリーかリポジトリ本体）の本物のファイル（core → git ls-files）
+    files: terminal ? new CoreFileTreeAdapter(core, (t) => terminal.cwd(t)) : new FakeFileTreeAdapter(),
     scm: worktrees ? new CoreScmAdapter(core, worktrees, new FakeScmAdapter()) : new FakeScmAdapter(),
     subagents: new FakeSubagentAdapter(),
     taskInfo: worktrees ? new CoreTaskInfoAdapter(worktrees) : new FakeTaskInfoAdapter(),

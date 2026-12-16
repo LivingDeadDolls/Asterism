@@ -43,6 +43,7 @@ import { TauriThemeAdapter } from '../adapters/tauri/TauriThemeAdapter';
 import { resolvePath } from '../adapters/tauri/resolve-path';
 import { attachConversations } from '../adapters/tauri/agent-attach';
 import { attachTerminal } from '../adapters/tauri/terminal-attach';
+import { listenTerminalAgents } from '../adapters/tauri/terminal-agents-listen';
 import { TauriTrashAdapter } from '../adapters/tauri/TauriTrashAdapter';
 import { TauriWindowAdapter } from '../adapters/tauri/TauriWindowAdapter';
 import { isTauri } from '../adapters/tauri/isTauri';
@@ -58,7 +59,7 @@ export function createPorts(): Ports {
   const core = tauri ? new TauriCoreAdapter() : new FakeCoreAdapter();
   // ワークツリーはアプリでは本物（core → git）。ブラウザは偽物（消したことを覚えるだけ）
   const worktrees = tauri ? new CoreWorktreeAdapter(core, resolvePath) : null;
-  const terminal = worktrees ? new CoreTerminalAdapter(core, worktrees, attachTerminal) : null;
+  const terminal = worktrees ? new CoreTerminalAdapter(core, worktrees, attachTerminal, listenTerminalAgents) : null;
   return {
     config: tauri ? new TauriConfigAdapter() : new StaticConfigAdapter(),
     core,

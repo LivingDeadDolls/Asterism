@@ -11,6 +11,7 @@
   import { ConfigStore } from './app/stores/config.svelte';
   import { PrStore } from './app/stores/prs.svelte';
   import { SessionStore } from './app/stores/sessions.svelte';
+  import { TerminalAgentStore } from './app/stores/terminal-agents.svelte';
   import { TaskStore } from './app/stores/tasks.svelte';
   import { UiStore } from './app/stores/ui.svelte';
   import { WindowStore } from './app/stores/windows.svelte';
@@ -34,7 +35,8 @@
   const ui = new UiStore();
   const windows = new WindowStore(ports.windows, tasks);
   const prs = new PrStore();
-  const app = { ports, config, tasks, sessions, commands, files, ui, windows, prs };
+  const agents = new TerminalAgentStore(ports.terminal);
+  const app = { ports, config, tasks, sessions, commands, files, ui, windows, prs, agents };
   provideApp(app);
 
   // タスク専用の別ウィンドウなら、サイドバーを出さずにそのタスクだけを開く
@@ -58,6 +60,7 @@
       ready = true;
     })();
     const unwatch = windows.watch();
+    const unwatchAgents = agents.init();
     commands.setContext(() => whenContext(app));
     const unregister = registerAppCommands(app);
     const uninstall = installKeybindings(() => config.snapshot?.config.keybindings.bindings ?? [], commands);
@@ -67,6 +70,7 @@
       unregisterCore();
       tasks.dispose();
       unwatch();
+      unwatchAgents();
     };
   });
 

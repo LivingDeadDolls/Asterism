@@ -30,12 +30,13 @@ export const commandName = (command: string) => command.trim().split(/\s+/)[0]?.
 
 /**
  * ターミナルで、読み取りだけ（調査）で起動できるエージェントか（Claude Code の plan、Codex の read-only）。
- * 1 つのコマンドとして読めるものに限る（`claude && x` のような複合コマンドでは、読み取りの引数が後ろのコマンドに付いてしまう）
+ * 単純な語の並びとして読めるものに限る（`claude && x` の複合コマンドや `codex # メモ` のコメントでは、読み取りの引数が効かない）
  */
 export const canStartReadOnly = (command: string) =>
   ['claude', 'codex'].includes(commandName(command)) &&
-  // 引用符・\ もシェルが外すので（"--" は -- になる）、使っていないものに限る
-  !/[;&|<>`$()\n'"\\]/.test(command) &&
+  // シェルが特別に読む文字（; & | < > ` $ ( ) 引用符 \ # * ? ~ { } [ ] 改行など）を使っていない、単純な語の並びに限る。
+  // 使っていると、後ろに付ける読み取りの引数が別のコマンドに付く・コメントになる・オプションとして読まれない、などで効かなくなる
+  /^[\w./@%+=:,-]+(?:[ \t]+[\w./@%+=:,-]+)*$/.test(command.trim()) &&
   // オプションの終わり（--）があると、後ろに付ける読み取りの引数がオプションとして読まれない
   !command.trim().split(/\s+/).includes('--');
 

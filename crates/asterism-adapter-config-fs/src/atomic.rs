@@ -11,15 +11,8 @@ static SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// 同じディレクトリに一時ファイルを書いてから rename する。途中で落ちても元のファイルは壊れない。
 pub fn atomic_write(path: &Path, content: &str) -> io::Result<()> {
-    // リンク（dotfiles から張った設定など）なら、リンクを置き換えずにリンク先を書く。先が無いリンクは書かない
-    let target;
-    let path = match fs::symlink_metadata(path) {
-        Ok(m) if m.file_type().is_symlink() => {
-            target = fs::canonicalize(path)?;
-            target.as_path()
-        }
-        _ => path,
-    };
+    let target = resolved(path)?;
+    let path = target.as_path();
     let dir = path.parent().ok_or_else(|| io::Error::other("親ディレクトリがない"))?;
     fs::create_dir_all(dir)?;
     let name = path.file_name().ok_or_else(|| io::Error::other("ファイル名がない"))?;
@@ -52,11 +45,21 @@ pub fn atomic_write(path: &Path, content: &str) -> io::Result<()> {
 /// ロックはファイルのあるフォルダそのものに掛ける（一時フォルダに置くと、TMPDIR の違うプロセスどうしで別のロックになる。
 /// リンク越し・相対で開いても同じフォルダなら同じロック。.lock のファイルも増やさない）。f を抜けたら外れる
 pub fn with_lock<T>(path: &Path, f: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
-    let dir = path.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    // リンクなら実体のフォルダに掛ける（同じ実体を別のリンクから書くものどうしも 1 つずつにする）
+    let target = resolved(path)?;
+    let dir = target.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
     fs::create_dir_all(dir)?;
     let lock = fs::File::open(dir)?;
     lock.lock()?;
     f()
+}
+
+/// 書く先: リンク（dotfiles から張った設定など）ならリンク先（リンクを普通のファイルに置き換えない）。先が無いリンクは誤り
+pub fn resolved(path: &Path) -> io::Result<std::path::PathBuf> {
+    match fs::symlink_metadata(path) {
+        Ok(m) if m.file_type().is_symlink() => fs::canonicalize(path),
+        _ => Ok(path.to_path_buf()),
+    }
 }
 
 /// ファイルがなければ `content` で作る。在るかどうかの確かめも `with_lock` の中で行う（同時に CLI が書いた設定を空で上書きしない）

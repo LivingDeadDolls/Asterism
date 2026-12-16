@@ -48,8 +48,10 @@
     if (e.isComposing || isModifierOnly(e.key) || e.key === 'Tab') return;
     e.preventDefault();
     e.stopPropagation();
+    if (e.key === 'Escape') return (recording = null);
+    // ⌘・⌃・⌥ のどれかが要る（文字だけのキーを割り当てると、ターミナルで打った文字で起動してしまう）
+    if (!e.metaKey && !e.ctrlKey && !e.altKey) return;
     recording = null;
-    if (e.key === 'Escape') return;
     const i = fileIndex(id);
     void set(['keybindings', 'bindings', i === null ? '+' : String(i)], { key: eventToKey(e), command: id });
   }
@@ -72,7 +74,11 @@
     if (!form || !canSave || !envCheck) return;
     const taken = Object.keys(config.snapshot?.config.terminal.commands ?? {});
     const name = form.name ?? launcherName(form.title, taken);
+    // この画面に欄の無いもの（profile・when）は、編集しても残す
+    const prev = form.name ? config.snapshot?.config.terminal.commands[form.name] : undefined;
     const value = {
+      ...(prev?.profile ? { profile: prev.profile } : {}),
+      ...(prev?.when ? { when: prev.when } : {}),
       command: form.command.trim(),
       title: form.title.trim(),
       ...(form.icon ? { icon: form.icon } : {}),
@@ -140,8 +146,8 @@
               data-keycapture
               autofocus
               readonly
-              class="w-36 rounded border border-accent bg-bg px-2 py-0.5 text-center"
-              placeholder="キーを押す（Esc でやめる）"
+              class="w-48 rounded border border-accent bg-bg px-2 py-0.5 text-center"
+              placeholder="⌘・⌃・⌥ と一緒に押す（Esc でやめる）"
               onkeydown={(e) => capture(e, item.id)}
               onblur={() => (recording = null)}
             />

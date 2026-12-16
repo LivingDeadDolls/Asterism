@@ -1,11 +1,33 @@
 <script lang="ts">
   import { useApp } from '../../app/context';
   import type { PanelParams } from '../../domain/panel';
+  import { isReadOnlyRule, READ_ONLY_RULES } from '../../domain/research';
+  import { configContextOf } from '../../domain/task';
   import Composer from './Composer.svelte';
   import Timeline from './Timeline.svelte';
 
   let { taskId }: PanelParams = $props();
-  const { sessions, tasks } = useApp();
+  const { sessions, tasks, ports } = useApp();
+  let startError = $state<string | null>(null);
+
+  /** 作成の途中で止まったチャットを始める。調査中なら、編集を止めるルールを書き直してから（作成のときに書けなかったかもしれないため） */
+  async function startPreparing() {
+    const t = tasks.byId(taskId);
+    if (!t?.launch) return;
+    const { preparing: _, ...ready } = t.launch;
+    try {
+      startError = null;
+      if (ready.deferred) {
+        const ctx = configContextOf(t);
+        const snap = await ports.config.snapshot(ctx);
+        const own = snap.rules.filter((r) => r.layer === 'task').map((r) => r.rule);
+        if (!own.some(isReadOnlyRule)) await ports.config.set('task', ctx, ['approval', 'rules'], [...READ_ONLY_RULES, ...own], snap.versions?.task);
+      }
+      await tasks.setLaunch(taskId, ready);
+    } catch (e) {
+      startError = `始められませんでした: ${e instanceof Error ? e.message : String(e)}`;
+    }
+  }
 
   const session = $derived(sessions.get(taskId));
   const task = $derived(tasks.byId(taskId));
@@ -19,7 +41,8 @@
     <!-- 作成の途中で権限を書けなかったタスク。確かめてから利用者が始める（自動では始めない） -->
     <div class="flex flex-col items-start gap-2 p-4 text-xs text-muted">
       <p>権限の設定が済んでいないので、このチャットはまだ始めていません。タスクの設定で承認モードを確かめてから始めてください。</p>
-      <button class="rounded border border-line px-2 py-0.5 text-fg" onclick={() => { const { preparing: _, ...ready } = task.launch!; void tasks.setLaunch(taskId, ready); }}>始める</button>
+      <button class="rounded border border-line px-2 py-0.5 text-fg" onclick={() => void startPreparing()}>始める</button>
+      {#if startError}<p class="text-warn">{startError}</p>{/if}
     </div>
   {:else}
     <div class="p-4 text-muted">セッションがありません</div>

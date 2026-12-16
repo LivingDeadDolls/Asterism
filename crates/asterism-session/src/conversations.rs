@@ -279,7 +279,7 @@ impl Conversations {
             // 起動し直した後の会話には当てない（まだ一覧に入れる前の最初のイベントは、今までどおり通す）
             let stale = me.items().get(&key).is_some_and(|c| c.generation != generation);
             if !stale {
-                me.on_event(&key, ev);
+                me.on_event(&key, generation, ev);
             }
         });
         let handle = match self.runtime.start(spec, load.as_deref(), sink) {
@@ -416,10 +416,12 @@ impl Conversations {
         self.write(session, "resolve", json!({ "id": id, "request": ask, "allow": allow, "reason": reason, "by": by }));
     }
 
-    fn on_event(&self, session: &str, ev: AgentEvent) {
+    /// `generation` は、そのイベントを送ったプロセスの起動の番号。会話の状態を変えるときは、ロックの中で今の番号と照らす
+    /// （照らしてから変えるまでの間に起動し直されても、前のプロセスのイベントで新しい会話を変えない）
+    fn on_event(&self, session: &str, generation: u64, ev: AgentEvent) {
         match ev {
             AgentEvent::Ready { agent_session, loaded } => {
-                let changed = self.items().get_mut(session).is_some_and(|c| {
+                let changed = self.items().get_mut(session).filter(|c| c.generation == generation).is_some_and(|c| {
                     let changed = c.agent_session.as_deref() != Some(agent_session.as_str());
                     c.agent_session = Some(agent_session.clone());
                     c.replaying = false;
@@ -454,7 +456,7 @@ impl Conversations {
             }
             AgentEvent::TurnEnd { stop_reason } => {
                 self.flush_text(session);
-                if let Some(c) = self.items().get_mut(session) {
+                if let Some(c) = self.items().get_mut(session).filter(|c| c.generation == generation) {
                     c.running = false;
                 }
                 self.write(session, "turn", json!({ "stopReason": stop_reason }));
@@ -467,7 +469,7 @@ impl Conversations {
             }
             AgentEvent::Exit => {
                 self.flush_text(session);
-                if let Some(c) = self.items().get_mut(session) {
+                if let Some(c) = self.items().get_mut(session).filter(|c| c.generation == generation) {
                     c.exited = true;
                     c.running = false;
                 }

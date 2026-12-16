@@ -26,7 +26,7 @@
   let notice = $state<string | null>(null);
   /** PR を GitHub から読めなかった理由（gh が無い・GitHub のリモートが無いなど） */
   let prError = $state<string | null>(null);
-  const pr = $derived(prs.get(taskId));
+  const pr = $derived(prs.get(taskId, tasks.byId(taskId)?.pr ?? null));
   $effect(() => {
     const task = tasks.byId(taskId);
     void round;

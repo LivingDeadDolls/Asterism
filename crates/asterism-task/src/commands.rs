@@ -60,6 +60,18 @@ struct MoveArgs {
     to: TaskId,
 }
 
+/// `task.setMeta` の引数。
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct SetMetaArgs {
+    task: TaskId,
+    /// 付帯情報のキー（例: `pr`）
+    key: String,
+    /// 書く値（null か省略で消す）。core は中身を見ない
+    #[serde(default)]
+    value: Value,
+}
+
 /// `task.seed` の引数。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -97,6 +109,13 @@ pub fn specs() -> Vec<CommandSpec> {
         spec::<MoveArgs>("task.move", "タスクを並べ替える"),
         CommandSpec {
             hidden: true, ..spec::<SeedArgs>("task.seed", "タスクを一覧に載せる（知らないものだけ）")
+        },
+        CommandSpec {
+            hidden: true,
+            ..spec::<SetMetaArgs>(
+                "task.setMeta",
+                "タスクの付帯情報の 1 つのキーを書く（null で消す。画面の PR の写しなど）",
+            )
         },
     ]
     .into_iter()
@@ -143,6 +162,11 @@ pub fn run(state: &mut State, id: &str, args: Value) -> Result<(Value, Vec<Event
         "task.move" => {
             let a: MoveArgs = parse(args)?;
             Ok((Value::Null, board.move_task(&a.task, &a.to).map_err(unknown)?.into_iter().collect()))
+        }
+        "task.setMeta" => {
+            let a: SetMetaArgs = parse(args)?;
+            board.set_meta(&a.task, &a.key, a.value).map_err(unknown)?;
+            Ok((Value::Null, vec![]))
         }
         "task.seed" => {
             let a: SeedArgs = parse(args)?;
@@ -201,6 +225,21 @@ mod tests {
         for bad in ["a/b", "@repo", "API", ""] {
             assert_eq!(add(&mut b, bad).unwrap_err().code, ErrorCode::InvalidArgs, "{bad}");
         }
+    }
+
+    #[test]
+    fn set_meta_writes_and_removes_one_key() {
+        let mut b = State::default();
+        run(&mut b, "task.add", json!({"project": "web", "title": "a", "meta": {"agent": "codex"}})).unwrap();
+        let pr = json!({"number": 1, "url": "u", "state": "open"});
+        run(&mut b, "task.setMeta", json!({"task": "web/a", "key": "pr", "value": pr})).unwrap();
+        let (list, _) = run(&mut b, "task.list", json!({})).unwrap();
+        assert_eq!(list[0]["meta"], json!({"agent": "codex", "pr": pr}));
+        run(&mut b, "task.setMeta", json!({"task": "web/a", "key": "pr", "value": null})).unwrap();
+        run(&mut b, "task.setMeta", json!({"task": "web/a", "key": "agent"})).unwrap();
+        let (list, _) = run(&mut b, "task.list", json!({})).unwrap();
+        assert!(list[0].get("meta").is_none(), "空になったら付帯情報ごと消す");
+        assert!(run(&mut b, "task.setMeta", json!({"task": "web/zzz", "key": "pr", "value": 1})).is_err());
     }
 
     #[test]

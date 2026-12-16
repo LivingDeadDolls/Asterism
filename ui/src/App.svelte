@@ -34,7 +34,8 @@
   const files = new FileOpeners();
   const ui = new UiStore();
   const windows = new WindowStore(ports.windows, tasks);
-  const prs = new PrStore();
+  // PR はタスクの付帯情報にも保存する（起動し直してもカードに出す。K63）
+  const prs = new PrStore((task, pr) => void ports.core.run('task.setMeta', { task, key: 'pr', value: pr }).catch((e) => console.error('PR を保存できません', e)));
   const agents = new TerminalAgentStore(ports.terminal);
   const app = { ports, config, tasks, sessions, commands, files, ui, windows, prs, agents };
   provideApp(app);

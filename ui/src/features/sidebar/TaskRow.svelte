@@ -39,7 +39,7 @@
 
   const issues = $derived(task.issues ?? []);
   const branches = $derived(issues.flatMap((i) => i.branches ?? []));
-  const pr = $derived(prs.get(task.id));
+  const pr = $derived(prs.get(task.id, task.pr ?? null));
   // 2 行目に出す項目と並び（設定 appearance.task_card_meta）。中身の無い項目は出さない
   const meta = $derived(
     (config.snapshot?.config.appearance.task_card_meta ?? ['issue', 'branch', 'pr', 'approval']).filter((m) =>

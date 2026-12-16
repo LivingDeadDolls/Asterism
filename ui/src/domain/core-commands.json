@@ -914,6 +914,41 @@
     "hidden": true
   },
   {
+    "id": "task.setMeta",
+    "title": "タスクの付帯情報の 1 つのキーを書く（null で消す。画面の PR の写しなど）",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "task": {
+          "$ref": "#/$defs/TaskId"
+        },
+        "key": {
+          "type": "string",
+          "description": "付帯情報のキー（例: `pr`）"
+        },
+        "value": {
+          "description": "書く値（null か省略で消す）。core は中身を見ない",
+          "default": null
+        }
+      },
+      "required": [
+        "task",
+        "key"
+      ],
+      "description": "`task.setMeta` の引数。",
+      "title": "SetMetaArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$defs": {
+        "TaskId": {
+          "type": "string",
+          "description": "タスクの ID（`<プロジェクト名>/<slug>`）。"
+        }
+      }
+    },
+    "hidden": true
+  },
+  {
     "id": "terminal.agentReport",
     "title": "ターミナルで動くエージェントのフックからの報告（状態を変える）",
     "args": {

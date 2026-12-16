@@ -4,17 +4,15 @@ import type { CommandArgs, CommandInfo } from '../../domain/command';
 import type { CoreEvent } from '../../domain/core-event';
 import { serialQueue } from '../../domain/serial';
 import type { CorePort } from '../../ports/CorePort';
-
-/** 時間のかかるコマンド（git・gh を呼ぶ）。待ち行列に入れず、別の窓口に送る */
-const SLOW = ['worktree.', 'scm.', 'forge.'];
+import { laneOf } from './core-lane';
 
 /** アプリの中で動く core（src-tauri の core_commands / core_run と、全ウィンドウに配られる core-event）。 */
 export class TauriCoreAdapter implements CorePort {
   /**
-   * core_run はメインスレッドで待たない（別スレッドで動く）ので、送った順はここで守る:
-   * 前のコマンドが終わってから次を送る（画面が待たずに続けて送る並べ替え・対応済みなどの順が変わらないように）
+   * core_run はメインスレッドで待たない（別スレッドで動く）ので、送った順はここで守る（K66）:
+   * 前のコマンドが終わってから次を送る。ターミナルは別の列（打った文字が、対応済みの片付けの git を待たないように）
    */
-  private readonly inOrder = serialQueue();
+  private readonly lanes = { main: serialQueue(), terminal: serialQueue() };
 
   commands(): Promise<CommandInfo[]> {
     return invoke('core_commands');
@@ -22,8 +20,9 @@ export class TauriCoreAdapter implements CorePort {
 
   async run(id: string, args: CommandArgs): Promise<unknown> {
     try {
-      if (SLOW.some((p) => id.startsWith(p))) return await invoke('core_run_slow', { id, args });
-      return await this.inOrder(() => invoke('core_run', { id, args }));
+      const lane = laneOf(id);
+      if (lane === 'slow') return await invoke('core_run_slow', { id, args });
+      return await this.lanes[lane](() => invoke('core_run', { id, args }));
     } catch (e) {
       // Rust の CommandError（{ code, message }）を Error にする
       throw new Error((e as { message?: string })?.message ?? String(e));

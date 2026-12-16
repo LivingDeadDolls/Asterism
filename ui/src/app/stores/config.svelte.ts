@@ -53,8 +53,8 @@ export class ConfigStore {
   }
 
   async set(layer: EditableLayer, key: string[], value: unknown) {
-    // 番号で配列の要素を書くときは、読んだときの版を添える（ほかの窓・CLI が先に書いていたら断られる）
-    const version = /^\d+$/.test(key.at(-1) ?? '') ? this.snapshot?.versions?.[layer] : undefined;
+    // 番号で配列の要素を書くとき・配列ごと書き戻すときは、読んだときの版を添える（ほかの窓・CLI が先に足した要素を消さないように断られる）
+    const version = /^\d+$/.test(key.at(-1) ?? '') || Array.isArray(value) ? this.snapshot?.versions?.[layer] : undefined;
     try {
       await this.port.set(layer, this.ctx, key, value, version);
       await this.reload();

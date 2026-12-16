@@ -72,9 +72,10 @@ export class CoreWorktreeAdapter implements WorktreePort {
   async teardown(task: Task, commands: string[]): Promise<void> {
     const l = worktreeLaunch(task);
     if (!l || !commands.length) return;
-    const { repoRoot, path } = await this.where(task.repo, l);
+    const { repoRoot, path, branch } = await this.where(task.repo, l);
     try {
-      const report = (await this.core.run('worktree.teardown', { repoRoot, path, commands })) as { error?: string | null };
+      // ブランチも渡す（同じ場所を別のタスクが使い直していたら、そちらで流さない）
+      const report = (await this.core.run('worktree.teardown', { repoRoot, path, branch, commands })) as { error?: string | null };
       if (report.error) console.warn(`タスク ${task.id} の後片付け（worktree.teardown）が途中で止まりました`, report.error);
     } catch (e) {
       console.warn(`タスク ${task.id} の後片付け（worktree.teardown）を流せません`, e);
@@ -84,8 +85,9 @@ export class CoreWorktreeAdapter implements WorktreePort {
   async removeWorktree(task: Task, force: boolean): Promise<void> {
     const l = worktreeLaunch(task);
     if (!l) return;
-    const { repoRoot, path } = await this.where(task.repo, l);
-    await this.core.run('worktree.remove', { repoRoot, path, force });
+    const { repoRoot, path, branch } = await this.where(task.repo, l);
+    // ブランチも渡す（同じ場所を別のタスクが使い直していたら、そちらを消さない）
+    await this.core.run('worktree.remove', { repoRoot, path, branch, force });
   }
 
   async deleteBranch(task: Task, force: boolean, blockIfUnpushed: boolean): Promise<void> {

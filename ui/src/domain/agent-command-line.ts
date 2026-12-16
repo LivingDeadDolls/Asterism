@@ -18,6 +18,13 @@ const CLAUDE_SETTINGS = '"${ASTERISM_HOME:-$HOME/.asterism}/agent-hooks/claude.j
  * 最初の指示は、シェルで展開されない 1 語にする。
  * shortcut: エージェントの見分けはコマンド名。プロファイルの設定で選べるようにするときは、agents.profiles に項目を足す
  */
+/**
+ * ターミナルで起動するコマンド: プロファイルの terminal_command（空白だけなら無いものとする）か、プロファイルの名前。
+ * 空なら空文字（呼ぶ側が断る。空のまま最初の指示を付けると、指示そのものをシェルが実行するため）
+ */
+export const terminalCommandOf = (profile: { terminal_command?: string | null } | undefined, agent: string) =>
+  profile?.terminal_command?.trim() || agent.trim();
+
 /** コマンド行の先頭のコマンドの名前（`/usr/local/bin/claude --x` なら claude） */
 export const commandName = (command: string) => command.trim().split(/\s+/)[0]?.split('/').pop() ?? '';
 

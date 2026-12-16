@@ -122,6 +122,8 @@ fn link(root: &Path, path: &Path, dirs: &[String], report: &mut SetupReport) -> 
         if !inside(d) {
             return Err(format!("リンクするフォルダはリポジトリの中を指してください: {d}"));
         }
+        // 末尾の / は落とす（`node_modules/` のままだとリンク自体を作れず、無視の行・後片付けとも名前が合わない）
+        let d = &d.trim_end_matches('/').to_string();
         let (src, dst) = (root.join(d), path.join(d));
         if !src.is_dir() || dst.exists() || through_symlink(path, Path::new(d)) {
             continue;

@@ -1,4 +1,4 @@
-import { commandName } from '../domain/agent-command-line';
+import { commandName, terminalCommandOf } from '../domain/agent-command-line';
 import { chatTranscript, handoffPrompt, isReadOnlyRule, READ_ONLY_RULES } from '../domain/research';
 import { configContextOf, type Task, type TaskLaunch } from '../domain/task';
 import { LAUNCHED_PANEL_PREFIX } from '../domain/terminal-saved';
@@ -90,7 +90,7 @@ async function researchOf(app: App, task: Task): Promise<{ claudeSession?: strin
   }
   const terminals = (await app.ports.core.run('terminal.list', {})) as { task: string; agentSession?: { agent?: string; id?: string } }[];
   const profile = (await app.ports.config.snapshot(configContextOf(task))).config.agents.profiles[task.agent];
-  const agent = commandName(profile?.terminal_command || task.agent);
+  const agent = commandName(terminalCommandOf(profile, task.agent));
   // shortcut: 調査のエージェントを閉じていたら会話は取れない。タスクの付帯情報にセッションを残すようにすれば閉じた後でも取れる
   const s = terminals.filter((t) => t.task === task.id && t.agentSession?.agent === agent && t.agentSession.id).at(-1)?.agentSession;
   if (!s?.id || !task.repo.root) return { transcript: null };

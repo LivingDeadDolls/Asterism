@@ -85,6 +85,23 @@ fn a_worktree_with_commits_on_a_detached_head_is_not_removed_even_with_force() {
 }
 
 #[test]
+fn a_place_reused_by_another_task_is_not_this_tasks_worktree() {
+    let t = tempfile::tempdir().unwrap();
+    let (root, wt) = (t.path().join("repo"), t.path().join("wts/fix"));
+    fs::create_dir_all(&root).unwrap();
+    repo_with_commit(&root);
+    git().add_worktree(&root, &wt, "asterism/a", "HEAD").unwrap();
+    git().remove_worktree(&root, &wt, false).unwrap();
+    // 同じ場所に、別のタスク（別のブランチ）が作り直す
+    git().add_worktree(&root, &wt, "asterism/b", "HEAD").unwrap();
+    assert!(
+        !git().status(&root, Some(&wt), "asterism/a").unwrap().worktree_exists,
+        "前のタスクからは、無いものとして見える"
+    );
+    assert!(git().status(&root, Some(&wt), "asterism/b").unwrap().worktree_exists);
+}
+
+#[test]
 fn a_repo_without_commits_gets_an_empty_branch() {
     let t = tempfile::tempdir().unwrap();
     let (root, wt) = (t.path().join("repo"), t.path().join("wt"));
@@ -217,7 +234,8 @@ fn what_setup_copies_or_links_is_ignored_so_commit_all_does_not_take_it() {
     fs::write(root.join(".gitignore"), "node_modules/\n").unwrap();
     fs::write(root.join(".env.local"), "SECRET=1\n").unwrap();
     git().add_worktree(&root, &wt, "asterism/x", "HEAD").unwrap();
-    let setup = Setup { copy: vec![".env*".into()], symlink: vec!["node_modules".into()], ..Default::default() };
+    // 末尾の / があっても同じフォルダのリンクになる
+    let setup = Setup { copy: vec![".env*".into()], symlink: vec!["node_modules/".into()], ..Default::default() };
     assert_eq!(git().setup(&root, &wt, &setup).error, None);
     assert_eq!(sh(&wt, &["ls-files", "--others", "--exclude-standard"]), "", "コピーもリンクも未追加に出ない");
     // 2 つ目のワークツリーも同じ準備をする。無視の一覧はワークツリーごとの区画（K65）

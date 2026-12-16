@@ -49,6 +49,9 @@ struct StatusArgs {
 struct RemoveArgs {
     repo_root: String,
     path: String,
+    /// このタスクのブランチ。渡すと、その場所が別のブランチのワークツリー（同じ場所を使い直した別のタスク）なら消さない
+    #[serde(default)]
+    branch: Option<String>,
     /// コミットしていない変更があっても消す
     #[serde(default)]
     force: bool,
@@ -60,6 +63,9 @@ struct RemoveArgs {
 struct TeardownArgs {
     repo_root: String,
     path: String,
+    /// このタスクのブランチ。渡すと、その場所が別のブランチのワークツリーなら流さない
+    #[serde(default)]
+    branch: Option<String>,
     /// ワークツリーの中で順に実行するコマンド（設定 `worktree.teardown.commands`）。失敗したらそこで止める
     commands: Vec<String>,
 }
@@ -123,7 +129,9 @@ pub fn run(git: &dyn Git, id: &str, args: Value) -> Result<Value, CommandError> 
         }
         "worktree.remove" => {
             let a: RemoveArgs = parse(args)?;
-            git.remove_worktree(&absolute(&a.repo_root)?, &absolute(&a.path)?, a.force).map_err(failed)?;
+            let (root, path) = (absolute(&a.repo_root)?, absolute(&a.path)?);
+            ensure_own(git, &root, &path, a.branch.as_deref())?;
+            git.remove_worktree(&root, &path, a.force).map_err(failed)?;
             Ok(Value::Null)
         }
         "worktree.teardown" => {
@@ -132,6 +140,7 @@ pub fn run(git: &dyn Git, id: &str, args: Value) -> Result<Value, CommandError> 
             if !path.is_dir() {
                 return Ok(json!(crate::git::SetupReport::default()));
             }
+            ensure_own(git, &root, &path, a.branch.as_deref())?;
             // 準備（setup）と同じ流し方で、コマンドだけを流す
             let only = Setup { copy: vec![], symlink: vec![], commands: a.commands };
             Ok(json!(git.setup(&root, &path, &only)))
@@ -152,6 +161,19 @@ pub fn run(git: &dyn Git, id: &str, args: Value) -> Result<Value, CommandError> 
         }
         _ => Err(CommandError::new(ErrorCode::NotFound, format!("{id} は asterism-worktree のコマンドではありません"))),
     }
+}
+
+/// その場所が、このタスク（`branch`）のワークツリーか。別のブランチのワークツリーなら断る（同じ場所を使い直した別のタスクのものを消さない）
+fn ensure_own(git: &dyn Git, root: &Path, path: &Path, branch: Option<&str>) -> Result<(), CommandError> {
+    let Some(b) = branch else { return Ok(()) };
+    let status = git.status(root, Some(path), self::branch(b)?).map_err(failed)?;
+    if path.exists() && !status.worktree_exists {
+        return Err(failed(format!(
+            "{} はこのタスク（ブランチ {b}）のワークツリーではないので触りません",
+            path.display()
+        )));
+    }
+    Ok(())
 }
 
 fn parse<A: DeserializeOwned>(args: Value) -> Result<A, CommandError> {

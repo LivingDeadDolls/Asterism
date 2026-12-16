@@ -40,7 +40,12 @@ impl Git for GitCli {
         let root = self.check_top(root)?;
         let head = format!("refs/heads/{branch}");
         let branch_exists = self.has_commit(&root, &head);
-        let worktree = path.filter(|p| self.check_top(p).is_ok());
+        // 同じ場所を別のタスクが使い直していたら（別のブランチに居る）、このタスクのワークツリーとはみなさない。
+        // detached HEAD はどのブランチか分からないので、このタスクのものとみなす（消す前の検査は remove_worktree が別にする）
+        let worktree = path.filter(|p| {
+            self.check_top(p).is_ok()
+                && self.run(p, &["symbolic-ref", "-q", "--short", "HEAD"]).map_or(true, |b| b.is_empty() || b == branch)
+        });
         let uncommitted = match worktree {
             Some(p) => self.run(p, &["status", "--porcelain"])?.lines().filter(|l| !l.is_empty()).count(),
             None => 0,

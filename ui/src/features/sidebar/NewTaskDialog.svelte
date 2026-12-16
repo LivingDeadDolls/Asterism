@@ -9,7 +9,7 @@
   import { issueMeta, issueSlug, type ImportedIssue } from '../../domain/issue-import';
   import { launchPrompt } from '../../domain/research';
   import { slugify } from '../../domain/slug';
-  import { agentCommandLine, canStartReadOnly } from '../../domain/agent-command-line';
+  import { agentCommandLine, canStartReadOnly, terminalCommandOf } from '../../domain/agent-command-line';
   import { configContextOf, EFFORTS, type Effort, type RepoRef, type Task, type TaskLaunch } from '../../domain/task';
   import { dateStamp } from '../../domain/template';
   import GithubIssueImport from './GithubIssueImport.svelte';
@@ -72,7 +72,7 @@
   const half = $derived(!noGit && !branch.trim() !== !worktreeName.trim());
   const ready = $derived(!!title.trim() && !half && (noGit || deferred || !!location.trim()));
   /** 調査から始めるのに、ターミナルでは読み取りだけを守れないエージェント（Claude Code・Codex 以外）。チャットなら承認ルールで編集を止められる */
-  const terminalUnsafe = $derived(deferred && !canStartReadOnly(profile?.terminal_command || agent));
+  const terminalUnsafe = $derived(deferred && !canStartReadOnly(terminalCommandOf(profile, agent)));
   /** 取り込んだ Issue が、このプロジェクトの Issue のリポジトリのものでないか */
   const otherRepo = $derived(!!issue && issue.repo !== issue.projectRepo);
 
@@ -167,7 +167,15 @@
     try {
       const inherited = (await ports.config.snapshot(ctx)).config.approval.mode ?? 'supervised';
       chosen = chosenPermission === 'full' ? 'full_access' : inherited === 'full_access' ? 'supervised' : inherited;
-      if (chosen !== inherited) await ports.config.set('task', ctx, ['approval', 'mode'], chosen);
+      if (chosen !== inherited) {
+        await ports.config.set('task', ctx, ['approval', 'mode'], chosen);
+        // エージェント別の上書き（agents.profiles.<名前>.overrides）は全階層の後ろに重なるので、そこに全許可があると上で書いても負ける。
+        // そのときはタスク階層の上書きにも書く（再開のときも同じ結果になるように）
+        const effective = async () => (await ports.config.snapshot(ctx)).config.approval.mode ?? 'supervised';
+        if ((await effective()) !== chosen) await ports.config.set('task', ctx, ['agents', 'profiles', chosenAgent, 'overrides', 'approval', 'mode'], chosen);
+        const now = await effective();
+        if (now !== chosen) throw new Error(`承認モードが ${now} のままです`);
+      }
     } catch (e) {
       // 選んだ権限にできないまま起動しない（上の階層の全許可で動いてしまうため）
       launchError = `タスクは作りましたが、権限を設定できなかったので起動していません（タスクの設定で承認モードを直してから起動してください）: ${e instanceof Error ? e.message : String(e)}`;
@@ -183,7 +191,14 @@
       }
       sessions.start({ ...task, launch: ready });
     }
-    else ui.pendingTerminal = { taskId: task.id, command: agentCommandLine(chosenProfile?.terminal_command || chosenAgent, l, chosen) };
+    else {
+      const command = terminalCommandOf(chosenProfile, chosenAgent);
+      if (!command) {
+        launchError = 'タスクは作りましたが、エージェントのコマンドが空なので起動していません（agents.profiles の terminal_command を確かめてください）';
+        return;
+      }
+      ui.pendingTerminal = { taskId: task.id, command: agentCommandLine(command, l, chosen) };
+    }
     dialog.close();
   }
 

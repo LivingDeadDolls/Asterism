@@ -35,13 +35,14 @@ pub fn profile_file(paths: &ConfigPaths, name: &str) -> PathBuf {
     if name == DEFAULT_PROFILE { paths.global() } else { paths.profiles_dir().join(format!("{name}.toml")) }
 }
 
-/// プロファイルの一覧（default と、`profiles/` の `*.toml`。名前の順）。
+/// プロファイルの一覧（default と、`profiles/` の `*.toml` のうちファイルとして読めるもの。名前の順）。
 pub fn list_profiles(paths: &ConfigPaths) -> Vec<String> {
     let mut names: Vec<String> = fs::read_dir(paths.profiles_dir())
         .map(|dir| {
             dir.flatten()
                 .map(|e| e.path())
-                .filter(|p| p.extension().is_some_and(|e| e == "toml"))
+                // 読めるファイルだけ（先の無いリンクを一覧に出すと、--profile で選べるのに default に書かれる）
+                .filter(|p| p.extension().is_some_and(|e| e == "toml") && p.is_file())
                 .filter_map(|p| p.file_stem().map(|s| s.to_string_lossy().into_owned()))
                 .filter(|n| valid_name(n) && n != DEFAULT_PROFILE)
                 .collect()
@@ -154,6 +155,8 @@ mod tests {
             fs::write(profile_file(&paths, n), "").unwrap();
         }
         fs::write(paths.profiles_dir().join("bad name.toml"), "").unwrap();
+        // 先の無いリンクは一覧に出さない（--profile で選べてしまうと、default に書かれる）
+        std::os::unix::fs::symlink(dir.path().join("missing.toml"), profile_file(&paths, "gone")).unwrap();
         assert_eq!(list_profiles(&paths), ["default", "home", "work"]);
 
         use_profile(&paths, "work").unwrap();

@@ -585,3 +585,21 @@ fn a_stuck_write_does_not_block_other_terminals() {
     assert!(start.elapsed() < std::time::Duration::from_secs(1), "ほかのターミナルの操作が書き込みを待っている");
     stuck.join().unwrap().unwrap();
 }
+
+#[test]
+fn a_pattern_pushed_out_of_the_tail_by_a_flood_is_still_seen() {
+    let pty = Arc::new(FakePty::default());
+    let t = Arc::new(Terminals::new(pty.clone()));
+    let (id, _) = t.open("web/a", "p", &spec(), None).unwrap();
+    let out = pty.outputs.lock().unwrap()[0].0.clone();
+    let (t2, id2) = (t.clone(), id.clone());
+    let h = std::thread::spawn(move || {
+        t2.wait_output(&id2, Some("DONE"), None, std::time::Duration::from_secs(3)).unwrap()
+    });
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    // 文字の直後に、末尾に残す量より多い出力が、見に行く前に続けて来る（境目もまたぐ）
+    out(b"build DO");
+    out(b"NE\r\n");
+    out(&vec![b'x'; TAIL_BYTES + 1024]);
+    assert_eq!(h.join().unwrap().reason, crate::terminals::WaitReason::Pattern);
+}

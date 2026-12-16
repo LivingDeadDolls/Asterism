@@ -257,4 +257,5 @@ fn preparing_worktrees_at_once_keeps_every_ignore_block_and_an_unreadable_list_i
     git().add_worktree(&root, &wt, "asterism/bad", "HEAD").unwrap();
     assert!(git().setup(&root, &wt, &setup).error.is_some());
     assert_eq!(fs::read(root.join(".git/info/exclude")).unwrap(), [b'#', 0xff, b'\n']);
+    assert!(!wt.join(".env.local").exists(), "無視させられなかった写しは取り除く");
 }

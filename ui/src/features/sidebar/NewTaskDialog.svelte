@@ -35,6 +35,8 @@
   let unavailable = $state<Record<string, string | null>>({});
   /** このプロジェクトの Issue のリポジトリ（設定 project.issue_repo） */
   let issueRepo = $state<string | null>(null);
+  /** Issue のリポジトリの設定を読めたか（undefined は読み込み中、null は読めた、文字は読めなかった理由） */
+  let issueRepoError = $state<string | null | undefined>(undefined);
   let title = $state('');
   // svelte-ignore state_referenced_locally
   let agent = $state(config.snapshot?.config.agents.default ?? 'claude');
@@ -88,14 +90,20 @@
         (e) => (unavailable[src.id] = e instanceof Error ? e.message : String(e)),
       );
     void ports.config.snapshot({ repoRoot: repo.root, repoName: repo.name }).then(
-      (s) => (issueRepo = s.config.project.issue_repo ?? null),
-      () => {},
+      (s) => {
+        issueRepo = s.config.project.issue_repo ?? null;
+        issueRepoError = null;
+      },
+      (e) => (issueRepoError = `Issue のリポジトリの設定を読めません: ${e instanceof Error ? e.message : String(e)}`),
     );
   });
 
   const importItems = (): MenuItem[] =>
     IMPORT_SOURCES.map((src) => {
-      const reason = src.id in unavailable ? unavailable[src.id] : '使えるか確かめています…';
+      // Issue のリポジトリ（設定 project.issue_repo）が分かるまでは取り込ませない（分からないまま origin から取り込まないように）
+      const reason =
+        !(src.id in unavailable) ? '使えるか確かめています…'
+        : unavailable[src.id] ?? (issueRepoError === undefined ? '設定を読み込んでいます…' : issueRepoError);
       return { label: src.label, icon: src.icon, disabled: reason !== null, title: reason ?? undefined, run: () => (importing = src.id) };
     });
 

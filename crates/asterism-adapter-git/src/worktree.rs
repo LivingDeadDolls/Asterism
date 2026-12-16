@@ -98,15 +98,34 @@ impl Git for GitCli {
             if made.is_empty() {
                 return Ok(());
             }
-            self.exclude(path, &made).map_err(|e| format!("コピー・リンクしたものを git に無視させられません: {e}"))?;
-            self.ensure_ignored(path, &made)
+            let ignored = self
+                .exclude(path, &made)
+                .map_err(|e| format!("コピー・リンクしたものを git に無視させられません: {e}"))
+                .and_then(|()| self.ensure_ignored(path, &made));
+            // 無視させられた・確かめられたと言えないときは、置いたばかりの写しとリンクを全部取り除く（「全部コミット」に入らないように）
+            if let Err(e) = ignored {
+                let left: Vec<&str> = made
+                    .iter()
+                    .filter(|r| {
+                        let p = path.join(r);
+                        std::fs::remove_file(&p).is_err() && std::fs::symlink_metadata(&p).is_ok()
+                    })
+                    .map(|r| r.as_str())
+                    .collect();
+                return Err(if left.is_empty() {
+                    format!("{e}（置いたものは取り除きました）")
+                } else {
+                    format!("{e}（{} を取り除けませんでした。コミットに入れないよう消してください）", left.join("・"))
+                });
+            }
+            Ok(())
         })
     }
 }
 
 impl GitCli {
     /// `rels` が git に無視されるかを確かめる（info/exclude に書いても、.gitignore の `!` の行が勝つと無視されない）。
-    /// 無視されないものは、置いたばかりの写し・リンクなので取り除き、誤りにする（秘密のファイルを「全部コミット」に入れないように）
+    /// 無視されないものがあれば誤りにする（呼ぶ側が、置いたばかりの写し・リンクを取り除く）
     fn ensure_ignored(&self, worktree: &Path, rels: &[&String]) -> Result<(), String> {
         // 日本語の名前をそのまま出させる（`"` や改行を含む名前は引用されて一致しないが、そのときは無視されないとみなして取り除く側に倒れる）
         let mut args = vec!["-c", "core.quotePath=false", "check-ignore", "--"];
@@ -118,14 +137,8 @@ impl GitCli {
         if shown.is_empty() {
             return Ok(());
         }
-        for r in &shown {
-            let _ = std::fs::remove_file(worktree.join(r));
-        }
         let names: Vec<&str> = shown.iter().map(|s| s.as_str()).collect();
-        Err(format!(
-            "{} は .gitignore の `!` の行で無視されないので、置かずに取り除きました（コミットに入らないように）",
-            names.join("・")
-        ))
+        Err(format!("{} は .gitignore の `!` の行で無視されません", names.join("・")))
     }
 
     /// リポジトリの `info/exclude`（コミットしない、手元だけの無視の一覧。本体と全ワークツリーで 1 つ）の、このワークツリーの区画に書く。

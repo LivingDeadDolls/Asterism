@@ -150,6 +150,18 @@ struct Shared {
     observers: Observers,
 }
 
+/// 待つ口が付けた受け口を、待ち終わったら外す
+struct Unwatch {
+    shared: Arc<Shared>,
+    listener: u64,
+}
+
+impl Drop for Unwatch {
+    fn drop(&mut self) {
+        self.shared.listeners.lock().unwrap_or_else(|e| e.into_inner()).retain(|(n, _)| *n != self.listener);
+    }
+}
+
 impl Shared {
     fn push(&self, data: &[u8]) {
         // 付け直し（attach）と取り違えないよう、受け口の一覧のロックを持ったまま末尾に足して配る
@@ -433,6 +445,28 @@ impl Terminals {
     ) -> Result<Waited, String> {
         let shared = self.shared(id)?;
         let (start, began) = (shared.written.load(Ordering::SeqCst), Instant::now());
+        // 届いた出力を、その場で文字と照らす（見に行く間に大量の出力が来ると、末尾から文字が押し出されて見逃すため）
+        let seen = Arc::new(AtomicBool::new(false));
+        let watch = pattern.filter(|p| !p.is_empty()).map(|p| {
+            let (needle, seen) = (p.as_bytes().to_vec(), seen.clone());
+            // 塊の境目をまたぐ文字のために、前の塊の終わりを残す
+            let carry = Mutex::new(Vec::<u8>::new());
+            let n = self.next.fetch_add(1, Ordering::SeqCst);
+            let listener: Listener = Arc::new(move |o: &Output| {
+                let Output::Data(data) = o else { return true };
+                let mut c = carry.lock().unwrap_or_else(|e| e.into_inner());
+                c.extend_from_slice(data);
+                if c.windows(needle.len()).any(|w| w == needle.as_slice()) {
+                    seen.store(true, Ordering::SeqCst);
+                    return false;
+                }
+                let over = c.len().saturating_sub(needle.len() - 1);
+                c.drain(..over);
+                true
+            });
+            shared.listeners.lock().unwrap_or_else(|e| e.into_inner()).push((n, listener));
+            Unwatch { shared: shared.clone(), listener: n }
+        });
         loop {
             let since = shared.written.load(Ordering::SeqCst) - start;
             let output = || {
@@ -442,7 +476,8 @@ impl Terminals {
             };
             if let Some(p) = pattern.filter(|p| !p.is_empty()) {
                 let text = output();
-                if text.contains(p) {
+                if seen.load(Ordering::SeqCst) || text.contains(p) {
+                    drop(watch);
                     return Ok(Waited { reason: WaitReason::Pattern, output: text });
                 }
             }

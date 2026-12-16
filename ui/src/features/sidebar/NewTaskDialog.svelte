@@ -44,16 +44,12 @@
   // svelte-ignore state_referenced_locally
   let permission = $state<'normal' | 'full'>(config.snapshot?.config.approval.mode === 'full_access' ? 'full' : 'normal');
   let prompt = $state('');
-  /** 「最初の指示を追加」を押したら開く */
+  /** 「最初の指示」の見出しを押すと開閉する（閉じても入力は残す） */
   let promptOpen = $state(false);
-  /** ブランチとワークツリーを今作るか、調査のあとで作るか */
-  let when = $state<'now' | 'later'>('now');
 
   let branch = $state('');
   let worktreeName = $state('');
   let location = $state('');
-  /** 増やすと、ブランチ名・ワークツリー名の書き換えの印を消す（Issue を取り込んだとき） */
-  let resetFields = $state(0);
 
   const profiles = $derived(Object.entries(config.snapshot?.config.agents.profiles ?? {}).filter(([, p]) => p.enabled));
   const profile = $derived(config.snapshot?.config.agents.profiles[agent]);
@@ -61,8 +57,10 @@
   const vars = $derived({ repo: repo.name, slug, agent, date: dateStamp(), issue: issue ? String(issue.number) : '' });
   // git ではないプロジェクトでは、ブランチとワークツリーを作れない（空のまま作る）
   const noGit = $derived(repo.git === false);
-  const deferred = $derived(!noGit && when === 'later');
-  const ready = $derived(!!title.trim() && (noGit || deferred || (!!location.trim() && !!branch.trim() && !!worktreeName.trim())));
+  // ブランチ名とワークツリー名が両方空なら、ブランチとワークツリーは作らずに調査から始める（片方だけは作れない）
+  const deferred = $derived(!noGit && !branch.trim() && !worktreeName.trim());
+  const half = $derived(!noGit && !branch.trim() !== !worktreeName.trim());
+  const ready = $derived(!!title.trim() && !half && (noGit || deferred || !!location.trim()));
   /** 取り込んだ Issue が、このプロジェクトの Issue のリポジトリのものでないか */
   const otherRepo = $derived(!!issue && issue.repo !== issue.projectRepo);
 
@@ -95,7 +93,6 @@
   function applyIssue(picked: ImportedIssue) {
     issue = picked;
     title = picked.title;
-    resetFields++;
     importing = null;
   }
 
@@ -211,16 +208,8 @@
     {#if noGit}
       <p class="text-[11px] text-muted">このプロジェクトは git で管理されていないため、ブランチとワークツリーは使えません。{tasks.gitAvailable ? 'サイドバーのプロジェクトの ⋯ から git で管理を始められます。' : ''}</p>
     {:else}
-      <div class="flex flex-col gap-1">
-        <span class={fieldLabel}>ブランチとワークツリー</span>
-        <SegmentedControl label="ブランチとワークツリー" bind:value={when} options={[{ value: 'now', label: 'すぐ作る' }, { value: 'later', label: 'あとで作る（調査から始める）' }]} />
-        {#if deferred}
-          <p class="text-[11px] text-muted">リポジトリ本体（main）で、ファイルを書き換えない状態でエージェントを起動します。調査が終わったら、タスクの ⋯ か右パネルの「情報」から作れます。</p>
-        {/if}
-      </div>
-      {#if !deferred}
-        <WorktreeFields {vars} reset={resetFields} bind:branch bind:worktreeName bind:location />
-      {/if}
+      <!-- 空欄ならリポジトリ本体で調査から始め、あとでタスクの ⋯ か右パネルの「情報」から作る -->
+      <WorktreeFields {vars} optional bind:branch bind:worktreeName bind:location />
     {/if}
 
     <fieldset class="flex flex-col gap-1.5">
@@ -251,17 +240,17 @@
       </div>
     </div>
 
-    {#if promptOpen}
-      <label class="flex flex-col gap-1">
-        <span class={fieldLabel}>最初の指示</span>
-        <!-- svelte-ignore a11y_autofocus -->
-        <textarea class="{input} resize-y" rows="3" placeholder="エージェントに最初に伝えること（取り込んだ Issue の URL と本文は、起動するときに添えます）" bind:value={prompt} autofocus></textarea>
-      </label>
-    {:else}
-      <button type="button" class="flex w-fit items-center gap-1 text-xs text-muted hover:text-fg" onclick={() => (promptOpen = true)}>
-        <Icon name="plus" size={12} />最初の指示を追加
+    <div class="flex flex-col gap-1">
+      <!-- 見出しを押すと開閉する。閉じても入力は残し、入力があれば「入力あり」と出す -->
+      <button type="button" class="flex w-fit items-center gap-1 text-[11px] text-muted hover:text-fg" aria-expanded={promptOpen} aria-controls="new-task-prompt" onclick={() => (promptOpen = !promptOpen)}>
+        <span class="transition-transform {promptOpen ? 'rotate-90' : ''}"><Icon name="chevron-right" size={12} /></span>最初の指示
+        {#if !promptOpen && prompt.trim()}<span class="ml-1 rounded-full border border-line px-1.5 text-[10px]">入力あり</span>{/if}
       </button>
-    {/if}
+      {#if promptOpen}
+        <!-- svelte-ignore a11y_autofocus -->
+        <textarea id="new-task-prompt" class="{input} resize-y" rows="3" aria-label="最初の指示" placeholder="エージェントに最初に伝えること（取り込んだ Issue の URL と本文は、起動するときに添えます）" bind:value={prompt} autofocus></textarea>
+      {/if}
+    </div>
 
     {#if launchError}<p class="text-xs text-err" role="alert">タスクを作れませんでした: {launchError}</p>{/if}
     <div class="flex items-center justify-end gap-2">

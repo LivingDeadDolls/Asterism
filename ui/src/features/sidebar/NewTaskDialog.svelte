@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { useApp } from '../../app/context';
   import { createTask } from '../../app/create-task';
   import SegmentedControl from '../../components/SegmentedControl.svelte';
@@ -46,6 +46,14 @@
   let prompt = $state('');
   /** 「最初の指示」の見出しを押すと開閉する（閉じても入力は残す） */
   let promptOpen = $state(false);
+  let promptBox = $state<HTMLTextAreaElement>();
+  /** 開いたら入力欄にカーソルを入れる（autofocus は、あとから出した欄には効かない） */
+  async function togglePrompt() {
+    promptOpen = !promptOpen;
+    if (!promptOpen) return;
+    await tick();
+    promptBox?.focus();
+  }
 
   let branch = $state('');
   let worktreeName = $state('');
@@ -242,13 +250,12 @@
 
     <div class="flex flex-col gap-1">
       <!-- 見出しを押すと開閉する。閉じても入力は残し、入力があれば「入力あり」と出す -->
-      <button type="button" class="flex w-fit items-center gap-1 text-[11px] text-muted hover:text-fg" aria-expanded={promptOpen} aria-controls="new-task-prompt" onclick={() => (promptOpen = !promptOpen)}>
+      <button type="button" class="flex w-fit items-center gap-1 text-[11px] text-muted hover:text-fg" aria-expanded={promptOpen} aria-controls="new-task-prompt" onclick={togglePrompt}>
         <span class="transition-transform {promptOpen ? 'rotate-90' : ''}"><Icon name="chevron-right" size={12} /></span>最初の指示
         {#if !promptOpen && prompt.trim()}<span class="ml-1 rounded-full border border-line px-1.5 text-[10px]">入力あり</span>{/if}
       </button>
       {#if promptOpen}
-        <!-- svelte-ignore a11y_autofocus -->
-        <textarea id="new-task-prompt" class="{input} resize-y" rows="3" aria-label="最初の指示" placeholder="エージェントに最初に伝えること（取り込んだ Issue の URL と本文は、起動するときに添えます）" bind:value={prompt} autofocus></textarea>
+        <textarea bind:this={promptBox} id="new-task-prompt" class="{input} resize-y" rows="3" aria-label="最初の指示" placeholder="エージェントに最初に伝えること（取り込んだ Issue の URL と本文は、起動するときに添えます）" bind:value={prompt}></textarea>
       {/if}
     </div>
 

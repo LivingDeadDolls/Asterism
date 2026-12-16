@@ -137,8 +137,7 @@ impl ScmGit for GitCli {
         if stage {
             // 消したファイルの場所に同じ名前のフォルダができているものは、そのファイルの削除だけをステージする
             // （add -A -- <名前> だと、選んでいないフォルダの中のファイルまで足す）
-            let (gone, rest): (Vec<&str>, Vec<&str>) =
-                paths.partition(|f| dir.join(f).is_dir() && !dir.join(f).is_symlink());
+            let (gone, rest): (Vec<&str>, Vec<&str>) = paths.partition(|f| file_became_folder(&dir, f));
             if !gone.is_empty() {
                 let rm: Vec<&str> = ["--literal-pathspecs", "rm", "-q", "--cached", "--ignore-unmatch", "--"]
                     .into_iter()
@@ -151,6 +150,16 @@ impl ScmGit for GitCli {
                 self.run(&dir, &args)?;
             }
             return Ok(());
+        }
+        // 消したファイルの場所にできたフォルダの中の変更がステージにあると、ファイルの削除だけは外せない
+        // （ファイルとフォルダの中のパスは索引に同時に置けない。reset -- <名前> だとフォルダの中の変更まで外れる）
+        for f in files.iter().filter(|f| file_became_folder(&dir, f)) {
+            let inside = self.run(&dir, &["--literal-pathspecs", "ls-files", "--cached", "--", f.as_str()])?;
+            if inside.lines().any(|l| l.starts_with(&format!("{f}/"))) {
+                return Err(format!(
+                    "{f} の削除は、{f}/ の中のステージ済みの変更と一緒にしか外せません（{f}/ の中も選んでください）"
+                ));
+            }
         }
         // ステージを外す。まだコミットが 1 つも無いリポジトリでは HEAD が無いので、索引から外す
         let reset: Vec<&str> = ["--literal-pathspecs", "reset", "-q", "--"].into_iter().chain(paths.clone()).collect();
@@ -172,4 +181,10 @@ impl ScmGit for GitCli {
 /// `-z` で区切った名前の並び
 fn nul_list(out: &[u8]) -> Vec<String> {
     out.split(|b| *b == 0).filter(|f| !f.is_empty()).map(|f| String::from_utf8_lossy(f).into_owned()).collect()
+}
+
+/// 消したファイルの場所に、同じ名前のフォルダができているか（サブモジュールは除く。中身はフォルダでも、更新として扱う）
+fn file_became_folder(dir: &Path, rel: &str) -> bool {
+    let p = dir.join(rel);
+    p.is_dir() && !p.is_symlink() && !p.join(".git").exists()
 }

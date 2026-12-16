@@ -1,4 +1,4 @@
-import { shellQuote } from './shell-quote.ts';
+import { shellQuote, typedShellQuote } from './shell-quote.ts';
 import type { TaskLaunch } from './task.ts';
 
 /** Asterism の承認モード（設定 approval.mode）。 */
@@ -59,7 +59,8 @@ export function agentCommandLine(command: string, launch: TaskLaunch, mode: Appr
   }
   const prompt = launch.prompt.trim();
   // `-` で始まる指示は、CLI にオプションとして読まれないよう `--` の後ろに置く
-  if (prompt) parts.push(...(prompt.startsWith('-') ? ['--'] : []), shellQuote(prompt));
+  // 打ち込んで渡すので、タブ・改行などは $'…' の \t \n で書く（引用符の中でもタブは補完として読まれて消える）
+  if (prompt) parts.push(...(prompt.startsWith('-') ? ['--'] : []), typedShellQuote(prompt));
   return parts.join(' ');
 }
 

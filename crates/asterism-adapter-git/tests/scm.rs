@@ -200,6 +200,27 @@ fn staging_a_file_replaced_by_a_folder_stages_only_its_deletion() {
     scm("scm.stage", json!({ "path": dir.to_str().unwrap(), "files": ["foo"] }));
     let staged = sh(&dir, &["diff", "--cached", "--name-status"]);
     assert_eq!(staged.trim(), "D\tfoo", "フォルダの中のファイルは足さない: {staged}");
+    // フォルダの中もステージした後で、ファイルの削除だけを外すことはできない（外すと中の変更まで外れる）
+    scm("scm.stage", json!({ "path": dir.to_str().unwrap(), "files": ["foo/extra"] }));
+    assert!(run(&git(), "scm.unstage", json!({ "path": dir.to_str().unwrap(), "files": ["foo"] })).is_err());
+    assert!(sh(&dir, &["diff", "--cached", "--name-only"]).contains("foo/extra"), "中の変更は残る");
+}
+
+#[test]
+fn staging_a_submodule_update_does_not_stage_its_removal() {
+    let t = tempfile::tempdir().unwrap();
+    let (lib, dir) = (t.path().join("lib"), t.path().join("repo"));
+    for d in [&lib, &dir] {
+        fs::create_dir_all(d).unwrap();
+        sh(d, &["init", "-q", "-b", "main"]);
+        sh(d, &["commit", "-q", "--allow-empty", "-m", "first"]);
+    }
+    sh(&dir, &["-c", "protocol.file.allow=always", "submodule", "add", "-q", lib.to_str().unwrap(), "lib"]);
+    sh(&dir, &["commit", "-q", "-m", "add lib"]);
+    sh(&dir.join("lib"), &["commit", "-q", "--allow-empty", "-m", "update"]);
+    scm("scm.stage", json!({ "path": dir.to_str().unwrap(), "files": ["lib"] }));
+    let staged = sh(&dir, &["diff", "--cached", "--name-status"]);
+    assert_eq!(staged.trim(), "M\tlib", "更新としてステージする（削除にしない）: {staged}");
 }
 
 #[test]

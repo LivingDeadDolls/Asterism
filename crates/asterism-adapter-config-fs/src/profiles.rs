@@ -95,8 +95,16 @@ pub fn export_profile(paths: &ConfigPaths, name: &str) -> io::Result<String> {
     if !list_profiles(paths).iter().any(|n| n == name) {
         return Err(io::Error::other(format!("プロファイル {name} はありません")));
     }
-    match fs::read_to_string(profile_file(paths, name)) {
-        Err(e) if e.kind() == io::ErrorKind::NotFound && name == DEFAULT_PROFILE => Ok(String::new()),
+    let file = profile_file(paths, name);
+    match fs::read_to_string(&file) {
+        // 空にするのは、ファイルそのものがまだ無いときだけ（先の無いリンクは誤り。空を成功として渡さない）
+        Err(e)
+            if e.kind() == io::ErrorKind::NotFound
+                && name == DEFAULT_PROFILE
+                && fs::symlink_metadata(&file).is_err() =>
+        {
+            Ok(String::new())
+        }
         r => r,
     }
 }
@@ -188,6 +196,9 @@ mod tests {
         fs::create_dir_all(paths.profiles_dir()).unwrap();
         fs::write(profile_file(&paths, "bad"), [0xff, 0xfe]).unwrap();
         assert!(super::export_profile(&paths, "bad").is_err(), "読めない中身を空として渡さない");
+        // 先の無いリンクは空にしない
+        std::os::unix::fs::symlink(t.path().join("gone.toml"), paths.global()).unwrap();
+        assert!(super::export_profile(&paths, "default").is_err(), "先の無いリンクは誤り");
     }
 
     #[test]

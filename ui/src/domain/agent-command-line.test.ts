@@ -83,3 +83,8 @@ test('読み取りだけで起動できるのは claude・codex の 1 つのコ�
   assert.equal(canStartReadOnly(' claude '), true, '前後のスペースはよい');
   assert.equal(canStartReadOnly('claude --model opus-4'), true, '単純な引数は使える');
 });
+
+test('タブ・改行を含む指示は ANSI-C の引用で、文字として渡す（打ち込むとタブが補完として消えるため）', () => {
+  assert.equal(agentCommandLine('gemini', launch({ prompt: "a\tb\nc'd" }), 'supervised'), "gemini $'a\\tb\\nc\\'d'");
+  assert.equal(agentCommandLine('gemini', launch({ prompt: 'plain' }), 'supervised'), "gemini 'plain'");
+});

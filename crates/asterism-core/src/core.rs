@@ -160,6 +160,11 @@ impl Core {
         self.terminals.clone()
     }
 
+    /// アプリを閉じたとき・休止したときのターミナルの出力を `dir` に残す（ADE が起動時に。次に開いたときに戻す）。
+    pub fn keep_terminal_output(&self, dir: std::path::PathBuf) {
+        self.terminals.set_store(Arc::new(asterism_adapter_pty::saved_store::FileSavedStore::new(dir)));
+    }
+
     pub fn subscribe(&self, s: Subscriber) {
         self.dispatcher.subscribe(s);
     }

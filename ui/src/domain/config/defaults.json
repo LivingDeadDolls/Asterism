@@ -413,6 +413,7 @@
     "cursor_style": "block",
     "default_profile": "zsh",
     "font_size": 12,
+    "hibernate_after_minutes": 60,
     "profiles": {
       "bash": {
         "args": [

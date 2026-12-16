@@ -5,6 +5,7 @@ pub mod agent;
 pub mod commands;
 pub mod env;
 pub mod pty;
+pub mod saved;
 pub mod signals;
 pub mod terminals;
 

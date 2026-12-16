@@ -7,6 +7,7 @@ version.workspace = true
 [dependencies]
 asterism-terminal.workspace = true
 libc = "0.2.191"
+serde_json.workspace = true
 portable-pty = "0.9.0"
 
 [dev-dependencies]

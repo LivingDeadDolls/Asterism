@@ -30,7 +30,9 @@ pub fn run() {
             // 前の版が入れていたデモのプロジェクトを一覧から外す
             asterism_core::legacy_demo::remove_from_projects(&paths.home, &state.core);
             core_events::forward(app.handle().clone(), &state.core);
-            terminal_status::start(state.core.terminals());
+            // 閉じたときのターミナルの出力を残し、次に開いたときに戻す（DESIGN §9-8）
+            state.core.keep_terminal_output(paths.home.join("terminals"));
+            terminal_status::start(state.core.terminals(), paths.clone());
             state.core.conversations().set_decider(approval_decider::decider(paths.clone()));
             // 会話で起きたこと: フックを動かし、通知を出す
             let conversations = state.core.conversations();

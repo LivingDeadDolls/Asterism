@@ -1010,6 +1010,26 @@
     "hidden": true
   },
   {
+    "id": "terminal.clearResumable",
+    "title": "「再開」を出さなくする（再開した・要らないと閉じた）",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "description": "ID だけの引数。",
+      "title": "IdArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
     "id": "terminal.close",
     "title": "ターミナルを止める（ID か、タスクとパネルで）",
     "args": {
@@ -1207,6 +1227,30 @@
         "rows"
       ],
       "title": "ResizeArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
+    "id": "terminal.saved",
+    "title": "そのタスクとパネルの残した出力とエージェントのセッション（休止・アプリの終了で残したもの。無ければ null）",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "task": {
+          "type": "string"
+        },
+        "panel": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "task",
+        "panel"
+      ],
+      "description": "`terminal.saved` の引数。",
+      "title": "SavedArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
     "hidden": true

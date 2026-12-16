@@ -14,8 +14,10 @@ use serde::Serialize;
 use crate::{
     agent::{AgentChange, AgentObserver, AgentState, Report, after_report, after_signal},
     pty::{Pty, PtyProcess, SpawnSpec},
+    saved::{AgentSession, RESUMABLE_AGENTS, Resumable, Saved, SavedStore, restored_prelude},
     signals::{Signal, SignalReader},
 };
+use std::time::{Duration, Instant};
 
 /// 付け直したときに渡す出力の末尾の上限（バイト）。
 // shortcut: これより前の出力は付け直すと見えない。スクロールを遡って読むようにするときに、保存か上限の設定を足す
@@ -58,6 +60,9 @@ pub struct TerminalInfo {
     /// 中で動いているエージェントの TUI の状態（分からなければ無し）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub agent: Option<AgentState>,
+    /// 中で動いているエージェントのセッション（フックで分かったもの）
+    #[serde(rename = "agentSession", skip_serializing_if = "Option::is_none")]
+    pub agent_session: Option<AgentSession>,
 }
 
 type Observers = Arc<Mutex<Vec<AgentObserver>>>;
@@ -73,6 +78,12 @@ struct Shared {
     status: Mutex<Option<String>>,
     signals: Mutex<SignalReader>,
     agent: Mutex<Option<AgentState>>,
+    /// 中で動いているエージェントのセッション（フックで分かったもの）
+    agent_session: Mutex<Option<AgentSession>>,
+    /// エージェントが入力待ち（Idle）になった時刻（休止の判定に使う）
+    idle_since: Mutex<Option<Instant>>,
+    /// 前に動いていたエージェント（新しく起動したときに残した出力から）。画面が「再開」を出す
+    resumable: Mutex<Option<Resumable>>,
     context: Mutex<serde_json::Value>,
     observers: Observers,
 }
@@ -110,6 +121,11 @@ impl Shared {
         if before == state {
             return;
         }
+        *self.idle_since.lock().unwrap_or_else(|e| e.into_inner()) =
+            (state == Some(AgentState::Idle)).then(Instant::now);
+        if state.is_none() {
+            *self.agent_session.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        }
         let change = AgentChange {
             terminal: self.id.clone(),
             task: self.task.clone(),
@@ -139,11 +155,97 @@ pub struct Terminals {
     sessions: Mutex<BTreeMap<String, Session>>,
     next: AtomicU64,
     observers: Observers,
+    /// アプリを閉じたとき・休止したときに出力を残す先（無ければ残さない）
+    store: Mutex<Option<Arc<dyn SavedStore>>>,
 }
 
 impl Terminals {
     pub fn new(pty: Arc<dyn Pty>) -> Self {
-        Self { pty, sessions: Mutex::default(), next: AtomicU64::new(1), observers: Observers::default() }
+        Self {
+            pty,
+            sessions: Mutex::default(),
+            next: AtomicU64::new(1),
+            observers: Observers::default(),
+            store: Mutex::default(),
+        }
+    }
+
+    /// 出力を残す先を付ける（ADE が起動時に。テストと CLI の core では付けない）
+    pub fn set_store(&self, store: Arc<dyn SavedStore>) {
+        *self.store.lock().unwrap_or_else(|e| e.into_inner()) = Some(store);
+    }
+
+    fn store(&self) -> Option<Arc<dyn SavedStore>> {
+        self.store.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// 残すもの: 出力の末尾と、中で動いているエージェント（フックで分かったセッションか、前面のコマンド名）
+    fn saved_of(s: &Session, hibernated: bool) -> Saved {
+        let tail: Vec<u8> = s.shared.tail.lock().unwrap_or_else(|e| e.into_inner()).iter().copied().collect();
+        let foreground = if s.shared.exited.load(Ordering::SeqCst) { None } else { s.proc.foreground() };
+        let agent = s.shared.agent_session.lock().unwrap_or_else(|e| e.into_inner()).clone().or_else(|| {
+            foreground.filter(|f| RESUMABLE_AGENTS.contains(&f.as_str())).map(|agent| AgentSession { agent, id: None })
+        });
+        Saved { text: decode_tail(&tail), agent, hibernated }
+    }
+
+    /// 残した出力（あれば）。読んでも消さない
+    pub fn saved(&self, task: &str, panel: &str) -> Option<Saved> {
+        self.store()?.get(task, panel)
+    }
+
+    /// エージェントのセッションを覚える（フックの `session_id`）。再開と休止に使う
+    pub fn set_agent_session(&self, id: &str, session: AgentSession) -> Result<(), String> {
+        let shared = self.sessions().get(id).ok_or_else(|| unknown(id))?.shared.clone();
+        *shared.agent_session.lock().unwrap_or_else(|e| e.into_inner()) = Some(session);
+        Ok(())
+    }
+
+    /// 入力待ちのまま `after` より長く使っていないエージェントを止める（休止）。止めたものの ID を返す。
+    /// 止めるのは、セッション ID が分かっていて（再開できる）、前面がそのエージェント自身のときだけ（ほかの作業を止めない）。
+    /// 出力とセッションは残し、画面は「再開」を出す。
+    pub fn hibernate_idle(&self, after: Duration) -> Vec<String> {
+        let mut sessions = self.sessions();
+        let idle: Vec<String> = sessions
+            .iter()
+            .filter(|(_, s)| {
+                let since = *s.shared.idle_since.lock().unwrap_or_else(|e| e.into_inner());
+                let session = s.shared.agent_session.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                !s.shared.exited.load(Ordering::SeqCst)
+                    && s.shared.agent() == Some(AgentState::Idle)
+                    && since.is_some_and(|t| t.elapsed() >= after)
+                    && session
+                        .is_some_and(|a| a.id.is_some() && s.proc.foreground().as_deref() == Some(a.agent.as_str()))
+            })
+            .map(|(id, _)| id.clone())
+            .collect();
+        let store = self.store();
+        for id in &idle {
+            if let Some(mut s) = sessions.remove(id) {
+                if let Some(store) = &store {
+                    store.save(&s.task, &s.panel, &Self::saved_of(&s, true));
+                }
+                s.proc.hangup();
+                s.shared.set_agent(None);
+            }
+        }
+        idle
+    }
+
+    /// 残した出力を消す（タブを明示で閉じたとき）
+    fn forget(&self, task: &str, panel: &str) {
+        if let Some(store) = self.store() {
+            store.remove(task, panel);
+        }
+    }
+
+    /// パネルを指定すればそのパネルの、無ければそのタスクの全部の残した出力を消す（タスクを片付けたとき）
+    fn forget_task(&self, task: &str, panel: Option<&str>) {
+        match (self.store(), panel) {
+            (Some(store), Some(panel)) => store.remove(task, panel),
+            (Some(store), None) => store.remove_task(task),
+            _ => {}
+        }
     }
 
     fn sessions(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, Session>> {
@@ -170,6 +272,12 @@ impl Terminals {
             observers: self.observers.clone(),
             ..Shared::default()
         });
+        // 前に残した出力（アプリを閉じた・休止した）を、出力の先頭に写しておく（タブを付け直しても見えるように）。2 回は戻さない
+        if let Some(saved) = self.take_saved(task, panel) {
+            shared.tail.lock().unwrap_or_else(|e| e.into_inner()).extend(restored_prelude(&saved.text).into_bytes());
+            *shared.resumable.lock().unwrap_or_else(|e| e.into_inner()) =
+                saved.agent.map(|agent| Resumable { agent, hibernated: saved.hibernated });
+        }
         let (out, exit) = (shared.clone(), shared.clone());
         // エージェントのフックが、どのターミナルからの報告かを書けるように
         let mut spec = spec.clone();
@@ -253,6 +361,7 @@ impl Terminals {
                     foreground,
                     exited,
                     agent: s.shared.agent(),
+                    agent_session: s.shared.agent_session.lock().unwrap_or_else(|e| e.into_inner()).clone(),
                 }
             })
             .collect()
@@ -301,6 +410,7 @@ impl Terminals {
         let mut s = self.sessions().remove(id).ok_or_else(|| unknown(id))?;
         s.proc.hangup();
         s.shared.set_agent(None);
+        self.forget(&s.task, &s.panel);
         Ok(())
     }
 
@@ -315,6 +425,8 @@ impl Terminals {
                 s.shared.set_agent(None);
             }
         }
+        drop(sessions);
+        self.forget_task(task, Some(panel));
     }
 
     /// そのタスクのターミナルを全部止める（タスクの片付け）。
@@ -327,12 +439,39 @@ impl Terminals {
                 s.shared.set_agent(None);
             }
         }
+        drop(sessions);
+        self.forget_task(task, None);
     }
 
-    /// 全部止める（アプリの終了）。
+    /// 全部止める（アプリの終了）。止める前に、出力の末尾と中のエージェントを残す（次に開いたときに戻す）。
     pub fn close_all(&self) {
         let mut sessions = std::mem::take(&mut *self.sessions());
-        sessions.values_mut().for_each(|s| s.proc.hangup());
+        let store = self.store();
+        for s in sessions.values_mut() {
+            if let Some(store) = &store {
+                store.save(&s.task, &s.panel, &Self::saved_of(s, false));
+            }
+            s.proc.hangup();
+        }
+    }
+
+    /// 前に動いていたエージェント（「再開」を出すもの）
+    pub fn resumable(&self, id: &str) -> Option<Resumable> {
+        self.sessions().get(id)?.shared.resumable.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// 「再開」を出さなくする（再開した・要らないと閉じた）
+    pub fn clear_resumable(&self, id: &str) -> Result<(), String> {
+        let shared = self.sessions().get(id).ok_or_else(|| unknown(id))?.shared.clone();
+        *shared.resumable.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        Ok(())
+    }
+
+    /// 残していた出力を受け取る（受け取ったら消す。2 回戻さないように）
+    fn take_saved(&self, task: &str, panel: &str) -> Option<Saved> {
+        let saved = self.saved(task, panel)?;
+        self.forget(task, panel);
+        Some(saved)
     }
 }
 

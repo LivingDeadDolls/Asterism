@@ -9,6 +9,7 @@ portable-pty で PTY を開き、asterism-terminal の port（`Pty`）を実装�
 - `LANG`・`TERM`・`COLORTERM` は、無いときだけ入れる（Finder から起動した .app には `LANG` が無いため）。
 - 止めるときは、シェルのプロセスグループと前面のプロセスグループに SIGHUP を送る。
 - 前面のコマンドの名前は `ps -o comm=` で読む。
+- `saved_store.rs`: ターミナルの残した出力（asterism-terminal の `SavedStore`）を `<ASTERISM_HOME>/terminals/<タスク>/<パネル>.json` に 0600 で置く。
 - `which`（`which.rs`）: ログインシェル（`$SHELL -l -i`）の PATH と、CLI のインストーラーがよく置く場所から、起動できるコマンドかを調べる。PATH は初めて調べたときのものを覚える。
 
 ## 持ってよい依存

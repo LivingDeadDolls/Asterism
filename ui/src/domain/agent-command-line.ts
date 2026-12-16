@@ -41,3 +41,14 @@ export function agentLaunchLine(command: string, mode: ApprovalModeName): string
   const bare: TaskLaunch = { branch: '', worktreeName: '', location: '', model: null, effort: null, permission: 'normal', prompt: '', issue: null, mode: 'terminal' };
   return agentCommandLine(command, bare, mode);
 }
+
+/**
+ * エージェントのセッションの続きから（fork なら分岐した別のセッションとして）起動するコマンド行。フックと通知の引数も足す。
+ * Codex でセッション ID が分からないときは、このフォルダの最後のセッション（`codex resume --last`。作業フォルダで絞られる）。
+ * 再開の仕方を知らないエージェントは null
+ */
+export function resumeLine(agent: string, id: string | undefined, fork: boolean, mode: ApprovalModeName): string | null {
+  if (agent === 'claude' && id) return agentLaunchLine(`claude --resume ${shellQuote(id)}${fork ? ' --fork-session' : ''}`, mode);
+  if (agent === 'codex') return agentLaunchLine(`codex ${fork ? 'fork' : 'resume'} ${id ? shellQuote(id) : '--last'}`, mode);
+  return null;
+}

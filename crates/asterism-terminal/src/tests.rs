@@ -284,3 +284,73 @@ fn agent_state_follows_terminal_signals_and_hook_reports() {
     assert_eq!(seen.lock().unwrap().last().unwrap().state, None);
     assert_eq!(t.list()[0].agent, None);
 }
+
+/// 残した出力を覚えるだけの保存先。
+#[derive(Default)]
+struct MemoryStore(Mutex<std::collections::BTreeMap<(String, String), crate::saved::Saved>>);
+
+impl crate::saved::SavedStore for MemoryStore {
+    fn save(&self, task: &str, panel: &str, saved: &crate::saved::Saved) {
+        self.0.lock().unwrap().insert((task.into(), panel.into()), saved.clone());
+    }
+    fn get(&self, task: &str, panel: &str) -> Option<crate::saved::Saved> {
+        self.0.lock().unwrap().get(&(task.into(), panel.into())).cloned()
+    }
+    fn remove(&self, task: &str, panel: &str) {
+        self.0.lock().unwrap().remove(&(task.to_string(), panel.to_string()));
+    }
+    fn remove_task(&self, task: &str) {
+        self.0.lock().unwrap().retain(|(t, _), _| t != task);
+    }
+}
+
+#[test]
+fn closing_the_app_keeps_output_and_agent_and_the_next_open_takes_it_once() {
+    let pty = Arc::new(FakePty::default());
+    let t = Terminals::new(pty.clone());
+    let store = Arc::new(MemoryStore::default());
+    t.set_store(store.clone());
+    let (id, _) = t.open("web/a", "p", &spec(), None).unwrap();
+    pty.outputs.lock().unwrap()[0].0(b"hello\r\n");
+    *pty.front.lock().unwrap() = Some("claude".into());
+    t.set_agent_session(&id, crate::saved::AgentSession { agent: "claude".into(), id: Some("s1".into()) }).unwrap();
+    t.close_all();
+    let saved = t.saved("web/a", "p").unwrap();
+    assert_eq!(saved.text, "hello\r\n");
+    assert_eq!(saved.agent.unwrap().id.as_deref(), Some("s1"));
+
+    let out =
+        commands::run(&t, "terminal.open", json!({ "task": "web/a", "panel": "p", "cwd": "/w", "program": "/bin/sh" }))
+            .unwrap();
+    assert_eq!(out["resumable"]["agent"]["id"], "s1");
+    let id2 = out["id"].as_str().unwrap().to_string();
+    assert!(t.read(&id2, 4096).unwrap().starts_with("hello\r\n"), "残した出力が先頭にある（付け直しても見える）");
+    assert!(t.saved("web/a", "p").is_none(), "受け取ったら消す");
+    let again =
+        commands::run(&t, "terminal.open", json!({ "task": "web/a", "panel": "p", "cwd": "/w", "program": "/bin/sh" }))
+            .unwrap();
+    assert_eq!(again["created"], false);
+    assert_eq!(again["resumable"]["agent"]["id"], "s1", "付け直しても、閉じるまでは出す");
+    commands::run(&t, "terminal.clearResumable", json!({ "id": id2 })).unwrap();
+    assert!(t.resumable(&id2).is_none());
+}
+
+#[test]
+fn only_idle_agents_with_a_known_session_in_the_foreground_are_hibernated() {
+    let pty = Arc::new(FakePty::default());
+    let t = Terminals::new(pty.clone());
+    t.set_store(Arc::new(MemoryStore::default()));
+    let (id, _) = t.open("web/a", "p", &spec(), None).unwrap();
+    let zero = std::time::Duration::ZERO;
+    *pty.front.lock().unwrap() = Some("claude".into());
+    t.report(&id, &crate::agent::Report::Stop, None).unwrap();
+    assert!(t.hibernate_idle(zero).is_empty(), "セッションが分からなければ止めない");
+    t.set_agent_session(&id, crate::saved::AgentSession { agent: "claude".into(), id: Some("s1".into()) }).unwrap();
+    *pty.front.lock().unwrap() = Some("vim".into());
+    assert!(t.hibernate_idle(zero).is_empty(), "前面がほかのコマンドなら止めない");
+    *pty.front.lock().unwrap() = Some("claude".into());
+    assert!(t.hibernate_idle(std::time::Duration::from_secs(3600)).is_empty(), "まだ時間がたっていない");
+    assert_eq!(t.hibernate_idle(zero), std::slice::from_ref(&id));
+    assert!(t.saved("web/a", "p").unwrap().hibernated);
+    assert_eq!(*pty.hung.lock().unwrap(), [101]);
+}

@@ -56,6 +56,8 @@ pub struct Terminal {
     /// 保持する行数
     pub scrollback: u32,
     pub copy_on_select: bool,
+    /// エージェントの TUI（claude・codex）が入力待ちのまま、この分数だけ使われなければ止める（休止）。出力とセッションは残し、タブの「再開」で続きから始める。0 で止めない
+    pub hibernate_after_minutes: u32,
     /// 新しく開くタブの名前。`{command}` は起動するコマンド名（無ければプロファイル名）、`{profile}` はプロファイル名
     pub tab_title: String,
     /// ユーザーコマンド。キーが名前（コマンド ID は `user.<名前>`）。例: `[terminal.commands.test] command = "pnpm test"`
@@ -81,6 +83,7 @@ impl Default for Terminal {
             cursor_blink: true,
             scrollback: 5000,
             copy_on_select: false,
+            hibernate_after_minutes: 60,
             tab_title: "{command}".into(),
             commands: BTreeMap::new(),
         }

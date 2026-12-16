@@ -276,6 +276,12 @@ export class FakeCoreAdapter implements CorePort {
         if (!['prompt', 'permission', 'stop', 'end'].includes(String(a.event))) throw new Error(`知らない報告: ${String(a.event)}`);
         return null;
       // ブラウザでは、聞かれたコマンドは全部あることにする（列の見た目を確かめられるように）
+      // 偽の core は出力を残さない
+      case 'terminal.saved':
+        return null;
+      case 'terminal.clearResumable':
+        this.terminal(a.id);
+        return null;
       case 'terminal.which':
         if (!Array.isArray(a.commands)) throw new Error('commands は文字列の配列');
         return a.commands;

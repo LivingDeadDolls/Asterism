@@ -10,7 +10,7 @@ use asterism_adapter_config_fs::{context::ConfigContext, load::load_snapshot, pa
 use asterism_approval::{claude::claude_request, rule::RuleAction};
 use asterism_core::core::Core;
 use asterism_kernel::command::CommandSpec;
-use asterism_terminal::agent::Report;
+use asterism_terminal::{agent::Report, saved::AgentSession};
 use serde_json::{Value, json};
 
 pub fn register(core: &Arc<Core>, paths: ConfigPaths) {
@@ -30,6 +30,11 @@ pub fn register(core: &Arc<Core>, paths: ConfigPaths) {
                 let _ = terminals.report(id, &r, message);
             }
         };
+        // どのフックにもセッション ID が載っている。覚えておき、再開・休止・アプリを閉じたときの「再開」に使う
+        if let (Some(id), Some(session)) = (terminal, args["input"]["session_id"].as_str()) {
+            let session = AgentSession { agent: "claude".into(), id: Some(session.into()) };
+            let _ = terminals.set_agent_session(id, session);
+        }
         let stdout = match event {
             "PermissionRequest" => {
                 let ctx: ConfigContext = serde_json::from_value(args["context"].clone()).unwrap_or_default();

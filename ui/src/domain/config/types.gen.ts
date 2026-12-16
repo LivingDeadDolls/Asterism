@@ -592,6 +592,10 @@ export interface Terminal {
   font_family?: string | null;
   font_size?: number;
   /**
+   * エージェントの TUI（claude・codex）が入力待ちのまま、この分数だけ使われなければ止める（休止）。出力とセッションは残し、タブの「再開」で続きから始める。0 で止めない
+   */
+  hibernate_after_minutes?: number;
+  /**
    * 起動するものの一覧。キーが表示名
    */
   profiles?: {

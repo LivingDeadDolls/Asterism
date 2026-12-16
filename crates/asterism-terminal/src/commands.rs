@@ -102,6 +102,21 @@ struct TaskArgs {
     task: String,
 }
 
+/// ID だけの引数。
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct IdArgs {
+    id: String,
+}
+
+/// `terminal.saved` の引数。
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct SavedArgs {
+    task: String,
+    panel: String,
+}
+
 /// `terminal.which` の引数。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -129,6 +144,11 @@ pub fn specs() -> Vec<CommandSpec> {
         spec::<TaskArgs>("terminal.closeTask", "そのタスクのターミナルを全部止める（ワークツリーを片付ける前に）"),
         spec::<ReportArgs>("terminal.agentReport", "ターミナルで動くエージェントのフックからの報告（状態を変える）"),
         spec::<WhichArgs>("terminal.which", "ターミナルから起動できるコマンド（PATH にあるもの）だけを返す"),
+        spec::<IdArgs>("terminal.clearResumable", "「再開」を出さなくする（再開した・要らないと閉じた）"),
+        spec::<SavedArgs>(
+            "terminal.saved",
+            "そのタスクとパネルの残した出力とエージェントのセッション（休止・アプリの終了で残したもの。無ければ null）",
+        ),
         CommandSpec {
             id: "terminal.list".into(),
             title: "開いているターミナルの一覧（前面のコマンド・動いている途中か）".into(),
@@ -162,7 +182,8 @@ pub fn run(t: &Terminals, id: &str, args: Value) -> Result<Value, CommandError> 
             if let Some(context) = a.context {
                 t.set_context(&id, context).map_err(failed)?;
             }
-            Ok(json!({ "id": id, "created": created }))
+            // 前に動いていたエージェント（新しく起動したときに残した出力から。付け直しでも、閉じるまでは出す）
+            Ok(json!({ "id": id, "created": created, "resumable": t.resumable(&id) }))
         }
         "terminal.agentReport" => {
             let a: ReportArgs = parse(args)?;
@@ -205,6 +226,15 @@ pub fn run(t: &Terminals, id: &str, args: Value) -> Result<Value, CommandError> 
         "terminal.list" => {
             let _: Empty = parse(args)?;
             Ok(json!(t.list()))
+        }
+        "terminal.clearResumable" => {
+            let a: IdArgs = parse(args)?;
+            t.clear_resumable(&a.id).map_err(failed)?;
+            Ok(Value::Null)
+        }
+        "terminal.saved" => {
+            let a: SavedArgs = parse(args)?;
+            Ok(json!(t.saved(&a.task, &a.panel)))
         }
         "terminal.which" => {
             let a: WhichArgs = parse(args)?;

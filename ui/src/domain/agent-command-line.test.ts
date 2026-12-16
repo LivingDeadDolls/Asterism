@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { agentCommandLine, agentLaunchLine } from './agent-command-line.ts';
+import { agentCommandLine, agentLaunchLine, resumeLine } from './agent-command-line.ts';
 import type { TaskLaunch } from './task.ts';
 
 const launch = (over: Partial<TaskLaunch> = {}): TaskLaunch => ({
@@ -39,4 +39,13 @@ test('列から起動するときは、フックと通知の引数だけ足す�
   assert.equal(agentLaunchLine('claude', 'supervised'), 'claude --settings "${ASTERISM_HOME:-$HOME/.asterism}/agent-hooks/claude.json" --permission-mode manual');
   assert.match(agentLaunchLine('codex', 'supervised'), /^codex -c tui.notification_method=osc9 /);
   assert.equal(agentLaunchLine('gemini --yolo', 'supervised'), 'gemini --yolo');
+});
+
+test('セッションの続きから・分岐して起動する', () => {
+  assert.match(resumeLine('claude', 'abc', false, 'supervised')!, /^claude --resume 'abc' --settings /);
+  assert.match(resumeLine('claude', 'abc', true, 'supervised')!, /^claude --resume 'abc' --fork-session --settings /);
+  assert.equal(resumeLine('claude', undefined, false, 'supervised'), null, 'ID が無いと続きを選べない');
+  assert.match(resumeLine('codex', 'u-1', true, 'supervised')!, /^codex fork 'u-1' -c tui/);
+  assert.match(resumeLine('codex', undefined, false, 'supervised')!, /^codex resume --last /);
+  assert.equal(resumeLine('gemini', 'x', false, 'supervised'), null);
 });

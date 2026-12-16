@@ -9,6 +9,7 @@ mod notify_observer;
 mod socket;
 mod socket_handler;
 mod state;
+mod terminal_agents;
 mod terminal_status;
 mod watcher;
 
@@ -29,11 +30,20 @@ pub fn run() {
             // 会話で起きたこと: フックを動かし、通知を出す
             let conversations = state.core.conversations();
             let hooks = hooks_observer::observer(paths.clone());
-            let notify = notify_observer::observer(app.handle().clone(), paths.clone(), conversations.clone());
-            conversations.set_observer(std::sync::Arc::new(move |what, session, ctx, detail| {
-                hooks(what, session, ctx, detail);
-                notify(what, session, ctx, detail);
-            }));
+            let notify = notify_observer::observer(
+                app.handle().clone(),
+                paths.clone(),
+                conversations.clone(),
+                state.core.terminals(),
+            );
+            let happened: asterism_session::conversations::Observer =
+                std::sync::Arc::new(move |what, session, ctx, detail| {
+                    hooks(what, session, ctx, detail);
+                    notify(what, session, ctx, detail);
+                });
+            conversations.set_observer(happened.clone());
+            // ターミナルで動くエージェントの TUI も、同じフックと通知に流す（P9）
+            terminal_agents::start(app.handle().clone(), &state.core.terminals(), happened);
             state.keep_socket(socket::start(&paths.home, state.core.clone()));
             let w = watcher::start(app.handle().clone(), &state)?;
             state.keep_watcher(w);

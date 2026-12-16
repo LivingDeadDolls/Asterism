@@ -1069,6 +1069,10 @@
           },
           "description": "足す環境変数（エージェントのフックが使う `ASTERISM_CONTEXT` など）。`ASTERISM_TERMINAL`（このターミナルの ID）はいつも入る",
           "default": {}
+        },
+        "context": {
+          "description": "設定の文脈（リポジトリ・タスク・エージェント）。エージェントの状態の知らせに載せ、フックには `ASTERISM_CONTEXT` で渡す",
+          "default": null
         }
       },
       "required": [

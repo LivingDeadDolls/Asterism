@@ -41,6 +41,8 @@ pub struct AgentChange {
     pub state: Option<AgentState>,
     /// 前の状態（ターンの終わり = 作業中か待ちから入力待ちへ、を見分けるため）
     pub before: Option<AgentState>,
+    /// 開いた側が渡した設定の文脈（リポジトリ・タスク・エージェント。この crate は中身を見ない）
+    pub context: serde_json::Value,
 }
 
 /// 状態が変わったときに呼ばれる口（ADE が付け、カード・バッジ・通知・フックに流す）。

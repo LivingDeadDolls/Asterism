@@ -33,6 +33,9 @@ struct OpenArgs {
     /// 足す環境変数（エージェントのフックが使う `ASTERISM_CONTEXT` など）。`ASTERISM_TERMINAL`（このターミナルの ID）はいつも入る
     #[serde(default)]
     env: std::collections::BTreeMap<String, String>,
+    /// 設定の文脈（リポジトリ・タスク・エージェント）。エージェントの状態の知らせに載せ、フックには `ASTERISM_CONTEXT` で渡す
+    #[serde(default)]
+    context: Option<Value>,
 }
 
 /// `terminal.agentReport` の引数: エージェントのフックからの報告。
@@ -138,11 +141,18 @@ pub fn run(t: &Terminals, id: &str, args: Value) -> Result<Value, CommandError> 
                 cwd: a.cwd.into(),
                 program: a.program,
                 args: a.args,
-                env: a.env.into_iter().collect(),
+                env: a
+                    .env
+                    .into_iter()
+                    .chain(a.context.as_ref().map(|c| ("ASTERISM_CONTEXT".to_string(), c.to_string())))
+                    .collect(),
                 cols: a.cols,
                 rows: a.rows,
             };
             let (id, created) = t.open(&a.task, &a.panel, &spec, a.run.as_deref()).map_err(failed)?;
+            if let Some(context) = a.context {
+                t.set_context(&id, context).map_err(failed)?;
+            }
             Ok(json!({ "id": id, "created": created }))
         }
         "terminal.agentReport" => {

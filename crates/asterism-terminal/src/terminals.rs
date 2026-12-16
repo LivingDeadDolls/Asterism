@@ -73,6 +73,7 @@ struct Shared {
     status: Mutex<Option<String>>,
     signals: Mutex<SignalReader>,
     agent: Mutex<Option<AgentState>>,
+    context: Mutex<serde_json::Value>,
     observers: Observers,
 }
 
@@ -115,6 +116,7 @@ impl Shared {
             panel: self.panel.clone(),
             state,
             before,
+            context: self.context.lock().unwrap_or_else(|e| e.into_inner()).clone(),
         };
         let observers = self.observers.lock().unwrap_or_else(|e| e.into_inner()).clone();
         observers.iter().for_each(|o| o(&change));
@@ -270,6 +272,13 @@ impl Terminals {
     /// エージェントの状態が変わったときに呼ぶ口を付ける。
     pub fn observe(&self, observer: AgentObserver) {
         self.observers.lock().unwrap_or_else(|e| e.into_inner()).push(observer);
+    }
+
+    /// 設定の文脈（中身は見ない）を覚える。エージェントの状態を知らせるときに一緒に渡す。
+    pub fn set_context(&self, id: &str, context: serde_json::Value) -> Result<(), String> {
+        let shared = self.sessions().get(id).ok_or_else(|| unknown(id))?.shared.clone();
+        *shared.context.lock().unwrap_or_else(|e| e.into_inner()) = context;
+        Ok(())
     }
 
     /// エージェントのフックからの報告で状態を変える。

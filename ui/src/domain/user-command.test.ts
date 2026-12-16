@@ -10,8 +10,8 @@ test('user.<名前> の ID、title が無ければ名前、when は開いてい�
       empty: { command: '  ' },
     }),
     [
-      { id: 'user.test', title: 'ユーザーコマンド: テスト', when: 'activeTask && (agent == claude || taskDone)', line: 'pnpm test' },
-      { id: 'user.build', title: 'ユーザーコマンド: build', when: 'activeTask', line: 'make', profile: 'bash' },
+      { id: 'user.test', name: 'test', title: 'ユーザーコマンド: テスト', when: 'activeTask && (agent == claude || taskDone)', line: 'pnpm test' },
+      { id: 'user.build', name: 'build', title: 'ユーザーコマンド: build', when: 'activeTask', line: 'make', profile: 'bash' },
     ],
   );
   assert.deepEqual(userCommandSpecs(undefined), []);

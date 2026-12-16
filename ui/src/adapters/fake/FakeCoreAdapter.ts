@@ -275,6 +275,10 @@ export class FakeCoreAdapter implements CorePort {
         this.terminal(a.id);
         if (!['prompt', 'permission', 'stop', 'end'].includes(String(a.event))) throw new Error(`知らない報告: ${String(a.event)}`);
         return null;
+      // ブラウザでは、聞かれたコマンドは全部あることにする（列の見た目を確かめられるように）
+      case 'terminal.which':
+        if (!Array.isArray(a.commands)) throw new Error('commands は文字列の配列');
+        return a.commands;
       case 'terminal.list':
         return [...this.terminals].map(([id, t]) => ({ id, task: t.task, panel: t.panel, pid: null, foreground: null, busy: false, exited: false }));
       case 'worktree.attach':

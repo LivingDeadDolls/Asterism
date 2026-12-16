@@ -15,6 +15,7 @@
   let {
     kind,
     taskId,
+    launcher,
     title,
     panelId,
     groupId,
@@ -22,6 +23,8 @@
   }: {
     kind: PanelKind;
     taskId: string;
+    /** ⌄ の列から開いたターミナル: ユーザーコマンドの名前（タブにはそのロゴと名前を出し続ける） */
+    launcher?: string;
     title?: string;
     panelId: string;
     groupId: () => string;
@@ -30,8 +33,9 @@
   // svelte-ignore state_referenced_locally （開いたときの名前から始め、後は onTitle で追う）
   let current = $state(title);
   $effect(() => onTitle?.((t) => (current = t)));
-  const name = $derived((kind === 'terminal' && current) || PANEL_TITLES[kind]);
   const { tasks, config, commands, ui } = useApp();
+  const launched = $derived(launcher ? config.snapshot?.config.terminal.commands[launcher] : undefined);
+  const name = $derived((launched && (launched.title ?? launcher)) || (kind === 'terminal' && current) || PANEL_TITLES[kind]);
   // × は今までどおり確認せずに閉じる（確認はタブ一覧・キー・パレットから閉じるとき）
   // 動いている途中のもの（シェルで何かが動いている・エージェントが応答中）は、閉じる前に確かめる（tab.close）
   const close = () => commands.run('tab.close', { panel: panelId });
@@ -50,8 +54,13 @@
     return agent ? config.snapshot?.config.agents.profiles[agent]?.provider : undefined;
   });
   // ターミナルの中でエージェントの CLI（claude・codex など）が動いている間は、そのプロバイダーのロゴにする（終わったらターミナルのアイコン）
+  // ⌄ の列から開いたものは、そのユーザーコマンドのロゴ（無ければターミナルのアイコン）のまま
   const terminalProvider = $derived(
-    kind === 'terminal' ? providerOfCommand(ui.terminalForeground.get(panelId), config.snapshot?.config.agents.profiles) : null,
+    launched
+      ? (launched.icon ?? null)
+      : kind === 'terminal'
+        ? providerOfCommand(ui.terminalForeground.get(panelId), config.snapshot?.config.agents.profiles)
+        : null,
   );
 </script>
 

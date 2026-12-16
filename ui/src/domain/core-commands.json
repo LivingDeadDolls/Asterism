@@ -1212,6 +1212,30 @@
     "hidden": true
   },
   {
+    "id": "terminal.which",
+    "title": "ターミナルから起動できるコマンド（PATH にあるもの）だけを返す",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "commands": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "調べるコマンドの名前（例: `[\"claude\", \"codex\"]`）。`/` を含むものはそのパスを見る"
+        }
+      },
+      "required": [
+        "commands"
+      ],
+      "description": "`terminal.which` の引数。",
+      "title": "WhichArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
     "id": "terminal.write",
     "title": "ターミナルに書く",
     "args": {

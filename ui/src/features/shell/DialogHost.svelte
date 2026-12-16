@@ -6,6 +6,7 @@
   import RemoveProjectDialog from '../sidebar/RemoveProjectDialog.svelte';
   import CleanupDialog from '../taskinfo/CleanupDialog.svelte';
   import ConfirmCloseTabDialog from '../workspace/ConfirmCloseTabDialog.svelte';
+  import LaunchRowDialog from '../workspace/LaunchRowDialog.svelte';
 
   /** コマンドが ui.dialog で頼んだダイアログを出す、画面に 1 つだけの場所。 */
   const { ui, tasks } = useApp();
@@ -35,5 +36,7 @@
     <CleanupDialog task={tasks.byId(d.task)!} target={d.target} info={d.info} status={d.status} onDone={() => ui.worktreeEpoch++} onClose={close} />
   {:else if d.kind === 'closeTab'}
     <ConfirmCloseTabDialog title={d.title} reason={d.reason} onConfirm={d.confirm} onClose={close} />
+  {:else if d.kind === 'launchRow'}
+    <LaunchRowDialog onClose={close} />
   {/if}
 {/if}

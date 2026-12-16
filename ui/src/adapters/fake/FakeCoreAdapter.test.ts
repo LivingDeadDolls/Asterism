@@ -40,6 +40,7 @@ test('Rust が書き出した core のコマンドを、偽の core がすべて
     'terminal.read': { id: 't2' },
     'terminal.resize': { id: 't2', cols: 80, rows: 24 },
     'terminal.list': {},
+    'terminal.which': { commands: ['claude'] },
     'terminal.close': { id: 't1' },
     'terminal.closeTask': { task: 'p/zzz' },
     'terminal.agentReport': { id: 't2', event: 'stop' },

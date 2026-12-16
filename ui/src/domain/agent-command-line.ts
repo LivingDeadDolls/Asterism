@@ -35,3 +35,9 @@ export function agentCommandLine(command: string, launch: TaskLaunch, mode: Appr
   if (launch.prompt.trim()) parts.push(shellQuote(launch.prompt.trim()));
   return parts.join(' ');
 }
+
+/** 最初の指示もモデルの指定も無く、エージェントの CLI を起動するときのコマンド行（タブ列の ⌄ の列から。フックと通知の引数だけ足す） */
+export function agentLaunchLine(command: string, mode: ApprovalModeName): string {
+  const bare: TaskLaunch = { branch: '', worktreeName: '', location: '', model: null, effort: null, permission: 'normal', prompt: '', issue: null, mode: 'terminal' };
+  return agentCommandLine(command, bare, mode);
+}

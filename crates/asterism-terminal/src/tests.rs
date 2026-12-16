@@ -61,6 +61,16 @@ impl Pty for FakePty {
             front: self.front.clone(),
         }))
     }
+    fn which(&self, names: &[String]) -> Vec<String> {
+        names.iter().filter(|n| n.as_str() == "claude").cloned().collect()
+    }
+}
+
+#[test]
+fn which_returns_only_the_commands_the_pty_can_start() {
+    let t = Terminals::new(Arc::new(FakePty::default()));
+    let found = commands::run(&t, "terminal.which", json!({ "commands": ["claude", "gemini"] })).unwrap();
+    assert_eq!(found, json!(["claude"]));
 }
 
 fn spec() -> SpawnSpec {

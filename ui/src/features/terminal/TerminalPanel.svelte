@@ -14,7 +14,7 @@
    * 部品が消える（タスクの切り替え・配置の作り直し）ときは外すだけで止めない。止めるのはタブを閉じたとき（Workspace）。
    * 保存した command を流すのは、明示の操作でこのパネルを作った 1 回だけ（ui.freshTerminals の印。復元では流さない）。
    */
-  let { taskId, profile, command, panelId, baseTitle, tab }: PanelParams = $props();
+  let { taskId, profile, command, launcher, panelId, baseTitle, tab }: PanelParams = $props();
   const { ports, tasks, config, ui } = useApp();
 
   let host: HTMLDivElement;
@@ -61,7 +61,8 @@
     void ports.terminal
       .open(
         task,
-        { panel: panelId, profile: name, program: p?.command ?? '/bin/zsh', args: p?.args ?? ['-l'], run, cols: term.cols, rows: term.rows },
+        // ⌄ の列から開いたタブは、そのユーザーコマンドの環境変数を足す（付け直しでも同じ値）
+        { panel: panelId, profile: name, program: p?.command ?? '/bin/zsh', args: p?.args ?? ['-l'], run, env: launcher ? cfg.terminal.commands[launcher]?.env : undefined, cols: term.cols, rows: term.rows },
         {
           // 見えているのに描画が止まったままなら描き直す（タブを付け直した後に xterm.js が再開しないことがある）
           data: (chunk) => term.write(chunk, () => void (host.isConnected && host.offsetWidth > 0 && repaintIfPaused(term))),

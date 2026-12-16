@@ -7,7 +7,7 @@
 ターミナル（PTY）のセッションの持ち主（DESIGN §2「PTY」。DESIGN §3.1 の図には無い責務。仮決め K54）。キーはタスクとパネル。
 
 - `terminals::Terminals`: 開く（同じキーで動いているものがあれば付け直すだけで、`run` は流さない）・書く・大きさ・出力の末尾（上限 `TAIL_BYTES`）・受け口の付け外し（外してもシェルは止めない）・前面のコマンド・止める（タブを明示で閉じたとき、タスクの片付け、アプリの終了だけ）。
-- コマンドは `terminal.open`・`write`・`read`・`resize`・`close`・`list`（画面と CLI が使う。画面のコマンド `terminal.new` とは別）。
+- コマンドは `terminal.open`・`write`・`read`・`resize`・`close`・`list`・`which`（画面と CLI が使う。画面のコマンド `terminal.new` とは別）。`which` はターミナルから起動できるコマンドかを PTY の port（`Pty::which`）に聞く。
 - 出力は kernel の `Event` に載せない（全ウィンドウに配られ、protocol の版が上がるため）。ADE が受け口（Tauri の Channel）で付けたウィンドウにだけ送る。
 
 PTY は port（`pty::Pty`）越しに呼ぶ。実装は asterism-adapter-pty。

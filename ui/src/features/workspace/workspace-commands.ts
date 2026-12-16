@@ -67,6 +67,11 @@ export function registerWorkspaceCommands(app: AppContext, dock: DockviewApi): (
       },
     }),
     commands.register({
+      id: 'terminal.customizeLaunchRow',
+      title: 'タブ列の ⌄ の一番上の列をカスタマイズ',
+      run: () => (ui.dialog = { kind: 'launchRow' }),
+    }),
+    commands.register({
       id: 'tab.closeOthers',
       title: 'ほかのタブをすべて閉じる',
       args: objectArgs({ ...panelArg, force: { type: 'boolean', description: '動いている途中のタブがあっても確認せずに閉じる' } }),

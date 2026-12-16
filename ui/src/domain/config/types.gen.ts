@@ -360,6 +360,7 @@ export interface Menus {
    * タブ列の ⌄（新規作成）。引数 `group` はそのタブ列で埋まる
    */
   tab_new?: MenuEntry[];
+  tab_new_row?: LaunchRow;
   /**
    * タスクのカードの右クリック。引数 `task` と when 式の文脈は、そのカードのタスクになる
    */
@@ -399,6 +400,13 @@ export interface MenuEntry {
    * 出す条件（when 式）。成り立たないときは行を出さない
    */
   when?: string | null;
+}
+/**
+ * タブ列の ⌄ の一番上に、アイコンで横 1 列に並べる起動の項目（「カスタマイズ」で変える）
+ */
+export interface LaunchRow {
+  hidden?: string[];
+  order?: string[];
 }
 /**
  * タスクを開いたときの初期レイアウト
@@ -570,6 +578,16 @@ export interface UserCommand {
    * ターミナルで流すコマンド行。例: `"pnpm test"`
    */
   command: string;
+  /**
+   * 足す環境変数。例: `{ CLAUDE_CONFIG_DIR = "~/.claude-work" }`（`ASTERISM_` で始まるものは Asterism が決めるので上書きできない）
+   */
+  env?: {
+    [k: string]: string;
+  };
+  /**
+   * タブ列の ⌄ の一番上の列とタブに出すロゴ（プロバイダーの名前: `anthropic`・`openai`・`google`）。省略するとターミナルのアイコン
+   */
+  icon?: string | null;
   /**
    * 使うプロファイル（profiles のキー）。省略すると default_profile
    */

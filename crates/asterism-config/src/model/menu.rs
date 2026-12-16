@@ -31,6 +31,8 @@ pub struct MenuEntry {
 pub struct Menus {
     /// タブ列の ⌄（新規作成）。引数 `group` はそのタブ列で埋まる
     pub tab_new: Vec<MenuEntry>,
+    /// タブ列の ⌄ の一番上に、アイコンで横 1 列に並べる起動の項目（「カスタマイズ」で変える）
+    pub tab_new_row: LaunchRow,
     /// タブの右クリック。引数 `group` はそのタブのタブ列、`panel` はそのタブで埋まる
     pub tab_context: Vec<MenuEntry>,
     /// タスクのカードの右クリック。引数 `task` と when 式の文脈は、そのカードのタスクになる
@@ -40,6 +42,15 @@ pub struct Menus {
     pub project_context: Vec<MenuEntry>,
     /// 窓の右上の開閉アイコンの左に並べるボタン（アイコンがあればアイコン、なければ名前を出す）。`expand` の行は押すとメニューを開く
     pub toolbar: Vec<MenuEntry>,
+}
+
+/// 起動の項目の列の並びと非表示。項目はコマンド ID で書く（`terminal.new`・`panel.openDiff`・ユーザーコマンドの `user.<名前>`）。
+/// `order` に無い項目は、その後ろに既定の並び（Terminal・Diff・ユーザーコマンドの名前順）で続く
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct LaunchRow {
+    pub order: Vec<String>,
+    pub hidden: Vec<String>,
 }
 
 fn entry(command: &str, label: &str, icon: &str) -> MenuEntry {
@@ -80,12 +91,13 @@ impl Default for Menus {
     fn default() -> Self {
         Self {
             tab_new: vec![
+                // Diff と エージェントの CLI は、一番上の列（tab_new_row）に並ぶ
                 entry("terminal.new", "新しいターミナル", "terminal").expand("profile"),
                 separator(),
-                entry("panel.openDiff", "Diff", "diff"),
-                separator(),
+                entry("terminal.customizeLaunchRow", "上の列をカスタマイズ...", "edit"),
                 entry("settings.open", "ターミナルの設定...", "gear").args(json!({ "category": "terminal" })),
             ],
+            tab_new_row: LaunchRow::default(),
             tab_context: vec![
                 entry("terminal.new", "右に分割", "split-right").args(json!({ "direction": "right" })),
                 entry("terminal.new", "下に分割", "split-down").args(json!({ "direction": "below" })),

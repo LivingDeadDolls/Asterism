@@ -54,11 +54,12 @@ export class CoreTerminalAdapter implements TerminalPort {
 
   async open(task: Task, opts: TerminalOpen, sink: TerminalSink): Promise<TerminalSession> {
     const { panel, program, args, run, cols, rows } = opts;
+    const extra = Object.fromEntries(Object.entries(opts.env ?? {}).filter(([k]) => !k.startsWith('ASTERISM_')));
     const cwd = await this.cwd(task);
     // 設定の文脈は、エージェントのフック（ASTERISM_CONTEXT）と、状態の知らせ（フック・通知の規則）に使う
     const context = configContextOf(task);
     // ターミナルの中のエージェントや CLI が、どのタスクの中かを知れるように（起動元のアプリの変数は Rust の側で消す）
-    const env = { ASTERISM_PROJECT: task.repo.name, ASTERISM_TASK: task.id, ASTERISM_WORKTREE: cwd };
+    const env = { ...extra, ASTERISM_PROJECT: task.repo.name, ASTERISM_TASK: task.id, ASTERISM_WORKTREE: cwd };
     const { id } = (await this.core.run('terminal.open', { task: task.id, panel, cwd, program, args, cols, rows, context, env, ...(run ? { run } : {}) })) as {
       id: string;
     };

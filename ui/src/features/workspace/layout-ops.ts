@@ -18,7 +18,7 @@ export interface AnotherPanelOptions {
   /** within（既定）はそのグループのタブとして、right / below はそのグループの横・下に分割して開く */
   direction?: 'within' | 'right' | 'below';
   /** Terminal の起動するもの・コマンド */
-  extra?: Pick<PanelParams, 'profile' | 'command'>;
+  extra?: Pick<PanelParams, 'profile' | 'command' | 'launcher'>;
   /** Terminal のタブ名のテンプレート（設定 terminal.tab_title） */
   titleTemplate?: string;
   /** パネルを足す前に、その ID を受け取る（足したときに中身がすぐマウントされるので、印はその前に付ける） */
@@ -42,7 +42,7 @@ function addPanel(
   taskId: string,
   group?: DockviewGroupPanel,
   direction: 'within' | 'right' | 'below' = 'within',
-  extra: Pick<PanelParams, 'profile' | 'command'> = {},
+  extra: Pick<PanelParams, 'profile' | 'command' | 'launcher'> = {},
   titleTemplate?: string,
 ) {
   const params: PanelParams = { kind, taskId, ...extra };

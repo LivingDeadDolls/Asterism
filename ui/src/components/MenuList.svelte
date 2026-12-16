@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from './icons/Icon.svelte';
+  import ProviderLogo from './icons/ProviderLogo.svelte';
   import type { MenuItem } from './Menu.svelte';
   import MenuList from './MenuList.svelte';
   import { placeMenu, submenuOverflow, type Box, type Placement } from './menu-placement';
@@ -44,10 +45,13 @@
     const size = { width: el.offsetWidth, height: el.offsetHeight };
     const p = placeMenu(anchor, size, placement, boundary);
     // 右に開くサブメニューがあるなら、開いた時点でその幅（min-w-56）の分を空けておく（乗せたときに親がマウスの下から逃げないように）
-    const hasSub = subPlacement === 'right-start' && items.some((i) => i !== 'separator' && i.submenu);
+    const hasSub = subPlacement === 'right-start' && items.some((i) => submenuOf(i));
     const reserve = hasSub ? submenuOverflow({ left: p.left, right: p.left + size.width, top: p.top, bottom: p.top + size.height }, SUBMENU_MIN_WIDTH, boundary) : 0;
     pos = { left: p.left - reserve - shift, top: p.top };
   });
+
+  /** 横に開くメニューの項目（区切り線とアイコンの行には無い） */
+  const submenuOf = (item: MenuItem) => (item !== 'separator' && 'submenu' in item ? item.submenu : undefined);
 
   function moveLeft(dx: number) {
     shift += dx;
@@ -61,7 +65,7 @@
 
   function enter(index: number, target: HTMLElement) {
     const item = items[index];
-    if (item === 'separator' || !item.submenu) return (sub = null);
+    if (!submenuOf(item)) return (sub = null);
     // サブメニューの基準は、親の項目の高さと親メニューの左右の端
     const r = target.getBoundingClientRect();
     const m = el.getBoundingClientRect();
@@ -84,6 +88,25 @@
   {#each items as item, i (i)}
     {#if item === 'separator'}
       <div role="separator" class="my-1 border-t border-line"></div>
+    {:else if 'row' in item}
+      <!-- アイコンを横 1 列に並べた行（Orca の「+」メニューの一番上の行と同じ形）。名前とキーはツールチップで出す -->
+      <div class="flex flex-wrap gap-0.5 px-1.5 py-1" role="group">
+        {#each item.row as b (b.label)}
+          <button
+            role="menuitem"
+            class="grid h-7 w-8 place-items-center rounded text-muted outline-none hover:bg-fg/[0.08] hover:text-fg focus-visible:bg-fg/[0.08]"
+            aria-label={b.label}
+            title={b.hint ? `${b.label}（${b.hint}）` : b.label}
+            onmouseenter={() => (sub = null)}
+            onclick={() => {
+              onDone();
+              b.run();
+            }}
+          >
+            {#if b.provider}<ProviderLogo provider={b.provider} size={16} />{:else if b.icon}<Icon name={b.icon} size={16} />{/if}
+          </button>
+        {/each}
+      </div>
     {:else}
       <!-- 行の右端の操作（× など）は、マウスを乗せた行だけに出す -->
       <div class="group/item relative {item.checked ? 'bg-fg/[0.08]' : 'hover:bg-fg/[0.05]'}">
@@ -123,10 +146,10 @@
   {/each}
 </div>
 {#if sub}
-  {@const parent = items[sub.index]}
-  {#if parent !== 'separator' && parent.submenu}
+  {@const children = submenuOf(items[sub.index])}
+  {#if children}
     {#key sub.index}
-      <MenuList items={parent.submenu} anchor={sub.anchor} placement={subPlacement} {subPlacement} {boundary} {onDone} onOverflow={moveLeft} />
+      <MenuList items={children} anchor={sub.anchor} placement={subPlacement} {subPlacement} {boundary} {onDone} onOverflow={moveLeft} />
     {/key}
   {/if}
 {/if}

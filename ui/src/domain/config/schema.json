@@ -708,6 +708,27 @@
       },
       "type": "object"
     },
+    "LaunchRow": {
+      "additionalProperties": false,
+      "description": "起動の項目の列の並びと非表示。項目はコマンド ID で書く（`terminal.new`・`panel.openDiff`・ユーザーコマンドの `user.<名前>`）。\n`order` に無い項目は、その後ろに既定の並び（Terminal・Diff・ユーザーコマンドの名前順）で続く",
+      "properties": {
+        "hidden": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "order": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
     "Layout": {
       "additionalProperties": false,
       "description": "レイアウト",
@@ -802,12 +823,9 @@
                 "command": "-"
               },
               {
-                "command": "panel.openDiff",
-                "icon": "diff",
-                "label": "Diff"
-              },
-              {
-                "command": "-"
+                "command": "terminal.customizeLaunchRow",
+                "icon": "edit",
+                "label": "上の列をカスタマイズ..."
               },
               {
                 "args": {
@@ -818,6 +836,10 @@
                 "label": "ターミナルの設定..."
               }
             ],
+            "tab_new_row": {
+              "hidden": [],
+              "order": []
+            },
             "task_context": [
               {
                 "command": "task.openInNewWindow",
@@ -1131,12 +1153,9 @@
               "command": "-"
             },
             {
-              "command": "panel.openDiff",
-              "icon": "diff",
-              "label": "Diff"
-            },
-            {
-              "command": "-"
+              "command": "terminal.customizeLaunchRow",
+              "icon": "edit",
+              "label": "上の列をカスタマイズ..."
             },
             {
               "args": {
@@ -1152,6 +1171,14 @@
             "$ref": "#/$defs/MenuEntry"
           },
           "type": "array"
+        },
+        "tab_new_row": {
+          "$ref": "#/$defs/LaunchRow",
+          "default": {
+            "hidden": [],
+            "order": []
+          },
+          "description": "タブ列の ⌄ の一番上に、アイコンで横 1 列に並べる起動の項目（「カスタマイズ」で変える）"
         },
         "task_context": {
           "default": [
@@ -1404,7 +1431,23 @@
           "additionalProperties": {
             "$ref": "#/$defs/UserCommand"
           },
-          "default": {},
+          "default": {
+            "claude": {
+              "command": "claude",
+              "icon": "anthropic",
+              "title": "Claude Code"
+            },
+            "codex": {
+              "command": "codex",
+              "icon": "openai",
+              "title": "Codex"
+            },
+            "gemini": {
+              "command": "gemini",
+              "icon": "google",
+              "title": "Gemini CLI"
+            }
+          },
           "description": "ユーザーコマンド。キーが名前（コマンド ID は `user.<名前>`）。例: `[terminal.commands.test] command = \"pnpm test\"`",
           "type": "object"
         },
@@ -1595,6 +1638,20 @@
         "command": {
           "description": "ターミナルで流すコマンド行。例: `\"pnpm test\"`",
           "type": "string"
+        },
+        "env": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "足す環境変数。例: `{ CLAUDE_CONFIG_DIR = \"~/.claude-work\" }`（`ASTERISM_` で始まるものは Asterism が決めるので上書きできない）",
+          "type": "object"
+        },
+        "icon": {
+          "description": "タブ列の ⌄ の一番上の列とタブに出すロゴ（プロバイダーの名前: `anthropic`・`openai`・`google`）。省略するとターミナルのアイコン",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "profile": {
           "description": "使うプロファイル（profiles のキー）。省略すると default_profile",
@@ -1993,12 +2050,9 @@
               "command": "-"
             },
             {
-              "command": "panel.openDiff",
-              "icon": "diff",
-              "label": "Diff"
-            },
-            {
-              "command": "-"
+              "command": "terminal.customizeLaunchRow",
+              "icon": "edit",
+              "label": "上の列をカスタマイズ..."
             },
             {
               "args": {
@@ -2009,6 +2063,10 @@
               "label": "ターミナルの設定..."
             }
           ],
+          "tab_new_row": {
+            "hidden": [],
+            "order": []
+          },
           "task_context": [
             {
               "command": "task.openInNewWindow",
@@ -2101,7 +2159,23 @@
     "terminal": {
       "$ref": "#/$defs/Terminal",
       "default": {
-        "commands": {},
+        "commands": {
+          "claude": {
+            "command": "claude",
+            "icon": "anthropic",
+            "title": "Claude Code"
+          },
+          "codex": {
+            "command": "codex",
+            "icon": "openai",
+            "title": "Codex"
+          },
+          "gemini": {
+            "command": "gemini",
+            "icon": "google",
+            "title": "Gemini CLI"
+          }
+        },
         "copy_on_select": false,
         "cursor_blink": true,
         "cursor_style": "block",

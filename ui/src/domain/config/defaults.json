@@ -299,12 +299,9 @@
           "command": "-"
         },
         {
-          "command": "panel.openDiff",
-          "icon": "diff",
-          "label": "Diff"
-        },
-        {
-          "command": "-"
+          "command": "terminal.customizeLaunchRow",
+          "icon": "edit",
+          "label": "上の列をカスタマイズ..."
         },
         {
           "args": {
@@ -315,6 +312,10 @@
           "label": "ターミナルの設定..."
         }
       ],
+      "tab_new_row": {
+        "hidden": [],
+        "order": []
+      },
       "task_context": [
         {
           "command": "task.openInNewWindow",
@@ -395,7 +396,23 @@
     "initial_commit": true
   },
   "terminal": {
-    "commands": {},
+    "commands": {
+      "claude": {
+        "command": "claude",
+        "icon": "anthropic",
+        "title": "Claude Code"
+      },
+      "codex": {
+        "command": "codex",
+        "icon": "openai",
+        "title": "Codex"
+      },
+      "gemini": {
+        "command": "gemini",
+        "icon": "google",
+        "title": "Gemini CLI"
+      }
+    },
     "copy_on_select": false,
     "cursor_blink": true,
     "cursor_style": "block",

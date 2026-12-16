@@ -233,6 +233,11 @@ impl Terminals {
         Ok(decode_tail(&bytes))
     }
 
+    /// 名前のうち、ターミナルから起動できるコマンド（調べ方は PTY の adapter が持つ）
+    pub fn which(&self, names: &[String]) -> Vec<String> {
+        self.pty.which(names)
+    }
+
     pub fn list(&self) -> Vec<TerminalInfo> {
         self.sessions()
             .iter()

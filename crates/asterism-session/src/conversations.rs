@@ -327,6 +327,16 @@ impl Conversations {
 
     pub fn cancel(&self, session: &str) -> Result<(), String> {
         self.items().get(session).ok_or_else(|| not_running(session))?.handle.cancel();
+        // ACP: 止めたら、答えを待っている権限には「取り消し」を返す（返さないとエージェントが待ち続ける）。画面の承認待ちも消す
+        let ids: Vec<u64> = self.pending().iter().filter(|(_, p)| p.session == session).map(|(id, _)| *id).collect();
+        for id in ids {
+            if let Some(p) = self.pending().remove(&id) {
+                (p.reply)(None);
+                let row =
+                    json!({ "id": id, "request": p.ask, "allow": false, "reason": "止めたので取り消し", "by": "user" });
+                self.write(session, "resolve", row);
+            }
+        }
         Ok(())
     }
 

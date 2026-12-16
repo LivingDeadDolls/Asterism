@@ -157,6 +157,25 @@ fn without_a_decider_everything_is_asked_and_stop_cancels_what_waits() {
 }
 
 #[test]
+fn cancel_withdraws_what_waits_in_that_session_only() {
+    let (c, rt, log) = setup();
+    c.start("web/a", &spec(), Value::Null).unwrap();
+    c.start("web/b", &spec(), Value::Null).unwrap();
+    let sinks = rt.sinks.lock().unwrap().clone();
+    let got = Arc::new(Mutex::new(vec![]));
+    for sink in &sinks {
+        let g = got.clone();
+        sink(AgentEvent::Permission { ask: ask("npm test"), reply: Box::new(move |o| g.lock().unwrap().push(o)) });
+    }
+    c.cancel("web/a").unwrap();
+    assert_eq!(*got.lock().unwrap(), [None], "止めた会話の権限だけ取り消す");
+    assert_eq!(c.pending_list().iter().map(|p| p.session.as_str()).collect::<Vec<_>>(), ["web/b"]);
+    let (kind, entry) = kinds(&log, "web/a").pop().unwrap();
+    assert_eq!((kind.as_str(), &entry["allow"], &entry["by"]), ("resolve", &json!(false), &json!("user")));
+    assert_eq!(*rt.stopped.lock().unwrap(), 0, "止めるのはターンだけで、エージェントは止めない");
+}
+
+#[test]
 fn restarting_loads_the_recorded_agent_session() {
     let (c, rt, log) = setup();
     c.start("web/a", &spec(), Value::Null).unwrap();

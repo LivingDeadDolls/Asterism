@@ -177,7 +177,10 @@ fn main() -> agent_client_protocol::Result<()> {
                                 return responder.respond(PromptResponse::new(StopReason::Cancelled));
                             }
                         }
-                        responder.respond(PromptResponse::new(StopReason::EndTurn))
+                        // 権限を待つ間に cancel が来たときも、ACP のとおり cancelled で終える
+                        let reason =
+                            if cancelled.load(Ordering::SeqCst) { StopReason::Cancelled } else { StopReason::EndTurn };
+                        responder.respond(PromptResponse::new(reason))
                     })
                 },
                 agent_client_protocol::on_receive_request!(),

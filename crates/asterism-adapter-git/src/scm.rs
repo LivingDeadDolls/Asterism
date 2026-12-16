@@ -135,8 +135,22 @@ impl ScmGit for GitCli {
         let paths = files.iter().map(String::as_str);
         // ファイル名はそのまま（`[id].ts` などをパターンとして読ませず、ほかのファイルを巻き込まない）
         if stage {
-            let args: Vec<&str> = ["--literal-pathspecs", "add", "-A", "--"].into_iter().chain(paths).collect();
-            return self.run(&dir, &args).map(|_| ());
+            // 消したファイルの場所に同じ名前のフォルダができているものは、そのファイルの削除だけをステージする
+            // （add -A -- <名前> だと、選んでいないフォルダの中のファイルまで足す）
+            let (gone, rest): (Vec<&str>, Vec<&str>) =
+                paths.partition(|f| dir.join(f).is_dir() && !dir.join(f).is_symlink());
+            if !gone.is_empty() {
+                let rm: Vec<&str> = ["--literal-pathspecs", "rm", "-q", "--cached", "--ignore-unmatch", "--"]
+                    .into_iter()
+                    .chain(gone)
+                    .collect();
+                self.run(&dir, &rm)?;
+            }
+            if !rest.is_empty() {
+                let args: Vec<&str> = ["--literal-pathspecs", "add", "-A", "--"].into_iter().chain(rest).collect();
+                self.run(&dir, &args)?;
+            }
+            return Ok(());
         }
         // ステージを外す。まだコミットが 1 つも無いリポジトリでは HEAD が無いので、索引から外す
         let reset: Vec<&str> = ["--literal-pathspecs", "reset", "-q", "--"].into_iter().chain(paths.clone()).collect();

@@ -36,6 +36,12 @@ export class BackendConversations {
     this.agentSpec = agentSpec;
   }
 
+  /** 開いている会話のタスクを差し替える（起動の条件が変わったとき。次に起こすときは、この新しいタスクの作業フォルダで起こす） */
+  retarget(task: Task) {
+    const entry = this.entries.get(task.id);
+    if (entry) entry.task = task;
+  }
+
   has(session: string): boolean {
     return this.entries.has(session);
   }

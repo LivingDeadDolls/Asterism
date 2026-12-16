@@ -1,7 +1,7 @@
 <script lang="ts">
   import { useApp } from '../../app/context';
   import type { PanelParams } from '../../domain/panel';
-  import { isReadOnlyRule, READ_ONLY_RULES } from '../../domain/research';
+  import { withResearchRules } from '../../domain/research';
   import { configContextOf } from '../../domain/task';
   import Composer from './Composer.svelte';
   import Timeline from './Timeline.svelte';
@@ -23,7 +23,7 @@
         const own = snap.rules.filter((r) => r.layer === 'task').map((r) => r.rule);
         // 調査のルールを必ず先頭にそろえる（判定は最初に一致したルールを使うので、利用者のルールが前にあると禁止が効かない）。
         // 利用者のほかのルールは順番を変えずに後ろに残す
-        const rules = [...READ_ONLY_RULES, ...own.filter((r) => !isReadOnlyRule(r))];
+        const rules = withResearchRules(own);
         if (JSON.stringify(rules) !== JSON.stringify(own)) await ports.config.set('task', ctx, ['approval', 'rules'], rules, snap.versions?.task);
       }
       await tasks.setLaunch(taskId, ready);

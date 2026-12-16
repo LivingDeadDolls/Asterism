@@ -186,6 +186,23 @@ fn diff_follows_the_context_and_whitespace_settings() {
 }
 
 #[test]
+fn staging_a_file_replaced_by_a_folder_stages_only_its_deletion() {
+    let t = tempfile::tempdir().unwrap();
+    let dir = t.path().join("repo");
+    fs::create_dir_all(&dir).unwrap();
+    sh(&dir, &["init", "-q", "-b", "main"]);
+    fs::write(dir.join("foo"), "file\n").unwrap();
+    sh(&dir, &["add", "."]);
+    sh(&dir, &["commit", "-q", "-m", "first"]);
+    fs::remove_file(dir.join("foo")).unwrap();
+    fs::create_dir_all(dir.join("foo")).unwrap();
+    fs::write(dir.join("foo/extra"), "new\n").unwrap();
+    scm("scm.stage", json!({ "path": dir.to_str().unwrap(), "files": ["foo"] }));
+    let staged = sh(&dir, &["diff", "--cached", "--name-status"]);
+    assert_eq!(staged.trim(), "D\tfoo", "フォルダの中のファイルは足さない: {staged}");
+}
+
+#[test]
 fn stage_unstage_files_and_amend_even_before_the_first_commit() {
     let t = tempfile::tempdir().unwrap();
     let dir = t.path().join("fresh");

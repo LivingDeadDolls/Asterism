@@ -17,6 +17,9 @@ export const READ_ONLY_RULES: ApprovalRule[] = [
   { agent: '**', kind: 'execute', action: 'ask' },
 ];
 
+/** 調査のルールを先頭にそろえた一覧（判定は最初に一致したルールを使うので先頭に置く。利用者のほかのルールは順番を変えずに後ろに残す） */
+export const withResearchRules = (own: ApprovalRule[]): ApprovalRule[] => [...READ_ONLY_RULES, ...own.filter((r) => !isReadOnlyRule(r))];
+
 /** 調査のために足したルールか（ワークツリーを作ったら、これだけを外す。利用者が足したルールは残す） */
 export const isReadOnlyRule = (r: ApprovalRule) =>
   READ_ONLY_RULES.some((x) => x.kind === r.kind && x.action === r.action && r.agent === x.agent && !r.command && !r.paths?.length && !r.locked);

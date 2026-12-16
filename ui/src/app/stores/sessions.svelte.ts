@@ -32,6 +32,11 @@ export class SessionStore {
     this.backend = ports.conversations ? new BackendConversations(ports.conversations, agentSpec) : null;
   }
 
+  /** 開いている会話のタスクを最新にする（起動の条件が変わったとき。次に起こすときの作業フォルダに使う） */
+  retarget(task: Task) {
+    this.backend?.retarget(task);
+  }
+
   start(task: Task) {
     // タスク作成で「最初の指示」があればそれを、なければタスク名を最初の発言にする
     const prompt = task.launch?.prompt?.trim() || task.title;
@@ -41,7 +46,8 @@ export class SessionStore {
   }
 
   private openBackend(backend: BackendConversations, task: Task, prompt: string) {
-    if (this.byTask.has(task.id)) return;
+    // もう開いていれば、タスクだけ最新にする（App が一覧の変化のたびに呼ぶ。ワークツリーに移した後も、古い作業フォルダで起こさない）
+    if (this.byTask.has(task.id)) return backend.retarget(task);
     const session = new Session(this.limit);
     this.byTask.set(task.id, session);
     const view = {

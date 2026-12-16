@@ -1,5 +1,5 @@
 import { commandName, terminalCommandOf } from '../domain/agent-command-line';
-import { chatTranscript, handoffPrompt, isReadOnlyRule, READ_ONLY_RULES } from '../domain/research';
+import { chatTranscript, handoffPrompt, isReadOnlyRule, READ_ONLY_RULES, withResearchRules } from '../domain/research';
 import { configContextOf, type Task, type TaskLaunch } from '../domain/task';
 import { LAUNCHED_PANEL_PREFIX } from '../domain/terminal-saved';
 import { baseOf } from '../domain/worktree-status';
@@ -53,6 +53,8 @@ export async function createWorktreeLater(app: App, task: Task, where: Pick<Task
   await ports.conversations?.stop(task.id);
   // 調査中の印を外してから、調査のために足したルールを外す（逆だと、外す途中で失敗したときに、調査中なのに編集を止めるルールだけが無くなる）
   await tasks.setLaunch(task.id, launch);
+  // 止めたチャットを次に起こすときは、ワークツリーで起こす
+  app.sessions.retarget(moved);
   const ctx = configContextOf(moved);
   // 調査のために足したルールだけを外す（調査中に利用者が足したルールは残す）。
   // 外せなければ調査中に戻す（調査中の印が無いと、やり直しの口が閉じ、編集を止めるルールだけが残るため）
@@ -67,8 +69,17 @@ export async function createWorktreeLater(app: App, task: Task, where: Pick<Task
       await ports.config.set('task', ctx, ['approval', 'rules', String(last.index)], null, snap.versions?.task);
     }
   } catch (e) {
+    const why = e instanceof Error ? e.message : String(e);
+    try {
+      const snap = await ports.config.snapshot(ctx);
+      const own = snap.rules.filter((r) => r.layer === 'task').map((r) => r.rule);
+      await ports.config.set('task', ctx, ['approval', 'rules'], withResearchRules(own), snap.versions?.task);
+    } catch {
+      throw new Error(`調査のためのルールを外す途中で止まりました。ワークツリーには移っています（タスクの設定に残った調査のルール agent = "**" を消してください）: ${why}`);
+    }
     await tasks.setLaunch(task.id, before).catch(() => {});
-    throw new Error(`調査のためのルールを外せなかったので、調査中に戻しました（もう一度作ってください）: ${e instanceof Error ? e.message : String(e)}`);
+    app.sessions.retarget({ ...task, launch: before });
+    throw new Error(`調査のためのルールを外せなかったので、調査中に戻しました（もう一度作ってください）: ${why}`);
   }
   const forkFrom = research.claudeSession;
   const prompt = handoffPrompt({ transcript: forkFrom ? null : research.transcript, resumed: !!forkFrom, branch: launch.branch, path });

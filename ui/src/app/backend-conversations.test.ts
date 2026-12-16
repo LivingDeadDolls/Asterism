@@ -126,6 +126,17 @@ test('起動するエージェントの設定は、送るタスクごとに読�
   assert.deepEqual(asked, ['web/a']);
 });
 
+test('タスクを差し替えたら、次に起こすときは新しいタスク（ワークツリーに移した後）で起こす', async () => {
+  const { port } = fakePort([{ seq: 1, kind: 'user', entry: { text: 'a' } }]);
+  const used: (boolean | undefined)[] = [];
+  const b = new BackendConversations(port, async (t) => (used.push(t.launch?.deferred), spec));
+  const researching = { ...task, launch: { ...task.launch!, deferred: true } };
+  await b.open(researching, fakeView().view, null);
+  b.retarget({ ...task, launch: { ...task.launch!, deferred: false } });
+  await b.send('web/a', '続けて');
+  assert.deepEqual(used, [false]);
+});
+
 test('止めるのは、このクラスで開いた会話だけ', async () => {
   const { port, calls } = fakePort([{ seq: 1, kind: 'user', entry: { text: 'a' } }]);
   const b = new BackendConversations(port, async () => spec);

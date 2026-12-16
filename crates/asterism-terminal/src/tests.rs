@@ -379,6 +379,34 @@ fn a_failed_start_keeps_the_saved_output_for_the_next_try() {
     );
     assert!(t.open("web/a", "p", &spec(), None).is_err());
     assert_eq!(t.saved("web/a", "p").map(|s| s.text), Some("kept".into()), "起動に失敗したら、残した出力は消さない");
+
+    // シェルは起動できたが、再開のコマンドを書けなかった（すぐ終わったなど）
+    struct Mute;
+    impl PtyProcess for Mute {
+        fn pid(&self) -> Option<u32> {
+            None
+        }
+        fn write(&mut self, _: &[u8]) -> Result<(), String> {
+            Err("closed".into())
+        }
+        fn resize(&mut self, _: u16, _: u16) -> Result<(), String> {
+            Ok(())
+        }
+        fn foreground(&self) -> Option<String> {
+            None
+        }
+        fn hangup(&mut self) {}
+    }
+    struct Quits;
+    impl Pty for Quits {
+        fn spawn(&self, _: &SpawnSpec, _: OutputFn, _: ExitFn) -> Result<Box<dyn PtyProcess>, String> {
+            Ok(Box::new(Mute))
+        }
+    }
+    let t = Terminals::new(Arc::new(Quits));
+    t.set_store(store.clone());
+    assert!(t.open("web/a", "p", &spec(), Some("claude --resume s1")).is_err());
+    assert_eq!(t.saved("web/a", "p").map(|s| s.text), Some("kept".into()), "再開のコマンドを書けなければ消さない");
 }
 
 #[test]

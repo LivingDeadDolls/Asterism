@@ -7,6 +7,7 @@
 use std::{path::Path, sync::Arc};
 
 use asterism_adapter_config_fs::{context::ConfigContext, load::load_snapshot, paths::ConfigPaths};
+use asterism_adapter_repo_fs::real_path::real_path;
 use asterism_approval::{claude::claude_request, rule::RuleAction};
 use asterism_core::core::Core;
 use asterism_kernel::command::CommandSpec;
@@ -67,9 +68,11 @@ pub fn register(core: &Arc<Core>, paths: ConfigPaths) {
 
 /// 承認ルールで決まれば、Claude Code の PermissionRequest のフックの出力（JSON の文字列）。決まらなければ None。
 fn permission(paths: &ConfigPaths, ctx: &ConfigContext, input: &Value) -> Option<String> {
-    let cwd = input["cwd"].as_str()?;
+    let cwd = Path::new(input["cwd"].as_str()?);
     let agent = ctx.agent.clone().unwrap_or_else(|| "claude".into());
-    let req = claude_request(&agent, input["tool_name"].as_str()?, &input["tool_input"], Path::new(cwd))?;
+    // リンクをたどった実体で比べる（作業フォルダの中のリンクから外を指すパスを、外とみなす）
+    let real = |p: &str| real_path(Path::new(p), cwd).to_string_lossy().into_owned();
+    let req = claude_request(&agent, input["tool_name"].as_str()?, &input["tool_input"], &real_path(cwd, cwd), real)?;
     let decision = asterism_core::approval::decide(&load_snapshot(paths, ctx), &req);
     let reason = serde_json::to_string(&decision.reason).unwrap_or_default();
     let behavior = match decision.action {

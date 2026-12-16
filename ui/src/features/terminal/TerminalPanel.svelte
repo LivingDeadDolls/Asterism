@@ -7,6 +7,7 @@
   import { useApp } from '../../app/context';
   import { resumeLine } from '../../domain/agent-command-line';
   import { terminalTitle, type PanelParams } from '../../domain/panel';
+  import { configContextOf } from '../../domain/task';
   import type { AgentSession } from '../../domain/terminal-saved';
   import type { TerminalSession } from '../../ports/TerminalPort';
   import { evenCellWidth } from './even-cell-width';
@@ -160,9 +161,18 @@
         .catch((e) => (error = e instanceof Error ? e.message : String(e)));
     start(command && ui.freshTerminals.delete(`${taskId}\n${panelId}`) ? command : undefined);
     // 「再開」: シェルが動いていればそこで続きを起動し、休止で止めたのならシェルを開き直して起動する
-    resume = (fork) => {
+    resume = async (fork) => {
       const r = resumable;
-      const line = r && resumeLine(r.agent.agent, r.agent.id, fork, config.snapshot?.config.approval.mode ?? 'supervised', !!tasks.byId(taskId)?.launch?.deferred);
+      if (!r) return;
+      let mode;
+      try {
+        mode = await config.approvalModeOf(configContextOf(tasks.byId(taskId)));
+      } catch (e) {
+        error = `設定を読めないので再開しません: ${e instanceof Error ? e.message : String(e)}`;
+        return;
+      }
+      if (resumable !== r) return;
+      const line = resumeLine(r.agent.agent, r.agent.id, fork, mode, !!tasks.byId(taskId)?.launch?.deferred);
       if (!line) return;
       resumable = null;
       if (shell && !exited) {

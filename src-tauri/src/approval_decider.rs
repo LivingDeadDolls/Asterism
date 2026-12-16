@@ -4,6 +4,7 @@
 use std::{path::Path, sync::Arc};
 
 use asterism_adapter_config_fs::{context::ConfigContext, load::load_snapshot, paths::ConfigPaths};
+use asterism_adapter_repo_fs::real_path::real_path;
 use asterism_approval::{
     extract::{command_of, relative_paths},
     request::PermissionRequest,
@@ -20,12 +21,15 @@ pub fn decider(paths: ConfigPaths) -> asterism_session::conversations::Decider {
         if kind == "execute" && command.is_none() {
             return Verdict::Ask;
         }
-        let base = context.get("cwd").and_then(Value::as_str).unwrap_or("/");
+        let base = Path::new(context.get("cwd").and_then(Value::as_str).unwrap_or("/"));
+        // リンクをたどった実体で比べる（作業フォルダの中のリンクから外を指すパスを、外とみなす）
+        let real: Vec<String> =
+            ask.paths.iter().map(|p| real_path(Path::new(p), base).to_string_lossy().into_owned()).collect();
         let request = PermissionRequest {
             agent: ctx.agent.clone().unwrap_or_default(),
             kind,
             command,
-            paths: relative_paths(&ask.paths, Path::new(base)),
+            paths: relative_paths(&real, &real_path(base, base)),
         };
         let decision = asterism_core::approval::decide(&load_snapshot(&paths, &ctx), &request);
         let reason = serde_json::to_string(&decision.reason).unwrap_or_default();

@@ -2,6 +2,7 @@ import type { DockviewApi, DockviewGroupPanel } from 'dockview-core';
 import type { AppContext } from '../../app/context';
 import { agentLaunchLine, canStartReadOnly } from '../../domain/agent-command-line';
 import { objectArgs } from '../../domain/command';
+import { configContextOf } from '../../domain/task';
 import type { Launcher } from '../../domain/config/types.gen';
 import { openAnotherPanel, openPanel } from './layout-ops';
 
@@ -22,7 +23,7 @@ export function registerLauncherCommands(app: AppContext, dock: DockviewApi, lau
         title: `起動: ${l.label}`,
         when: 'activeTask',
         args: objectArgs({ group: { type: 'string', description: 'タブを開くグループの ID。省略すると今のグループ' } }),
-        run: (a) => {
+        run: async (a) => {
           const taskId = tasks.activeId;
           if (!taskId) return;
           const group = typeof a.group === 'string' ? (dock.getGroup(a.group) as DockviewGroupPanel | undefined) : undefined;
@@ -34,7 +35,15 @@ export function registerLauncherCommands(app: AppContext, dock: DockviewApi, lau
             ui.notice = `調査中のタスクでは ${l.label} を起動できません（ファイルの書き換えを止められないため）`;
             return;
           }
-          const command = l.kind === 'command' ? agentLaunchLine(l.command!, cfg?.approval.mode ?? 'supervised', deferred) : undefined;
+          let command: string | undefined;
+          if (l.kind === 'command') {
+            try {
+              command = agentLaunchLine(l.command!, await config.approvalModeOf(configContextOf(tasks.byId(taskId))), deferred);
+            } catch (e) {
+              ui.notice = `設定を読めないので ${l.label} を起動しません: ${e instanceof Error ? e.message : String(e)}`;
+              return;
+            }
+          }
           openAnotherPanel(dock, 'terminal', taskId, {
             group,
             extra: { profile: cfg?.terminal.default_profile, ...(command ? { command, launcher: l.id } : {}) },

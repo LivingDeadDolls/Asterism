@@ -58,6 +58,13 @@ impl Dispatcher {
                         let _ = self.conversations.stop(&task.0);
                     }
                 }
+                Receiver::WorktreeForget => {
+                    if let Event::TaskRemoved { task } = event
+                        && let Err(e) = self.worktrees.forget(&task.0)
+                    {
+                        failures.push(format!("{} のワークツリーの記録を消せません: {e}", task.0));
+                    }
+                }
                 Receiver::WorktreeCleanup => {
                     if let Event::TaskMarkedDone { task, cleanup } = event
                         && let Err(e) = self.worktrees.cleanup(&task.0, *cleanup)

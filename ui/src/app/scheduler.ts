@@ -1,5 +1,5 @@
 import type { Schedule } from '../domain/config/types.gen';
-import { scheduleDecision, scheduleLabel } from '../domain/schedule-due';
+import { scheduleDecision, scheduleLabel, scheduleProblem } from '../domain/schedule-due';
 import type { AppContext } from './context';
 import { runSchedule } from './run-schedule';
 
@@ -32,9 +32,11 @@ export function startScheduler(app: App, storage: KeyValueStore): () => void {
     const save = () => storage.setItem(KEY, JSON.stringify(last));
     const list = (await app.ports.config.snapshot({}).catch(() => null))?.config.schedules.list ?? [];
     const now = Date.now();
+    const ids = list.map((s) => s.id);
+    const projects = app.tasks.repos.map((r) => r.name);
     for (const s of list) {
-      // 足したばかりで ID が空のもの・止めているものは数えない
-      if (!s.id || s.enabled === false) continue;
+      // 止めているもの・設定の画面で「動きません」と出しているもの（ID が空・重複、指示が空など）は数えない
+      if (s.enabled === false || scheduleProblem(s, projects, ids)) continue;
       // 初めて見たものは、今から数え始める（足した瞬間に動かさない）
       if (last[s.id] === undefined) {
         last[s.id] = now;

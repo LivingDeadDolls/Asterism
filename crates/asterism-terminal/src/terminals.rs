@@ -351,7 +351,6 @@ impl Terminals {
             ..Shared::default()
         });
         // 前に残した出力（アプリを閉じた・休止した）を、出力の先頭に写しておく（タブを付け直しても見えるように）。2 回は戻さない
-        // 消すのは起動できてから（起動に失敗したら、次に開き直したときにまた戻せるように）
         let restored = self.saved(task, panel);
         if let Some(saved) = restored.clone() {
             shared.tail.lock().unwrap_or_else(|e| e.into_inner()).extend(restored_prelude(&saved.text).into_bytes());
@@ -371,13 +370,14 @@ impl Terminals {
                 exit.notify(&Output::Exit);
             }),
         )?;
-        if restored.is_some() {
-            self.forget(task, panel);
-        }
         if let Some(cmd) = run.filter(|c| !c.trim().is_empty()) {
             proc.write(format!("{cmd}\r").as_bytes())?;
         }
         sessions.insert(id.clone(), Session { task: task.into(), panel: panel.into(), proc, shared });
+        // 残した出力を消すのは、再開のコマンドを書けて一覧に入れてから（途中で失敗したら、次に開き直したときにまた戻せるように）
+        if restored.is_some() {
+            self.forget(task, panel);
+        }
         Ok((id, true))
     }
 

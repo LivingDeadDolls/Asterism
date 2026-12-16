@@ -23,6 +23,14 @@ export class ConfigStore {
     await this.reload();
   }
 
+  /**
+   * 起動するタスクの承認モード。表示中の snapshot は使わない（タスクを切り替えた直後の読み直し中や、読み直しに失敗したときは、
+   * 前のタスクのもののまま。全許可のタスクの設定で、通常のタスクのエージェントを起動しないように）。読めなければ例外
+   */
+  async approvalModeOf(ctx: ConfigContext): Promise<NonNullable<ConfigSnapshot['config']['approval']['mode']>> {
+    return (await this.port.snapshot(ctx)).config.approval.mode ?? 'supervised';
+  }
+
   async useContext(ctx: ConfigContext) {
     this.ctx = ctx;
     await this.reload();

@@ -63,6 +63,24 @@ fn creates_from_head_when_the_base_ref_is_missing_and_counts_what_would_be_lost(
 }
 
 #[test]
+fn a_worktree_with_commits_on_a_detached_head_is_not_removed_even_with_force() {
+    let t = tempfile::tempdir().unwrap();
+    let (root, wt) = (t.path().join("repo"), t.path().join("wts/fix"));
+    fs::create_dir_all(&root).unwrap();
+    repo_with_commit(&root);
+    git().add_worktree(&root, &wt, "asterism/fix", "HEAD").unwrap();
+    sh(&wt, &["checkout", "-q", "--detach"]);
+    sh(&wt, &["commit", "-q", "--allow-empty", "-m", "detached"]);
+
+    let err = git().remove_worktree(&root, &wt, true).unwrap_err();
+    assert!(err.contains("1 件"), "{err}");
+    assert!(wt.exists());
+    sh(&wt, &["branch", "keep"]);
+    git().remove_worktree(&root, &wt, false).unwrap();
+    assert!(!wt.exists(), "ブランチに残せば消せる");
+}
+
+#[test]
 fn a_repo_without_commits_gets_an_empty_branch() {
     let t = tempfile::tempdir().unwrap();
     let (root, wt) = (t.path().join("repo"), t.path().join("wt"));

@@ -60,6 +60,17 @@ impl Git for GitCli {
 
     fn remove_worktree(&self, root: &Path, path: &Path, force: bool) -> Result<(), String> {
         let root = self.check_top(root)?;
+        // detached HEAD で作ったコミット（どのブランチにもリモートにも無いもの）は、ワークツリーを消すと辿れなくなるので、force でも消さない。
+        // HEAD がまだ無い（コミットの無い空のブランチ）ときは数えられないので 0 とみなす
+        if self.check_top(path).is_ok()
+            && let Ok(n) = self.run(path, &["rev-list", "--count", "HEAD", "--not", "--branches", "--remotes"])
+            && n.trim() != "0"
+        {
+            return Err(format!(
+                "どのブランチにも無いコミットが {} 件あるので、ワークツリーを消しません（git branch <名前> で残してから消してください）",
+                n.trim()
+            ));
+        }
         let path_s = path.to_string_lossy();
         let mut args = vec!["worktree", "remove"];
         if force {

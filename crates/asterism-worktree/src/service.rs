@@ -75,6 +75,14 @@ impl Worktrees {
         }
     }
 
+    /// タスクを消したとき（`TaskRemoved` の受け手）、そのタスクとワークツリーの結び付きを忘れる。ワークツリーとブランチは消さない
+    /// （同じ名前のタスクを作り直すと同じ ID になるので、古い結び付きを引き継がせない）。
+    pub fn forget(&self, task: &str) -> Result<(), String> {
+        self.store.lock().unwrap_or_else(|e| e.into_inner()).put(task, None)?;
+        self.records.lock().unwrap_or_else(|e| e.into_inner()).remove(task);
+        Ok(())
+    }
+
     /// タスクを対応済みにしたときの片付け（`TaskMarkedDone` の受け手）。記録が無い・もう消えているものは何もしない
     /// （画面は確認を取ってから自分で消し、その後で対応済みにするので、そのときはここでは何も残っていない）。
     /// 失われる変更があるものは消さない: コミットしていない変更のあるワークツリー、このブランチにしかないコミットのあるブランチ。
@@ -171,6 +179,15 @@ mod tests {
         let (w, git) = service(WorktreeStatus::default());
         w.cleanup("web/a", Cleanup::WorktreeAndBranch).unwrap();
         assert!(git.calls.lock().unwrap().is_empty(), "画面が先に消したものは触らない");
+    }
+
+    #[test]
+    fn forgetting_a_task_drops_its_worktree_without_touching_git() {
+        let (w, git) = service(live());
+        w.forget("web/a").unwrap();
+        assert_eq!(w.run("worktree.get", json!({ "task": "web/a" })).unwrap(), Value::Null);
+        w.cleanup("web/a", Cleanup::WorktreeAndBranch).unwrap();
+        assert!(git.calls.lock().unwrap().is_empty(), "忘れたワークツリーは片付けの対象にならない");
     }
 
     #[test]

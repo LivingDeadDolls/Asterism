@@ -41,6 +41,11 @@ pub fn with_lock<T>(path: &Path, f: impl FnOnce() -> io::Result<T>) -> io::Resul
     f()
 }
 
+/// ファイルがなければ `content` で作る。在るかどうかの確かめも `with_lock` の中で行う（同時に CLI が書いた設定を空で上書きしない）
+pub fn write_if_missing(path: &Path, content: &str) -> io::Result<()> {
+    with_lock(path, || if path.exists() { Ok(()) } else { atomic_write(path, content) })
+}
+
 #[cfg(test)]
 mod tests {
     use std::{sync::Arc, thread};

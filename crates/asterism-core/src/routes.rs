@@ -7,6 +7,8 @@ pub enum Receiver {
     Subscribers,
     /// asterism-worktree: 対応済みにしたタスクのワークツリーとブランチを、選んだ片付け（`Cleanup`）のとおりに消す
     WorktreeCleanup,
+    /// asterism-worktree: 消したタスクとワークツリーの結び付きを忘れる（ワークツリーは消さない）
+    WorktreeForget,
     /// asterism-terminal: ワークツリーを片付けるとき、そのタスクのターミナルを止める
     TerminalClose,
     /// asterism-session: ワークツリーを片付けるとき、そのタスクのエージェントとの会話を止める
@@ -23,8 +25,10 @@ pub fn receivers(kind: EventKind) -> &'static [Receiver] {
         }
         EventKind::TaskAdded => &[Receiver::Subscribers],
         EventKind::TaskReopened => &[Receiver::Subscribers],
-        // 消したタスクのシェルとエージェントは止める（ワークツリーは消さない）
-        EventKind::TaskRemoved => &[Receiver::TerminalClose, Receiver::AgentStop, Receiver::Subscribers],
+        // 消したタスクのシェルとエージェントは止め、ワークツリーとの結び付きを忘れる（ワークツリーは消さない）
+        EventKind::TaskRemoved => {
+            &[Receiver::TerminalClose, Receiver::AgentStop, Receiver::WorktreeForget, Receiver::Subscribers]
+        }
         EventKind::TaskOrderChanged => &[Receiver::Subscribers],
         EventKind::ProjectsChanged => &[Receiver::Subscribers],
     }
@@ -44,7 +48,7 @@ mod tests {
                 "TaskAdded → [Subscribers]",
                 "TaskMarkedDone → [TerminalClose, AgentStop, WorktreeCleanup, Subscribers]",
                 "TaskReopened → [Subscribers]",
-                "TaskRemoved → [TerminalClose, AgentStop, Subscribers]",
+                "TaskRemoved → [TerminalClose, AgentStop, WorktreeForget, Subscribers]",
                 "TaskOrderChanged → [Subscribers]",
                 "ProjectsChanged → [Subscribers]",
             ]

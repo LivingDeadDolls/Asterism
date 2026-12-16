@@ -28,8 +28,12 @@ export async function createWorktreeLater(app: App, task: Task, where: Pick<Task
   const cfg = (await ports.config.snapshot({ repoRoot: task.repo.root, repoName: task.repo.name })).config.worktree;
   // やり直しのとき: このタスクに結び付けたワークツリーが前の試みで残っていれば、それを使う
   // （その場所にあるだけのワークツリーは使わない。別のタスクのものかもしれないので、作ろうとして断られる）
-  const record = (await ports.core.run('worktree.get', { task: task.id })) as { path: string } | null;
+  const record = (await ports.core.run('worktree.get', { task: task.id })) as { path: string; branch: string } | null;
   let path = record?.path ?? worktreePath(launch.location, launch.worktreeName);
+  // 前の試みと違う名前・場所を選んだら、使い回さずに止める（覚える場所と実際の場所が食い違わないように）
+  if (record && (record.path !== worktreePath(launch.location, launch.worktreeName) || record.branch !== launch.branch)) {
+    throw new Error(`前の試みで ${record.path}（ブランチ ${record.branch}）にワークツリーを作っています。同じブランチ名と場所でやり直してください`);
+  }
   if (!record) {
     const made = await ports.worktrees.create(task.repo, launch, { base: cfg.base_ref, setup: cfg.setup });
     if (made.setup.error) console.error(`ワークツリーの準備が失敗しました（${made.path}）: ${made.setup.error}`, made.setup.ran);
@@ -39,9 +43,15 @@ export async function createWorktreeLater(app: App, task: Task, where: Pick<Task
   // 調査中の印を外してから、調査のために足したルールを外す（逆だと、外す途中で失敗したときに、調査中なのに編集を止めるルールだけが無くなる）
   await tasks.setLaunch(task.id, launch);
   const ctx = configContextOf(moved);
-  // 調査のために足したルールだけを外す（調査中に利用者が足したルールは残す）
-  const kept = (await ports.config.snapshot(ctx)).rules.filter((r) => r.layer === 'task' && !isReadOnlyRule(r.rule)).map((r) => r.rule);
-  await ports.config.set('task', ctx, ['approval', 'rules'], kept.length ? kept : null);
+  // 調査のために足したルールだけを外す（調査中に利用者が足したルールは残す）。
+  // 外せなければ調査中に戻す（調査中の印が無いと、やり直しの口が閉じ、編集を止めるルールだけが残るため）
+  try {
+    const kept = (await ports.config.snapshot(ctx)).rules.filter((r) => r.layer === 'task' && !isReadOnlyRule(r.rule)).map((r) => r.rule);
+    await ports.config.set('task', ctx, ['approval', 'rules'], kept.length ? kept : null);
+  } catch (e) {
+    await tasks.setLaunch(task.id, before).catch(() => {});
+    throw new Error(`調査のためのルールを外せなかったので、調査中に戻しました（もう一度作ってください）: ${e instanceof Error ? e.message : String(e)}`);
+  }
   const forkFrom = research.claudeSession;
   const prompt = handoffPrompt({ transcript: forkFrom ? null : research.transcript, resumed: !!forkFrom, branch: launch.branch, path });
   // 調査と同じモデル・エフォートで起動する。起動に失敗しても、ワークツリーへの移行は済んでいる（タブの ⌄ から起動できる）

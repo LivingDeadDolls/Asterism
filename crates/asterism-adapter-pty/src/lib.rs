@@ -131,17 +131,23 @@ impl Pty for NativePty {
             let mut exited_at: Option<std::time::Instant> = None;
             loop {
                 let mut g = lock(m);
-                while g.buf.is_empty() {
-                    if !g.exited {
+                // 子が終わってから DRAIN を過ぎたら、出力が続いていても（PTY を受け継いだ孫が書き続けていても）終わりにする
+                let done = loop {
+                    if g.exited {
+                        let since = *exited_at.get_or_insert_with(std::time::Instant::now);
+                        if g.eof || since.elapsed() >= DRAIN {
+                            break true;
+                        }
+                        if !g.buf.is_empty() {
+                            break false;
+                        }
+                        g = cv.wait_timeout(g, DRAIN - since.elapsed()).unwrap_or_else(|e| e.into_inner()).0;
+                    } else if g.buf.is_empty() {
                         g = cv.wait(g).unwrap_or_else(|e| e.into_inner());
-                        continue;
+                    } else {
+                        break false;
                     }
-                    let since = *exited_at.get_or_insert_with(std::time::Instant::now);
-                    if g.eof || since.elapsed() >= DRAIN {
-                        break;
-                    }
-                    g = cv.wait_timeout(g, DRAIN - since.elapsed()).unwrap_or_else(|e| e.into_inner()).0;
-                }
+                };
                 if !g.buf.is_empty() {
                     if g.buf.len() < BATCH_MAX && !g.exited {
                         drop(g);
@@ -149,12 +155,18 @@ impl Pty for NativePty {
                         g = lock(m);
                     }
                     let chunk = std::mem::take(&mut g.buf);
+                    if done {
+                        g.closed = true;
+                    }
                     drop(g);
                     on_output(&chunk);
-                    continue;
+                    if !done {
+                        continue;
+                    }
+                } else {
+                    g.closed = true;
+                    drop(g);
                 }
-                g.closed = true;
-                drop(g);
                 on_exit();
                 break;
             }

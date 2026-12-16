@@ -10,14 +10,14 @@
 
 | 項目 | VS Code の事実 | Asterism の今 | 計画 |
 |---|---|---|---|
-| 設定の階層 | User / Workspace / Folder、言語別の上書き（`"[python]"`）、組織のポリシー（[settings](https://code.visualstudio.com/docs/configure/settings)） | 既定 / グローバル / リポジトリ / タスクの 4 階層。キーごとにどの階層の値かを記録 | エージェント別の上書き（VS Code の言語別に当たる）を足す（P2） |
-| プロファイル | 設定・キー割り当て・MCP サーバー・タスク・拡張機能をまとめて切り替える。フォルダに結び付けられる。書き出し・読み込みができる（[profiles](https://code.visualstudio.com/docs/configure/profiles)） | なし | グローバル階層を名前付きで複数持ち、リポジトリに結び付ける（P2） |
-| 設定画面 | 検索、`@modified` などの絞り込み、変更した設定に印、既定に戻す、ID や JSON をコピー（[settings](https://code.visualstudio.com/docs/configure/settings)） | 3 列の画面、どの階層の値かの表示 | 検索と絞り込み（`@modified`、階層別）、既定に戻す、TOML でコピー（P2） |
-| キー割り当て | 2 段のキー（`Ctrl+K Ctrl+C`）、コマンドに `args` を渡す、`-コマンド` で外す、割り当ての一覧画面、同じキーの割り当ての表示（[keybindings](https://code.visualstudio.com/docs/configure/keybindings)） | `when` 付きの割り当て、`"-"` で外す、キーの記録欄。`args` と 2 段のキーはない（そのため `task.focus.1`〜`9` を別々のコマンドにしている） | `args`・2 段のキー・一覧画面・重なりの表示（P0〜P2） |
-| `when` 式 | `!` `&&` `\|\|` と括弧、`==` `!=`、`>` `<` など、正規表現の `=~`、`in` / `not in`、`config.` で設定値を参照（[when-clause](https://code.visualstudio.com/api/references/when-clause-contexts)） | `a` `!a` `&&` `\|\|` だけ。文脈は真偽値 2 つ | VS Code と同じ演算子と、設定値・タスクの状態を文脈に入れる（P0） |
-| コマンドパレット | あり | なし | P0 |
-| CLI | `code` コマンド（推測: ファイルやフォルダを開くのが主。今回は確かめていない） | なし | core のコマンドをすべて CLI から実行できるようにする（P0） |
-| テーマ | 配色テーマ、ファイルアイコンのテーマ、UI アイコンのテーマ。テーマごとの色の上書き（`"[Monokai]"`）（[themes](https://code.visualstudio.com/docs/configure/themes)） | CSS 変数の上書き。`custom_css` はスキーマだけ | テーマをファイルで持つ、ファイルアイコンのテーマ、テーマごとの上書き、`custom_css` の実装（P2） |
+| 設定の階層 | User / Workspace / Folder、言語別の上書き（`"[python]"`）、組織のポリシー（[settings](https://code.visualstudio.com/docs/configure/settings)） | 既定 / グローバル / リポジトリ / タスクの 4 階層。キーごとにどの階層の値かを記録。エージェント別の上書き（`agents.profiles.<名前>.overrides`） | 済み（P2） |
+| プロファイル | 設定・キー割り当て・MCP サーバー・タスク・拡張機能をまとめて切り替える。フォルダに結び付けられる。書き出し・読み込みができる（[profiles](https://code.visualstudio.com/docs/configure/profiles)） | 設定プロファイル（`profiles/<名前>.toml`、リポジトリに結び付け、書き出し） | 済み（P2） |
+| 設定画面 | 検索、`@modified` などの絞り込み、変更した設定に印、既定に戻す、ID や JSON をコピー（[settings](https://code.visualstudio.com/docs/configure/settings)） | 3 列の画面、どの階層の値かの表示、検索と絞り込み（`@modified`・`@layer:`）、既定に戻す、TOML でコピー | 済み（P2） |
+| キー割り当て | 2 段のキー（`Ctrl+K Ctrl+C`）、コマンドに `args` を渡す、`-コマンド` で外す、割り当ての一覧画面、同じキーの割り当ての表示（[keybindings](https://code.visualstudio.com/docs/configure/keybindings)） | `when` 付きの割り当て、`"-"` で外す、キーの記録欄、`args`、2 段のキー（`task.focus` + `{ index }`）、一覧画面、重なりの表示 | 済み（P0〜P2） |
+| `when` 式 | `!` `&&` `\|\|` と括弧、`==` `!=`、`>` `<` など、正規表現の `=~`、`in` / `not in`、`config.` で設定値を参照（[when-clause](https://code.visualstudio.com/api/references/when-clause-contexts)） | VS Code と同じ演算子。設定値・タスクの状態が文脈に入る（Rust と TS の両方に評価器） | 済み（P0） |
+| コマンドパレット | あり | ⌘⇧P（コマンド）と ⌘P（タスク） | 済み（P0） |
+| CLI | `code` コマンド（推測: ファイルやフォルダを開くのが主。今回は確かめていない） | `asterism`（core のコマンドをソケットで、設定の読み書き・検証・スキーマはアプリ無しで） | 済み（P0）。PATH へのリンクはまだ |
+| テーマ | 配色テーマ、ファイルアイコンのテーマ、UI アイコンのテーマ。テーマごとの色の上書き（`"[Monokai]"`）（[themes](https://code.visualstudio.com/docs/configure/themes)） | テーマのファイル（`themes/<名前>.toml`）、ファイルアイコンのテーマ、テーマごとの上書き、`custom_css` | 済み（P2） |
 | レイアウト | ビューをサイドバーとパネルの間でドラッグで移せる。ツールバーの項目を隠せる。メニューバーの出し方を選べる（[custom-layout](https://code.visualstudio.com/docs/configure/custom-layout)） | タブはドラッグで並べ替え・分割できる。レイアウトのプリセットを設定で宣言できる。右パネルのビューとメニューの中身は固定 | 右パネルのビュー、メニュー、ツールバーの中身を設定で変えられるようにする（P2） |
 | 信頼 | Workspace Trust。信頼していないフォルダでは、AI エージェント・ターミナル・タスク・デバッグ・ワークスペース設定・拡張機能を止めるか制限する（[workspace-trust](https://code.visualstudio.com/docs/editing/workspaces/workspace-trust)） | なし | 作らない。他人のリポジトリの設定も信頼する（DESIGN §2「リポジトリの設定」） |
 | タスク | `tasks.json` でコマンドを定義し、パレットから実行する。出力からエラーを拾う（problem matcher）（[tasks](https://code.visualstudio.com/docs/debugtest/tasks)） | なし | 「ユーザーコマンド」: 設定に書いたシェルコマンドをコマンドとして登録し、ターミナルのタブで動かす。キーにも割り当てられる（P2） |
@@ -99,7 +99,7 @@ DESIGN §2「CLI」の形（core が状態の持ち主、GUI と CLI はどち�
 
 - `asterism-adapter-acp`: ACP v1 の公式 Rust SDK で、エージェントの起動・会話・`session/load` での再開。
 - 承認の判定を本物の権限要求につなぐ。承認ルールの `command` の抜き出し方（§9-3）と `paths` の正規化（§9-6）をここで決める。
-- **できたら次へ**: Claude Code と Codex の 2 つで、会話・承認・再起動後の再開ができる。5 タスクを並列で流しても描画が滑らか（DESIGN §8）。DESIGN §7 の軽さの目標を測る。
+- **できたら次へ**: Claude Code と Codex の 2 つで、会話・承認・再起動後の再開ができる。（2026-12-16: エージェントの既定を TUI にしたので、チャットでの確認は P9 に移す）5 タスクを並列で流しても描画が滑らか（DESIGN §8）。DESIGN §7 の軽さの目標を測る。
 
 ### P6. Diff・ソース管理・Issue
 
@@ -118,6 +118,17 @@ DESIGN §2「CLI」の形（core が状態の持ち主、GUI と CLI はどち�
 
 - `hooks` と `notifications.rules` を実際に動かす。
 - リポジトリの設定は信頼する（DESIGN §2「リポジトリの設定」）ので、リポジトリ階層のフックもそのまま動かす。
+
+### P9. エージェントを TUI で動かす（2026-12-16、利用者の決定で追加）
+
+チャット（ACP）の表示は後でプラグインにし、エージェントの CLI をターミナルのタブで動かす形を既定にする（DESIGN §2「エージェントとの接続」）。チャットの実装は残す。
+
+- スパイク: 実物の `claude`・`codex` で、起動時のフック（`--settings`）・権限のモード・端末の合図（OSC 9 / 777 / ベル / 7501）が、どう動くかを確かめる。利用者の設定ファイルは書き換えない。
+- フック → 同梱の CLI（絶対パス）→ ソケット → core のコマンド。承認ルールで allow / deny を返し、決まらないものは何も返さない（エージェント自身が聞く）。失敗・時間切れ・知らないツールも何も返さない（既定で許可しない）。
+- TUI のエージェントの状態（作業中・承認待ち・ターンの終わり）の持ち主を 1 つにし、カードの状態・Dock のバッジ・通知・フック（`hooks`）がそこを読む。
+- 端末の合図（OSC 9 / 777 / ベル）からも同じ状態を作る（フックの無いエージェント向け）。
+- エージェントごとの起動の引数（モデル・エフォート・権限のモード・フックの渡し方）をプロファイルに移す。最初の指示はシェルで正しくクォートする。
+- **できたら次へ**: Claude Code と Codex を TUI で動かし、承認待ちとターンの終わりが、カード・バッジ・通知に出る。Claude Code では、Asterism の承認ルールで allow / deny できる。
 
 ## 3. モックで決め打ちにしたもの
 

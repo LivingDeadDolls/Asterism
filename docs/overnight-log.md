@@ -235,7 +235,7 @@
 
 - **K60. キーチェーンはまだ読まない。** エージェントの環境変数の `keychain:<名前>` は渡さずに飛ばし、飛ばした名前を返す。読むのは adapter で macOS のキーチェーンから（`security` コマンドか Security.framework）。
 
-## 朝に直してほしい文書の箇所
+## 朝に直してほしい文書の箇所（2026-12-16、利用者の許可を受けて DESIGN.md・PLAN.md に入れた）
 
 - DESIGN.md §5「実装は `asterism-domain/src/approval/evaluate.rs` の純粋関数」→ 今は `crates/asterism-approval/src/evaluate.rs`。DESIGN の文面は決定を含むので書き換えていない。
 - PLAN.md §1 の表の「Asterism の今」の列が古い: キー割り当て（`args` と 2 段のキーは入った。`task.focus.1`〜`9` は `task.focus` + `{ index }` になった）、`when` 式（VS Code と同じ演算子になった）、コマンドパレット（入った）、CLI（`asterism` が入った）。
@@ -724,6 +724,14 @@ dev のアプリ（`ASTERISM_HOME=target/p52app`、エージェントは偽の `
   - 事実: dev の通知は、送り主が「ターミナル」の欄にまとめられ、アイコンもターミナルだった。推測: dev の実行ファイルは .app でないので、起動したターミナルの通知として扱われる。release の .app では Asterism として出るはず（確かめていない）。
   - 音: `afplay /System/Library/Sounds/Glass.aiff` が起動したことは確かめた。聞こえたかは、利用者が音を出せない環境だったので確かめていない。
   - Dock のバッジ: `1` になった（前と同じ）。
+- **本物のエージェント（1.1。利用者の答え「おすすめでいい」の後）**: 別の確認用のホーム `target/realagent`（エージェントの設定は既定のまま = `npx -y @agentclientprotocol/claude-agent-acp`）と、使い捨てのリポジトリ `target/realagent-repo` で、タスク作成のダイアログから Claude Code（モデル claude-haiku-5-5）を「チャットで起動」した。最初の指示「README.md の最後に 1 行足して」。
+  - 結果: 会話が始まり（`acp` の行に agentSession）、Read → Edit（1 回失敗して再試行）→ 返事 → `turn` が `end_turn`。ワークツリーの `README.md` に 1 行足された。
+  - **承認は 1 度も求められなかった**（記録に `permission` の行が無い）。事実: 利用者の Claude Code の設定 `~/.claude/settings.json` が `permissions.defaultMode = "bypassPermissions"`。推測: ACP のアダプターも利用者の設定を読むので、権限を聞かずに進んだ。つまり Asterism の承認ルールは、このとき効いていなかった。
+  - 確かめていない: 起動し直した後の `session/load` での再開、Codex。会話は `agent.stop` で止めた。
+  - この後、利用者が「チャット表示はプラグインで後々対応、TUI がいい」と方針を変えた（下の「TUI への切り替え」）。
+- **TUI への切り替え（利用者の決定）**: 利用者「チャット表示はプラグインで後々対応にしてさ、TUI がいいかも」→ TUI では承認ルールや通知が効かなくなると伝えると「他のツールでは通知が TUI でもある、方法はあるはず」→ 調べた案（A: 端末の合図、B: 起動時に差し込むフック）を出し、利用者が「A と B で進める」を選んだ。
+  - DESIGN.md を書き換えた（§2 エージェントとの接続・PTY・アプリを閉じたとき・承認・画面、§9 に 8・9 を足した）。あわせて、利用者が「おすすめでいい」とした文書の直し（3.12: §3.1 の図、§4 のプロファイル、§5 の実装の場所、§6 の表、§8 を今の状態に、PLAN §1 の「Asterism の今」）と、2.5（§7 のメモリの目標を phys_footprint の合計 150MB に読み替え）も入れた。PLAN.md に P9（エージェントを TUI で動かす）を足した。
+  - K61（サイドチャットとプロジェクトのチャットをバックエンドに）は止めた（チャットは後でプラグイン）。K60（キーチェーン）は、チャットの起動の環境変数の話なので、TUI の起動で要るかが分かるまで止めた。
 - 途中で、tauri dev が Rust の編集の途中のビルド失敗で終わった（tauri dev は失敗すると止まる）。確認用のホームを消さずに起こし直した（`dev-restart.sh`）。
 
 

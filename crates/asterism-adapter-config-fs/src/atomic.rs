@@ -1,6 +1,5 @@
 use std::{
     fs,
-    hash::{DefaultHasher, Hash, Hasher},
     io::{self, Write},
     os::unix::fs::OpenOptionsExt,
     path::Path,
@@ -41,17 +40,12 @@ pub fn atomic_write(path: &Path, content: &str) -> io::Result<()> {
 }
 
 /// 同じファイルの「読んで・変えて・書く」を、プロセスをまたいで 1 つずつにする（画面と CLI が同時に書いても、先に書いた変更を消さない）。
-/// ロックのファイルは一時フォルダに置く（リポジトリの中に .lock を作らないため）。f を抜けたら外れる
+/// ロックはファイルのあるフォルダそのものに掛ける（一時フォルダに置くと、TMPDIR の違うプロセスどうしで別のロックになる。
+/// リンク越し・相対で開いても同じフォルダなら同じロック。.lock のファイルも増やさない）。f を抜けたら外れる
 pub fn with_lock<T>(path: &Path, f: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
-    let mut h = DefaultHasher::new();
-    // 同じファイルを別の書き方（リンク越し・相対）で開いても同じロックになるよう、親フォルダの実体で決める（まだ無ければ書かれたまま）
-    let real = path.parent().and_then(|d| d.canonicalize().ok()).zip(path.file_name()).map(|(d, n)| d.join(n));
-    real.as_deref().unwrap_or(path).hash(&mut h);
-    let lock = fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(std::env::temp_dir().join(format!("asterism-config-{:016x}.lock", h.finish())))?;
+    let dir = path.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    fs::create_dir_all(dir)?;
+    let lock = fs::File::open(dir)?;
     lock.lock()?;
     f()
 }

@@ -15,7 +15,8 @@ type App = Pick<AppContext, 'ports' | 'tasks' | 'ui' | 'sessions'>;
  * ワークツリーでエージェントをターミナルで新しく起動して、調査の会話を引き継ぐ:
  * Claude Code はそのセッションを分岐して続きから（--resume --fork-session。同じリポジトリのワークツリーからなら続きにできる）、
  * ほか（Codex・チャット）は会話の文字を最初の指示として渡す。
- * 調査で動いていたエージェント（リポジトリ本体）は止めない（利用者が閉じる）。
+ * 調査のチャットは止める（リポジトリ本体で動いたまま調査のルールが外れないように。次に送るとワークツリーで動き直す）。
+ * ターミナルの調査のエージェントは止めない（plan・read-only で起動しているので、ルールが外れても書き換えない。利用者が閉じる）。
  */
 export async function createWorktreeLater(app: App, task: Task, where: Pick<TaskLaunch, 'branch' | 'worktreeName' | 'location'>): Promise<void> {
   const { ports, tasks } = app;
@@ -46,6 +47,9 @@ export async function createWorktreeLater(app: App, task: Task, where: Pick<Task
       throw new Error(`ワークツリー ${made.path}（ブランチ ${launch.branch}）は作りましたが、タスクに結び付けられませんでした。git worktree remove と git branch -D で消してからやり直してください: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
+  // 調査のチャットはリポジトリ本体で動いていて、書き込みを止めているのは調査のルールだけ。ルールを外す前に止める
+  // （止めずに外すと、同じチャットから送った指示がリポジトリ本体を書き換えられる）。次に送ると、ワークツリーで動き直す
+  await ports.conversations?.stop(task.id);
   // 調査中の印を外してから、調査のために足したルールを外す（逆だと、外す途中で失敗したときに、調査中なのに編集を止めるルールだけが無くなる）
   await tasks.setLaunch(task.id, launch);
   const ctx = configContextOf(moved);

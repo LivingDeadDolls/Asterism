@@ -72,8 +72,12 @@ fn a_worktree_with_commits_on_a_detached_head_is_not_removed_even_with_force() {
     sh(&wt, &["checkout", "-q", "--detach"]);
     sh(&wt, &["commit", "-q", "--allow-empty", "-m", "detached"]);
 
+    // HEAD という名前のファイルがあっても数えられる
+    fs::write(wt.join("HEAD"), "x\n").unwrap();
+    sh(&wt, &["add", "HEAD"]);
+    sh(&wt, &["commit", "-q", "-m", "file named HEAD"]);
     let err = git().remove_worktree(&root, &wt, true).unwrap_err();
-    assert!(err.contains("1 件"), "{err}");
+    assert!(err.contains("2 件"), "{err}");
     assert!(wt.exists());
     sh(&wt, &["branch", "keep"]);
     git().remove_worktree(&root, &wt, false).unwrap();

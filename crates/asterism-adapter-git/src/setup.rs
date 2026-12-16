@@ -89,7 +89,11 @@ fn copy(root: &Path, path: &Path, globs: &[String], report: &mut SetupReport) ->
         if let Some(dir) = dst.parent() {
             fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         }
-        fs::copy(root.join(&rel), &dst).map_err(|e| format!("{} をコピーできません: {e}", rel.display()))?;
+        if let Err(e) = fs::copy(root.join(&rel), &dst) {
+            // 書きかけで止まった写しを残さない（無視させる前なので、残ると「全部コミット」に入る）。もとは無かった場所なので消してよい
+            let _ = fs::remove_file(&dst);
+            return Err(format!("{} をコピーできません: {e}", rel.display()));
+        }
         report.copied.push(rel.to_string_lossy().into_owned());
     }
     Ok(())

@@ -6,8 +6,14 @@ import type { SessionEvent } from './session-event.ts';
 export const RESEARCH_NOTE =
   'まず調査だけをしてください。今はリポジトリ本体（main）で動いているので、ファイルを作る・書き換える・消すことはしないでください。実装の方針がまとまったら、その内容を説明してください（ブランチとワークツリーは利用者があとで作ります）。';
 
-/** 調査のあいだ、ファイルの編集・削除・移動を止める承認ルール（タスクの階層に書き、ワークツリーを作ったら消す） */
-export const READ_ONLY_RULES: ApprovalRule[] = (['edit', 'delete', 'move'] as const).map((kind) => ({ agent: '*', kind, action: 'deny' }));
+/**
+ * 調査のあいだの承認ルール（タスクの階層に書き、ワークツリーを作ったら消す）: ファイルの編集・削除・移動を止め、
+ * シェルのコマンドは全許可でも毎回人に聞く（コマンドからファイルを書き換えられるので、編集の禁止だけでは止められない）
+ */
+export const READ_ONLY_RULES: ApprovalRule[] = [
+  ...(['edit', 'delete', 'move'] as const).map((kind): ApprovalRule => ({ agent: '*', kind, action: 'deny' })),
+  { agent: '*', kind: 'execute', action: 'ask' },
+];
 
 /** 調査のために足したルールか（ワークツリーを作ったら、これだけを外す。利用者が足したルールは残す） */
 export const isReadOnlyRule = (r: ApprovalRule) =>

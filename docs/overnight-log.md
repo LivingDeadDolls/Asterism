@@ -242,7 +242,7 @@
 - DESIGN.md §8「モック（現状）」: タスクの並び順と対応済みは core（Rust）が持つようになった。CLI の口がある。
 - DESIGN.md §3.1 の図に、ターミナルの責務の crate `asterism-terminal`（K54）が無い。P3 で作った `asterism-worktree` と `asterism-adapter-git` は図のとおり。
 - DESIGN.md §3.1 の図に、P4〜P6 で足した crate が無い: 責務の `asterism-scm`（ソース管理）・`asterism-forge`（PR と Issue）、adapter の `asterism-adapter-pty`・`asterism-adapter-acp`・`asterism-adapter-gh`（K62・K63）。§3.1 の「Diff」の行（worktree のベースに対する git diff）の「ベース」は、作ったときの分岐元を記録に覚える形にした（K64）。
-- DESIGN.md §3.1 の図を今の構成に合わせる案（DESIGN.md は書き換えていない。依存の向きは `crates/asterism-boundaries/boundaries.toml` のとおり。K3 の例外 config → approval はそのまま書いた）:
+- DESIGN.md §3.1 の図を今の構成に合わせる案（DESIGN.md は書き換えていない。依存の向きは `crates/asterism-boundaries/boundaries.toml` のとおり。K3 は案 A で例外が無くなった）:
 
   ```diff
    責務の crate（互いに依存しない。I/O なし。自分の port を trait として持つ）
@@ -254,7 +254,7 @@
   +  asterism-terminal    ターミナル（PTY）のセッション: タスクとパネルごと、付け直し、前面のコマンド
      asterism-approval    承認の判定
   -  asterism-config      設定のモデル・階層の合成・検証・JSON Schema
-  +  asterism-config      設定のモデル・階層の合成・検証・JSON Schema（例外: asterism-approval のルールの型を使う。K3）
+  +  asterism-config      設定のモデル・階層の合成・検証・JSON Schema（承認ルールの型は approval と同じ形を別に持つ。K3 の案 A）
      asterism-command     コマンドの登録・引数・when 式
      ↑
    adapter の crate（責務の crate の port を実装する。外の世界と話すのはここだけ）
@@ -938,7 +938,7 @@ dev のアプリ（`ASTERISM_HOME=target/p52app`、エージェントは偽の `
 - **K61**（P5-2）本物のエージェントで動かすのは、画面で「チャット」で作ったタスクだけ（デモ・プロジェクトのチャット・サイドチャットは偽のまま）。古い承認待ちは画面で取り消しとして見せる。**実物のエージェントで試すかどうか（アカウント・課金）も決めてほしい。**
 - **K57〜K60**（P5-1）ACP は公式の Rust SDK を adapter のスレッドで動かす、承認の取り出し方（`command`・`cmd` だけ、読めない execute は人に聞く）、`paths` は作業フォルダからの相対、キーチェーンはまだ読まない。
 
-- **K3** config → approval の依存（責務の crate どうしの依存）を例外として残している。案 A（型を複製して core で詰め替え）/ B（スキーマを合成）/ C（例外として認め DESIGN に但し書き）。
+- **K3** → **利用者が案 A に決めた。済み（c58fe06）**: 承認ルールの型を設定の側（`asterism-config` の `model/approval.rs`）にも同じ形で持ち、判定の型への詰め替えと判定は `asterism-core` の `approval::decide`。依存の表の例外は無くなった。2 つの型のスキーマが同じことは `asterism-core` の `tests/approval.rs` で固定。glob が書けるかの検証は config が `globset` で行う（`config validate` の警告はそのまま）。確かめたこと: スキーマと画面の型の生成物に差分なし、CLI の `config validate` が書けない glob を警告して終了コード 1、設定画面の「ルールを試す」で ask（制御記号を含むコマンド）・deny（グローバルの locked の 1 番）・allow（repo の 1 番）、エージェントの要求も locked のルールで自動で拒否（`by: auto`）。
 - **K4** コマンドの説明の型を kernel に置いた（責務の crate が asterism-command に依存せずにコマンドを差し出すため）。
 - **K8** コマンドの `when` はキーとパレットでだけ見る（直接実行・CLI では見ない）。
 - **K9** P0 で core が持つのは並び順・対応済み・ID の一覧だけ（付帯情報は画面）。出どころは画面の `task.seed`。

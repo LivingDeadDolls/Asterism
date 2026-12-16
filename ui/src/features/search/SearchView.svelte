@@ -16,7 +16,8 @@
   $effect(() => {
     const task = tasks.byId(taskId);
     const q = query.trim();
-    if (!task || !q) {
+    // 1 文字だと大きなリポジトリで行が多すぎる（git grep の出力を全部読む）ので、2 文字から探す
+    if (!task || q.length < 2) {
       result = null;
       error = null;
       return;

@@ -52,6 +52,8 @@ asterism run <コマンド ID> '{"key": "value"}'  # JSON のオブジェクト 
 | `terminal.list` | なし | 開いているターミナル（タスク・前面のコマンド・エージェントの状態） |
 | `worktree.get` | `task` | タスクのワークツリーの場所・ブランチ |
 | `scm.status` | `path`（作業フォルダの絶対パス） | ブランチ・変更・コミット |
+| `scm.search` | `path`、`query` | 作業フォルダのファイルの中身から文字列を探す（大文字小文字を区別しない） |
+| `terminal.ports` | `task` | そのタスクのターミナルから起動したサーバーが待ち受けているポート |
 
 ほかのコマンドと引数は `asterism commands --json` で確かめる。
 

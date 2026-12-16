@@ -14,7 +14,7 @@
   import { toTomlText } from '../../domain/toml-text';
   import { configContextOf } from '../../domain/task';
   import { fieldFilter, parseSettingsQuery } from './settings-query';
-  import { scheduleLabel } from '../../domain/schedule-due';
+  import { scheduleLabel, scheduleProblem } from '../../domain/schedule-due';
 
   /**
    * 設定のポップアップ。左: 分類、中央: 設定項目、右: 選んでいる（マウスを乗せている）項目の説明。
@@ -145,11 +145,15 @@
                   setRule={(i, rule) => void config.set(layer, ['approval', 'rules', String(i)], rule)} />
               {/if}
               {#if category === 'schedules' && snap.config.schedules.list.length}
+                {@const ids = snap.config.schedules.list.map((s) => s.id)}
                 <div class="mt-4 mb-1 text-[11px] font-semibold text-muted">今すぐ実行（新しいタスクを作り、エージェントに指示を送る）</div>
-                {#each snap.config.schedules.list.filter((s) => s.id) as s (s.id)}
+                <p class="mb-1 text-[11px] text-muted">時刻どおりに動くのは、グローバルの階層に書いた予定だけです（アプリを開いている間）。</p>
+                {#each snap.config.schedules.list as s, i (i)}
+                  {@const problem = scheduleProblem(s, tasks.repos.map((r) => r.name), ids)}
                   <div class="flex items-center gap-2 py-0.5 text-xs">
-                    <span class="min-w-0 flex-1 truncate">{s.name}<span class="ml-2 text-muted">{scheduleLabel(s)}{s.enabled ? '' : '（止めている）'}</span></span>
-                    <button class="rounded border border-line px-2 py-0.5" onclick={() => commands.run('schedule.runNow', { id: s.id })}>今すぐ実行</button>
+                    <span class="min-w-0 flex-1 truncate">{s.name || s.id || '（名前なし）'}<span class="ml-2 text-muted">{scheduleLabel(s)}{s.enabled === false ? '（止めている）' : ''}</span>
+                      {#if problem}<span class="ml-2 text-warn">動きません: {problem}</span>{/if}</span>
+                    <button class="rounded border border-line px-2 py-0.5 disabled:opacity-40" disabled={!!problem} onclick={() => commands.run('schedule.runNow', { id: s.id })}>今すぐ実行</button>
                   </div>
                 {/each}
               {/if}

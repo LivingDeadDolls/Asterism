@@ -2,6 +2,8 @@ import type { Schedule, Weekday } from './config/types.gen';
 
 /** 時刻を過ぎてからこの間に見つけたものは実行する。これより遅れたもの（アプリを閉じていた・眠っていた）は「実行しなかった」 */
 export const RUN_GRACE_MS = 2 * 60 * 1000;
+/** 見張りの間がこれより開いたら、その間はアプリが止まっていた（閉じていた・眠っていた）とみなす */
+export const MAX_TICK_GAP_MS = 10 * 60 * 1000;
 
 const WEEKDAYS: Weekday[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
@@ -25,12 +27,15 @@ export function latestOccurrence(s: Schedule, now: number, lastRun: number): num
 
 /**
  * 今どうするか: run（実行する）・missed（時刻を大きく過ぎていたので実行せず、受信箱に知らせる）・null（何もしない）。
- * lastRun は前回実行した（か、数え始めた）時刻。止めているものは何もしない
+ * lastRun は前回実行した（か、数え始めた）時刻。prevTick はこのアプリの前の見張りの時刻（起動して初めてなら null）。
+ * 止めているものは何もしない
  */
-export function scheduleDecision(s: Schedule, now: number, lastRun: number): 'run' | 'missed' | null {
+export function scheduleDecision(s: Schedule, now: number, lastRun: number, prevTick: number | null = null): 'run' | 'missed' | null {
   if (s.enabled === false) return null;
   const at = latestOccurrence(s, now, lastRun);
   if (at === null || at <= lastRun) return null;
+  // 前の見張りからの間が短ければ、その時刻にもアプリは動いていた（タイマーが遅れただけ）ので実行する
+  if (prevTick !== null && at > prevTick && now - prevTick <= MAX_TICK_GAP_MS) return 'run';
   return now - at <= RUN_GRACE_MS ? 'run' : 'missed';
 }
 
@@ -40,4 +45,17 @@ export function scheduleLabel(s: Schedule): string {
   const names: Record<Weekday, string> = { mon: '月', tue: '火', wed: '水', thu: '木', fri: '金', sat: '土', sun: '日' };
   const days = s.days?.length ? s.days.map((d) => names[d]).join('・') : '毎日';
   return `${days} ${s.time ?? '--:--'}`;
+}
+
+/**
+ * 黙って動かない理由（設定の一覧に出す）。動くなら null。
+ * projects はサイドバーのプロジェクトのフォルダの名前、ids は同じ一覧の ID（重複を見る）
+ */
+export function scheduleProblem(s: Schedule, projects: string[], ids: string[]): string | null {
+  if (!s.id) return 'id がありません';
+  if (ids.filter((i) => i === s.id).length > 1) return `id「${s.id}」が重複しています`;
+  if (!s.interval_minutes && !/^\d{2}:\d{2}$/.test(s.time ?? '')) return 'time（HH:MM）か interval_minutes がありません';
+  if (!projects.includes(s.project)) return `プロジェクト「${s.project}」がありません（フォルダの名前: ${projects.join('・') || 'なし'}）`;
+  if (!s.prompt.trim()) return 'prompt（指示）が空です';
+  return null;
 }

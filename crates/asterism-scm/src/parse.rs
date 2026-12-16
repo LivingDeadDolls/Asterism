@@ -107,9 +107,14 @@ pub fn status(raw: &[u8]) -> Vec<StatusEntry> {
         let path: String = entry.chars().skip(3).collect();
         // R・C は前の名前がもう 1 つ続く（読み飛ばす）。残すのは名前の変更（R）だけ: コピー（C）の元はそのまま残っているので、
         // ステージを外すときに一緒に外すと、コピー元の変更まで外れる
-        let from =
-            if x == 'R' || x == 'C' { parts.next().map(|o| String::from_utf8_lossy(o).into_owned()) } else { None };
-        let old_path = from.filter(|_| x == 'R');
+        // 未ステージの側（Y）の R・C も前の名前が続く（git add -N で移した先を足したときなど）
+        let from = if matches!(x, 'R' | 'C') || matches!(y, 'R' | 'C') {
+            parts.next().map(|o| String::from_utf8_lossy(o).into_owned())
+        } else {
+            None
+        };
+        let old_path = from.clone().filter(|_| x == 'R');
+        let unstaged_old = from.filter(|_| y == 'R');
         if x == '?' {
             out.push(StatusEntry { path, kind: ChangeKind::Untracked, staged: false, old_path: None });
             continue;
@@ -118,7 +123,7 @@ pub fn status(raw: &[u8]) -> Vec<StatusEntry> {
             out.push(StatusEntry { path: path.clone(), kind: kind_of(x), staged: true, old_path });
         }
         if y != ' ' {
-            out.push(StatusEntry { path, kind: kind_of(y), staged: false, old_path: None });
+            out.push(StatusEntry { path, kind: kind_of(y), staged: false, old_path: unstaged_old });
         }
     }
     out
@@ -200,6 +205,13 @@ mod tests {
             olds[2..],
             [Some("old.ts".into()), None],
             "写した（C）ものは前の名前を残さない（外すときにコピー元まで外さない）"
+        );
+        // 未ステージの側の名前の変更（git add -N で移した先を足した）: 前の名前を読み飛ばし、未ステージの行に残す
+        let moved = status(b" R dest.txt\0source.txt\0");
+        assert_eq!(moved.len(), 1, "{moved:?}");
+        assert_eq!(
+            (moved[0].path.as_str(), moved[0].staged, moved[0].old_path.as_deref()),
+            ("dest.txt", false, Some("source.txt"))
         );
         assert_eq!(status(raw)[4].old_path.as_deref(), Some("old.ts"), "名前を変えた前の名前を残す");
     }

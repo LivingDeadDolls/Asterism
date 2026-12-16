@@ -193,15 +193,15 @@ pub fn run(git: &dyn ScmGit, id: &str, args: Value) -> Result<Value, CommandErro
             }
             let dir = absolute(&a.path)?;
             let mut files = a.files;
-            // 名前を変えたファイルのステージを外すときは、前の名前の削除も一緒に外す（新しい名前だけ外すと、削除だけがステージに残る）
-            if id == "scm.unstage" {
-                let renamed: Vec<String> = parse::status(&git.status(&dir).map_err(failed)?)
-                    .into_iter()
-                    .filter(|e| e.staged && files.contains(&e.path))
-                    .filter_map(|e| e.old_path)
-                    .collect();
-                files.extend(renamed.into_iter().filter(|o| !files.contains(o)).collect::<Vec<_>>());
-            }
+            // 名前を変えたファイルは、前の名前の削除も一緒にステージする・外す（新しい名前だけだと、追加か削除だけが残る）。
+            // ステージするときは未ステージの側の名前の変更、外すときはステージ済みの側のものを見る
+            let staging = id == "scm.stage";
+            let renamed: Vec<String> = parse::status(&git.status(&dir).map_err(failed)?)
+                .into_iter()
+                .filter(|e| e.staged != staging && files.contains(&e.path))
+                .filter_map(|e| e.old_path)
+                .collect();
+            files.extend(renamed.into_iter().filter(|o| !files.contains(o)).collect::<Vec<_>>());
             git.stage(&dir, &files, id == "scm.stage").map_err(failed)?;
             Ok(Value::Null)
         }

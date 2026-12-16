@@ -166,7 +166,8 @@
       if (!r) return;
       let mode;
       try {
-        mode = await config.approvalModeOf(configContextOf(tasks.byId(taskId)));
+        // 再開するエージェント（タスクのエージェントと違うことがある）の上書きで読む
+        mode = await config.approvalModeOf({ ...configContextOf(tasks.byId(taskId)), agent: r.agent.agent });
       } catch (e) {
         error = `設定を読めないので再開しません: ${e instanceof Error ? e.message : String(e)}`;
         return;

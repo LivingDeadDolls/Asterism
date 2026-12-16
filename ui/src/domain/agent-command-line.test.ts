@@ -76,4 +76,6 @@ test('読み取りだけで起動できるのは claude・codex の 1 つのコ�
   assert.equal(canStartReadOnly('claude; rm -rf x'), false);
   assert.equal(canStartReadOnly('gemini'), false);
   assert.equal(canStartReadOnly('claude --'), false, 'オプションの終わりがあると読み取りの引数が効かない');
+  assert.equal(canStartReadOnly('claude "--"'), false, '引用符で囲んでも同じ');
+  assert.equal(canStartReadOnly("codex '--'"), false);
 });

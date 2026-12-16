@@ -115,6 +115,10 @@ fn set_element(table: &mut Table, array_key: &str, at: &str, value: Option<&serd
         }
         (Some(i), None) if i < array.len() => {
             array.remove(i);
+            // 最後の 1 つを消したら、空の配列（`key = []`）として残す（[[配列]] は空だと書き出されず、項目ごと消えて下の階層の値が戻るため）
+            if array.is_empty() {
+                table.insert(array_key, Item::Value(toml_edit::Value::Array(toml_edit::Array::new())));
+            }
         }
         _ => return Err(io::Error::other(format!("{array_key} の {at} を書き換えられない"))),
     }
@@ -192,6 +196,11 @@ mod tests {
         std::fs::write(&file, "[approval]\nrules = [{ kind = \"read\", action = \"allow\" }]\n").unwrap();
         let out = set_value(&file, &key("approval.rules.+"), Some(&added), None).unwrap();
         assert!(out.matches("[[approval.rules]]").count() == 2 && out.contains("kind = \"read\""), "{out}");
+
+        // 最後の 1 つを消しても、空の配列として残る（下の階層の値を戻さない）
+        std::fs::write(&file, "[[hooks.on]]\nevent = \"done\"\nrun = \"x\"\n").unwrap();
+        let out = set_value(&file, &key("hooks.on.0"), None, None).unwrap();
+        assert!(out.contains("on = []"), "{out}");
 
         // CLI で空にした配列（rules = []）にも、画面から足せる
         std::fs::write(&file, "[approval]\nrules = []\n").unwrap();

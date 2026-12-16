@@ -34,7 +34,8 @@ export const commandName = (command: string) => command.trim().split(/\s+/)[0]?.
  */
 export const canStartReadOnly = (command: string) =>
   ['claude', 'codex'].includes(commandName(command)) &&
-  !/[;&|<>`$()\n]/.test(command) &&
+  // 引用符・\ もシェルが外すので（"--" は -- になる）、使っていないものに限る
+  !/[;&|<>`$()\n'"\\]/.test(command) &&
   // オプションの終わり（--）があると、後ろに付ける読み取りの引数がオプションとして読まれない
   !command.trim().split(/\s+/).includes('--');
 

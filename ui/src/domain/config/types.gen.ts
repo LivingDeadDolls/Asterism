@@ -14,7 +14,7 @@ export type LauncherKind = 'command' | 'terminal' | 'diff';
 /**
  * 右パネルのビュー
  */
-export type RightView = 'explorer' | 'scm' | 'sidechat' | 'subagents';
+export type RightView = ('explorer' | 'scm' | 'sidechat' | 'subagents') | 'sessions';
 export type Channel = 'system' | 'sound' | 'badge';
 
 /**

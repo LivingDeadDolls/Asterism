@@ -959,6 +959,7 @@
             "views": [
               "explorer",
               "scm",
+              "sessions",
               "sidechat",
               "subagents"
             ]
@@ -1412,6 +1413,7 @@
           "default": [
             "explorer",
             "scm",
+            "sessions",
             "sidechat",
             "subagents"
           ],
@@ -1426,13 +1428,22 @@
     },
     "RightView": {
       "description": "右パネルのビュー",
-      "enum": [
-        "explorer",
-        "scm",
-        "sidechat",
-        "subagents"
-      ],
-      "type": "string"
+      "oneOf": [
+        {
+          "enum": [
+            "explorer",
+            "scm",
+            "sidechat",
+            "subagents"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "sessions",
+          "description": "ターミナルで動かしたエージェントの過去のセッション（再開・分岐）",
+          "type": "string"
+        }
+      ]
     },
     "RuleAction": {
       "enum": [
@@ -2203,6 +2214,7 @@
           "views": [
             "explorer",
             "scm",
+            "sessions",
             "sidechat",
             "subagents"
           ]

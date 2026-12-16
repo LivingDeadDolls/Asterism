@@ -117,7 +117,21 @@
               tab?.setTitle(terminalTitle(base, fg, config.snapshot?.config.terminal.tab_title ?? '{command}', name));
             },
             // アプリを閉じる前・休止する前にエージェントが動いていたなら「再開」を出す（自分で続きを起動したときは出さない）
-            resumable: (r) => (resumable = r && !run ? { agent: r.agent, label: label(r.agent.agent), hibernated: r.hibernated } : null),
+            resumable: (r) => {
+              resumable = r && !run ? { agent: r.agent, label: label(r.agent.agent), hibernated: r.hibernated } : null;
+              // エージェントの履歴に無いセッション（発言せずに閉じたもの）は続きから始められないので、「再開」を出さない
+              const id = r && !run ? r.agent.id : undefined;
+              if (id)
+                void ports.taskInfo
+                  .info(task)
+                  .then((i) => ports.core.run('agentHistory.list', { cwd: i.location, limit: 10000 }) as Promise<{ id: string }[]>)
+                  .then((found) => {
+                    if (found.some((f) => f.id === id) || resumable?.agent.id !== id) return;
+                    resumable = null;
+                    shell?.clearResumable();
+                  })
+                  .catch(() => {});
+            },
             exit: () => {
               exited = true;
               // 休止で止めたのなら「再開」を出す。そうでなければ、シェルが終わったと知らせる

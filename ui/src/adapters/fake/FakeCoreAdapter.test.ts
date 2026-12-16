@@ -42,6 +42,7 @@ test('Rust が書き出した core のコマンドを、偽の core がすべて
     'terminal.list': {},
     'terminal.which': { commands: ['claude'] },
     'terminal.saved': { task: 'web/a', panel: 'p' },
+    'agentHistory.list': { cwd: '/w/a' },
     'terminal.clearResumable': { id: 't2' },
     'terminal.close': { id: 't1' },
     'terminal.closeTask': { task: 'p/zzz' },

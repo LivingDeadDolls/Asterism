@@ -5,6 +5,7 @@
   import SideChat from '../chat/SideChat.svelte';
   import ExplorerView from '../explorer/ExplorerView.svelte';
   import ScmView from '../scm/ScmView.svelte';
+  import SessionsView from '../sessions/SessionsView.svelte';
   import SubagentsView from '../subagents/SubagentsView.svelte';
   import TaskInfoSection from '../taskinfo/TaskInfoSection.svelte';
   import PanelToggles from './PanelToggles.svelte';
@@ -14,6 +15,7 @@
   const VIEWS: Record<RightView, { label: string; icon: IconName }> = {
     explorer: { label: 'エクスプローラー', icon: 'files' },
     scm: { label: 'ソース管理', icon: 'git' },
+    sessions: { label: 'セッション（エージェントの履歴）', icon: 'history' },
     sidechat: { label: 'サイドチャット', icon: 'chat' },
     subagents: { label: 'サブエージェント', icon: 'bot' },
   };
@@ -50,6 +52,7 @@
       {#key tasks.activeId}
         {#if current.id === 'explorer'}<ExplorerView taskId={tasks.activeId} />
         {:else if current.id === 'scm'}<ScmView taskId={tasks.activeId} />
+        {:else if current.id === 'sessions'}<SessionsView taskId={tasks.activeId} />
         {:else if current.id === 'sidechat'}<SideChat taskId={tasks.activeId} />
         {:else}<SubagentsView taskId={tasks.activeId} />{/if}
       {/key}

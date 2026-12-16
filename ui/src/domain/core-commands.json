@@ -195,6 +195,39 @@
     "hidden": true
   },
   {
+    "id": "agentHistory.list",
+    "title": "その作業フォルダで動かしたエージェントの過去のセッション（新しい順。名前と中身で絞れる）",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cwd": {
+          "type": "string",
+          "description": "作業フォルダ（ワークツリーかリポジトリの絶対パス）"
+        },
+        "query": {
+          "type": "string",
+          "description": "名前と中身で絞る（空白で区切った語がすべて含まれるもの。大文字と小文字は区別しない）",
+          "default": ""
+        },
+        "limit": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0,
+          "description": "返す数の上限（新しい順）",
+          "default": 200
+        }
+      },
+      "required": [
+        "cwd"
+      ],
+      "description": "`agentHistory.list` の引数。",
+      "title": "ListArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
     "id": "forge.issues",
     "title": "開いている Issue",
     "args": {

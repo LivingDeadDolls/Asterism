@@ -111,6 +111,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "asterism-adapter-agent-history"
+version = "0.1.0"
+dependencies = [
+ "asterism-agent-history",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "asterism-adapter-config-fs"
 version = "0.1.0"
 dependencies = [
@@ -221,6 +230,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "asterism-agent-history"
+version = "0.1.0"
+dependencies = [
+ "asterism-kernel",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "asterism-approval"
 version = "0.1.0"
 dependencies = [
@@ -277,10 +296,12 @@ name = "asterism-core"
 version = "0.1.0"
 dependencies = [
  "asterism-adapter-acp",
+ "asterism-adapter-agent-history",
  "asterism-adapter-gh",
  "asterism-adapter-git",
  "asterism-adapter-pty",
  "asterism-adapter-sqlite",
+ "asterism-agent-history",
  "asterism-approval",
  "asterism-command",
  "asterism-config",

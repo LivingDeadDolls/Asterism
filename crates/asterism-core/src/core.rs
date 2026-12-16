@@ -121,6 +121,14 @@ impl Core {
             let handler: Handler = Arc::new(move |args| asterism_forge::commands::run(gh.as_ref(), &id, args));
             registry.register(spec, handler).expect("asterism-forge のコマンドは正しい ID を持つ");
         }
+        // エージェントの過去のセッション: エージェント自身のファイル（~/.claude・~/.codex）を読むだけ
+        let home = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default();
+        let history = Arc::new(asterism_adapter_agent_history::AgentFiles::from_home(&home));
+        for spec in asterism_agent_history::specs() {
+            let (history, id) = (history.clone(), spec.id.clone());
+            let handler: Handler = Arc::new(move |args| asterism_agent_history::run(history.as_ref(), &id, args));
+            registry.register(spec, handler).expect("asterism-agent-history のコマンドは正しい ID を持つ");
+        }
         Self { registry: RwLock::new(registry), dispatcher, terminals, conversations }
     }
 

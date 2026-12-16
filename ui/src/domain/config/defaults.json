@@ -376,6 +376,7 @@
       "views": [
         "explorer",
         "scm",
+        "sessions",
         "sidechat",
         "subagents"
       ]

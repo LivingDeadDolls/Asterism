@@ -27,6 +27,8 @@ asterism-adapter-pty = { path = "crates/asterism-adapter-pty" }
 asterism-adapter-acp = { path = "crates/asterism-adapter-acp" }
 asterism-scm = { path = "crates/asterism-scm" }
 asterism-forge = { path = "crates/asterism-forge" }
+asterism-agent-history = { path = "crates/asterism-agent-history" }
+asterism-adapter-agent-history = { path = "crates/asterism-adapter-agent-history" }
 asterism-adapter-gh = { path = "crates/asterism-adapter-gh" }
 asterism-adapter-hooks = { path = "crates/asterism-adapter-hooks" }
 serde = { version = "1", features = ["derive"] }

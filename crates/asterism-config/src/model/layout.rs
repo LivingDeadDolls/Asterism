@@ -73,6 +73,8 @@ pub enum RightView {
     Scm,
     Sidechat,
     Subagents,
+    /// ターミナルで動かしたエージェントの過去のセッション（再開・分岐）
+    Sessions,
 }
 
 /// 右パネル
@@ -85,7 +87,15 @@ pub struct RightPanel {
 
 impl Default for RightPanel {
     fn default() -> Self {
-        Self { views: vec![RightView::Explorer, RightView::Scm, RightView::Sidechat, RightView::Subagents] }
+        Self {
+            views: vec![
+                RightView::Explorer,
+                RightView::Scm,
+                RightView::Sessions,
+                RightView::Sidechat,
+                RightView::Subagents,
+            ],
+        }
     }
 }
 

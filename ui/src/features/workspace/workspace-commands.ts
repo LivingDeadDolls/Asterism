@@ -6,6 +6,7 @@ import type { Resolved } from '../../domain/config/resolved';
 import { inBulk } from './bulk';
 import { applyPreset, openAnotherPanel, openPanel } from './layout-ops';
 import { busyReason } from './tab-busy';
+import { resumeLine } from '../../domain/agent-command-line';
 
 const groupArg: Record<string, ArgSchema> = { group: { type: 'string', description: 'タブを開くグループの ID。省略すると今のグループ' } };
 const panelArg: Record<string, ArgSchema> = { panel: { type: 'string', description: 'タブ（パネル）の ID。省略すると今のタブ' } };
@@ -64,6 +65,32 @@ export function registerWorkspaceCommands(app: AppContext, dock: DockviewApi): (
         const reason = a.force ? null : busyReason(app, p);
         if (reason) ui.dialog = { kind: 'closeTab', title: p.title ?? p.id, reason, confirm: () => p.api.close() };
         else p.api.close();
+      },
+    }),
+    commands.register({
+      id: 'agentSession.resume',
+      title: 'エージェントの過去のセッションを続きから再開する（新しいターミナルのタブで）',
+      args: objectArgs(
+        {
+          ...groupArg,
+          agent: { type: 'string', description: 'コマンド名（claude・codex）' },
+          id: { type: 'string', description: 'セッション ID' },
+          fork: { type: 'boolean', description: '同じ会話から分かれた、別のセッションとして始める' },
+        },
+        ['agent', 'id'],
+      ),
+      when: 'activeTask',
+      run: (a) => {
+        const line = resumeLine(String(a.agent), String(a.id), a.fork === true, config.snapshot?.config.approval.mode ?? 'supervised');
+        const taskId = tasks.activeId;
+        if (!line || !taskId) return;
+        const terminal = config.snapshot?.config.terminal;
+        openAnotherPanel(dock, 'terminal', taskId, {
+          group: group(a),
+          extra: { profile: terminal?.default_profile, command: line },
+          titleTemplate: terminal?.tab_title,
+          beforeAdd: (id) => ui.freshTerminals.add(`${taskId}\n${id}`),
+        });
       },
     }),
     commands.register({

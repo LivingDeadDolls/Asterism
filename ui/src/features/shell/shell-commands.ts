@@ -5,6 +5,7 @@ import { objectArgs } from '../../domain/command';
 export const RIGHT_VIEWS: { id: RightView; title: string }[] = [
   { id: 'explorer', title: 'エクスプローラー' },
   { id: 'scm', title: 'ソース管理' },
+  { id: 'sessions', title: 'セッション（エージェントの履歴）' },
   { id: 'sidechat', title: 'サイドチャット' },
   { id: 'subagents', title: 'サブエージェント' },
 ];

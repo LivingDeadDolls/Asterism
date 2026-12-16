@@ -69,5 +69,14 @@ export function scheduleProblem(s: Schedule, projects: string[], ids: string[]):
 export function scheduleSlug(id: string, now: Date): string {
   const hhmm = `${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
   const head = slugify(id).slice(0, 30).replace(/-+$/, '') || 'schedule';
-  return `${head}-${dateStamp(now)}-${hhmm}`;
+  // `daily_check` と `daily-check` のように、変えると同じになる別の ID がぶつからないように
+  const mark = head === id ? '' : `-${shortHash(id)}`;
+  return `${head}${mark}-${dateStamp(now)}-${hhmm}`;
+}
+
+/** 文字列の短い印（英数字 4 文字。暗号の用途ではない） */
+function shortHash(s: string): string {
+  let h = 5381;
+  for (const c of s) h = ((h * 33) ^ c.codePointAt(0)!) >>> 0;
+  return h.toString(36).slice(-4).padStart(4, '0');
 }

@@ -1,3 +1,4 @@
+import { commandName } from '../domain/agent-command-line';
 import { chatTranscript, handoffPrompt, isReadOnlyRule } from '../domain/research';
 import { configContextOf, type Task, type TaskLaunch } from '../domain/task';
 import { LAUNCHED_PANEL_PREFIX } from '../domain/terminal-saved';
@@ -38,7 +39,12 @@ export async function createWorktreeLater(app: App, task: Task, where: Pick<Task
     const made = await ports.worktrees.create(task.repo, launch, { base: cfg.base_ref, setup: cfg.setup });
     if (made.setup.error) console.error(`ワークツリーの準備が失敗しました（${made.path}）: ${made.setup.error}`, made.setup.ran);
     path = made.path;
-    await ports.worktrees.attach(moved, baseOf(made.base));
+    try {
+      await ports.worktrees.attach(moved, baseOf(made.base));
+    } catch (e) {
+      // 結び付けを覚えられないと、やり直しで使い回せない（作り直そうとして名前がぶつかる）。手で片付けられるよう、作ったものを伝える
+      throw new Error(`ワークツリー ${made.path}（ブランチ ${launch.branch}）は作りましたが、タスクに結び付けられませんでした。git worktree remove と git branch -D で消してからやり直してください: ${e instanceof Error ? e.message : String(e)}`);
+    }
   }
   // 調査中の印を外してから、調査のために足したルールを外す（逆だと、外す途中で失敗したときに、調査中なのに編集を止めるルールだけが無くなる）
   await tasks.setLaunch(task.id, launch);
@@ -46,8 +52,10 @@ export async function createWorktreeLater(app: App, task: Task, where: Pick<Task
   // 調査のために足したルールだけを外す（調査中に利用者が足したルールは残す）。
   // 外せなければ調査中に戻す（調査中の印が無いと、やり直しの口が閉じ、編集を止めるルールだけが残るため）
   try {
-    const kept = (await ports.config.snapshot(ctx)).rules.filter((r) => r.layer === 'task' && !isReadOnlyRule(r.rule)).map((r) => r.rule);
-    await ports.config.set('task', ctx, ['approval', 'rules'], kept.length ? kept : null);
+    const snap = await ports.config.snapshot(ctx);
+    const kept = snap.rules.filter((r) => r.layer === 'task' && !isReadOnlyRule(r.rule)).map((r) => r.rule);
+    // 読んだときの版を添える（その間にほかの窓・CLI がルールを書いていたら、古い一覧で消さずに断られる）
+    await ports.config.set('task', ctx, ['approval', 'rules'], kept.length ? kept : null, snap.versions?.task);
   } catch (e) {
     await tasks.setLaunch(task.id, before).catch(() => {});
     throw new Error(`調査のためのルールを外せなかったので、調査中に戻しました（もう一度作ってください）: ${e instanceof Error ? e.message : String(e)}`);
@@ -56,7 +64,7 @@ export async function createWorktreeLater(app: App, task: Task, where: Pick<Task
   const prompt = handoffPrompt({ transcript: forkFrom ? null : research.transcript, resumed: !!forkFrom, branch: launch.branch, path });
   // 調査と同じモデル・エフォートで起動する。起動に失敗しても、ワークツリーへの移行は済んでいる（タブの ⌄ から起動できる）
   try {
-    await launchAgent(app, { task: task.id, panel: `${LAUNCHED_PANEL_PREFIX}${Date.now()}-w`, agent: task.agent, prompt, model: launch.model, effort: launch.effort, forkFrom });
+    await launchAgent(app, { task: task.id, panel: `${LAUNCHED_PANEL_PREFIX}${Date.now()}-w`, agent: task.agent, prompt, model: launch.model, effort: launch.effort, forkFrom }, moved);
   } catch (e) {
     throw new Error(`ワークツリーは作りましたが、エージェントを起動できませんでした（タブの ⌄ から起動してください）: ${e instanceof Error ? e.message : String(e)}`);
   }
@@ -72,8 +80,10 @@ async function researchOf(app: App, task: Task): Promise<{ claudeSession?: strin
     return { transcript: events.length ? chatTranscript(events) : null };
   }
   const terminals = (await app.ports.core.run('terminal.list', {})) as { task: string; agentSession?: { agent?: string; id?: string } }[];
+  const profile = (await app.ports.config.snapshot(configContextOf(task))).config.agents.profiles[task.agent];
+  const agent = commandName(profile?.terminal_command || task.agent);
   // shortcut: 調査のエージェントを閉じていたら会話は取れない。タスクの付帯情報にセッションを残すようにすれば閉じた後でも取れる
-  const s = terminals.filter((t) => t.task === task.id && t.agentSession?.agent && t.agentSession.id).at(-1)?.agentSession;
+  const s = terminals.filter((t) => t.task === task.id && t.agentSession?.agent === agent && t.agentSession.id).at(-1)?.agentSession;
   if (!s?.id || !task.repo.root) return { transcript: null };
   if (s.agent === 'claude') return { claudeSession: s.id, transcript: null };
   return { transcript: (await app.ports.core.run('agentHistory.transcript', { cwd: task.repo.root, agent: s.agent, id: s.id })) as string | null };

@@ -51,7 +51,7 @@ fn run_command(cmd: &str, event: &str, cwd: &Path, limit: Duration) -> Result<()
 /// `curl` で JSON を POST する（http・https だけ）。
 fn post(url: &str, event: &str, limit: Duration) -> Result<(), String> {
     if !(url.starts_with("http://") || url.starts_with("https://")) {
-        return Err(format!("webhook は http:// か https:// の URL にしてください: {url}"));
+        return Err("webhook は http:// か https:// の URL にしてください".into());
     }
     let mut child = Command::new("curl")
         .args(["-sS", "-f", "-X", "POST", "-H", "Content-Type: application/json", "--max-time"])
@@ -65,7 +65,14 @@ fn post(url: &str, event: &str, limit: Duration) -> Result<(), String> {
     if let Some(mut stdin) = child.stdin.take() {
         stdin.write_all(event.as_bytes()).map_err(|e| e.to_string())?;
     }
-    wait(child, limit + Duration::from_secs(1), url)
+    wait(child, limit + Duration::from_secs(1), &format!("webhook（{}）", host_of(url)))
+}
+
+/// URL のホストだけ（エラーに出す。パス・クエリ・ユーザー情報には秘密の文字が入ることがあるので出さない）
+fn host_of(url: &str) -> &str {
+    let rest = url.split_once("://").map_or(url, |(_, r)| r);
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    authority.rsplit_once('@').map_or(authority, |(_, host)| host)
 }
 
 /// 標準エラーの残す量（終わりの方。失敗の理由に出す）
@@ -120,5 +127,17 @@ fn wait(mut child: Child, limit: Duration, what: &str) -> Result<(), String> {
             }
             None => thread::sleep(Duration::from_millis(20)),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn only_the_host_of_a_webhook_is_shown() {
+        assert_eq!(
+            super::host_of("https://user:pw@hooks.example.com:8443/T0/B1/secret?token=x"),
+            "hooks.example.com:8443"
+        );
+        assert_eq!(super::host_of("http://example.com"), "example.com");
     }
 }

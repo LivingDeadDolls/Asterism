@@ -315,8 +315,9 @@ fn agent_state_follows_terminal_signals_and_hook_reports() {
 struct MemoryStore(Mutex<std::collections::BTreeMap<(String, String), crate::saved::Saved>>);
 
 impl crate::saved::SavedStore for MemoryStore {
-    fn save(&self, task: &str, panel: &str, saved: &crate::saved::Saved) {
+    fn save(&self, task: &str, panel: &str, saved: &crate::saved::Saved) -> Result<(), String> {
         self.0.lock().unwrap().insert((task.into(), panel.into()), saved.clone());
+        Ok(())
     }
     fn get(&self, task: &str, panel: &str) -> Option<crate::saved::Saved> {
         self.0.lock().unwrap().get(&(task.into(), panel.into())).cloned()
@@ -376,7 +377,8 @@ fn a_failed_start_keeps_the_saved_output_for_the_next_try() {
         "web/a",
         "p",
         &crate::saved::Saved { text: "kept".into(), agent: None, hibernated: false },
-    );
+    )
+    .unwrap();
     assert!(t.open("web/a", "p", &spec(), None).is_err());
     assert_eq!(t.saved("web/a", "p").map(|s| s.text), Some("kept".into()), "起動に失敗したら、残した出力は消さない");
 
@@ -427,6 +429,30 @@ fn only_idle_agents_with_a_known_session_in_the_foreground_are_hibernated() {
     assert_eq!(t.hibernate_idle(zero), std::slice::from_ref(&id));
     assert!(t.saved("web/a", "p").unwrap().hibernated);
     assert_eq!(*pty.hung.lock().unwrap(), [101]);
+}
+
+#[test]
+fn an_agent_whose_output_cannot_be_saved_is_not_hibernated() {
+    struct Full;
+    impl crate::saved::SavedStore for Full {
+        fn save(&self, _: &str, _: &str, _: &crate::saved::Saved) -> Result<(), String> {
+            Err("disk full".into())
+        }
+        fn get(&self, _: &str, _: &str) -> Option<crate::saved::Saved> {
+            None
+        }
+        fn remove(&self, _: &str, _: &str) {}
+        fn remove_task(&self, _: &str) {}
+    }
+    let pty = Arc::new(FakePty::default());
+    let t = Terminals::new(pty.clone());
+    t.set_store(Arc::new(Full));
+    let (id, _) = t.open("web/a", "p", &spec(), None).unwrap();
+    *pty.front.lock().unwrap() = Some("claude".into());
+    t.report(&id, &crate::agent::Report::Stop, None).unwrap();
+    t.set_agent_session(&id, crate::saved::AgentSession { agent: "claude".into(), id: Some("s1".into()) }).unwrap();
+    assert!(t.hibernate_idle(std::time::Duration::ZERO).is_empty());
+    assert!(pty.hung.lock().unwrap().is_empty(), "残せないなら止めない");
 }
 
 #[test]
@@ -508,7 +534,8 @@ fn closing_again_without_resuming_keeps_the_restored_session() {
         "web/a",
         "p",
         &crate::saved::Saved { text: "x".into(), agent: Some(session.clone()), hibernated: true },
-    );
+    )
+    .unwrap();
     t.open("web/a", "p", &spec(), None).unwrap();
     // 「再開」を押さずに、もう一度アプリを閉じる
     t.close_all();

@@ -1,5 +1,5 @@
 import { agentCommandLine, canStartReadOnly, forkCommand } from '../domain/agent-command-line';
-import { configContextOf, type TaskLaunch } from '../domain/task';
+import { configContextOf, type Task, type TaskLaunch } from '../domain/task';
 import type { LaunchRequest } from '../domain/terminal-saved';
 import type { AppContext } from './context';
 
@@ -8,9 +8,10 @@ import type { AppContext } from './context';
  * コマンド行はタスク作成と同じ（フック・そのタスクの承認モード・最初の指示）。タブは無くても動く（core がターミナルを持つ）。
  * そのタスクを開いていればタブを足し、開いていなければ、次に開いたときに足す（Workspace）。
  */
-export async function launchAgent(app: Pick<AppContext, 'ports' | 'tasks' | 'ui'>, r: LaunchRequest): Promise<void> {
-  const task = app.tasks.byId(r.task);
-  if (!task) return;
+export async function launchAgent(app: Pick<AppContext, 'ports' | 'tasks' | 'ui'>, r: LaunchRequest, known?: Task): Promise<void> {
+  // 作ったばかりのタスクは、一覧の取り直しが追い越されてまだ載っていないことがあるので、呼ぶ側が持っていればそれを使う
+  const task = known ?? app.tasks.byId(r.task);
+  if (!task) throw new Error(`タスク ${r.task} が見つからないので、エージェントを起動できません`);
   const cfg = (await app.ports.config.snapshot(configContextOf(task))).config;
   const profile = cfg.agents.profiles[r.agent];
   const launch: TaskLaunch = { branch: '', worktreeName: '', location: '', model: r.model ?? null, effort: r.effort ?? null, permission: 'normal', prompt: r.prompt, issue: null, mode: 'terminal', deferred: !!task.launch?.deferred };

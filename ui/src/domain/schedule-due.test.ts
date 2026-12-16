@@ -54,6 +54,8 @@ test('scheduleSlug は長い ID でも日時を残す（毎回同じ名前にな
   const now = new Date(2026, 11, 16, 9, 5);
   assert.equal(scheduleSlug('daily-check', now), 'daily-check-20261216-0905');
   const long = scheduleSlug('x'.repeat(80), now);
-  assert.ok(long.endsWith('-20261216-0905') && long.length <= 48, long);
-  assert.equal(scheduleSlug('___', now), 'schedule-20261216-0905');
+  assert.ok(long.endsWith('-20261216-0905') && long.length <= 53, long);
+  assert.match(scheduleSlug('___', now), /^schedule-[0-9a-z]{4}-20261216-0905$/);
+  assert.notEqual(scheduleSlug('daily_check', now), scheduleSlug('daily-check', now), '変えると同じになる ID もぶつからない');
+  assert.notEqual(scheduleSlug(`${'x'.repeat(40)}a`, now), scheduleSlug(`${'x'.repeat(40)}b`, now), '切り詰めて同じになる ID も');
 });

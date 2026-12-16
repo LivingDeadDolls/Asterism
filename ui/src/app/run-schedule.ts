@@ -36,5 +36,5 @@ export async function runSchedule(app: App, s: Schedule, now = new Date()): Prom
   const title = `${s.name}（${now.getMonth() + 1}/${now.getDate()} ${hhmm.slice(0, 2)}:${hhmm.slice(2)}）`;
   // 裏で作るので、作業中のタスクから画面を切り替えない（作ったことは受信箱と一覧で分かる）
   const task = await createTask(app, repo, title, s.agent, launch, slug, undefined, false);
-  await launchAgent(app, { task: task.id, panel: `${LAUNCHED_PANEL_PREFIX}${Date.now()}-s`, agent: s.agent, prompt: s.prompt });
+  await launchAgent(app, { task: task.id, panel: `${LAUNCHED_PANEL_PREFIX}${Date.now()}-s`, agent: s.agent, prompt: s.prompt }, task);
 }

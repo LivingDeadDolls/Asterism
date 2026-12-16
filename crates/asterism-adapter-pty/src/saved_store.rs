@@ -48,13 +48,11 @@ fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
 }
 
 impl SavedStore for FileSavedStore {
-    fn save(&self, task: &str, panel: &str, saved: &Saved) {
+    fn save(&self, task: &str, panel: &str, saved: &Saved) -> Result<(), String> {
         let path = self.file(task, panel);
-        let result = std::fs::create_dir_all(self.task_dir(task))
-            .and_then(|_| write_private(&path, &serde_json::to_string(saved).unwrap_or_default()));
-        if let Err(e) = result {
-            eprintln!("asterism: ターミナルの出力を残せません（{}）: {e}", path.display());
-        }
+        std::fs::create_dir_all(self.task_dir(task))
+            .and_then(|_| write_private(&path, &serde_json::to_string(saved).unwrap_or_default()))
+            .map_err(|e| format!("ターミナルの出力を残せません（{}）: {e}", path.display()))
     }
 
     fn get(&self, task: &str, panel: &str) -> Option<Saved> {
@@ -83,7 +81,7 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let store = super::FileSavedStore::new(t.path().join("terminals"));
         let saved = Saved { text: "x".into(), agent: None, hibernated: false };
-        store.save("web/a", "p", &saved);
+        store.save("web/a", "p", &saved).unwrap();
         for odd in ["", ".", ".."] {
             store.remove_task(odd);
         }
@@ -104,8 +102,8 @@ mod tests {
             agent: Some(AgentSession { agent: "claude".into(), id: Some("s".into()) }),
             hibernated: true,
         };
-        store.save("web/a", "terminal-2", &saved);
-        store.save("web/a", "terminal", &saved);
+        store.save("web/a", "terminal-2", &saved).unwrap();
+        store.save("web/a", "terminal", &saved).unwrap();
         assert_eq!(store.get("web/a", "terminal-2"), Some(saved));
         let file = dir.path().join("terminals/web%2Fa/terminal-2.json");
         assert_eq!(file.metadata().unwrap().permissions().mode() & 0o777, 0o600);

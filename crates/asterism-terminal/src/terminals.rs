@@ -297,17 +297,22 @@ impl Terminals {
             })
             .map(|(id, _)| id.clone())
             .collect();
-        let store = self.store();
-        for id in &idle {
-            if let Some(mut s) = sessions.remove(id) {
-                if let Some(store) = &store {
-                    store.save(&s.task, &s.panel, &Self::saved_of(&s, true));
-                }
+        // 残す先が無い・書けないものは止めない（止めると出力と再開の手がかりを失う）
+        let Some(store) = self.store() else { return vec![] };
+        let mut stopped = vec![];
+        for id in idle {
+            let Some(s) = sessions.get(&id) else { continue };
+            if let Err(e) = store.save(&s.task, &s.panel, &Self::saved_of(s, true)) {
+                eprintln!("asterism: 休止しません: {e}");
+                continue;
+            }
+            if let Some(mut s) = sessions.remove(&id) {
                 s.proc.hangup();
                 s.shared.set_agent(None);
             }
+            stopped.push(id);
         }
-        idle
+        stopped
     }
 
     /// 残した出力を消す（タブを明示で閉じたとき）
@@ -486,7 +491,14 @@ impl Terminals {
     }
 
     pub fn write(&self, id: &str, data: &[u8]) -> Result<(), String> {
-        self.sessions().get_mut(id).ok_or_else(|| unknown(id))?.proc.write(data)
+        let mut sessions = self.sessions();
+        let s = sessions.get_mut(id).ok_or_else(|| unknown(id))?;
+        s.proc.write(data)?;
+        // 入力待ちのエージェントに打ち始めたら、使っていない時間を数え直す（書きかけの指示ごと休止しないように）
+        if let Some(since) = s.shared.idle_since.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+            *since = Instant::now();
+        }
+        Ok(())
     }
 
     pub fn resize(&self, id: &str, cols: u16, rows: u16) -> Result<(), String> {
@@ -641,8 +653,10 @@ impl Terminals {
         let mut sessions = std::mem::take(&mut *self.sessions());
         let store = self.store();
         for s in sessions.values_mut() {
-            if let Some(store) = &store {
-                store.save(&s.task, &s.panel, &Self::saved_of(s, false));
+            if let Some(store) = &store
+                && let Err(e) = store.save(&s.task, &s.panel, &Self::saved_of(s, false))
+            {
+                eprintln!("asterism: {e}");
             }
             s.proc.hangup();
         }

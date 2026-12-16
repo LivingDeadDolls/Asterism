@@ -174,6 +174,10 @@ pub fn run(git: &dyn ScmGit, id: &str, args: Value) -> Result<Value, CommandErro
         }
         id @ ("scm.stage" | "scm.unstage") => {
             let a: StageArgs = parse_args(args)?;
+            // 空の一覧は何もしない（git に空で渡すと、全部のステージ・全部の取り消しになる）
+            if a.files.is_empty() {
+                return Ok(Value::Null);
+            }
             // 作業ツリーの外を指すパスは断る（git にオプションとして読ませないよう、`--` の後ろに渡すのは adapter）
             if let Some(bad) =
                 a.files.iter().find(|f| f.is_empty() || Path::new(f).is_absolute() || f.split('/').any(|p| p == ".."))
@@ -446,6 +450,9 @@ mod tests {
         run(&g, "scm.commit", json!({ "path": "/w", "message": "", "all": false, "amend": true })).unwrap();
         run(&g, "scm.stage", json!({ "path": "/w", "files": ["a.rs", "-n"] })).unwrap();
         run(&g, "scm.unstage", json!({ "path": "/w", "files": ["a.rs"] })).unwrap();
+        // 空の一覧は git を呼ばない（呼ぶと全部が対象になる）
+        run(&g, "scm.stage", json!({ "path": "/w", "files": [] })).unwrap();
+        run(&g, "scm.unstage", json!({ "path": "/w", "files": [] })).unwrap();
         for bad in ["/etc/passwd", "../x", ""] {
             assert!(run(&g, "scm.stage", json!({ "path": "/w", "files": [bad] })).is_err(), "{bad}");
         }

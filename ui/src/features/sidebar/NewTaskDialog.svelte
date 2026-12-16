@@ -9,7 +9,7 @@
   import { issueMeta, issueSlug, type ImportedIssue } from '../../domain/issue-import';
   import { launchPrompt } from '../../domain/research';
   import { slugify } from '../../domain/slug';
-  import { agentCommandLine } from '../../domain/agent-command-line';
+  import { agentCommandLine, canStartReadOnly } from '../../domain/agent-command-line';
   import { configContextOf, EFFORTS, type Effort, type RepoRef, type Task, type TaskLaunch } from '../../domain/task';
   import { dateStamp } from '../../domain/template';
   import GithubIssueImport from './GithubIssueImport.svelte';
@@ -69,6 +69,8 @@
   const deferred = $derived(!noGit && !branch.trim() && !worktreeName.trim());
   const half = $derived(!noGit && !branch.trim() !== !worktreeName.trim());
   const ready = $derived(!!title.trim() && !half && (noGit || deferred || !!location.trim()));
+  /** 調査から始めるのに、ターミナルでは読み取りだけを守れないエージェント（Claude Code・Codex 以外）。チャットなら承認ルールで編集を止められる */
+  const terminalUnsafe = $derived(deferred && !canStartReadOnly(profile?.terminal_command || agent));
   /** 取り込んだ Issue が、このプロジェクトの Issue のリポジトリのものでないか */
   const otherRepo = $derived(!!issue && issue.repo !== issue.projectRepo);
 
@@ -114,7 +116,7 @@
   let busy = $state(false);
 
   async function launch(mode: 'chat' | 'terminal') {
-    if (!ready || busy) return;
+    if (!ready || busy || (mode === 'terminal' && terminalUnsafe)) return;
     busy = true;
     try {
       await create(mode);
@@ -124,6 +126,8 @@
   }
 
   async function create(mode: 'chat' | 'terminal') {
+    // 押した時点の選択で作る（ワークツリーの準備を待つあいだに選び直しても、保存と起動で食い違わないように）
+    const [chosenAgent, chosenProfile, chosenPermission] = [agent, profile, permission];
     const noTree = noGit || deferred;
     const l: TaskLaunch = {
       branch: noTree ? '' : branch.trim(),
@@ -131,7 +135,7 @@
       location: noTree ? '' : location.trim(),
       model,
       effort,
-      permission,
+      permission: chosenPermission,
       prompt: launchPrompt({ issue, prompt, deferred }),
       issue: issue?.number ?? null,
       mode,
@@ -140,7 +144,7 @@
     let task: Task;
     try {
       launchError = null;
-      task = await createTask(app, repo, title.trim(), agent, l, slug, issue ? [issueMeta(issue)] : undefined);
+      task = await createTask(app, repo, title.trim(), chosenAgent, l, slug, issue ? [issueMeta(issue)] : undefined);
     } catch (e) {
       // 作れなかったらダイアログを閉じずに理由を出す
       launchError = e instanceof Error ? e.message : String(e);
@@ -150,10 +154,10 @@
     // 「通常（確認あり）」なのに上の階層から全許可を引き継いでいるときは supervised に戻す（調査のあいだは、タスク作成が書いた編集の禁止のほうが先に効く）
     const ctx = configContextOf(task);
     const inherited = (await ports.config.snapshot(ctx)).config.approval.mode ?? 'supervised';
-    const chosen = permission === 'full' ? 'full_access' : inherited === 'full_access' ? 'supervised' : inherited;
+    const chosen = chosenPermission === 'full' ? 'full_access' : inherited === 'full_access' ? 'supervised' : inherited;
     if (chosen !== inherited) await ports.config.set('task', ctx, ['approval', 'mode'], chosen);
     if (mode === 'chat') sessions.start(task);
-    else ui.pendingTerminal = { taskId: task.id, command: agentCommandLine(profile?.terminal_command || agent, l, chosen) };
+    else ui.pendingTerminal = { taskId: task.id, command: agentCommandLine(chosenProfile?.terminal_command || chosenAgent, l, chosen) };
     dialog.close();
   }
 
@@ -259,13 +263,14 @@
       {/if}
     </div>
 
+    {#if terminalUnsafe}<p class="text-xs text-warn">このエージェントは、ターミナルではファイルを書き換えない状態で起動できません。調査から始めるなら「チャットで起動」を使ってください（承認ルールで編集を止めます）。</p>{/if}
     {#if launchError}<p class="text-xs text-err" role="alert">タスクを作れませんでした: {launchError}</p>{/if}
     <div class="flex items-center justify-end gap-2">
       <button type="button" class="rounded-md border border-line px-3 py-1.5 text-xs" onclick={() => dialog.close()}>キャンセル</button>
       <button type="button" class="rounded-md border border-line px-3 py-1.5 text-xs hover:bg-raised disabled:opacity-50" disabled={!ready || busy} onclick={() => launch('chat')}>
         チャットで起動 <kbd class="ml-1 text-muted">⌘↩</kbd>
       </button>
-      <button type="submit" class="rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-bg disabled:opacity-50" disabled={!ready || busy}>
+      <button type="submit" class="rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-bg disabled:opacity-50" disabled={!ready || busy || terminalUnsafe}>
         ターミナルで起動 <kbd class="ml-1 opacity-70">↩</kbd>
       </button>
     </div>

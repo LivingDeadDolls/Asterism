@@ -15,8 +15,8 @@ export class TauriConfigAdapter implements ConfigPort {
     return invoke('config_schema');
   }
 
-  set(layer: EditableLayer, ctx: ConfigContext, key: string[], value: unknown): Promise<void> {
-    return invoke('config_set', { layer, ctx, key, value: value ?? null });
+  set(layer: EditableLayer, ctx: ConfigContext, key: string[], value: unknown, version?: string): Promise<void> {
+    return invoke('config_set', { layer, ctx, key, value: value ?? null, version: version ?? null });
   }
 
   open(layer: EditableLayer, ctx: ConfigContext): Promise<string | null> {

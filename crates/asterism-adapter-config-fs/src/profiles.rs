@@ -74,6 +74,18 @@ pub fn current_profile(paths: &ConfigPaths, ctx: &ConfigContext) -> String {
     }
 }
 
+/// プロファイルのファイルの中身（書き出し・共有用）。無いプロファイルはエラー。
+/// default のファイル（config.toml）がまだ無いときは空。ほかの読み取りの失敗（権限・文字コード）はエラーにする（空を成功として渡さない）
+pub fn export_profile(paths: &ConfigPaths, name: &str) -> io::Result<String> {
+    if !list_profiles(paths).iter().any(|n| n == name) {
+        return Err(io::Error::other(format!("プロファイル {name} はありません")));
+    }
+    match fs::read_to_string(profile_file(paths, name)) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound && name == DEFAULT_PROFILE => Ok(String::new()),
+        r => r,
+    }
+}
+
 /// 今のプロファイルを変える。無いプロファイルは選べない。
 pub fn use_profile(paths: &ConfigPaths, name: &str) -> io::Result<()> {
     if !list_profiles(paths).iter().any(|n| n == name) {
@@ -148,5 +160,16 @@ mod tests {
         use_profile(&paths, "default").unwrap();
         assert_eq!(read_choice(&paths), ProfileChoice::default());
         assert!(Path::new(&paths.profile_choice()).is_file());
+    }
+
+    #[test]
+    fn export_is_empty_for_an_unwritten_default_and_an_error_when_unreadable() {
+        let t = tempfile::tempdir().unwrap();
+        let paths = ConfigPaths::new(t.path());
+        assert_eq!(super::export_profile(&paths, DEFAULT_PROFILE).unwrap(), "");
+        assert!(super::export_profile(&paths, "nope").is_err());
+        fs::create_dir_all(paths.profiles_dir()).unwrap();
+        fs::write(profile_file(&paths, "bad"), [0xff, 0xfe]).unwrap();
+        assert!(super::export_profile(&paths, "bad").is_err(), "読めない中身を空として渡さない");
     }
 }

@@ -45,10 +45,14 @@ export class ConfigStore {
   }
 
   async set(layer: EditableLayer, key: string[], value: unknown) {
+    // 番号で配列の要素を書くときは、読んだときの版を添える（ほかの窓・CLI が先に書いていたら断られる）
+    const version = /^\d+$/.test(key.at(-1) ?? '') ? this.snapshot?.versions?.[layer] : undefined;
     try {
-      await this.port.set(layer, this.ctx, key, value);
+      await this.port.set(layer, this.ctx, key, value, version);
       await this.reload();
     } catch (e) {
+      // 断られたら、今のファイルを読み直して見せる（読み直しは error を消すので、理由はその後に出す）
+      await this.reload();
       this.error = String(e);
     }
   }

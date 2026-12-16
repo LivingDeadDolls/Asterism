@@ -171,3 +171,32 @@ fn what_setup_copies_or_links_is_ignored_so_commit_all_does_not_take_it() {
     assert!(!read().contains("/.env.local"), "{}", read());
     assert!(sh(&root, &["ls-files", "--others", "--exclude-standard"]).contains(".env.local"));
 }
+
+#[test]
+fn preparing_worktrees_at_once_keeps_every_ignore_block_and_an_unreadable_list_is_left_alone() {
+    let t = tempfile::tempdir().unwrap();
+    let root = t.path().join("repo");
+    fs::create_dir_all(&root).unwrap();
+    repo_with_commit(&root);
+    fs::write(root.join(".env.local"), "SECRET=1\n").unwrap();
+    let setup = Setup { copy: vec![".env*".into()], ..Default::default() };
+    let wts: Vec<_> = (0..6).map(|i| t.path().join(format!("wt{i}"))).collect();
+    for (i, wt) in wts.iter().enumerate() {
+        git().add_worktree(&root, wt, &format!("asterism/c{i}"), "HEAD").unwrap();
+    }
+    // 同じリポジトリのワークツリーを同時に準備しても、どの区画も消えない
+    std::thread::scope(|s| {
+        for wt in &wts {
+            let (root, setup) = (&root, &setup);
+            s.spawn(move || assert_eq!(git().setup(root, wt, setup).error, None));
+        }
+    });
+    let read = || fs::read_to_string(root.join(".git/info/exclude")).unwrap();
+    assert_eq!(read().matches("/.env.local\n").count(), 6, "{}", read());
+    // 読めない（UTF-8 でない）無視の一覧は、作り直さずにそのまま残す
+    fs::write(root.join(".git/info/exclude"), [b'#', 0xff, b'\n']).unwrap();
+    let wt = t.path().join("wt-bad");
+    git().add_worktree(&root, &wt, "asterism/bad", "HEAD").unwrap();
+    assert!(git().setup(&root, &wt, &setup).error.is_some());
+    assert_eq!(fs::read(root.join(".git/info/exclude")).unwrap(), [b'#', 0xff, b'\n']);
+}

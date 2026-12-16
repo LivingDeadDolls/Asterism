@@ -1,5 +1,5 @@
 import type { Schedule } from '../domain/config/types.gen';
-import { slugify } from '../domain/slug';
+import { scheduleSlug } from '../domain/schedule-due';
 import type { TaskLaunch } from '../domain/task';
 import { LAUNCHED_PANEL_PREFIX } from '../domain/terminal-saved';
 import { dateStamp, expandTemplate } from '../domain/template';
@@ -18,7 +18,7 @@ export async function runSchedule(app: App, s: Schedule, now = new Date()): Prom
   if (!repo) throw new Error(`プロジェクト ${s.project} がありません`);
   const hhmm = `${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
   // 名前は日本語のことが多い（slug にすると空になり、同じ時刻の予定どうしでぶつかる）ので、英数字に限った ID から作る
-  const slug = slugify(`${s.id}-${dateStamp(now)}-${hhmm}`);
+  const slug = scheduleSlug(s.id, now);
   const wt = (await app.ports.config.snapshot({ repoRoot: repo.root, repoName: repo.name })).config.worktree;
   const vars = { repo: repo.name, slug, agent: s.agent, date: dateStamp(now), issue: '' };
   const git = repo.git !== false;

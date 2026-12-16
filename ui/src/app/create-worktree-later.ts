@@ -1,7 +1,8 @@
-import { chatTranscript, handoffPrompt } from '../domain/research';
+import { chatTranscript, handoffPrompt, isReadOnlyRule } from '../domain/research';
 import { configContextOf, type Task, type TaskLaunch } from '../domain/task';
 import { LAUNCHED_PANEL_PREFIX } from '../domain/terminal-saved';
 import { baseOf } from '../domain/worktree-status';
+import { worktreePath } from '../domain/worktree-target';
 import { launchAgent } from './agent-launch';
 import type { AppContext } from './context';
 
@@ -22,15 +23,26 @@ export async function createWorktreeLater(app: App, task: Task, where: Pick<Task
   // 会話は先に取る（ワークツリーに移すと、タスクの作業フォルダが変わるため）
   const research = await researchOf(app, task);
   const launch: TaskLaunch = { ...before, ...where, deferred: false };
-  const target = (await ports.config.snapshot({ repoRoot: task.repo.root, repoName: task.repo.name })).config.worktree;
-  const made = await ports.worktrees.create(task.repo, launch, { base: target.base_ref, setup: target.setup });
-  if (made.setup.error) console.error(`ワークツリーの準備が失敗しました（${made.path}）: ${made.setup.error}`, made.setup.ran);
+  // ワークツリーを持つ形のタスク。調査中の印（launch.deferred）は最後に外す（途中で失敗しても、もう一度押してやり直せるように）
+  const moved: Task = { ...task, launch };
+  const cfg = (await ports.config.snapshot({ repoRoot: task.repo.root, repoName: task.repo.name })).config.worktree;
+  // やり直しのとき: 前に作ったワークツリーが残っていれば作り直さない
+  let base: string | null = null;
+  let path = worktreePath(launch.location, launch.worktreeName);
+  if (!(await ports.worktrees.status(moved)).worktreeExists) {
+    const made = await ports.worktrees.create(task.repo, launch, { base: cfg.base_ref, setup: cfg.setup });
+    if (made.setup.error) console.error(`ワークツリーの準備が失敗しました（${made.path}）: ${made.setup.error}`, made.setup.ran);
+    base = baseOf(made.base);
+    path = made.path;
+  }
+  await ports.worktrees.attach(moved, base);
+  // 調査のために足したルールだけを外す（調査中に利用者が足したルールは残す）
+  const ctx = configContextOf(moved);
+  const kept = (await ports.config.snapshot(ctx)).rules.filter((r) => r.layer === 'task' && !isReadOnlyRule(r.rule)).map((r) => r.rule);
+  await ports.config.set('task', ctx, ['approval', 'rules'], kept.length ? kept : null);
   await tasks.setLaunch(task.id, launch);
-  const moved = tasks.byId(task.id) ?? { ...task, launch };
-  await ports.worktrees.attach(moved, baseOf(made.base));
-  await ports.config.set('task', configContextOf(moved), ['approval', 'rules'], null);
   const forkFrom = research.claudeSession;
-  const prompt = handoffPrompt({ transcript: forkFrom ? null : research.transcript, resumed: !!forkFrom, branch: launch.branch, path: made.path });
+  const prompt = handoffPrompt({ transcript: forkFrom ? null : research.transcript, resumed: !!forkFrom, branch: launch.branch, path });
   // 調査と同じモデル・エフォートで起動する
   await launchAgent(app, { task: task.id, panel: `${LAUNCHED_PANEL_PREFIX}${Date.now()}-w`, agent: task.agent, prompt, model: launch.model, effort: launch.effort, forkFrom });
 }

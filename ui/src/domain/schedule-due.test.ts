@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Schedule } from './config/types.gen';
-import { RUN_GRACE_MS, scheduleDecision, scheduleLabel, scheduleProblem } from './schedule-due.ts';
+import { RUN_GRACE_MS, scheduleDecision, scheduleLabel, scheduleProblem, scheduleSlug } from './schedule-due.ts';
 
 const base: Schedule = { id: 's', name: 'n', project: 'p', agent: 'claude', prompt: 'x', enabled: true };
 const at = (d: number, h: number, m: number) => new Date(2026, 11, d, h, m).getTime(); // 2026-12-<d>（16 日は水曜）
@@ -48,4 +48,12 @@ test('見張りが続いていれば、タイマーが遅れても実行する�
   assert.equal(scheduleDecision(s, at(16, 9, 35), at(15, 12, 0), at(16, 9, 29)), 'run', '隠したウィンドウで 6 分おきになった');
   assert.equal(scheduleDecision(s, at(16, 12, 0), at(15, 12, 0), at(16, 8, 0)), 'missed', '眠っていた');
   assert.equal(scheduleDecision(s, at(16, 9, 35), at(15, 12, 0), null), 'missed', '起動したのが時刻の後');
+});
+
+test('scheduleSlug は長い ID でも日時を残す（毎回同じ名前にならない）', () => {
+  const now = new Date(2026, 11, 16, 9, 5);
+  assert.equal(scheduleSlug('daily-check', now), 'daily-check-20261216-0905');
+  const long = scheduleSlug('x'.repeat(80), now);
+  assert.ok(long.endsWith('-20261216-0905') && long.length <= 48, long);
+  assert.equal(scheduleSlug('___', now), 'schedule-20261216-0905');
 });

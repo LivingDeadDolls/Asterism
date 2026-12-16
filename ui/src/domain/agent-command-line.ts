@@ -18,8 +18,14 @@ const CLAUDE_SETTINGS = '"${ASTERISM_HOME:-$HOME/.asterism}/agent-hooks/claude.j
  * 最初の指示は、シェルで展開されない 1 語にする。
  * shortcut: エージェントの見分けはコマンド名。プロファイルの設定で選べるようにするときは、agents.profiles に項目を足す
  */
+/** コマンド行の先頭のコマンドの名前（`/usr/local/bin/claude --x` なら claude） */
+export const commandName = (command: string) => command.trim().split(/\s+/)[0]?.split('/').pop() ?? '';
+
+/** ターミナルで、読み取りだけ（調査）で起動できるエージェントか（Claude Code の plan、Codex の read-only） */
+export const canStartReadOnly = (command: string) => ['claude', 'codex'].includes(commandName(command));
+
 export function agentCommandLine(command: string, launch: TaskLaunch, mode: ApprovalModeName): string {
-  const name = command.trim().split(/\s+/)[0]?.split('/').pop() ?? '';
+  const name = commandName(command);
   const full = launch.permission === 'full' ? 'full_access' : mode;
   const parts = [command];
   if (name === 'claude') {
@@ -47,8 +53,7 @@ export function agentLaunchLine(command: string, mode: ApprovalModeName, deferre
 
 /** Claude Code なら、セッションを分岐して続きから始めるコマンド（--resume --fork-session）。ほかのエージェントは null */
 export function forkCommand(command: string, sessionId: string): string | null {
-  const name = command.trim().split(/\s+/)[0]?.split('/').pop();
-  return name === 'claude' ? `${command} --resume ${shellQuote(sessionId)} --fork-session` : null;
+  return commandName(command) === 'claude' ? `${command} --resume ${shellQuote(sessionId)} --fork-session` : null;
 }
 
 /**

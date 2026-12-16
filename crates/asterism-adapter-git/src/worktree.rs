@@ -102,17 +102,34 @@ impl GitCli {
     }
 
     /// `info/exclude` を読んで書き換える（`dir` は本体かワークツリーのどれか。どこから聞いても同じファイル）。変わらなければ書かない。
+    /// 読んでから書くまでは、同じリポジトリのほかの書き換え（別のタスクのワークツリーの作成・削除）と 1 つずつにし、一時ファイルから置き換える
+    /// （同時に書いて、先に足した無視の行が消えると、コピーした .env などが「全部コミット」に入るため）。
+    /// 読めないとき（無い以外）は書かない（利用者の無視の行を空から作り直して消さないように）。
     fn edit_exclude(&self, dir: &Path, change: impl Fn(&str) -> String) -> Result<(), String> {
         let file = self.run(dir, &["rev-parse", "--path-format=absolute", "--git-path", "info/exclude"])?;
         let file = Path::new(&file);
-        let old = std::fs::read_to_string(file).unwrap_or_default();
+        let parent = file.parent().ok_or("info/exclude の場所が分かりません")?;
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        let lock = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(parent.join(".asterism-exclude.lock"))
+            .map_err(|e| e.to_string())?;
+        lock.lock().map_err(|e| e.to_string())?;
+        let old = match std::fs::read_to_string(file) {
+            Ok(t) => t,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(e) => return Err(format!("{} を読めません: {e}", file.display())),
+        };
         let new = change(&old);
         if new == old {
             return Ok(());
         }
-        if let Some(parent) = file.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-        }
-        std::fs::write(file, new).map_err(|e| e.to_string())
+        let tmp = parent.join(format!(".exclude.tmp-{}", std::process::id()));
+        std::fs::write(&tmp, new).and_then(|()| std::fs::rename(&tmp, file)).map_err(|e| {
+            let _ = std::fs::remove_file(&tmp);
+            e.to_string()
+        })
     }
 }

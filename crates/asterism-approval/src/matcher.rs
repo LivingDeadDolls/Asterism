@@ -32,8 +32,9 @@ fn paths_match(rule: &ApprovalRule, req: &PermissionRequest) -> bool {
         return false;
     };
     let hit = |path: &String| globs.iter().any(|g| g.is_match(path));
-    // allow は `..` を含むパスに一致しない（`src/../../x` が `src/**` に一致して外へ出るのを防ぐ）
-    let escapes = |path: &String| path.split(['/', '\\']).any(|seg| seg == "..");
+    // allow は、作業フォルダの外のパスに一致しない: `..` を含むもの（`src/../../x` が `src/**` に一致して外へ出るのを防ぐ）と、
+    // 絶対パスのまま残ったもの（作業フォルダの外。`**` は絶対パスにも一致するので、ここで除く）
+    let escapes = |path: &String| path.starts_with('/') || path.split(['/', '\\']).any(|seg| seg == "..");
     match rule.action {
         RuleAction::Allow => !req.paths.is_empty() && req.paths.iter().all(|p| hit(p) && !escapes(p)),
         RuleAction::Deny | RuleAction::Ask => req.paths.iter().any(hit),

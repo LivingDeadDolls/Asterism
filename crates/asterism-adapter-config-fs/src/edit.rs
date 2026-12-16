@@ -1,4 +1,9 @@
-use std::{fs, io, path::Path};
+use std::{
+    fs,
+    hash::{DefaultHasher, Hash, Hasher},
+    io,
+    path::Path,
+};
 
 use toml_edit::{ArrayOfTables, DocumentMut, Item, Table};
 
@@ -12,17 +17,43 @@ use crate::{
 ///
 /// `[[配列]]` の要素はキーの末尾に番号（ファイル内の位置）を付けて 1 件ずつ書き換える。
 /// `+` は末尾に追加。他の要素（不正なものも含む）とそのコメントには触らない。
-pub fn set_value(file: &Path, key: &[String], value: Option<&serde_json::Value>) -> io::Result<String> {
+///
+/// \`expected\` は、呼ぶ側が読んだときのファイルの版（\`version_of\`）。番号で配列の要素を書くときだけ照合し、違えば書かずにエラーにする
+/// （古い画面から書くと、消した・増えた要素のぶん位置がずれて、別の要素を書き換え・削除するため）。None なら照合しない（CLI）。
+pub fn set_value(
+    file: &Path,
+    key: &[String],
+    value: Option<&serde_json::Value>,
+    expected: Option<&str>,
+) -> io::Result<String> {
     // 読んでから書くまでのあいだに、ほかのプロセス（画面・CLI）が同じファイルを書かないように
-    with_lock(file, || set_value_locked(file, key, value))
+    with_lock(file, || set_value_locked(file, key, value, expected))
 }
 
-fn set_value_locked(file: &Path, key: &[String], value: Option<&serde_json::Value>) -> io::Result<String> {
+/// ファイルの版（中身のハッシュ。無いファイルは空の中身の版）
+pub fn version_of(text: &str) -> String {
+    let mut h = DefaultHasher::new();
+    text.hash(&mut h);
+    format!("{:016x}", h.finish())
+}
+
+fn set_value_locked(
+    file: &Path,
+    key: &[String],
+    value: Option<&serde_json::Value>,
+    expected: Option<&str>,
+) -> io::Result<String> {
     let text = match fs::read_to_string(file) {
         Ok(t) => t,
         Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
         Err(e) => return Err(e),
     };
+    let by_index = key.last().is_some_and(|k| k.parse::<usize>().is_ok());
+    if by_index && expected.is_some_and(|v| v != version_of(&text)) {
+        return Err(io::Error::other(
+            "設定ファイルが、画面に出している内容から変わっています。読み直してから、もう一度してください",
+        ));
+    }
     let mut doc: DocumentMut = text.parse().map_err(|e| io::Error::other(format!("TOML の構文エラー: {e}")))?;
     let (last, parents) = key.split_last().ok_or_else(|| io::Error::other("キーが空"))?;
     if last == "+" || last.parse::<usize>().is_ok() {
@@ -95,7 +126,9 @@ fn parent_table<'a>(mut table: &'a mut Table, parents: &[String]) -> io::Result<
 
 #[cfg(test)]
 mod tests {
-    use super::set_value;
+    use std::fs;
+
+    use super::{set_value, version_of};
 
     fn key(s: &str) -> Vec<String> {
         s.split('.').map(String::from).collect()
@@ -107,15 +140,16 @@ mod tests {
         let file = dir.path().join("config.toml");
         std::fs::write(&file, "# 自分のメモ\n[terminal]\nfont_size = 12 # 小さめ\n").unwrap();
 
-        set_value(&file, &key("terminal.scrollback"), Some(&serde_json::json!(9000))).unwrap();
+        set_value(&file, &key("terminal.scrollback"), Some(&serde_json::json!(9000)), None).unwrap();
         let out =
-            set_value(&file, &key("agents.profiles.claude.default_model"), Some(&serde_json::json!("opus"))).unwrap();
+            set_value(&file, &key("agents.profiles.claude.default_model"), Some(&serde_json::json!("opus")), None)
+                .unwrap();
         assert!(out.contains("# 自分のメモ"));
         assert!(out.contains("font_size = 12 # 小さめ"));
         assert!(out.contains("scrollback = 9000"));
         assert!(out.contains("[agents.profiles.claude]\ndefault_model = \"opus\""), "{out}");
 
-        let out = set_value(&file, &key("terminal.font_size"), None).unwrap();
+        let out = set_value(&file, &key("terminal.font_size"), None, None).unwrap();
         assert!(!out.contains("font_size"));
     }
 
@@ -127,7 +161,7 @@ mod tests {
         std::fs::write(&file, src).unwrap();
 
         let changed = serde_json::json!({ "command": "npm run test*", "action": "allow" });
-        let out = set_value(&file, &key("approval.rules.2"), Some(&changed)).unwrap();
+        let out = set_value(&file, &key("approval.rules.2"), Some(&changed), None).unwrap();
         assert!(
             out.contains("# rm は禁止") && out.contains("# 壊れたルール（残す）") && out.contains("# テストは許可"),
             "{out}"
@@ -136,10 +170,10 @@ mod tests {
         assert!(out.contains("npm run test*"));
 
         let added = serde_json::json!({ "kind": "edit", "action": "ask" });
-        let out = set_value(&file, &key("approval.rules.+"), Some(&added)).unwrap();
+        let out = set_value(&file, &key("approval.rules.+"), Some(&added), None).unwrap();
         assert_eq!(out.matches("[[approval.rules]]").count(), 4);
 
-        let out = set_value(&file, &key("approval.rules.0"), None).unwrap();
+        let out = set_value(&file, &key("approval.rules.0"), None, None).unwrap();
         assert!(!out.contains("rm -rf*") && out.contains("action = \"maybe\""), "{out}");
     }
 
@@ -150,7 +184,7 @@ mod tests {
         let src = "# 自分のメモ\n[terminal]\nfont_size = 14\n\n[terminal.profiles.zsh]\ncommand = \"/bin/zsh\"\n\n[appearance]\naccent = \"#ff0000\"\n";
         std::fs::write(&file, src).unwrap();
 
-        let out = set_value(&file, &key("terminal"), None).unwrap();
+        let out = set_value(&file, &key("terminal"), None, None).unwrap();
         assert!(!out.contains("font_size") && !out.contains("profiles"), "{out}");
         assert!(out.starts_with("# 自分のメモ\n[terminal]\n"), "見出しとその上のコメントは残す: {out}");
         let back: toml::Table = out.parse().unwrap();
@@ -163,9 +197,27 @@ mod tests {
         let file = dir.path().join("config.toml");
         let rules =
             serde_json::json!([{ "command": "npm test*", "action": "allow" }, { "kind": "edit", "action": "ask" }]);
-        let out = set_value(&file, &key("approval.rules"), Some(&rules)).unwrap();
+        let out = set_value(&file, &key("approval.rules"), Some(&rules), None).unwrap();
         assert_eq!(out.matches("[[approval.rules]]").count(), 2, "{out}");
         let back: toml::Table = out.parse().unwrap();
         assert_eq!(back["approval"]["rules"][0]["command"].as_str(), Some("npm test*"));
+    }
+
+    #[test]
+    fn writing_by_index_from_a_stale_view_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("c.toml");
+        let rule = |c: &str| serde_json::json!({ "agent": "*", "command": c, "action": "deny" });
+        for c in ["a", "b", "c"] {
+            set_value(&file, &key("approval.rules.+"), Some(&rule(c)), None).unwrap();
+        }
+        let seen = version_of(&fs::read_to_string(&file).unwrap());
+        // 別の窓が a を消す → 古い画面が「1 番目（b）」を消そうとしても、c を消さずに断る
+        set_value(&file, &key("approval.rules.0"), None, None).unwrap();
+        assert!(set_value(&file, &key("approval.rules.1"), None, Some(&seen)).is_err());
+        assert!(fs::read_to_string(&file).unwrap().contains("\"c\""), "c は残る");
+        // 読み直した版なら書ける
+        let now = version_of(&fs::read_to_string(&file).unwrap());
+        set_value(&file, &key("approval.rules.0"), None, Some(&now)).unwrap();
     }
 }

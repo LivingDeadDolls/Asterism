@@ -45,7 +45,7 @@ fn inside(rel: &str) -> bool {
 
 /// ワークツリーの中の `rel` に行くまでに、シンボリックリンクを通るか（末端を含む。無い階層はそこで止める）。
 /// 通るなら書かない（分岐元のチェックアウトにあるリンクを辿って、ワークツリーの外に書かないように）
-fn through_symlink(base: &Path, rel: &Path) -> bool {
+pub(crate) fn through_symlink(base: &Path, rel: &Path) -> bool {
     let mut at = base.to_path_buf();
     for part in rel.components() {
         at.push(part);

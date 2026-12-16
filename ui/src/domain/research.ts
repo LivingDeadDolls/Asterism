@@ -9,6 +9,10 @@ export const RESEARCH_NOTE =
 /** 調査のあいだ、ファイルの編集・削除・移動を止める承認ルール（タスクの階層に書き、ワークツリーを作ったら消す） */
 export const READ_ONLY_RULES: ApprovalRule[] = (['edit', 'delete', 'move'] as const).map((kind) => ({ agent: '*', kind, action: 'deny' }));
 
+/** 調査のために足したルールか（ワークツリーを作ったら、これだけを外す。利用者が足したルールは残す） */
+export const isReadOnlyRule = (r: ApprovalRule) =>
+  READ_ONLY_RULES.some((x) => x.kind === r.kind && x.action === r.action && (r.agent ?? '*') === '*' && !r.command && !r.paths?.length && !r.locked);
+
 /**
  * エージェントに渡す最初の指示。Issue の URL と本文・利用者の指示・調査の指示をつなぐ
  * （Issue と調査の指示は画面の欄には入れず、起動するときに裏で渡す）

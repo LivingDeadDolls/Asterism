@@ -235,3 +235,20 @@ fn unstaging_a_rename_puts_back_both_names_and_names_are_not_patterns() {
     scm("scm.stage", json!({ "path": path, "files": ["[ab].txt"] }));
     assert_eq!(sh(&root, &["diff", "--cached", "--name-only"]).trim(), "[ab].txt");
 }
+
+#[test]
+fn an_untracked_diff_does_not_read_through_a_linked_folder() {
+    let t = tempfile::tempdir().unwrap();
+    let (root, _) = repo_and_worktree(t.path());
+    let outside = t.path().join("outside");
+    fs::create_dir_all(&outside).unwrap();
+    fs::write(outside.join("secret.txt"), "SECRET\n").unwrap();
+    std::os::unix::fs::symlink(&outside, root.join("link")).unwrap();
+    let err = run(
+        &git(),
+        "scm.diff",
+        json!({ "path": root.to_str().unwrap(), "file": "link/secret.txt", "untracked": true }),
+    )
+    .unwrap_err();
+    assert!(err.message.contains("リンク"), "{}", err.message);
+}

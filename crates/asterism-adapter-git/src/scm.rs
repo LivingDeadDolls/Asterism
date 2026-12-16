@@ -68,6 +68,10 @@ impl ScmGit for GitCli {
             args.push("-w");
         }
         let out = if untracked {
+            // 途中のフォルダがリンクなら読まない（リンクをたどって作業ツリーの外のファイルを出さないように）
+            if Path::new(file).parent().is_some_and(|p| crate::setup::through_symlink(&dir, p)) {
+                return Err(format!("{file} はリンクのフォルダの下にあるので読みません"));
+            }
             // 空のファイルとの差（差があると 1 で終わる）。インデックスには足さない
             args.extend(["--no-index", "--", "/dev/null", file]);
             self.run_bytes(&dir, &args, &[0, 1])?

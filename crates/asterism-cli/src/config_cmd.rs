@@ -59,7 +59,7 @@ pub fn set(paths: &ConfigPaths, key: &str, value: Option<&Value>, layer: Layer, 
         return exit::USAGE;
     };
     let parts: Vec<String> = key.split('.').map(String::from).collect();
-    match set_value(&file, &parts, value) {
+    match set_value(&file, &parts, value, None) {
         Ok(_) => {
             println!("{}", file.display());
             exit::OK

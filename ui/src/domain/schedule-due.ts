@@ -1,3 +1,5 @@
+import { slugify } from './slug.ts';
+import { dateStamp } from './template.ts';
 import type { Schedule, Weekday } from './config/types.gen';
 
 /** 時刻を過ぎてからこの間に見つけたものは実行する。これより遅れたもの（アプリを閉じていた・眠っていた）は「実行しなかった」 */
@@ -58,4 +60,14 @@ export function scheduleProblem(s: Schedule, projects: string[], ids: string[]):
   if (!projects.includes(s.project)) return `プロジェクト「${s.project}」がありません（フォルダの名前: ${projects.join('・') || 'なし'}）`;
   if (!s.prompt.trim()) return 'prompt（指示）が空です';
   return null;
+}
+
+/**
+ * 定期実行で作るタスクの slug（ブランチ名・ワークツリー名のもと）。日時の分を先に取ってから ID を短くする
+ * （ID が長いと、全体を切ったときに日時が消え、毎回同じ名前になってぶつかるため）
+ */
+export function scheduleSlug(id: string, now: Date): string {
+  const hhmm = `${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
+  const head = slugify(id).slice(0, 30).replace(/-+$/, '') || 'schedule';
+  return `${head}-${dateStamp(now)}-${hhmm}`;
 }

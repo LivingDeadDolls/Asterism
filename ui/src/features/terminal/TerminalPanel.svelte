@@ -1,5 +1,6 @@
 <script lang="ts">
   import { FitAddon } from '@xterm/addon-fit';
+  import { WebglAddon } from '@xterm/addon-webgl';
   import { Terminal } from '@xterm/xterm';
   import { onMount } from 'svelte';
   import { useApp } from '../../app/context';
@@ -22,10 +23,9 @@
     const task = tasks.byId(taskId);
     const cfg = config.snapshot?.config;
     if (!task || !cfg || !panelId) return;
-    // WebGL の描画は WKWebView で壊れる既知の問題があるので、既定の DOM 描画のまま使う
     const term = new Terminal({
-      // 設定が無ければ Asterism Mono（ブロック文字の行のすき間を消した Menlo）。日本語はいつも Asterism CJK（2 マスちょうどの幅）で
-      fontFamily: `${cfg.terminal.font_family ?? "'Asterism Mono', " + cfg.appearance.font_mono}, 'Asterism CJK'`,
+      // 日本語はいつも Asterism CJK（ヒラギノを 2 マスちょうどの幅にしたもの）で
+      fontFamily: `${cfg.terminal.font_family ?? cfg.appearance.font_mono}, 'Asterism CJK'`,
       fontSize: cfg.terminal.font_size,
       cursorStyle: cfg.terminal.cursor_style,
       cursorBlink: cfg.terminal.cursor_blink,
@@ -35,6 +35,15 @@
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(host);
+    // WebGL で描く（ブロック文字・罫線は xterm.js が自分で描くので、行の高さに関係なくすき間なくつながる）。
+    // 使えない・途中で失われたときは DOM の描画に戻す
+    try {
+      const webgl = new WebglAddon();
+      webgl.onContextLoss(() => webgl.dispose());
+      term.loadAddon(webgl);
+    } catch (e) {
+      console.warn('WebGL で描けないので DOM で描きます', e);
+    }
     fit.fit();
 
     const name = profile ?? cfg.terminal.default_profile;

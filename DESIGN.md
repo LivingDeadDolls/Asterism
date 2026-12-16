@@ -223,7 +223,7 @@ locked  = false        # true にできるのはグローバルの deny だけ
   - 5 体が並列でストリームを流しても描画が詰まらない
 - フロントに保持するイベントはセッションごとに最新 N 件まで（`timeline.max_events_in_memory`）。それより古いものは SQLite から必要なときに読む。
 - Diff は、表示しているファイルの分だけ計算する。
-- xterm.js は DOM で描画する。WKWebView では WebGL の描画が壊れる既知の問題（xterm.js #5816）があるため。
+- xterm.js は WebGL で描画する（2026-12-16 変更。前は DOM）。ブロック文字・罫線を xterm.js が自分で描くので、行の間にすき間が出ない（DOM ではフォントの字形を使うため、Claude Code のキャラクターなどが崩れた）。Orca も同じ形。WKWebView で WebGL の描画が壊れる問題（xterm.js #5816、macOS 26.5 beta の Safari で報告）は、この変更のときの Mac では起きなかった。WebGL が使えない・途中で失われたときは DOM に戻す。
 
 ## 8. モック（現状）
 

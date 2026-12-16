@@ -732,6 +732,16 @@ dev のアプリ（`ASTERISM_HOME=target/p52app`、エージェントは偽の `
 - **TUI への切り替え（利用者の決定）**: 利用者「チャット表示はプラグインで後々対応にしてさ、TUI がいいかも」→ TUI では承認ルールや通知が効かなくなると伝えると「他のツールでは通知が TUI でもある、方法はあるはず」→ 調べた案（A: 端末の合図、B: 起動時に差し込むフック）を出し、利用者が「A と B で進める」を選んだ。
   - DESIGN.md を書き換えた（§2 エージェントとの接続・PTY・アプリを閉じたとき・承認・画面、§9 に 8・9 を足した）。あわせて、利用者が「おすすめでいい」とした文書の直し（3.12: §3.1 の図、§4 のプロファイル、§5 の実装の場所、§6 の表、§8 を今の状態に、PLAN §1 の「Asterism の今」）と、2.5（§7 のメモリの目標を phys_footprint の合計 150MB に読み替え）も入れた。PLAN.md に P9（エージェントを TUI で動かす）を足した。
   - K61（サイドチャットとプロジェクトのチャットをバックエンドに）は止めた（チャットは後でプラグイン）。K60（キーチェーン）は、チャットの起動の環境変数の話なので、TUI の起動で要るかが分かるまで止めた。
+- **P9 のスパイク（TUI のエージェント。実物の claude 2.1.348・codex-cli 0.177.4 を、Asterism のターミナルのタブで。target/realagent）**: 記録だけするフック（スクラッチパッドの `spike/hook.sh`・`spike/settings.json`）を `claude --settings <ファイル>` で渡した。利用者の `~/.claude/settings.json` は書き換えていない。分かったこと（事実）:
+  - `--settings` で渡したフックは動く（SessionStart・UserPromptSubmit・PostToolUse・PermissionRequest・Notification・Stop・SessionEnd）。`--permission-mode manual` を付けると、利用者の `bypassPermissions` より強く、フックの stdin の `permission_mode` は `default` になった。
+  - `PermissionRequest` の stdin: `tool_name`（Edit など）・`tool_input`（`file_path` は絶対パス）・`cwd`・`session_id`・`permission_suggestions` など。フックが何も返さないと TUI の確認が出る。約 6 秒後に `Notification`（`notification_type: permission_prompt`、「Claude needs your permission」）。
+  - フックが `{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}` を返すと、確認なしで編集された（PostToolUse → Stop）。`deny` を返すと編集されず、Claude はそれを受けて答えて終えた（Stop）。
+  - TUI の確認で人が「No」を選んだときは、フックは何も来ない（PermissionDenied も Stop も無し）。端末の題名（OSC 0）の先頭の印は、作業中が `◐` などの回る印、入力待ち・確認待ちが `✳`。確認待ちのときはベル（`\x07`）も出た。`/exit` で `SessionEnd`（`reason: prompt_input_exit`）、`terminal.list` の前面が空に戻る。
+  - フックの環境変数に `ASTERISM_HOME` は渡る（確認用のホームを指した）。タスクを示す変数はまだ無い（足す）。
+  - Claude は OSC 7501 を問い合わせるだけ（`ESC ] 7501;? BEL`）で、端末が答えないと状態を送らない。
+  - Codex は OSC 7501 を自分から送る: `state=blocked:app=codex:kind=permission:id=startup/trust`（初めてのフォルダの信頼）、`state=clear:id=…`、`state=idle:app=codex`、`state=working:app=codex`、`state=blocked:app=codex:kind=permission`（承認待ち）。終わりは ST（`ESC \`）。`-c tui.notification_method=osc9` などで OSC 9「Approval requested: <コマンド>」。人が Esc で断ると `working` → `idle`。`-c notify=[…]` は `agent-turn-complete` の JSON を最後の引数で渡した（題名を作る内部のターンでも来た）。
+  - どちらも、初めてのフォルダでは「このフォルダを信頼するか」を聞く（利用者の Claude・Codex の設定に信頼の記録が足される。推測: `~/.claude.json` と `~/.codex/` の下）。確認では信頼した。
+  - **見つけた不具合**: タスクのターミナルのタブで、出力が画面に描かれないことがある（PTY には出ている。右パネルを開け閉めして大きさが変わると、まとめて描かれる）。直す。
 - 途中で、tauri dev が Rust の編集の途中のビルド失敗で終わった（tauri dev は失敗すると止まる）。確認用のホームを消さずに起こし直した（`dev-restart.sh`）。
 
 

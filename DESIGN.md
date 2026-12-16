@@ -248,4 +248,4 @@ locked  = false        # true にできるのはグローバルの deny だけ
 6. **承認ルールの `paths` を照合する前に、パスをどう正規化するか。** ACP の `locations` が絶対パスで届くと、相対パスで書いた glob（`src/**`）には一致しない。worktree からの相対パスに直してから照合する必要がある。なお `..` を含むパスには、すでに allow を一致させないようにしている。
 7. **作文ツール（Writing Tools）を切る手段。** 入力欄ごとに切る HTML 属性は見つからない（`writingsuggestions` は入力候補の機能で、作文ツールとは別）。WebView 全体なら `WKWebViewConfiguration.writingToolsBehavior = .none` で切れるが、これは WebView を作る前に設定する必要がある。Tauri 2 / wry 0.58 にはその設定項目がない。wry に設定項目が入るのを待つか、パッチを当てるかを決める。
 8. **TUI のエージェントの再開の仕方。** アプリを閉じるとターミナルと一緒に止まる。次に開いたとき、エージェント自身の再開（`claude --continue` など）を流すか、何もしないか。
-9. **端末の合図のうち、Claude Code の OSC 7501（作業中・待ち・完了）を使うか。** 形式を実物で確かめてから決める。
+9. **端末の合図 OSC 7501 の使い方。** Codex は `state=working|idle|blocked:kind=permission|clear` を自分から送る（2026-12-16 に実物で確かめた）。Claude Code は端末に問い合わせ（`7501;?`）、答えがあるときだけ送る。問い合わせへの答え方は未確認。

@@ -40,7 +40,9 @@ export function agentCommandLine(command: string, launch: TaskLaunch, mode: Appr
     if (launch.deferred) parts.push('--sandbox', 'read-only');
     else if (full === 'full_access') parts.push('--dangerously-bypass-approvals-and-sandbox');
   }
-  if (launch.prompt.trim()) parts.push(shellQuote(launch.prompt.trim()));
+  const prompt = launch.prompt.trim();
+  // `-` で始まる指示は、CLI にオプションとして読まれないよう `--` の後ろに置く
+  if (prompt) parts.push(...(prompt.startsWith('-') ? ['--'] : []), shellQuote(prompt));
   return parts.join(' ');
 }
 

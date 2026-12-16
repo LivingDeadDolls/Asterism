@@ -49,6 +49,11 @@ test('ほかのコマンド: 最初の指示だけ', () => {
   assert.equal(agentCommandLine('gemini', launch({ model: 'x', prompt: 'hi' }), 'supervised'), "gemini 'hi'");
 });
 
+test('`-` で始まる指示は `--` の後ろに置く（オプションとして読ませない）', () => {
+  assert.equal(agentCommandLine('gemini', launch({ prompt: '--help を説明して' }), 'supervised'), "gemini -- '--help を説明して'");
+  assert.match(agentCommandLine('claude', launch({ prompt: '-v' }), 'supervised'), / -- '-v'$/);
+});
+
 test('列から起動するときは、フックと通知の引数だけ足す（ほかのコマンドはそのまま）', () => {
   assert.equal(agentLaunchLine('claude', 'supervised'), 'claude --settings "${ASTERISM_HOME:-$HOME/.asterism}/agent-hooks/claude.json" --permission-mode manual');
   assert.match(agentLaunchLine('codex', 'supervised'), /^codex -c tui.notification_method=osc9 /);

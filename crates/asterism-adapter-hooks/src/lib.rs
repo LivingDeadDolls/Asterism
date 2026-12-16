@@ -45,7 +45,7 @@ fn run_command(cmd: &str, event: &str, cwd: &Path, limit: Duration) -> Result<()
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| format!("フックのコマンドを起動できません: {e}"))?;
-    wait(child, limit, cmd)
+    wait(child, limit, cmd, true)
 }
 
 /// `curl` で JSON を POST する（http・https だけ）。
@@ -54,7 +54,7 @@ fn post(url: &str, event: &str, limit: Duration) -> Result<(), String> {
         return Err("webhook は http:// か https:// の URL にしてください".into());
     }
     let mut child = Command::new("curl")
-        .args(["-sS", "-f", "-X", "POST", "-H", "Content-Type: application/json", "--max-time"])
+        .args(["-sS", "-f", "--globoff", "-X", "POST", "-H", "Content-Type: application/json", "--max-time"])
         .arg(limit.as_secs().to_string())
         .args(["--data-binary", "@-", "--", url])
         .stdin(Stdio::piped())
@@ -65,7 +65,8 @@ fn post(url: &str, event: &str, limit: Duration) -> Result<(), String> {
     if let Some(mut stdin) = child.stdin.take() {
         stdin.write_all(event.as_bytes()).map_err(|e| e.to_string())?;
     }
-    wait(child, limit + Duration::from_secs(1), &format!("webhook（{}）", host_of(url)))
+    // curl のエラー出力には URL 全体が出ることがある（解析エラーなど）ので、webhook では出さない
+    wait(child, limit + Duration::from_secs(1), &format!("webhook（{}）", host_of(url)), false)
 }
 
 /// URL のホストだけ（エラーに出す。パス・クエリ・ユーザー情報には秘密の文字が入ることがあるので出さない）
@@ -101,7 +102,8 @@ fn drain_stderr(child: &mut Child) -> mpsc::Receiver<String> {
 }
 
 /// 終わるまで待つ。時間を過ぎたら止めて失敗にする。
-fn wait(mut child: Child, limit: Duration, what: &str) -> Result<(), String> {
+/// `show_stderr` が false なら、失敗の理由に標準エラーを添えない（秘密の文字が出ることがあるもの）
+fn wait(mut child: Child, limit: Duration, what: &str, show_stderr: bool) -> Result<(), String> {
     let start = Instant::now();
     let stderr = drain_stderr(&mut child);
     loop {
@@ -109,7 +111,11 @@ fn wait(mut child: Child, limit: Duration, what: &str) -> Result<(), String> {
             Some(status) if status.success() => return Ok(()),
             Some(status) => {
                 // 子孫がパイプを持ったまま残っていても待ち続けない
-                let err = stderr.recv_timeout(Duration::from_millis(500)).unwrap_or_default();
+                let err = if show_stderr {
+                    stderr.recv_timeout(Duration::from_millis(500)).unwrap_or_default()
+                } else {
+                    String::new()
+                };
                 let tail: String = err.trim().chars().rev().take(500).collect::<Vec<_>>().into_iter().rev().collect();
                 return Err(format!(
                     "{what} が失敗しました（{status}）{}",

@@ -140,6 +140,8 @@
       issue: issue?.number ?? null,
       mode,
       ...(deferred ? { deferred: true } : {}),
+      // チャットは一覧に載ると自動で始まるので、権限を書き終えるまで止めておく
+      ...(mode === 'chat' ? { preparing: true } : {}),
     };
     let task: Task;
     try {
@@ -163,7 +165,16 @@
       launchError = `タスクは作りましたが、権限を設定できなかったので起動していません（タスクの設定で承認モードを直してから起動してください）: ${e instanceof Error ? e.message : String(e)}`;
       return;
     }
-    if (mode === 'chat') sessions.start(task);
+    if (mode === 'chat') {
+      const { preparing: _, ...ready } = l;
+      try {
+        await tasks.setLaunch(task.id, ready);
+      } catch (e) {
+        launchError = `タスクは作りましたが、チャットを始められませんでした（チャットのタブの「始める」から始めてください）: ${e instanceof Error ? e.message : String(e)}`;
+        return;
+      }
+      sessions.start({ ...task, launch: ready });
+    }
     else ui.pendingTerminal = { taskId: task.id, command: agentCommandLine(chosenProfile?.terminal_command || chosenAgent, l, chosen) };
     dialog.close();
   }

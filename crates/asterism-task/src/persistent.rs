@@ -28,6 +28,11 @@ impl PersistentBoard {
         Ok(Self { state, repo: Some(repo) })
     }
 
+    /// 新しいタスクに使い回さない ID を足す（保存はしない）
+    pub fn retire(&mut self, ids: impl IntoIterator<Item = asterism_kernel::id::TaskId>) {
+        self.state.tasks.retire(ids);
+    }
+
     /// コマンドを実行する。状態が変わったときだけ保存する（起動のたびの seed で書かないように。
     /// プロジェクトの変更はイベントを出さないので、イベントではなく前後の状態を比べる）。
     // shortcut: 毎回、全体を丸ごと書く。タスクが数千件になって遅くなったら、変わった行だけを書く

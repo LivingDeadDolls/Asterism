@@ -90,6 +90,8 @@ struct Conversation {
     text_kind: &'static str,
     /// `session/load` で戻している途中（エージェントが流し直す過去の会話は、記録にもうあるので書かない）
     replaying: bool,
+    /// 起動ごとの番号（止めた直後に同じ名前で起動し直したとき、前のプロセスの遅れたイベントを新しい会話に当てない）
+    generation: u64,
 }
 
 struct Pending {
@@ -107,6 +109,8 @@ pub struct Conversations {
     pending: Mutex<BTreeMap<u64, Pending>>,
     listeners: Mutex<Vec<(u64, ConvListener)>>,
     next: AtomicU64,
+    /// 会話を起動するたびの番号（権限の番号 `next` とは別に数える。権限の番号は同じ会話の中で続けて振るため）
+    generations: AtomicU64,
     me: Weak<Conversations>,
 }
 
@@ -126,6 +130,7 @@ impl Conversations {
             pending: Mutex::default(),
             listeners: Mutex::default(),
             next: AtomicU64::new(1),
+            generations: AtomicU64::new(0),
             me: me.clone(),
         })
     }
@@ -268,8 +273,12 @@ impl Conversations {
             rows.last().and_then(|r| r.entry.get("agentSession")).and_then(Value::as_str).map(String::from)
         };
         let (me, key) = (self.me.clone(), session.to_string());
+        let generation = self.generations.fetch_add(1, Ordering::SeqCst);
         let sink = Arc::new(move |ev: AgentEvent| {
-            if let Some(me) = me.upgrade() {
+            let Some(me) = me.upgrade() else { return };
+            // 起動し直した後の会話には当てない（まだ一覧に入れる前の最初のイベントは、今までどおり通す）
+            let stale = me.items().get(&key).is_some_and(|c| c.generation != generation);
+            if !stale {
                 me.on_event(&key, ev);
             }
         });
@@ -291,6 +300,7 @@ impl Conversations {
                 exited: false,
                 text: String::new(),
                 text_kind: "agent",
+                generation,
             },
         );
         Ok(true)

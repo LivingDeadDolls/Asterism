@@ -54,6 +54,13 @@ fn failures_and_timeouts_carry_the_reason() {
     let bad_url =
         run_hook(&hook(None, Some("file:///etc/passwd".into()), 1), "{}", t.path()).webhook.unwrap().unwrap_err();
     assert!(bad_url.contains("http"), "{bad_url}");
+    // 失敗の理由に URL のパス・クエリ（秘密の文字）を出さない
+    let refused =
+        run_hook(&hook(None, Some("http://127.0.0.1:1/hook/SECRET?token=SECRET[x]".into()), 2), "{}", t.path())
+            .webhook
+            .unwrap()
+            .unwrap_err();
+    assert!(!refused.contains("SECRET") && refused.contains("127.0.0.1"), "{refused}");
 }
 
 #[test]

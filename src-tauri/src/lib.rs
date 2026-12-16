@@ -1,6 +1,8 @@
 //! 組み立て（composition root）。ロジックは crates/ 側に置く。
 
+mod agent_hook;
 mod approval_decider;
+mod claude_settings;
 mod commands;
 mod core_events;
 mod demo;
@@ -44,6 +46,11 @@ pub fn run() {
             conversations.set_observer(happened.clone());
             // ターミナルで動くエージェントの TUI も、同じフックと通知に流す（P9）
             terminal_agents::start(app.handle().clone(), &state.core.terminals(), happened);
+            // Claude Code の TUI のフック（--settings で渡す設定ファイルと、それが呼ぶ agent.hook）
+            agent_hook::register(&state.core, paths.clone());
+            if let Err(e) = claude_settings::write(&paths.home) {
+                eprintln!("asterism: Claude Code のフックの設定を書けません: {e}");
+            }
             state.keep_socket(socket::start(&paths.home, state.core.clone()));
             let w = watcher::start(app.handle().clone(), &state)?;
             state.keep_watcher(w);

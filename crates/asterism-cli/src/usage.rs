@@ -6,6 +6,7 @@ asterism — Asterism の CLI
   asterism status                         アプリが起動しているか
   asterism commands [--json]              コマンドの一覧（--json は引数の JSON Schema まで）
   asterism run <コマンド ID> [引数]       core のコマンドを実行する
+  asterism hook <エージェント> <イベント>   エージェントの TUI のフックから呼ばれる（stdin をアプリへ渡す）
                                           引数は key=value の並びか、JSON のオブジェクト 1 つ
                                           例: asterism run task.markDone task=web-app/fix-login
   asterism config get <キー> [--repo <パス>] [--task <slug>] [--agent <名前>]

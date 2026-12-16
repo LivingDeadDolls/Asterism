@@ -1,0 +1,104 @@
+//! ターミナルで動くエージェントの TUI のフック（CLI の `asterism hook claude <イベント>`）を受けるコマンド `agent.hook` を、
+//! core に登録する（組み立てだけ。判定は asterism-core の `approval::decide`、ツールの読み取りは asterism-approval の `claude`）。
+//! - PermissionRequest: 承認ルールで allow / deny が決まれば、その答え（Claude Code のフックの出力）を返す。決まらなければ何も返さず
+//!   （Claude Code が人に聞く）、ターミナルの状態を承認待ちにする。
+//! - UserPromptSubmit / Stop / SessionEnd: ターミナルの状態を、作業中 / 入力待ち / いない にする。
+
+use std::{path::Path, sync::Arc};
+
+use asterism_adapter_config_fs::{context::ConfigContext, load::load_snapshot, paths::ConfigPaths};
+use asterism_approval::{claude::claude_request, rule::RuleAction};
+use asterism_core::core::Core;
+use asterism_kernel::command::CommandSpec;
+use asterism_terminal::agent::Report;
+use serde_json::{Value, json};
+
+pub fn register(core: &Arc<Core>, paths: ConfigPaths) {
+    let spec = CommandSpec {
+        id: "agent.hook".into(),
+        title: "ターミナルで動くエージェントの TUI のフックを受ける（asterism hook から）".into(),
+        args: json!({ "type": "object" }),
+        when: None,
+        hidden: true,
+    };
+    let terminals = core.terminals();
+    let handler = Arc::new(move |args: Value| {
+        let event = args["event"].as_str().unwrap_or_default();
+        let terminal = args["terminal"].as_str();
+        let report = |r: Report, message: Option<String>| {
+            if let Some(id) = terminal {
+                let _ = terminals.report(id, &r, message);
+            }
+        };
+        let stdout = match event {
+            "PermissionRequest" => {
+                let ctx: ConfigContext = serde_json::from_value(args["context"].clone()).unwrap_or_default();
+                let answer = permission(&paths, &ctx, &args["input"]);
+                if answer.is_none() {
+                    report(Report::Permission, Some(ask_title(&args["input"])));
+                }
+                answer.unwrap_or_default()
+            }
+            "UserPromptSubmit" => {
+                report(Report::Prompt, None);
+                String::new()
+            }
+            "Stop" => {
+                report(Report::Stop, None);
+                String::new()
+            }
+            "SessionEnd" => {
+                report(Report::End, None);
+                String::new()
+            }
+            _ => String::new(),
+        };
+        Ok(json!({ "stdout": stdout }))
+    });
+    if let Err(e) = core.register(spec, handler) {
+        eprintln!("asterism: agent.hook を登録できません: {e:?}");
+    }
+}
+
+/// 承認ルールで決まれば、Claude Code の PermissionRequest のフックの出力（JSON の文字列）。決まらなければ None。
+fn permission(paths: &ConfigPaths, ctx: &ConfigContext, input: &Value) -> Option<String> {
+    let cwd = input["cwd"].as_str()?;
+    let agent = ctx.agent.clone().unwrap_or_else(|| "claude".into());
+    let req = claude_request(&agent, input["tool_name"].as_str()?, &input["tool_input"], Path::new(cwd))?;
+    let decision = asterism_core::approval::decide(&load_snapshot(paths, ctx), &req);
+    let reason = serde_json::to_string(&decision.reason).unwrap_or_default();
+    let behavior = match decision.action {
+        RuleAction::Allow => json!({ "behavior": "allow" }),
+        RuleAction::Deny => {
+            json!({ "behavior": "deny", "message": format!("Asterism の承認ルールで拒否されました（{reason}）") })
+        }
+        RuleAction::Ask => return None,
+    };
+    Some(json!({ "hookSpecificOutput": { "hookEventName": "PermissionRequest", "decision": behavior } }).to_string())
+}
+
+/// 承認待ちの見出し（通知とカードに出す）: `Bash: npm test`・`Edit src/a.ts` など。
+fn ask_title(input: &Value) -> String {
+    let tool = input["tool_name"].as_str().unwrap_or("権限");
+    let t = &input["tool_input"];
+    let what = t["command"].as_str().or_else(|| t["file_path"].as_str()).or_else(|| t["url"].as_str()).unwrap_or("");
+    let what =
+        what.strip_prefix(input["cwd"].as_str().unwrap_or("\u{0}")).map(|p| p.trim_start_matches('/')).unwrap_or(what);
+    if what.is_empty() { tool.to_string() } else { format!("{tool} {what}") }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ask_titles_are_short_and_relative() {
+        let edit = json!({ "cwd": "/w/t", "tool_name": "Edit", "tool_input": { "file_path": "/w/t/src/a.ts" } });
+        assert_eq!(ask_title(&edit), "Edit src/a.ts");
+        assert_eq!(
+            ask_title(&json!({ "tool_name": "Bash", "tool_input": { "command": "npm test" } })),
+            "Bash npm test"
+        );
+        assert_eq!(ask_title(&json!({ "tool_name": "mcp__x" })), "mcp__x");
+    }
+}

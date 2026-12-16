@@ -44,6 +44,8 @@ import { attachConversations } from '../adapters/tauri/agent-attach';
 import { attachTerminal } from '../adapters/tauri/terminal-attach';
 import { listenTerminalAgents } from '../adapters/tauri/terminal-agents-listen';
 import { TauriTrashAdapter } from '../adapters/tauri/TauriTrashAdapter';
+import { TauriDesktopAdapter } from '../adapters/tauri/TauriDesktopAdapter';
+import { BrowserDesktopAdapter } from '../adapters/browser/BrowserDesktopAdapter';
 import { TauriWindowAdapter } from '../adapters/tauri/TauriWindowAdapter';
 import { isTauri } from '../adapters/tauri/isTauri';
 import type { Ports } from '../ports';
@@ -88,6 +90,7 @@ export function createPorts(): Ports {
     // アプリでは core に持たせる（再起動しても残る）。ブラウザは偽の core がメモリなので、今までどおり localStorage
     projects: tauri ? new CoreProjectAdapter(core, repos, localStorage) : new LocalStorageProjectAdapter(repos),
     trash: tauri ? new TauriTrashAdapter() : new NoTrashAdapter(),
+    desktop: tauri ? new TauriDesktopAdapter() : new BrowserDesktopAdapter(),
     repoGit,
     worktrees: worktrees ?? new FakeWorktreeAdapter(),
     windows: tauri ? new TauriWindowAdapter() : new BrowserWindowAdapter(),

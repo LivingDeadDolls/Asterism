@@ -1,5 +1,6 @@
 <script lang="ts">
   import { FitAddon } from '@xterm/addon-fit';
+  import { SearchAddon } from '@xterm/addon-search';
   import { WebglAddon } from '@xterm/addon-webgl';
   import { Terminal } from '@xterm/xterm';
   import { onMount } from 'svelte';
@@ -8,6 +9,9 @@
   import type { TerminalSession } from '../../ports/TerminalPort';
   import { evenCellWidth } from './even-cell-width';
   import { repaintIfPaused } from './render-pause';
+  import { installImagePaste } from './terminal-image-paste';
+  import { installLinks } from './terminal-links';
+  import TerminalSearch from './TerminalSearch.svelte';
 
   /**
    * ターミナルのタブ。シェルの持ち主は core（タスクとパネルごと）で、この部品はそれに付けて写すだけ。
@@ -15,10 +19,13 @@
    * 保存した command を流すのは、明示の操作でこのパネルを作った 1 回だけ（ui.freshTerminals の印。復元では流さない）。
    */
   let { taskId, profile, command, launcher, panelId, baseTitle, tab }: PanelParams = $props();
-  const { ports, tasks, config, ui } = useApp();
+  const { ports, tasks, config, ui, commands } = useApp();
 
   let host: HTMLDivElement;
   let error = $state<string | null>(null);
+  /** ⌘F で開く検索（開いている間だけ） */
+  let search = $state<SearchAddon | null>(null);
+  let searchOpen = $state(false);
 
   onMount(() => {
     const task = tasks.byId(taskId);
@@ -32,10 +39,31 @@
       cursorBlink: cfg.terminal.cursor_blink,
       scrollback: cfg.terminal.scrollback,
       theme: { background: getComputedStyle(document.documentElement).getPropertyValue('--a-panel').trim() || undefined },
+      // 検索で一致したところに色を付ける（decorations）のに要る
+      allowProposedApi: true,
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
+    const finder = new SearchAddon();
+    term.loadAddon(finder);
+    search = finder;
     term.open(host);
+    // ⌘F はこのターミナルにフォーカスがあるときだけ（アプリ全体のキー割り当てには載せない）
+    term.attachCustomKeyEventHandler((e) => {
+      if (e.type !== 'keydown' || !e.metaKey || e.shiftKey || e.altKey || e.ctrlKey || e.key.toLowerCase() !== 'f') return true;
+      searchOpen = true;
+      return false;
+    });
+    // URL とファイルのパスをクリックで開く。パスはワークツリーからの相対で file.open に渡す
+    let worktree: string | null = null;
+    void ports.taskInfo.info(task).then((i) => (worktree = i.location ?? null));
+    const links = installLinks(term, {
+      openUrl: (url) => void ports.desktop.openUrl(url).catch((e) => console.error(e)),
+      openFile: (path, line) => commands.run('file.open', { path, ...(line ? { line } : {}) }),
+      worktree: () => worktree,
+    });
+    // ⌘V で画像だけが入っているときは、保存してパスを入力する
+    const offPaste = installImagePaste(host, { save: (b, m) => ports.desktop.saveImage(b, m), type: (t) => shell?.write(t) });
     // WebGL で描く（ブロック文字・罫線は xterm.js が自分で描くので、行の高さに関係なくすき間なくつながる）。
     // 使えない・途中で失われたときは DOM の描画に戻す
     try {
@@ -100,6 +128,8 @@
       input.dispose();
       resized.dispose();
       selection.dispose();
+      links.dispose();
+      offPaste();
       ui.terminalBusy.delete(panelId);
       ui.terminalForeground.delete(panelId);
       shell?.detach();
@@ -110,5 +140,14 @@
 
 <div class="relative h-full bg-panel p-2">
   <div bind:this={host} class="h-full"></div>
+  {#if searchOpen && search}
+    <TerminalSearch
+      {search}
+      onClose={() => {
+        searchOpen = false;
+        host.querySelector<HTMLTextAreaElement>('textarea')?.focus();
+      }}
+    />
+  {/if}
   {#if error}<p class="absolute inset-x-2 bottom-2 rounded bg-err/15 px-2 py-1 text-xs text-err" role="alert">ターミナルを開けません: {error}</p>{/if}
 </div>

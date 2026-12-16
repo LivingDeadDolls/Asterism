@@ -156,6 +156,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "asterism-adapter-macos"
+version = "0.1.0"
+dependencies = [
+ "tempfile",
+]
+
+[[package]]
 name = "asterism-adapter-pty"
 version = "0.1.0"
 dependencies = [
@@ -193,6 +200,7 @@ version = "0.1.0"
 dependencies = [
  "asterism-adapter-config-fs",
  "asterism-adapter-hooks",
+ "asterism-adapter-macos",
  "asterism-adapter-repo-fs",
  "asterism-approval",
  "asterism-config",

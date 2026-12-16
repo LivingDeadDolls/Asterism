@@ -103,6 +103,15 @@ export class FakeCoreAdapter implements CorePort {
         this.done.add(String(a.task));
         events.push({ type: 'taskMarkedDone', task: String(a.task), cleanup: (a.cleanup as Cleanup) ?? 'none' });
         return null;
+      case 'task.remove': {
+        this.find(a.task);
+        const id = String(a.task);
+        this.tasks = this.tasks.filter((t) => t.id !== id);
+        this.done.delete(id);
+        this.meta.delete(id);
+        events.push({ type: 'taskRemoved', task: id });
+        return null;
+      }
       case 'task.reopen':
         this.find(a.task);
         this.done.delete(String(a.task));

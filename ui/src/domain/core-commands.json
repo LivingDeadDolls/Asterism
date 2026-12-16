@@ -838,6 +838,33 @@
     }
   },
   {
+    "id": "task.remove",
+    "title": "タスクを一覧から消す（ワークツリーとブランチは残す）",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "task": {
+          "$ref": "#/$defs/TaskId",
+          "description": "タスクの ID（`<プロジェクト>/<slug>`）"
+        }
+      },
+      "required": [
+        "task"
+      ],
+      "description": "対象のタスクを 1 つ取るコマンドの引数（画面から呼ぶときは省くと今開いているタスク）。",
+      "title": "TaskArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$defs": {
+        "TaskId": {
+          "type": "string",
+          "description": "タスクの ID（`<プロジェクト名>/<slug>`）。"
+        }
+      }
+    },
+    "hidden": true
+  },
+  {
     "id": "task.reopen",
     "title": "対応済みを取り消す",
     "args": {

@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// 版番号。線に乗る型（kernel の CommandSpec・CommandError・Event を含む）の形を変えたら上げる。
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 
 /// ソケットを流れる 1 行。どちらの側からも要求とイベントを出せる形にしておく（DESIGN §3.7。プラグインは後で）。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -68,6 +68,8 @@ export class TaskStore {
     if (n !== this.seq) return;
     this.order = views.map(({ id, project, title, meta }) => ({ id, project, title, meta }));
     this.doneIds = views.filter((v) => v.done).map((v) => v.id);
+    // 開いていたタスクが消された（task.remove）なら、先頭のタスクを開く
+    if (this.activeId && !this.byId(this.activeId)) this.activeId = this.list[0]?.id ?? null;
   }
 
   /**

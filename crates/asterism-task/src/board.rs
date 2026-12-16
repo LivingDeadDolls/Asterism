@@ -110,6 +110,15 @@ impl TaskBoard {
         Ok(Event::TaskMarkedDone { task: id.clone(), cleanup })
     }
 
+    /// 一覧から消す（対応済み・付帯情報も）。ワークツリーとブランチは消さない。
+    pub fn remove(&mut self, id: &TaskId) -> Result<Event, UnknownTask> {
+        let at = self.find(id)?;
+        self.tasks.remove(at);
+        self.done.remove(id);
+        self.meta.remove(id);
+        Ok(Event::TaskRemoved { task: id.clone() })
+    }
+
     pub fn reopen(&mut self, id: &TaskId) -> Result<Event, UnknownTask> {
         self.find(id)?;
         self.done.remove(id);

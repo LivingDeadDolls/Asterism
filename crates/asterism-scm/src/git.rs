@@ -80,8 +80,11 @@ pub trait ScmGit: Send + Sync {
     fn log(&self, dir: &Path, from: Option<&str>) -> Result<Vec<Commit>, String>;
     /// `base` に対して HEAD が (先に進んでいる数, 遅れている数)
     fn ahead_behind(&self, dir: &Path, base: &str) -> Result<(usize, usize), String>;
-    /// コミットする。`all` なら、まだ追加していないファイルも含めて全部。戻り値はコミットのハッシュ
-    fn commit(&self, dir: &Path, message: &str, all: bool) -> Result<String, String>;
+    /// コミットする。`all` なら、まだ追加していないファイルも含めて全部。`amend` なら直前のコミットを直す
+    /// （メッセージが空なら直前のメッセージのまま）。戻り値はコミットのハッシュ
+    fn commit(&self, dir: &Path, message: &str, all: bool, amend: bool) -> Result<String, String>;
+    /// ファイルをステージする（`git add`）か、ステージを外す（`stage` が false。ファイルの変更は残す）
+    fn stage(&self, dir: &Path, files: &[String], stage: bool) -> Result<(), String>;
     /// 今のブランチを `remote` に push し、追跡するブランチにする
     fn push(&self, dir: &Path, remote: &str) -> Result<(), String>;
 }

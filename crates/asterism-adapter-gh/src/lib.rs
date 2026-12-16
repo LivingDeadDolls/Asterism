@@ -7,7 +7,7 @@ use std::{
     process::{Command, Stdio},
 };
 
-use asterism_forge::forge::{Forge, Issue, NewPr, PrState, PullRequest};
+use asterism_forge::forge::{Check, Forge, Issue, NewPr, PrState, PullRequest, check_state};
 use serde::Deserialize;
 
 /// `gh` を呼ぶもの。`program` と `envs` はテストで偽の gh に差し替えるために使う。
@@ -151,5 +151,60 @@ impl Forge for GhCli {
                 author: i.author.map(|a| a.login).unwrap_or_default(),
             })
             .collect())
+    }
+
+    fn checks(&self, dir: &Path) -> Result<Vec<Check>, String> {
+        // 今のコミット（ワークツリーの HEAD）の実行だけを見る
+        let head =
+            Command::new("git").arg("-C").arg(dir).args(["rev-parse", "HEAD"]).output().map_err(|e| e.to_string())?;
+        let head = String::from_utf8_lossy(&head.stdout).trim().to_string();
+        if head.is_empty() {
+            return Ok(vec![]);
+        }
+        let out = self.run(
+            dir,
+            &["run", "list", "--commit", &head, "--limit", "50", "--json", "workflowName,status,conclusion,url"],
+        )?;
+        let runs: Vec<GhRun> = serde_json::from_str(&out).map_err(|e| format!("gh の出力を読めません: {e}"))?;
+        Ok(latest_per_workflow(runs))
+    }
+}
+
+/// `gh run list --json workflowName,status,conclusion,url` の形。
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GhRun {
+    workflow_name: String,
+    status: String,
+    #[serde(default)]
+    conclusion: String,
+    url: String,
+}
+
+/// 新しい順に並んだ実行から、ワークフローごとに最初（最後の実行）だけを残す
+fn latest_per_workflow(runs: Vec<GhRun>) -> Vec<Check> {
+    let mut seen = std::collections::BTreeSet::new();
+    runs.into_iter()
+        .filter(|r| seen.insert(r.workflow_name.clone()))
+        .map(|r| Check { state: check_state(&r.status, &r.conclusion), name: r.workflow_name, url: r.url })
+        .collect()
+}
+
+#[cfg(test)]
+mod check_tests {
+    use asterism_forge::forge::CheckState;
+
+    use super::*;
+
+    #[test]
+    fn keeps_the_latest_run_per_workflow() {
+        let runs: Vec<GhRun> = serde_json::from_str(
+            r#"[{"workflowName":"ci","status":"in_progress","conclusion":"","url":"u1"},
+                {"workflowName":"ci","status":"completed","conclusion":"failure","url":"u0"},
+                {"workflowName":"lint","status":"completed","conclusion":"success","url":"u2"}]"#,
+        )
+        .unwrap();
+        let got: Vec<(String, CheckState)> = latest_per_workflow(runs).into_iter().map(|c| (c.name, c.state)).collect();
+        assert_eq!(got, [("ci".to_string(), CheckState::Pending), ("lint".to_string(), CheckState::Success)]);
     }
 }

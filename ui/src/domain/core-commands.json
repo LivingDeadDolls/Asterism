@@ -228,6 +228,26 @@
     "hidden": true
   },
   {
+    "id": "forge.checks",
+    "title": "今のコミットの CI の結果（ワークフローごとに最後の実行）",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "リポジトリかワークツリーの絶対パス"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "title": "DirArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
     "id": "forge.issues",
     "title": "開いている Issue",
     "args": {
@@ -492,7 +512,7 @@
   },
   {
     "id": "scm.commit",
-    "title": "コミットする",
+    "title": "コミットする（amend で直前のコミットを直す）",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -507,6 +527,11 @@
           "type": "boolean",
           "description": "まだ追加していないファイルも含めて全部コミットする（false ならステージ済みだけ）",
           "default": true
+        },
+        "amend": {
+          "type": "boolean",
+          "description": "直前のコミットを直す（メッセージが空なら直前のメッセージのまま）",
+          "default": false
         }
       },
       "required": [
@@ -613,6 +638,34 @@
     "hidden": true
   },
   {
+    "id": "scm.stage",
+    "title": "ファイルをステージする",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "作業ツリーからの相対パス"
+        }
+      },
+      "required": [
+        "path",
+        "files"
+      ],
+      "description": "`scm.stage`・`scm.unstage` の引数。",
+      "title": "StageArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
     "id": "scm.status",
     "title": "ブランチ・ベースとの差・ステージ済みと未ステージの変更・ベースからのコミット",
     "args": {
@@ -637,6 +690,34 @@
       ],
       "description": "どのコマンドにも付く、作業ツリーとベース。",
       "title": "TreeArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
+    "id": "scm.unstage",
+    "title": "ファイルのステージを外す（変更は残す）",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "作業ツリーからの相対パス"
+        }
+      },
+      "required": [
+        "path",
+        "files"
+      ],
+      "description": "`scm.stage`・`scm.unstage` の引数。",
+      "title": "StageArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
     "hidden": true

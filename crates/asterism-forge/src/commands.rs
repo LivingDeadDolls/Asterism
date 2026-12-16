@@ -57,6 +57,7 @@ pub fn specs() -> Vec<CommandSpec> {
         spec::<CreateArgs>("forge.prCreate", "今のブランチから PR を作る"),
         spec::<DirArgs>("forge.prStatus", "今のブランチの PR（無ければ null）"),
         spec::<IssuesArgs>("forge.issues", "開いている Issue"),
+        spec::<DirArgs>("forge.checks", "今のコミットの CI の結果（ワークフローごとに最後の実行）"),
     ]
 }
 
@@ -83,6 +84,10 @@ pub fn run(forge: &dyn Forge, id: &str, args: Value) -> Result<Value, CommandErr
         "forge.issues" => {
             let a: IssuesArgs = parse(args)?;
             Ok(json!(forge.issues(&absolute(&a.path)?, a.limit.clamp(1, 200)).map_err(failed)?))
+        }
+        "forge.checks" => {
+            let a: DirArgs = parse(args)?;
+            Ok(json!(forge.checks(&absolute(&a.path)?).map_err(failed)?))
         }
         _ => Err(CommandError::new(ErrorCode::NotFound, format!("{id} は asterism-forge のコマンドではありません"))),
     }
@@ -128,6 +133,10 @@ mod tests {
         fn issues(&self, _: &Path, limit: u32) -> Result<Vec<Issue>, String> {
             self.calls.lock().unwrap().push(format!("issues {limit}"));
             Ok(vec![Issue { number: 1, title: "t".into(), labels: vec![], author: "a".into() }])
+        }
+        fn checks(&self, _: &Path) -> Result<Vec<crate::forge::Check>, String> {
+            self.calls.lock().unwrap().push("checks".into());
+            Ok(vec![])
         }
     }
 

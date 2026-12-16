@@ -99,13 +99,38 @@ impl ScmGit for GitCli {
         Ok((n.next().unwrap_or(0), n.next().unwrap_or(0)))
     }
 
-    fn commit(&self, dir: &Path, message: &str, all: bool) -> Result<String, String> {
+    fn commit(&self, dir: &Path, message: &str, all: bool, amend: bool) -> Result<String, String> {
         let dir = self.check_top(dir)?;
         if all {
             self.run(&dir, &["add", "-A"])?;
         }
-        self.run(&dir, &["commit", "-q", "-m", message])?;
+        let mut args = vec!["commit", "-q"];
+        if amend {
+            args.push("--amend");
+        }
+        if amend && message.trim().is_empty() {
+            args.push("--no-edit");
+        } else {
+            args.extend(["-m", message]);
+        }
+        self.run(&dir, &args)?;
         self.run(&dir, &["rev-parse", "--short", "HEAD"])
+    }
+
+    fn stage(&self, dir: &Path, files: &[String], stage: bool) -> Result<(), String> {
+        let dir = self.check_top(dir)?;
+        let paths = files.iter().map(String::as_str);
+        if stage {
+            let args: Vec<&str> = ["add", "-A", "--"].into_iter().chain(paths).collect();
+            return self.run(&dir, &args).map(|_| ());
+        }
+        // ステージを外す。まだコミットが 1 つも無いリポジトリでは HEAD が無いので、索引から外す
+        let reset: Vec<&str> = ["reset", "-q", "--"].into_iter().chain(paths.clone()).collect();
+        self.run(&dir, &reset).or_else(|_| {
+            let rm: Vec<&str> = ["rm", "-q", "-r", "--cached", "--"].into_iter().chain(paths).collect();
+            self.run(&dir, &rm)
+        })?;
+        Ok(())
     }
 
     fn push(&self, dir: &Path, remote: &str) -> Result<(), String> {

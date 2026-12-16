@@ -177,3 +177,28 @@ fn diff_follows_the_context_and_whitespace_settings() {
     assert_eq!(w["hunks"], json!([]), "空白だけの違いは出さない");
     assert!(w["from"].is_string());
 }
+
+#[test]
+fn stage_unstage_files_and_amend_even_before_the_first_commit() {
+    let t = tempfile::tempdir().unwrap();
+    let dir = t.path().join("fresh");
+    fs::create_dir_all(&dir).unwrap();
+    sh(&dir, &["init", "-q", "-b", "main"]);
+    fs::write(dir.join("a.txt"), "a\n").unwrap();
+    fs::write(dir.join("-n"), "dash\n").unwrap();
+    let path = dir.to_str().unwrap();
+    scm("scm.stage", json!({ "path": path, "files": ["a.txt", "-n"] }));
+    assert_eq!(
+        sh(&dir, &["diff", "--cached", "--name-only"]).trim(),
+        "-n\na.txt",
+        "- で始まる名前もファイルとして扱う"
+    );
+    scm("scm.unstage", json!({ "path": path, "files": ["-n"] }));
+    assert_eq!(sh(&dir, &["diff", "--cached", "--name-only"]).trim(), "a.txt", "コミットが無くても外せる");
+    scm("scm.commit", json!({ "path": path, "message": "first", "all": false }));
+    scm("scm.unstage", json!({ "path": path, "files": ["a.txt"] }));
+    scm("scm.stage", json!({ "path": path, "files": ["-n"] }));
+    scm("scm.commit", json!({ "path": path, "message": "", "all": false, "amend": true }));
+    assert_eq!(sh(&dir, &["log", "--format=%s"]).trim(), "first", "amend は直前のコミットを直し、メッセージはそのまま");
+    assert_eq!(sh(&dir, &["show", "--name-only", "--format="]).trim(), "-n\na.txt");
+}

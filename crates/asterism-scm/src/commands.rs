@@ -60,6 +60,18 @@ struct CommitArgs {
     /// まだ追加していないファイルも含めて全部コミットする（false ならステージ済みだけ）
     #[serde(default = "yes")]
     all: bool,
+    /// 直前のコミットを直す（メッセージが空なら直前のメッセージのまま）
+    #[serde(default)]
+    amend: bool,
+}
+
+/// `scm.stage`・`scm.unstage` の引数。
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct StageArgs {
+    path: String,
+    /// 作業ツリーからの相対パス
+    files: Vec<String>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -88,7 +100,9 @@ pub fn specs() -> Vec<CommandSpec> {
         spec::<TreeArgs>("scm.changes", "ベースからの変更があるファイル（まだ追加していないものを含む）"),
         spec::<DiffArgs>("scm.diff", "1 ファイルのベースからの差分"),
         spec::<TreeArgs>("scm.status", "ブランチ・ベースとの差・ステージ済みと未ステージの変更・ベースからのコミット"),
-        spec::<CommitArgs>("scm.commit", "コミットする"),
+        spec::<CommitArgs>("scm.commit", "コミットする（amend で直前のコミットを直す）"),
+        spec::<StageArgs>("scm.stage", "ファイルをステージする"),
+        spec::<StageArgs>("scm.unstage", "ファイルのステージを外す（変更は残す）"),
         spec::<PushArgs>("scm.push", "今のブランチを push する（追跡するブランチにする）"),
         spec::<PathArgs>("scm.files", "作業ツリーのファイル（.gitignore のものを除く。名前順）"),
     ]
@@ -136,11 +150,25 @@ pub fn run(git: &dyn ScmGit, id: &str, args: Value) -> Result<Value, CommandErro
         }
         "scm.commit" => {
             let a: CommitArgs = parse_args(args)?;
-            if a.message.trim().is_empty() {
+            if a.message.trim().is_empty() && !a.amend {
                 return Err(CommandError::new(ErrorCode::InvalidArgs, "コミットのメッセージが空です"));
             }
-            let hash = git.commit(&absolute(&a.path)?, &a.message, a.all).map_err(failed)?;
+            let hash = git.commit(&absolute(&a.path)?, &a.message, a.all, a.amend).map_err(failed)?;
             Ok(json!({ "hash": hash }))
+        }
+        id @ ("scm.stage" | "scm.unstage") => {
+            let a: StageArgs = parse_args(args)?;
+            // 作業ツリーの外を指すパスは断る（git にオプションとして読ませないよう、`--` の後ろに渡すのは adapter）
+            if let Some(bad) =
+                a.files.iter().find(|f| f.is_empty() || Path::new(f).is_absolute() || f.split('/').any(|p| p == ".."))
+            {
+                return Err(CommandError::new(
+                    ErrorCode::InvalidArgs,
+                    format!("{bad} は作業ツリーからの相対パスで書いてください"),
+                ));
+            }
+            git.stage(&absolute(&a.path)?, &a.files, id == "scm.stage").map_err(failed)?;
+            Ok(Value::Null)
         }
         "scm.push" => {
             let a: PushArgs = parse_args(args)?;
@@ -272,9 +300,13 @@ mod tests {
             self.calls.lock().unwrap().push(format!("ahead-behind {base}"));
             Ok((2, 1))
         }
-        fn commit(&self, _: &Path, message: &str, all: bool) -> Result<String, String> {
-            self.calls.lock().unwrap().push(format!("commit {message} {all}"));
+        fn commit(&self, _: &Path, message: &str, all: bool, amend: bool) -> Result<String, String> {
+            self.calls.lock().unwrap().push(format!("commit {message} {all} {amend}"));
             Ok("abc123".into())
+        }
+        fn stage(&self, _: &Path, files: &[String], stage: bool) -> Result<(), String> {
+            self.calls.lock().unwrap().push(format!("stage {files:?} {stage}"));
+            Ok(())
         }
         fn push(&self, _: &Path, remote: &str) -> Result<(), String> {
             self.calls.lock().unwrap().push(format!("push {remote}"));
@@ -362,7 +394,22 @@ mod tests {
             run(&g, "scm.push", json!({ "path": "/w", "remote": "--force" })).unwrap_err().code,
             ErrorCode::InvalidArgs
         );
-        assert_eq!(calls(&g), ["commit fix true", "push origin"]);
+        run(&g, "scm.commit", json!({ "path": "/w", "message": "", "all": false, "amend": true })).unwrap();
+        run(&g, "scm.stage", json!({ "path": "/w", "files": ["a.rs", "-n"] })).unwrap();
+        run(&g, "scm.unstage", json!({ "path": "/w", "files": ["a.rs"] })).unwrap();
+        for bad in ["/etc/passwd", "../x", ""] {
+            assert!(run(&g, "scm.stage", json!({ "path": "/w", "files": [bad] })).is_err(), "{bad}");
+        }
+        assert_eq!(
+            calls(&g),
+            [
+                "commit fix true false",
+                "push origin",
+                "commit  false true",
+                "stage [\"a.rs\", \"-n\"] true",
+                "stage [\"a.rs\"] false"
+            ]
+        );
     }
 
     #[test]

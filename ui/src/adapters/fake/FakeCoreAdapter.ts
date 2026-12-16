@@ -202,8 +202,17 @@ export class FakeCoreAdapter implements CorePort {
         return { branch: null, base: null, ahead: 0, behind: 0, changes: [], commits: [] };
       case 'scm.commit':
         abs(a.path);
-        if (!String(a.message ?? '').trim()) throw new Error('コミットのメッセージが空です');
+        if (!String(a.message ?? '').trim() && a.amend !== true) throw new Error('コミットのメッセージが空です');
         throw new Error('コミットする変更がありません');
+      case 'scm.stage':
+      case 'scm.unstage':
+        abs(a.path);
+        if (!Array.isArray(a.files) || a.files.some((f) => typeof f !== 'string' || !f || f.startsWith('/') || f.split('/').includes('..')))
+          throw new Error('files は作業ツリーからの相対パスの配列');
+        return null;
+      case 'forge.checks':
+        abs(a.path);
+        return [];
       case 'scm.push':
         abs(a.path);
         return null;

@@ -11,6 +11,15 @@ static SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// 同じディレクトリに一時ファイルを書いてから rename する。途中で落ちても元のファイルは壊れない。
 pub fn atomic_write(path: &Path, content: &str) -> io::Result<()> {
+    // リンク（dotfiles から張った設定など）なら、リンクを置き換えずにリンク先を書く。先が無いリンクは書かない
+    let target;
+    let path = match fs::symlink_metadata(path) {
+        Ok(m) if m.file_type().is_symlink() => {
+            target = fs::canonicalize(path)?;
+            target.as_path()
+        }
+        _ => path,
+    };
     let dir = path.parent().ok_or_else(|| io::Error::other("親ディレクトリがない"))?;
     fs::create_dir_all(dir)?;
     let name = path.file_name().ok_or_else(|| io::Error::other("ファイル名がない"))?;
@@ -73,6 +82,17 @@ mod tests {
         let new = dir.path().join("n.toml");
         atomic_write(&new, "").unwrap();
         assert_eq!(fs::metadata(&new).unwrap().permissions().mode() & 0o077, 0, "新しく作るものは自分だけ");
+    }
+
+    #[test]
+    fn saving_through_a_link_writes_the_target_and_keeps_the_link() {
+        let dir = tempfile::tempdir().unwrap();
+        let (real, link) = (dir.path().join("real.toml"), dir.path().join("config.toml"));
+        fs::write(&real, "a = 1\n").unwrap();
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        atomic_write(&link, "a = 2\n").unwrap();
+        assert!(fs::symlink_metadata(&link).unwrap().file_type().is_symlink(), "リンクのまま");
+        assert_eq!(fs::read_to_string(&real).unwrap(), "a = 2\n");
     }
 
     #[test]

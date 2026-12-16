@@ -33,7 +33,8 @@ export async function createWorktreeLater(app: App, task: Task, where: Pick<Task
   const record = (await ports.core.run('worktree.get', { task: task.id })) as { path: string; branch: string } | null;
   let path = record?.path ?? worktreePath(launch.location, launch.worktreeName);
   // 前の試みと違う名前・場所を選んだら、使い回さずに止める（覚える場所と実際の場所が食い違わないように）
-  if (record && (record.path !== worktreePath(launch.location, launch.worktreeName) || record.branch !== launch.branch)) {
+  // 記録の場所は解いた絶対パスなので、入力（`~/…` のこともある）も同じく解いてから比べる
+  if (record && (record.path !== (await ports.worktrees.pathOf(task.repo, launch)) || record.branch !== launch.branch)) {
     throw new Error(`前の試みで ${record.path}（ブランチ ${record.branch}）にワークツリーを作っています。同じブランチ名と場所でやり直してください`);
   }
   if (!record) {

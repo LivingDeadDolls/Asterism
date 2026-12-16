@@ -9,6 +9,8 @@ export interface WorktreePort {
    * `base` は分岐元の ref（設定 worktree.base_ref）
    */
   create(repo: RepoRef, launch: TaskLaunch, opts: { base: string; setup: Setup }): Promise<WorktreeCreated>;
+  /** `launch` の場所と名前から作るワークツリーの絶対パス（`~/…` を解いたもの。create が作る場所と同じ） */
+  pathOf(repo: RepoRef, launch: TaskLaunch): Promise<string>;
   /** 作ったワークツリーをタスクに結び付けて覚える（対応済みにしたときの片付けに使う。CLI の task.markDone でも片付く） */
   attach(task: Task, base?: string | null): Promise<void>;
   status(task: Task): Promise<WorktreeStatus>;

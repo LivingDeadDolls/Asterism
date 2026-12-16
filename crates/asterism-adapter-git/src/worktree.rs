@@ -40,8 +40,8 @@ impl Git for GitCli {
         let root = self.check_top(root)?;
         let head = format!("refs/heads/{branch}");
         let branch_exists = self.has_commit(&root, &head);
-        // 同じ場所を別のタスクが使い直していたら（別のブランチに居る）、このタスクのワークツリーとはみなさない。
-        // detached HEAD はどのブランチか分からないので、このタスクのものとみなす（消す前の検査は remove_worktree が別にする）
+        // 中でブランチを切り替えても、このタスクのワークツリーのまま（同じ場所を別のタスクが使い直したかは、
+        // core が記録と今いるブランチ（head）を照らして見分ける）
         // 別のリポジトリが同じ場所・同じブランチ名で置いたものも、このタスクのものとはみなさない（共有の .git の実体で比べる）
         let common = |dir: &Path| {
             self.run(dir, &["rev-parse", "--path-format=absolute", "--git-common-dir"])
@@ -49,13 +49,11 @@ impl Git for GitCli {
                 .and_then(|d| Path::new(&d).canonicalize().ok())
         };
         let root_common = common(&root);
-        let worktree = path.filter(|p| {
-            self.check_top(p).is_ok()
-                && root_common.is_some()
-                && common(p) == root_common
-                // --short は同じ名前のタグがあると heads/<名前> を返すので、完全な名前で比べる
-                && self.run(p, &["symbolic-ref", "-q", "HEAD"]).map_or(true, |b| b.is_empty() || b == head)
-        });
+        let worktree = path.filter(|p| self.check_top(p).is_ok() && root_common.is_some() && common(p) == root_common);
+        // 今いるブランチ（--short は同じ名前のタグがあると heads/<名前> を返すので、完全な名前から外す）
+        let current = worktree
+            .and_then(|p| self.run(p, &["symbolic-ref", "-q", "HEAD"]).ok())
+            .and_then(|r| r.strip_prefix("refs/heads/").map(String::from));
         let uncommitted = match worktree {
             Some(p) => self.run(p, &["status", "--porcelain"])?.lines().filter(|l| !l.is_empty()).count(),
             None => 0,
@@ -70,7 +68,7 @@ impl Git for GitCli {
         } else {
             0
         };
-        Ok(WorktreeStatus { uncommitted, unpushed, worktree_exists: worktree.is_some(), branch_exists })
+        Ok(WorktreeStatus { uncommitted, unpushed, worktree_exists: worktree.is_some(), branch_exists, head: current })
     }
 
     fn remove_worktree(&self, root: &Path, path: &Path, force: bool) -> Result<(), String> {

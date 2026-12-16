@@ -4,6 +4,7 @@ mod agent_hook;
 mod agent_launch;
 mod agent_skill;
 mod approval_decider;
+mod approval_paths;
 mod claude_settings;
 mod commands;
 mod core_events;

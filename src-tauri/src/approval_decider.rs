@@ -4,14 +4,11 @@
 use std::{path::Path, sync::Arc};
 
 use asterism_adapter_config_fs::{context::ConfigContext, load::load_snapshot, paths::ConfigPaths};
-use asterism_adapter_repo_fs::real_path::real_path;
-use asterism_approval::{
-    extract::{command_of, relative_paths},
-    request::PermissionRequest,
-    rule::RuleAction,
-};
+use asterism_approval::{extract::command_of, request::PermissionRequest, rule::RuleAction};
 use asterism_session::{agent::PermissionAsk, conversations::Verdict};
 use serde_json::Value;
+
+use crate::approval_paths::request_paths;
 
 pub fn decider(paths: ConfigPaths) -> asterism_session::conversations::Decider {
     Arc::new(move |context: &Value, ask: &PermissionAsk| {
@@ -22,14 +19,13 @@ pub fn decider(paths: ConfigPaths) -> asterism_session::conversations::Decider {
             return Verdict::Ask;
         }
         let base = Path::new(context.get("cwd").and_then(Value::as_str).unwrap_or("/"));
-        // リンクをたどった実体で比べる（作業フォルダの中のリンクから外を指すパスを、外とみなす）
-        let real: Vec<String> =
-            ask.paths.iter().map(|p| real_path(Path::new(p), base).to_string_lossy().into_owned()).collect();
+        // リンクの実体と書かれたままの名前の両方で比べる（approval_paths）
+        let asked: Vec<&str> = ask.paths.iter().map(String::as_str).collect();
         let request = PermissionRequest {
             agent: ctx.agent.clone().unwrap_or_default(),
             kind,
             command,
-            paths: relative_paths(&real, &real_path(base, base)),
+            paths: request_paths(&asked, base),
         };
         let decision = asterism_core::approval::decide(&load_snapshot(&paths, &ctx), &request);
         let reason = serde_json::to_string(&decision.reason).unwrap_or_default();

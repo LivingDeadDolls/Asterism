@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { useApp } from '../../app/context';
+  import { configContextOf } from '../../domain/task';
   import { teardownWorktree } from '../../app/worktree-teardown';
   import Icon from '../../components/icons/Icon.svelte';
   import type { Task } from '../../domain/task';
@@ -11,9 +12,12 @@
    * ブランチはワークツリーで使っている間は消せないので、選択肢は「片付けない / ワークツリーだけ / 両方」の 3 つにする。リモートのブランチには触らない。
    */
   let { task, status, preselect, onClose }: { task: Task; status: WorktreeStatus; preselect: boolean; onClose: () => void } = $props();
-  const { ports, tasks, config } = useApp();
-  // 設定 worktree.block_if_unpushed: このブランチにしかないコミットがあれば、ブランチは消さない（core も止める）
-  const block = $derived(config.snapshot?.config.worktree.block_if_unpushed ?? true);
+  const { ports, tasks } = useApp();
+  // 設定 worktree.block_if_unpushed: このブランチにしかないコミットがあれば、ブランチは消さない（core も止める）。
+  // 開いているタスクではなく、このタスクの設定で決める（読めるまでは止める側）
+  let block = $state(true);
+  // svelte-ignore state_referenced_locally （開いたときのタスクで一度だけ読む）
+  void ports.config.snapshot(configContextOf(task)).then((s) => (block = s.config.worktree.block_if_unpushed ?? true), () => {});
   const branchBlocked = $derived(block && status.unpushed > 0);
 
   let dialog: HTMLDialogElement;

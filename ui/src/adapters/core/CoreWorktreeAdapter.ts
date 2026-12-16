@@ -30,6 +30,10 @@ export class CoreWorktreeAdapter implements WorktreePort {
     return { repoRoot: repo.root, path: worktreePath(await this.resolve(launch.location), launch.worktreeName), branch: launch.branch };
   }
 
+  async pathOf(repo: RepoRef, launch: TaskLaunch): Promise<string> {
+    return (await this.where(repo, launch)).path;
+  }
+
   async create(repo: RepoRef, launch: TaskLaunch, opts: { base: string; setup: Setup }): Promise<WorktreeCreated> {
     const where = await this.where(repo, launch);
     const out = (await this.core.run('worktree.create', { ...where, base: opts.base, setup: opts.setup })) as Omit<WorktreeCreated, 'path'>;

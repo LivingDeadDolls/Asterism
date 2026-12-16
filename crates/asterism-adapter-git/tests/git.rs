@@ -85,7 +85,7 @@ fn a_worktree_with_commits_on_a_detached_head_is_not_removed_even_with_force() {
 }
 
 #[test]
-fn a_place_reused_by_another_task_is_not_this_tasks_worktree() {
+fn status_reports_the_current_branch_and_only_this_repos_worktree() {
     let t = tempfile::tempdir().unwrap();
     let (root, wt) = (t.path().join("repo"), t.path().join("wts/fix"));
     fs::create_dir_all(&root).unwrap();
@@ -94,13 +94,14 @@ fn a_place_reused_by_another_task_is_not_this_tasks_worktree() {
     git().remove_worktree(&root, &wt, false).unwrap();
     // 同じ場所に、別のタスク（別のブランチ）が作り直す
     git().add_worktree(&root, &wt, "asterism/b", "HEAD").unwrap();
-    assert!(
-        !git().status(&root, Some(&wt), "asterism/a").unwrap().worktree_exists,
-        "前のタスクからは、無いものとして見える"
-    );
-    assert!(git().status(&root, Some(&wt), "asterism/b").unwrap().worktree_exists);
-    // 同じ名前のタグがあっても、このタスクのワークツリーと分かる
+    // git の側は今いるブランチを返す（どのタスクのものかは、core が記録と照らして決める）
+    let s = git().status(&root, Some(&wt), "asterism/a").unwrap();
+    assert_eq!((s.worktree_exists, s.head.as_deref()), (true, Some("asterism/b")));
+    // 同じ名前のタグがあっても、ブランチの名前を返す（heads/… にしない）
     sh(&root, &["tag", "asterism/b"]);
+    assert_eq!(git().status(&root, Some(&wt), "asterism/b").unwrap().head.as_deref(), Some("asterism/b"));
+    // 中でブランチを切り替えても、このリポジトリのワークツリーのまま
+    sh(&wt, &["switch", "-q", "-c", "asterism/c"]);
     assert!(git().status(&root, Some(&wt), "asterism/b").unwrap().worktree_exists);
     // 別のリポジトリが、同じ場所に同じブランチ名で置いたものも、このリポジトリのものとはみなさない
     git().remove_worktree(&root, &wt, false).unwrap();

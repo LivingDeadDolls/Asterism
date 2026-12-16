@@ -7,8 +7,9 @@
 use std::{path::Path, sync::Arc};
 
 use asterism_adapter_config_fs::{context::ConfigContext, load::load_snapshot, paths::ConfigPaths};
-use asterism_adapter_repo_fs::real_path::real_path;
 use asterism_approval::{claude::claude_request, rule::RuleAction};
+
+use crate::approval_paths::request_paths;
 use asterism_core::core::Core;
 use asterism_kernel::command::CommandSpec;
 use asterism_terminal::{agent::Report, saved::AgentSession};
@@ -38,7 +39,9 @@ pub fn register(core: &Arc<Core>, paths: ConfigPaths) {
         }
         let stdout = match event {
             "PermissionRequest" => {
-                let ctx: ConfigContext = serde_json::from_value(args["context"].clone()).unwrap_or_default();
+                let mut ctx: ConfigContext = serde_json::from_value(args["context"].clone()).unwrap_or_default();
+                // フックを送ってきたエージェント（タスクのエージェントと違うことがある）の上書きとルールで判定する
+                ctx.agent = Some(args["agent"].as_str().filter(|a| !a.is_empty()).unwrap_or("claude").to_string());
                 let answer = permission(&paths, &ctx, &args["input"]);
                 if answer.is_none() {
                     report(Report::Permission, Some(ask_title(&args["input"])));
@@ -70,9 +73,8 @@ pub fn register(core: &Arc<Core>, paths: ConfigPaths) {
 fn permission(paths: &ConfigPaths, ctx: &ConfigContext, input: &Value) -> Option<String> {
     let cwd = Path::new(input["cwd"].as_str()?);
     let agent = ctx.agent.clone().unwrap_or_else(|| "claude".into());
-    // リンクをたどった実体で比べる（作業フォルダの中のリンクから外を指すパスを、外とみなす）
-    let real = |p: &str| real_path(Path::new(p), cwd).to_string_lossy().into_owned();
-    let req = claude_request(&agent, input["tool_name"].as_str()?, &input["tool_input"], &real_path(cwd, cwd), real)?;
+    // リンクの実体と書かれたままの名前の両方で比べる（approval_paths）
+    let req = claude_request(&agent, input["tool_name"].as_str()?, &input["tool_input"], |p| request_paths(&[p], cwd))?;
     let decision = asterism_core::approval::decide(&load_snapshot(paths, ctx), &req);
     let reason = serde_json::to_string(&decision.reason).unwrap_or_default();
     let behavior = match decision.action {

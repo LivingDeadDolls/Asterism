@@ -746,6 +746,9 @@ dev のアプリ（`ASTERISM_HOME=target/p52app`、エージェントは偽の `
     - 試したこと（3 通り、どれも直らなかったので元に戻した）: (1) ターミナルのタブだけ dockview の `renderer: 'always'`（隠れている間も DOM に残す）→ かえって大きさを変えても描かれなくなった。しかも配置の保存に `renderer` が残り、確認用のホームの 2 つの配置を `layout.forget` で消した。(2) 見えるようになったら 1 フレームだけ位置をずらす（xterm.js の IntersectionObserver を起こすつもり）→ 変わらず。(3) xterm.js の内部の「描画の一時停止を解く口」を直接呼ぶ → 変わらず。
     - 推測: 隠れている間に xterm.js が文字の幅を 0 と測り、大きさが変わるまで測り直さない（カーソルの行は進むのに文字が見えないことと、大きさが変わると直ることから）。次に試すなら、見えるようになったときにフォントの設定を一度変えて戻す（測り直しを起こす）か、タブが見えるまで `term.open` を遅らせる。
 - **最初の指示のシェルのクォート**（5611120）: ターミナルで起動するときの最初の指示・モデル・エフォートを、`'…'` で囲む（中の `'` は `'\''`）。前は `JSON.stringify` で、`$( )` やバッククォートがシェルで動いた。テスト（node）を足した。
+- **P9 の実装（TUI のエージェント）**: 9f135e2 端末の合図を拾う SignalReader / 43a4f41 ターミナルごとのエージェントの状態（作業中・承認待ち・入力待ち）と `terminal.agentReport` / f58bfba 画面へ（`terminal-agent`）・利用者のフックと通知へ流す、バッジに TUI の承認待ちも数える、ターミナルに設定の文脈 / c269b11 カードに TUI の状態 / 9095b02 Claude のツール呼び出しを判定の要求に / a1ba983 Claude のフック（起動時に `~/.asterism/agent-hooks/claude.json` を書く、CLI の `asterism hook claude <イベント>` → `agent.hook`）/ 353626d エージェントごとの起動の引数（claude: `--settings`・`--permission-mode` を Asterism の承認モードに合わせる、codex: OSC 9 の通知）。
+  - **実物で確かめた**（dev、target/realagent、Claude Code 2.1.348・haiku）: タスク作成で「ターミナルで起動」→ claude の TUI がタブに出た → 編集の確認で、`terminal.list` の状態が `waiting`（「Edit README.md」）、サイドバーのカードが「承認待ち」→ TUI で「1. Yes」→ 編集されて状態が `idle`、カードが「完了」。リポジトリの `.asterism.toml` に「README.md の edit は allow」を書いて、もう 1 度頼む → TUI に確認が出ずに「Allowed by PermissionRequest hook」と出て編集された（Asterism の承認ルールが TUI に効いた）。`/exit` で状態が消えた。確かめた後、`.asterism.toml` は消した。
+  - 確かめていないこと: TUI の承認待ちの OS の通知とバッジ（確認用のホームは通知を切っている。会話と同じ口に流しているだけ）、Codex の TUI での状態（OSC 7501 の読み取りは Rust のテストだけ）、release の .app でのフック（同梱の CLI の場所）。
 - 途中で、tauri dev が Rust の編集の途中のビルド失敗で終わった（tauri dev は失敗すると止まる）。確認用のホームを消さずに起こし直した（`dev-restart.sh`）。
 
 

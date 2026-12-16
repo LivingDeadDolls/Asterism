@@ -21,6 +21,8 @@ export class UiStore {
   defaultLeftWidth = $state(260);
   /** 境目のドラッグで変えた幅（null なら既定のまま） */
   private draggedWidth = $state<number | null>(null);
+  /** ソース管理でコミット・push したら増やす（Diff のタブが読み直す） */
+  scmChanged = $state(0);
   rightOpen = $state(true);
   rightView = $state<RightView>('explorer');
   settingsOpen = $state(false);

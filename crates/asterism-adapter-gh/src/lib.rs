@@ -7,7 +7,7 @@ use std::{
     process::{Command, Stdio},
 };
 
-use asterism_forge::forge::{Check, Forge, Issue, NewPr, PrState, PullRequest, check_state};
+use asterism_forge::forge::{Account, AuthStatus, Check, Forge, Issue, NewPr, PrState, PullRequest, check_state};
 use serde::Deserialize;
 
 /// `gh` を呼ぶもの。`program` と `envs` はテストで偽の gh に差し替えるために使う。
@@ -33,6 +33,19 @@ impl GhCli {
         Self { program: program.into(), envs }
     }
 
+    /// gh の場所。名前だけなら PATH を探し、無ければ Homebrew などがよく置く場所を見る
+    /// （Finder から起動した .app の PATH には /opt/homebrew/bin が無いため）。見つからなければ None
+    fn locate(&self) -> Option<PathBuf> {
+        if self.program.components().count() > 1 {
+            return self.program.is_file().then(|| self.program.clone());
+        }
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        std::env::split_paths(&path)
+            .chain(FALLBACK_DIRS.iter().map(PathBuf::from))
+            .map(|d| d.join(&self.program))
+            .find(|p| p.is_file())
+    }
+
     /// `dir` で gh を実行し、標準出力を返す。失敗したら標準エラー（無ければ終了の様子）を返す。
     /// 入力を待たない（標準入力を閉じ、gh の対話を切る）。
     fn run(&self, dir: &Path, args: &[&str]) -> Result<String, String> {
@@ -44,16 +57,28 @@ impl GhCli {
         if !dir.join(".git").exists() {
             return Err(format!("{} は git のリポジトリ（の一番上）ではありません", dir.display()));
         }
-        let out = Command::new(&self.program)
+        self.exec(Some(dir), args)
+    }
+
+    fn exec(&self, dir: Option<&Path>, args: &[&str]) -> Result<String, String> {
+        let program = self.locate().ok_or(
+            "gh が見つかりません（GitHub CLI を入れて `gh auth login` してください。設定の「GitHub」からできます）",
+        )?;
+        let mut cmd = Command::new(program);
+        if let Some(dir) = dir {
+            cmd.current_dir(dir);
+        }
+        let out = cmd
             .args(args)
-            .current_dir(dir)
             .env("GH_PROMPT_DISABLED", "1")
             .env("GH_NO_UPDATE_NOTIFIER", "1")
             .env("NO_COLOR", "1")
             .envs(self.envs.iter().map(|(k, v)| (k, v)))
             .stdin(Stdio::null())
             .output()
-            .map_err(|e| format!("gh を実行できません（GitHub CLI を入れて `gh auth login` してください）: {e}"))?;
+            .map_err(|e| {
+                format!("gh を実行できません（GitHub CLI を入れて `gh auth login` してください。設定の「GitHub」からできます）: {e}")
+            })?;
         if out.status.success() {
             Ok(String::from_utf8_lossy(&out.stdout).into_owned())
         } else {
@@ -65,6 +90,15 @@ impl GhCli {
             })
         }
     }
+}
+
+/// PATH に無いときに gh を探す場所（Homebrew の Apple シリコン・Intel・Linux）
+const FALLBACK_DIRS: [&str; 3] = ["/opt/homebrew/bin", "/usr/local/bin", "/home/linuxbrew/.linuxbrew/bin"];
+
+/// `gh auth status --json hosts` の形（ホスト → アカウントの並び）。
+#[derive(Deserialize)]
+struct GhAuth {
+    hosts: std::collections::BTreeMap<String, Vec<Account>>,
 }
 
 /// `gh pr view --json number,url,state,isDraft` の形。
@@ -151,6 +185,20 @@ impl Forge for GhCli {
                 author: i.author.map(|a| a.login).unwrap_or_default(),
             })
             .collect())
+    }
+
+    fn auth_status(&self) -> Result<AuthStatus, String> {
+        let Some(path) = self.locate() else { return Ok(AuthStatus::default()) };
+        let version = self.exec(None, &["--version"])?.lines().next().map(str::to_string);
+        // --json のときは、ログインしていなくても 0 で終わる（失敗はアカウントの state に出る）
+        let out = self.exec(None, &["auth", "status", "--json", "hosts"])?;
+        let auth: GhAuth = serde_json::from_str(&out).map_err(|e| format!("gh の出力を読めません: {e}"))?;
+        Ok(AuthStatus {
+            installed: true,
+            path: Some(path.display().to_string()),
+            version,
+            accounts: auth.hosts.into_values().flatten().collect(),
+        })
     }
 
     fn checks(&self, dir: &Path) -> Result<Vec<Check>, String> {

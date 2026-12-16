@@ -3,6 +3,8 @@
   import { useApp } from '../../app/context';
   import type { EditableLayer } from '../../domain/config/snapshot';
   import CategoryNav from './CategoryNav.svelte';
+  import { UI_CATEGORIES } from './category-groups';
+  import GithubSettings from './GithubSettings.svelte';
   import { provideInspector, SettingsInspector } from './inspector.svelte';
   import KeybindingsEditor from './KeybindingsEditor.svelte';
   import LayerPicker from './LayerPicker.svelte';
@@ -102,9 +104,12 @@
     <div class="flex min-h-0 min-w-0 flex-col">
       <header class="flex items-center gap-2 border-b border-line px-4 py-2.5">
         <h2 class="font-mono text-sm">{category}</h2>
-        <span class="text-xs text-muted">{catSchema?.description ?? ''}</span>
+        <span class="text-xs text-muted">{UI_CATEGORIES[category] ?? catSchema?.description ?? ''}</span>
       </header>
       <div class="min-h-0 flex-1 overflow-y-auto p-4">
+        {#if category === 'github'}
+          <GithubSettings close={() => dialog.close()} />
+        {:else}
         <div class="mb-3 flex flex-wrap items-center gap-2">
           <span class="text-xs text-muted">書き込む階層</span>
           <LayerPicker bind:layer {labels} />
@@ -169,6 +174,7 @@
               {/if}
             {/if}
           {/if}
+        {/if}
         {/if}
       </div>
     </div>

@@ -80,3 +80,20 @@ fn a_folder_that_is_not_the_top_of_a_repository_is_refused_before_gh_runs() {
     assert!(err.contains("一番上"), "{err}");
     assert!(log(t.path()).is_empty(), "gh を呼ばない（親のリポジトリへ遡らせない）");
 }
+
+#[test]
+fn auth_status_reads_the_version_and_accounts_and_a_missing_gh_is_not_an_error() {
+    let t = tempfile::tempdir().unwrap();
+    let got = run(&fake(t.path()), "forge.authStatus", json!({})).unwrap();
+    assert_eq!(got["installed"], json!(true));
+    assert_eq!(got["version"], json!("gh version 2.0.0 (fake)"));
+    assert_eq!(
+        got["accounts"],
+        json!([{ "host": "github.com", "login": "octocat", "active": true, "state": "success", "scopes": "repo, read:org", "gitProtocol": "https", "tokenSource": "keyring" }])
+    );
+    let missing = GhCli::with_program(t.path().join("no-such-gh"), vec![]);
+    assert_eq!(
+        run(&missing, "forge.authStatus", json!({})).unwrap(),
+        json!({ "installed": false, "path": null, "version": null, "accounts": [] })
+    );
+}

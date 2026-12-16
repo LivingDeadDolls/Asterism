@@ -210,6 +210,9 @@ export class FakeCoreAdapter implements CorePort {
         if (!Array.isArray(a.files) || a.files.some((f) => typeof f !== 'string' || !f || f.startsWith('/') || f.split('/').includes('..')))
           throw new Error('files は作業ツリーからの相対パスの配列');
         return null;
+      // 偽の core には gh が無い
+      case 'forge.authStatus':
+        return { installed: false, path: null, version: null, accounts: [] };
       case 'forge.checks':
         abs(a.path);
         return [];

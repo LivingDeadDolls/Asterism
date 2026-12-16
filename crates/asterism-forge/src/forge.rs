@@ -64,6 +64,41 @@ pub fn check_state(status: &str, conclusion: &str) -> CheckState {
     }
 }
 
+/// GitHub CLI（gh）の様子（設定の「GitHub」に出す）。トークンは読まない・持たない。
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AuthStatus {
+    /// gh が見つかったか
+    pub installed: bool,
+    /// 見つけた gh の場所
+    pub path: Option<String>,
+    /// `gh --version` の 1 行目
+    pub version: Option<String>,
+    /// ログインしているアカウント（ホストごと。無ければ空）
+    pub accounts: Vec<Account>,
+}
+
+/// gh でログインしているアカウント 1 つ（`gh auth status --json hosts` の 1 件）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Account {
+    pub host: String,
+    pub login: String,
+    /// そのホストで使っているアカウントか
+    pub active: bool,
+    /// `success` か、失敗の様子（`error`・`timeout` など）
+    pub state: String,
+    /// 権限（`repo, read:org, workflow` のような並び）
+    #[serde(default)]
+    pub scopes: String,
+    /// git で使う方式（`https`・`ssh`）
+    #[serde(default)]
+    pub git_protocol: String,
+    /// トークンの置き場所（`keyring`・`GH_TOKEN` など）
+    #[serde(default)]
+    pub token_source: String,
+}
+
 /// PR を作るときの中身。
 #[derive(Debug, Clone, PartialEq)]
 pub struct NewPr<'a> {
@@ -84,6 +119,8 @@ pub trait Forge: Send + Sync {
     fn issues(&self, dir: &Path, limit: u32) -> Result<Vec<Issue>, String>;
     /// 今のコミットの CI（ワークフローごとに最後の実行。push していなければ空）
     fn checks(&self, dir: &Path) -> Result<Vec<Check>, String>;
+    /// gh があるか・どのアカウントでログインしているか（リポジトリによらない）
+    fn auth_status(&self) -> Result<AuthStatus, String>;
 }
 
 #[cfg(test)]

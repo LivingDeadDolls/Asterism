@@ -45,13 +45,23 @@ export function registerWorkspaceCommands(app: AppContext, dock: DockviewApi): (
           ],
           description: '分割する向き。省略するとタブとして足す',
         },
+        command: { type: 'string', description: '開いたターミナルで流すコマンド（例: gh auth login）' },
       }),
       when: 'activeTask',
       run: (a) => {
-        if (!tasks.activeId) return;
+        const taskId = tasks.activeId;
+        if (!taskId) return;
         const direction = (a.direction as 'within' | 'right' | 'below' | undefined) ?? 'within';
         const profile = (a.profile as string | undefined) ?? config.snapshot?.config.terminal.default_profile;
-        openAnotherPanel(dock, 'terminal', tasks.activeId, { group: group(a), direction, extra: { profile }, titleTemplate: config.snapshot?.config.terminal.tab_title });
+        const command = typeof a.command === 'string' && a.command.trim() ? a.command : undefined;
+        openAnotherPanel(dock, 'terminal', taskId, {
+          group: group(a),
+          direction,
+          extra: { profile, ...(command ? { command } : {}) },
+          titleTemplate: config.snapshot?.config.terminal.tab_title,
+          // 新しく開いたときだけコマンドを流す（起動項目と同じ）
+          beforeAdd: command ? (id) => ui.freshTerminals.add(`${taskId}\n${id}`) : undefined,
+        });
       },
     }),
     commands.register({

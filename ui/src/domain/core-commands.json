@@ -291,6 +291,18 @@
     "hidden": true
   },
   {
+    "id": "forge.authStatus",
+    "title": "GitHub CLI（gh）があるか・どのアカウントでログインしているか",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "引数の無いコマンド。",
+      "title": "NoArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
     "id": "forge.checks",
     "title": "今のコミットの CI の結果（ワークフローごとに最後の実行）",
     "args": {

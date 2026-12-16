@@ -43,6 +43,11 @@ struct IssuesArgs {
     limit: u32,
 }
 
+/// 引数の無いコマンド。
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct NoArgs {}
+
 fn limit() -> u32 {
     50
 }
@@ -57,6 +62,7 @@ pub fn specs() -> Vec<CommandSpec> {
         spec::<CreateArgs>("forge.prCreate", "今のブランチから PR を作る"),
         spec::<DirArgs>("forge.prStatus", "今のブランチの PR（無ければ null）"),
         spec::<IssuesArgs>("forge.issues", "開いている Issue"),
+        spec::<NoArgs>("forge.authStatus", "GitHub CLI（gh）があるか・どのアカウントでログインしているか"),
         spec::<DirArgs>("forge.checks", "今のコミットの CI の結果（ワークフローごとに最後の実行）"),
     ]
 }
@@ -84,6 +90,10 @@ pub fn run(forge: &dyn Forge, id: &str, args: Value) -> Result<Value, CommandErr
         "forge.issues" => {
             let a: IssuesArgs = parse(args)?;
             Ok(json!(forge.issues(&absolute(&a.path)?, a.limit.clamp(1, 200)).map_err(failed)?))
+        }
+        "forge.authStatus" => {
+            let _: NoArgs = parse(args)?;
+            Ok(json!(forge.auth_status().map_err(failed)?))
         }
         "forge.checks" => {
             let a: DirArgs = parse(args)?;
@@ -137,6 +147,9 @@ mod tests {
         fn checks(&self, _: &Path) -> Result<Vec<crate::forge::Check>, String> {
             self.calls.lock().unwrap().push("checks".into());
             Ok(vec![])
+        }
+        fn auth_status(&self) -> Result<crate::forge::AuthStatus, String> {
+            Ok(crate::forge::AuthStatus { installed: true, ..Default::default() })
         }
     }
 

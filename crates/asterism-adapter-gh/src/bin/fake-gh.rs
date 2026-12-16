@@ -34,6 +34,16 @@ fn main() -> ExitCode {
             eprintln!("no pull requests found for branch \"asterism/fix\"");
             ExitCode::FAILURE
         }
+        (Some("--version"), _) => {
+            println!("gh version 2.0.0 (fake)");
+            ExitCode::SUCCESS
+        }
+        (Some("auth"), Some("status")) => {
+            println!(
+                r#"{{"hosts":{{"github.com":[{{"active":true,"gitProtocol":"https","host":"github.com","login":"octocat","scopes":"repo, read:org","state":"success","tokenSource":"keyring"}}]}}}}"#
+            );
+            ExitCode::SUCCESS
+        }
         (Some("issue"), Some("list")) => {
             println!(
                 r#"[{{"author":{{"login":"alice"}},"labels":[{{"name":"bug"}}],"number":3,"title":"ログインできない"}},{{"author":null,"labels":[],"number":1,"title":"README"}}]"#

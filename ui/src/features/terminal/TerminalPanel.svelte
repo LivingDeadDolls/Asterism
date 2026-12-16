@@ -162,7 +162,7 @@
     // 「再開」: シェルが動いていればそこで続きを起動し、休止で止めたのならシェルを開き直して起動する
     resume = (fork) => {
       const r = resumable;
-      const line = r && resumeLine(r.agent.agent, r.agent.id, fork, config.snapshot?.config.approval.mode ?? 'supervised');
+      const line = r && resumeLine(r.agent.agent, r.agent.id, fork, config.snapshot?.config.approval.mode ?? 'supervised', !!tasks.byId(taskId)?.launch?.deferred);
       if (!line) return;
       resumable = null;
       if (shell && !exited) {

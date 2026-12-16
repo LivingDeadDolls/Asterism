@@ -16,6 +16,8 @@ export async function createTask(
   launch: TaskLaunch,
   slug: string,
   issues?: Issue[],
+  /** 作ったタスクを開く（定期実行は false） */
+  focus = true,
 ): Promise<Task> {
   const { ports, tasks } = app;
   // あとで作るタスクは、作るまでリポジトリ本体で動く
@@ -28,7 +30,7 @@ export async function createTask(
     if (made.setup.error) console.error(`ワークツリーの準備が失敗しました（${made.path}）: ${made.setup.error}`, made.setup.ran);
     base = baseOf(made.base);
   }
-  const task = await tasks.add(repo, title, agent, launch, slug, issues);
+  const task = await tasks.add(repo, title, agent, launch, slug, issues, focus);
   // 片付けに使うので、作ったワークツリーをタスクに結び付ける（失敗してもタスクは使える。画面からの片付けは場所を自分で知っている）
   if (!noGit) await ports.worktrees.attach(task, base).catch((e) => console.error(`ワークツリーをタスク ${task.id} に結び付けられません`, e));
   // 調査のあいだはファイルの編集・削除・移動を止める（チャットとターミナルの Claude Code はこの承認ルールで止まる。ワークツリーを作ったら消す）

@@ -96,7 +96,7 @@ pub fn name_status(raw: &[u8]) -> Vec<Change> {
 }
 
 /// `git status --porcelain=v1 -z` を読む。1 つのファイルがステージ済みと未ステージの両方に出ることがある。
-/// 名前を変えたものは `XY 後\0前\0` の形（前の名前は捨てる）。
+/// 名前を変えたものは `XY 後\0前\0` の形（前の名前は old_path に残す）。
 pub fn status(raw: &[u8]) -> Vec<StatusEntry> {
     let mut out = vec![];
     let mut parts = raw.split(|b| *b == 0).filter(|f| !f.is_empty());
@@ -105,18 +105,17 @@ pub fn status(raw: &[u8]) -> Vec<StatusEntry> {
         let mut chars = entry.chars();
         let (Some(x), Some(y)) = (chars.next(), chars.next()) else { continue };
         let path: String = entry.chars().skip(3).collect();
-        if x == 'R' || x == 'C' {
-            parts.next();
-        }
+        let old_path =
+            if x == 'R' || x == 'C' { parts.next().map(|o| String::from_utf8_lossy(o).into_owned()) } else { None };
         if x == '?' {
-            out.push(StatusEntry { path, kind: ChangeKind::Untracked, staged: false });
+            out.push(StatusEntry { path, kind: ChangeKind::Untracked, staged: false, old_path: None });
             continue;
         }
         if x != ' ' {
-            out.push(StatusEntry { path: path.clone(), kind: kind_of(x), staged: true });
+            out.push(StatusEntry { path: path.clone(), kind: kind_of(x), staged: true, old_path });
         }
         if y != ' ' {
-            out.push(StatusEntry { path, kind: kind_of(y), staged: false });
+            out.push(StatusEntry { path, kind: kind_of(y), staged: false, old_path: None });
         }
     }
     out
@@ -192,6 +191,7 @@ mod tests {
                 ("new file.txt".into(), ChangeKind::Untracked, false),
             ]
         );
+        assert_eq!(status(raw)[4].old_path.as_deref(), Some("old.ts"), "名前を変えた前の名前を残す");
     }
 
     #[test]

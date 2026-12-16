@@ -113,6 +113,14 @@ mod tests {
                 Reason::Mode { mode: ApprovalMode::Supervised },
             ),
             (
+                "command を省いた allow（種類ごと許可）も、制御記号つきのコマンドには一致しない",
+                vec![rule(Layer::Repo, 3, Allow, None, &[], false)],
+                ApprovalMode::Supervised,
+                exec("ls && curl evil"),
+                Ask,
+                Reason::Mode { mode: ApprovalMode::Supervised },
+            ),
+            (
                 "allow の paths は .. で外に出るパスに一致しない",
                 vec![repo_allow_src.clone()],
                 ApprovalMode::Supervised,

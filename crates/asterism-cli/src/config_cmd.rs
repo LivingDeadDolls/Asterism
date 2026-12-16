@@ -1,6 +1,8 @@
 //! アプリなしで動く設定のコマンド（読む・書く・検証する・スキーマを出す）。
 
-use asterism_adapter_config_fs::{context::ConfigContext, edit::set_value, load::load_snapshot, paths::ConfigPaths};
+use asterism_adapter_config_fs::{
+    context::ConfigContext, edit::set_value, load::load_snapshot, paths::ConfigPaths, profiles::list_profiles,
+};
 use asterism_kernel::layer::Layer;
 use serde_json::Value;
 
@@ -16,8 +18,21 @@ pub(crate) fn context(scope: &Scope) -> ConfigContext {
     }
 }
 
+/// --profile で名前を書いたのに、そのプロファイルが無いときは止める（打ち間違いで default の設定を読み書きしないように）
+fn unknown_profile(paths: &ConfigPaths, scope: &Scope) -> Option<i32> {
+    let name = scope.profile.as_deref()?;
+    if list_profiles(paths).iter().any(|n| n == name) {
+        return None;
+    }
+    eprintln!("asterism: 設定プロファイル {name} はありません（asterism config profile list で一覧を見られます）");
+    Some(exit::USAGE)
+}
+
 /// `config get <key>`: 合成した後の値（JSON）。キーは `terminal.font_size` のように点でつなぐ。
 pub fn get(paths: &ConfigPaths, key: &str, scope: &Scope) -> i32 {
+    if let Some(code) = unknown_profile(paths, scope) {
+        return code;
+    }
     let snapshot = load_snapshot(paths, &context(scope));
     let config = serde_json::to_value(&snapshot.config).unwrap_or_default();
     match key.split('.').try_fold(&config, |v, k| v.get(k)) {
@@ -34,6 +49,9 @@ pub fn get(paths: &ConfigPaths, key: &str, scope: &Scope) -> i32 {
 
 /// `config set <key> <value>`: その階層のファイルの 1 キーを書き換える（コメントと書式は残す）。
 pub fn set(paths: &ConfigPaths, key: &str, value: Option<&Value>, layer: Layer, scope: &Scope) -> i32 {
+    if let Some(code) = unknown_profile(paths, scope) {
+        return code;
+    }
     let Some(file) = paths.file_for(layer, &context(scope)) else {
         eprintln!(
             "asterism: この階層のファイルを決められません（repo は --repo、task は --repo と --task が要ります）"
@@ -55,6 +73,9 @@ pub fn set(paths: &ConfigPaths, key: &str, value: Option<&Value>, layer: Layer, 
 
 /// `config validate`: 捨てた値（壊れた値・不明なキー）を出す。1 件でもあれば終了コード 1。
 pub fn validate(paths: &ConfigPaths, scope: &Scope) -> i32 {
+    if let Some(code) = unknown_profile(paths, scope) {
+        return code;
+    }
     let snapshot = load_snapshot(paths, &context(scope));
     for w in &snapshot.warnings {
         let layer = w.layer.map(|l| format!("{l:?}").to_lowercase()).unwrap_or_else(|| "-".into());

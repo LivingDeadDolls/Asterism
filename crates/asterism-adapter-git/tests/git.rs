@@ -122,6 +122,28 @@ fn setup_copies_links_and_runs_commands_and_stops_at_the_first_failure() {
 }
 
 #[test]
+fn setup_does_not_write_through_a_symlink_the_branch_put_in_the_worktree() {
+    let t = tempfile::tempdir().unwrap();
+    let (root, wt, outside) = (t.path().join("repo"), t.path().join("wt"), t.path().join("outside"));
+    fs::create_dir_all(&outside).unwrap();
+    fs::create_dir_all(&root).unwrap();
+    repo_with_commit(&root);
+    // 分岐元のブランチでは conf がワークツリーの外を指すリンク。本体の作業ツリーでは conf/ は普通のフォルダ
+    sh(&root, &["checkout", "-q", "-b", "linked"]);
+    std::os::unix::fs::symlink(&outside, root.join("conf")).unwrap();
+    sh(&root, &["add", "conf"]);
+    sh(&root, &["commit", "-q", "-m", "link"]);
+    sh(&root, &["checkout", "-q", "main"]);
+    fs::create_dir_all(root.join("conf")).unwrap();
+    fs::write(root.join("conf/.env"), "SECRET=1\n").unwrap();
+    git().add_worktree(&root, &wt, "asterism/l", "linked").unwrap();
+
+    let r = git().setup(&root, &wt, &Setup { copy: vec!["conf/.env".into()], ..Default::default() });
+    assert!(r.copied.is_empty(), "{:?}", r.copied);
+    assert!(!outside.join(".env").exists(), "ワークツリーの外に書かない");
+}
+
+#[test]
 fn what_setup_copies_or_links_is_ignored_so_commit_all_does_not_take_it() {
     let t = tempfile::tempdir().unwrap();
     let (root, wt) = (t.path().join("repo"), t.path().join("wt"));

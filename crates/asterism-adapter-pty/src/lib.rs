@@ -24,6 +24,8 @@ const READ_CHUNK: usize = 64 * 1024;
 const BATCH: Duration = Duration::from_millis(8);
 /// これだけたまったら、待たずに渡す
 const BATCH_MAX: usize = 256 * 1024;
+/// 子が終わってから、最後の出力を読み終えるのを待つ上限（バックグラウンドの子孫が端末を持ったままだと、読み取りは終わらないため）
+const DRAIN: Duration = Duration::from_millis(300);
 
 /// 読み取りとまとめのスレッドが分け合う、まだ渡していない出力。
 #[derive(Default)]
@@ -31,6 +33,8 @@ struct Pending {
     buf: Vec<u8>,
     /// 子が終わった（残りを渡し切ったら終了を知らせる）
     exited: bool,
+    /// 読み取りが終わった（出力の終わりまで読んだ）
+    eof: bool,
     /// 終了を知らせた後（読んだ出力は捨てる）
     closed: bool,
 }
@@ -109,6 +113,8 @@ impl Pty for NativePty {
                 drop(g);
                 p.1.notify_one();
             }
+            lock(&p.0).eof = true;
+            p.1.notify_one();
         });
         let p = pending.clone();
         let reaped = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -121,10 +127,20 @@ impl Pty for NativePty {
         });
         std::thread::spawn(move || {
             let (m, cv) = &*pending;
+            // 子が終わった時刻（そこから DRAIN だけ、最後の出力の読み取りを待つ）
+            let mut exited_at: Option<std::time::Instant> = None;
             loop {
                 let mut g = lock(m);
-                while g.buf.is_empty() && !g.exited {
-                    g = cv.wait(g).unwrap_or_else(|e| e.into_inner());
+                while g.buf.is_empty() {
+                    if !g.exited {
+                        g = cv.wait(g).unwrap_or_else(|e| e.into_inner());
+                        continue;
+                    }
+                    let since = *exited_at.get_or_insert_with(std::time::Instant::now);
+                    if g.eof || since.elapsed() >= DRAIN {
+                        break;
+                    }
+                    g = cv.wait_timeout(g, DRAIN - since.elapsed()).unwrap_or_else(|e| e.into_inner()).0;
                 }
                 if !g.buf.is_empty() {
                     if g.buf.len() < BATCH_MAX && !g.exited {

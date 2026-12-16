@@ -36,7 +36,7 @@ impl AgentFiles {
 
 impl History for AgentFiles {
     fn sessions(&self, cwd: &Path) -> Vec<Session> {
-        let mut out = claude_sessions(&self.claude.join("projects").join(claude_dir_name(cwd)));
+        let mut out = claude_sessions(&self.claude.join("projects").join(claude_dir_name(cwd)), cwd);
         out.extend(codex_sessions(&self.codex.join("sessions"), cwd));
         out
     }
@@ -136,7 +136,9 @@ impl Collect {
     }
 }
 
-fn claude_sessions(dir: &Path) -> Vec<Session> {
+/// `cwd` のセッション。フォルダ名は英数字以外を `-` にしたものなので、`/w/web-app` と `/w/web/app` が同じフォルダになる。
+/// 発言に残る作業フォルダ（`cwd`）が違うセッションは除く（cwd の無い古い形式は残す）
+fn claude_sessions(dir: &Path, cwd: &Path) -> Vec<Session> {
     let Ok(entries) = std::fs::read_dir(dir) else { return vec![] };
     entries
         .filter_map(Result::ok)
@@ -145,9 +147,13 @@ fn claude_sessions(dir: &Path) -> Vec<Session> {
         .filter_map(|path| {
             let id = path.file_stem()?.to_string_lossy().into_owned();
             let mut c = Collect::new();
+            let mut first_cwd: Option<String> = None;
             for line in
                 raw_lines(&path).filter(|l| claude_wanted(l)).filter_map(|l| serde_json::from_str::<Value>(&l).ok())
             {
+                if first_cwd.is_none() {
+                    first_cwd = line["cwd"].as_str().map(str::to_string);
+                }
                 match line["type"].as_str() {
                     Some("custom-title") => c.title = line["customTitle"].as_str().map(str::to_string),
                     Some(kind @ ("user" | "assistant")) if line["isMeta"] != true && line["isSidechain"] != true => {
@@ -155,6 +161,9 @@ fn claude_sessions(dir: &Path) -> Vec<Session> {
                     }
                     _ => {}
                 }
+            }
+            if first_cwd.is_some_and(|c| Path::new(&c) != cwd) {
+                return None;
             }
             c.into_session("claude", id, updated(&path))
         })
@@ -231,6 +240,13 @@ mod tests {
             ],
         );
         write(&claude_dir.join("empty.jsonl"), &[serde_json::json!({ "type": "session-owner" })]);
+        // 同じフォルダ名になる別の作業フォルダ（/w/web/app/fix）のセッションは入れない
+        write(
+            &claude_dir.join("other.jsonl"),
+            &[
+                serde_json::json!({ "type": "user", "cwd": "/w/web/app/fix", "message": { "content": "別のプロジェクト" } }),
+            ],
+        );
         let rollout = |id: &str, dir: &str| {
             vec![
                 serde_json::json!({ "type": "session_meta", "payload": { "id": id, "cwd": dir } }),

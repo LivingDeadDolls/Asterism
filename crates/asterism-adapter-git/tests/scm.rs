@@ -220,3 +220,18 @@ fn search_finds_tracked_and_untracked_text_but_not_ignored_or_binary_files() {
     let dash = scm("scm.search", json!({ "path": wt.to_str().unwrap(), "query": "-v" }));
     assert_eq!(dash["matches"], json!([]));
 }
+
+#[test]
+fn unstaging_a_rename_puts_back_both_names_and_names_are_not_patterns() {
+    let t = tempfile::tempdir().unwrap();
+    let (root, _) = repo_and_worktree(t.path());
+    let path = root.to_str().unwrap();
+    sh(&root, &["mv", "old name.txt", "renamed.txt"]);
+    scm("scm.unstage", json!({ "path": path, "files": ["renamed.txt"] }));
+    assert_eq!(sh(&root, &["diff", "--cached", "--name-only"]).trim(), "", "前の名前の削除もステージから外れる");
+    // [ab].txt はパターンなら a.txt にも一致するが、名前のとおりのファイルだけを扱う
+    fs::write(root.join("[ab].txt"), "x\n").unwrap();
+    fs::write(root.join("a.txt"), "changed\n").unwrap();
+    scm("scm.stage", json!({ "path": path, "files": ["[ab].txt"] }));
+    assert_eq!(sh(&root, &["diff", "--cached", "--name-only"]).trim(), "[ab].txt");
+}

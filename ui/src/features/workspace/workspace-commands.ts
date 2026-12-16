@@ -91,7 +91,7 @@ export function registerWorkspaceCommands(app: AppContext, dock: DockviewApi): (
       ),
       when: 'activeTask',
       run: (a) => {
-        const line = resumeLine(String(a.agent), String(a.id), a.fork === true, config.snapshot?.config.approval.mode ?? 'supervised');
+        const line = resumeLine(String(a.agent), String(a.id), a.fork === true, config.snapshot?.config.approval.mode ?? 'supervised', !!tasks.active?.launch?.deferred);
         const taskId = tasks.activeId;
         if (!line || !taskId) return;
         const terminal = config.snapshot?.config.terminal;

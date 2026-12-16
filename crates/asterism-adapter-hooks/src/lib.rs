@@ -2,10 +2,11 @@
 //! どれを動かすか（当たり判定）は asterism-config（`Hooks::matching`）。ここは動かすだけ。
 
 use std::{
-    io::Write,
+    io::{Read, Write},
     os::unix::process::CommandExt,
     path::Path,
     process::{Child, Command, Stdio},
+    sync::mpsc,
     thread,
     time::{Duration, Instant},
 };
@@ -67,17 +68,41 @@ fn post(url: &str, event: &str, limit: Duration) -> Result<(), String> {
     wait(child, limit + Duration::from_secs(1), url)
 }
 
+/// 標準エラーの残す量（終わりの方。失敗の理由に出す）
+const STDERR_KEEP: usize = 8 * 1024;
+
+/// 標準エラーを、動いている間から別のスレッドで読み続ける（パイプがいっぱいになって子が止まらないように）。
+/// 終わりの方だけを残し、読み終わったら送る
+fn drain_stderr(child: &mut Child) -> mpsc::Receiver<String> {
+    let (tx, rx) = mpsc::channel();
+    if let Some(mut e) = child.stderr.take() {
+        thread::spawn(move || {
+            let (mut kept, mut chunk) = (Vec::new(), [0u8; 4096]);
+            while let Ok(n) = e.read(&mut chunk) {
+                if n == 0 {
+                    break;
+                }
+                kept.extend_from_slice(&chunk[..n]);
+                if kept.len() > STDERR_KEEP * 2 {
+                    kept.drain(..kept.len() - STDERR_KEEP);
+                }
+            }
+            let _ = tx.send(String::from_utf8_lossy(&kept).into_owned());
+        });
+    }
+    rx
+}
+
 /// 終わるまで待つ。時間を過ぎたら止めて失敗にする。
 fn wait(mut child: Child, limit: Duration, what: &str) -> Result<(), String> {
     let start = Instant::now();
+    let stderr = drain_stderr(&mut child);
     loop {
         match child.try_wait().map_err(|e| e.to_string())? {
             Some(status) if status.success() => return Ok(()),
             Some(status) => {
-                let mut err = String::new();
-                if let Some(mut e) = child.stderr.take() {
-                    let _ = std::io::Read::read_to_string(&mut e, &mut err);
-                }
+                // 子孫がパイプを持ったまま残っていても待ち続けない
+                let err = stderr.recv_timeout(Duration::from_millis(500)).unwrap_or_default();
                 let tail: String = err.trim().chars().rev().take(500).collect::<Vec<_>>().into_iter().rev().collect();
                 return Err(format!(
                     "{what} が失敗しました（{status}）{}",

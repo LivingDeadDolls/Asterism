@@ -6,7 +6,11 @@ use std::{collections::BTreeMap, fs, io, path::PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{atomic::atomic_write, context::ConfigContext, paths::ConfigPaths};
+use crate::{
+    atomic::{atomic_write, with_lock},
+    context::ConfigContext,
+    paths::ConfigPaths,
+};
 
 pub const DEFAULT_PROFILE: &str = "default";
 
@@ -78,24 +82,28 @@ pub fn use_profile(paths: &ConfigPaths, name: &str) -> io::Result<()> {
             profile_file(paths, name).display()
         )));
     }
-    let mut choice = read_choice(paths);
-    choice.active = (name != DEFAULT_PROFILE).then(|| name.to_string());
-    write_choice(paths, &choice)
+    with_lock(&paths.profile_choice(), || {
+        let mut choice = read_choice(paths);
+        choice.active = (name != DEFAULT_PROFILE).then(|| name.to_string());
+        write_choice(paths, &choice)
+    })
 }
 
 /// リポジトリにプロファイルを結び付ける（None で外す）。
 pub fn bind_repo(paths: &ConfigPaths, repo_root: &str, name: Option<&str>) -> io::Result<()> {
-    let mut choice = read_choice(paths);
-    match name {
-        Some(n) if list_profiles(paths).iter().any(|x| x == n) => {
-            choice.repos.insert(repo_root.to_string(), n.to_string());
+    with_lock(&paths.profile_choice(), || {
+        let mut choice = read_choice(paths);
+        match name {
+            Some(n) if list_profiles(paths).iter().any(|x| x == n) => {
+                choice.repos.insert(repo_root.to_string(), n.to_string());
+            }
+            Some(n) => return Err(io::Error::other(format!("プロファイル {n} はありません"))),
+            None => {
+                choice.repos.remove(repo_root);
+            }
         }
-        Some(n) => return Err(io::Error::other(format!("プロファイル {n} はありません"))),
-        None => {
-            choice.repos.remove(repo_root);
-        }
-    }
-    write_choice(paths, &choice)
+        write_choice(paths, &choice)
+    })
 }
 
 #[cfg(test)]

@@ -27,9 +27,17 @@ impl FileSavedStore {
     }
 }
 
-/// タスクの ID（`web-app/fix-login`）とパネルの ID を、1 つのファイル名にする（`/` と `%` を逃がす）
+/// タスクの ID（`web-app/fix-login`）とパネルの ID を、1 つのファイル名にする（`/` と `%` を逃がす）。
+/// 空・`.`・`..` が保存先そのものや親を指さないよう、空は `%`、頭の `.` は `%2E` にする（`%` は逃がしてあるので重ならない）
 fn encode(s: &str) -> String {
-    s.replace('%', "%25").replace('/', "%2F")
+    let e = s.replace('%', "%25").replace('/', "%2F");
+    if e.is_empty() {
+        "%".into()
+    } else if let Some(rest) = e.strip_prefix('.') {
+        format!("%2E{rest}")
+    } else {
+        e
+    }
 }
 
 fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
@@ -65,6 +73,23 @@ impl SavedStore for FileSavedStore {
 #[cfg(test)]
 mod tests {
     use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn odd_ids_stay_inside_the_folder_and_removing_one_task_keeps_the_others() {
+        assert_eq!(super::encode(""), "%");
+        assert_eq!(super::encode("."), "%2E");
+        assert_eq!(super::encode(".."), "%2E.");
+        assert_eq!(super::encode("web/fix"), "web%2Ffix");
+        let t = tempfile::tempdir().unwrap();
+        let store = super::FileSavedStore::new(t.path().join("terminals"));
+        let saved = Saved { text: "x".into(), agent: None, hibernated: false };
+        store.save("web/a", "p", &saved);
+        for odd in ["", ".", ".."] {
+            store.remove_task(odd);
+        }
+        assert!(store.get("web/a", "p").is_some(), "ほかのタスクの出力は消えない");
+        assert!(t.path().join("terminals").is_dir());
+    }
 
     use asterism_terminal::saved::{AgentSession, Saved, SavedStore};
 

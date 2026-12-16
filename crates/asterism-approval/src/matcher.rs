@@ -15,11 +15,12 @@ pub fn rule_matches(rule: &ApprovalRule, req: &PermissionRequest) -> bool {
 }
 
 fn command_matches(rule: &ApprovalRule, req: &PermissionRequest) -> bool {
-    let Some(pattern) = &rule.command else { return true };
-    let Some(command) = &req.command else { return false };
-    if rule.action == RuleAction::Allow && is_compound_command(command) {
+    // allow は、制御記号を含むコマンドには一致しない（command を省いた「種類ごと許可」のルールでも。DESIGN §5）
+    if rule.action == RuleAction::Allow && req.command.as_deref().is_some_and(is_compound_command) {
         return false;
     }
+    let Some(pattern) = &rule.command else { return true };
+    let Some(command) = &req.command else { return false };
     text_glob(pattern).is_some_and(|g| g.is_match(command.trim()))
 }
 

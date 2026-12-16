@@ -28,14 +28,19 @@ export class ConfigStore {
     await this.reload();
   }
 
+  /** 読み直しの番号。重なった読み直しは、最後に頼んだものの結果だけを使う（タスクを素早く切り替えたとき、前のタスクの設定で上書きしない） */
+  private seq = 0;
+
   async reload() {
+    const mine = ++this.seq;
     try {
       const [snapshot, profiles] = await Promise.all([this.port.snapshot(this.ctx), this.port.profiles(this.ctx)]);
+      if (mine !== this.seq) return;
       this.snapshot = snapshot;
       this.profiles = profiles;
       this.error = null;
     } catch (e) {
-      this.error = String(e);
+      if (mine === this.seq) this.error = String(e);
     }
   }
 

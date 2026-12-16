@@ -161,11 +161,14 @@ export class SessionStore {
     this.backend?.cancel(taskId);
   }
 
-  send(taskId: string, text: string) {
+  /** 送る。送れたら true（バックエンドの会話は、エージェントを起こして渡せたか。失敗はタイムラインにも出る） */
+  async send(taskId: string, text: string): Promise<boolean> {
     // バックエンドの会話は、発言の行もバックエンドが書き、受け口から届く
-    if (this.backend?.has(taskId)) return void this.backend.send(taskId, text);
+    if (this.backend?.has(taskId)) return this.backend.send(taskId, text);
     this.get(taskId)?.user(text);
     this.recorder.record(taskId, 'user', { text });
-    this.agents.get(taskId)?.send(text);
+    const agent = this.agents.get(taskId);
+    agent?.send(text);
+    return !!agent;
   }
 }

@@ -39,8 +39,9 @@ export function agentCommandLine(command: string, launch: TaskLaunch, mode: Appr
 }
 
 /** 最初の指示もモデルの指定も無く、エージェントの CLI を起動するときのコマンド行（タブ列の ⌄ の列から。フックと通知の引数だけ足す） */
-export function agentLaunchLine(command: string, mode: ApprovalModeName): string {
-  const bare: TaskLaunch = { branch: '', worktreeName: '', location: '', model: null, effort: null, permission: 'normal', prompt: '', issue: null, mode: 'terminal' };
+export function agentLaunchLine(command: string, mode: ApprovalModeName, deferred = false): string {
+  // 調査中のタスク（ワークツリーをあとで作る）なら、どの口から起動しても読み取りだけにする
+  const bare: TaskLaunch = { branch: '', worktreeName: '', location: '', model: null, effort: null, permission: 'normal', prompt: '', issue: null, mode: 'terminal', deferred };
   return agentCommandLine(command, bare, mode);
 }
 
@@ -55,8 +56,8 @@ export function forkCommand(command: string, sessionId: string): string | null {
  * Codex でセッション ID が分からないときは、このフォルダの最後のセッション（`codex resume --last`。作業フォルダで絞られる）。
  * 再開の仕方を知らないエージェントは null
  */
-export function resumeLine(agent: string, id: string | undefined, fork: boolean, mode: ApprovalModeName): string | null {
-  if (agent === 'claude' && id) return agentLaunchLine(`claude --resume ${shellQuote(id)}${fork ? ' --fork-session' : ''}`, mode);
-  if (agent === 'codex') return agentLaunchLine(`codex ${fork ? 'fork' : 'resume'} ${id ? shellQuote(id) : '--last'}`, mode);
+export function resumeLine(agent: string, id: string | undefined, fork: boolean, mode: ApprovalModeName, deferred = false): string | null {
+  if (agent === 'claude' && id) return agentLaunchLine(`claude --resume ${shellQuote(id)}${fork ? ' --fork-session' : ''}`, mode, deferred);
+  if (agent === 'codex') return agentLaunchLine(`codex ${fork ? 'fork' : 'resume'} ${id ? shellQuote(id) : '--last'}`, mode, deferred);
   return null;
 }

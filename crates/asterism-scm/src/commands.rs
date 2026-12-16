@@ -183,7 +183,18 @@ pub fn run(git: &dyn ScmGit, id: &str, args: Value) -> Result<Value, CommandErro
                     format!("{bad} は作業ツリーからの相対パスで書いてください"),
                 ));
             }
-            git.stage(&absolute(&a.path)?, &a.files, id == "scm.stage").map_err(failed)?;
+            let dir = absolute(&a.path)?;
+            let mut files = a.files;
+            // 名前を変えたファイルのステージを外すときは、前の名前の削除も一緒に外す（新しい名前だけ外すと、削除だけがステージに残る）
+            if id == "scm.unstage" {
+                let renamed: Vec<String> = parse::status(&git.status(&dir).map_err(failed)?)
+                    .into_iter()
+                    .filter(|e| e.staged && files.contains(&e.path))
+                    .filter_map(|e| e.old_path)
+                    .collect();
+                files.extend(renamed.into_iter().filter(|o| !files.contains(o)).collect::<Vec<_>>());
+            }
+            git.stage(&dir, &files, id == "scm.stage").map_err(failed)?;
             Ok(Value::Null)
         }
         "scm.push" => {

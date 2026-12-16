@@ -43,6 +43,21 @@ fn inside(rel: &str) -> bool {
     !rel.is_empty() && p.components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
 }
 
+/// ワークツリーの中の `rel` に行くまでに、シンボリックリンクを通るか（末端を含む。無い階層はそこで止める）。
+/// 通るなら書かない（分岐元のチェックアウトにあるリンクを辿って、ワークツリーの外に書かないように）
+fn through_symlink(base: &Path, rel: &Path) -> bool {
+    let mut at = base.to_path_buf();
+    for part in rel.components() {
+        at.push(part);
+        match fs::symlink_metadata(&at) {
+            Ok(m) if m.file_type().is_symlink() => return true,
+            Ok(_) => {}
+            Err(_) => return false,
+        }
+    }
+    false
+}
+
 fn copy(root: &Path, path: &Path, globs: &[String], report: &mut SetupReport) -> Result<(), String> {
     if globs.is_empty() {
         return Ok(());
@@ -59,8 +74,8 @@ fn copy(root: &Path, path: &Path, globs: &[String], report: &mut SetupReport) ->
     walk(root, root, 0, &mut found);
     for rel in found.into_iter().filter(|rel| set.is_match(rel)) {
         let dst = path.join(&rel);
-        // ワークツリーにもうあるファイル（git が置いたもの）は上書きしない
-        if dst.exists() {
+        // ワークツリーにもうあるファイル（git が置いたもの）は上書きしない。リンクを通る先にも書かない
+        if dst.exists() || through_symlink(path, &rel) {
             continue;
         }
         if let Some(dir) = dst.parent() {
@@ -96,7 +111,7 @@ fn link(root: &Path, path: &Path, dirs: &[String], report: &mut SetupReport) -> 
             return Err(format!("リンクするフォルダはリポジトリの中を指してください: {d}"));
         }
         let (src, dst) = (root.join(d), path.join(d));
-        if !src.is_dir() || dst.exists() {
+        if !src.is_dir() || dst.exists() || through_symlink(path, Path::new(d)) {
             continue;
         }
         if let Some(parent) = dst.parent() {

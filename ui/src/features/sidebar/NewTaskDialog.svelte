@@ -146,14 +146,14 @@
       launchError = e instanceof Error ? e.message : String(e);
       return;
     }
-    // 「全許可」はこのタスクの設定（タスク階層）に承認モードとして書く（調査のあいだは、タスク作成が書いた編集の禁止のほうが先に効く）
-    if (permission === 'full') void ports.config.set('task', configContextOf(task), ['approval', 'mode'], 'full_access');
+    // 選んだ権限を、このタスクの設定（タスク階層）の承認モードにする: 「全許可」は full_access、
+    // 「通常（確認あり）」なのに上の階層から全許可を引き継いでいるときは supervised に戻す（調査のあいだは、タスク作成が書いた編集の禁止のほうが先に効く）
+    const ctx = configContextOf(task);
+    const inherited = (await ports.config.snapshot(ctx)).config.approval.mode ?? 'supervised';
+    const chosen = permission === 'full' ? 'full_access' : inherited === 'full_access' ? 'supervised' : inherited;
+    if (chosen !== inherited) await ports.config.set('task', ctx, ['approval', 'mode'], chosen);
     if (mode === 'chat') sessions.start(task);
-    else {
-      // エージェントの権限のモードは、そのタスクの文脈の承認モード（設定 approval.mode）に合わせる
-      const mode = (await ports.config.snapshot(configContextOf(task))).config.approval.mode ?? 'supervised';
-      ui.pendingTerminal = { taskId: task.id, command: agentCommandLine(profile?.terminal_command || agent, l, mode) };
-    }
+    else ui.pendingTerminal = { taskId: task.id, command: agentCommandLine(profile?.terminal_command || agent, l, chosen) };
     dialog.close();
   }
 

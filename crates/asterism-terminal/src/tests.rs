@@ -361,6 +361,27 @@ fn closing_the_app_keeps_output_and_agent_and_the_next_open_takes_it_once() {
 }
 
 #[test]
+fn a_failed_start_keeps_the_saved_output_for_the_next_try() {
+    struct Broken;
+    impl Pty for Broken {
+        fn spawn(&self, _: &SpawnSpec, _: OutputFn, _: ExitFn) -> Result<Box<dyn PtyProcess>, String> {
+            Err("no shell".into())
+        }
+    }
+    let t = Terminals::new(Arc::new(Broken));
+    let store = Arc::new(MemoryStore::default());
+    t.set_store(store.clone());
+    crate::saved::SavedStore::save(
+        &*store,
+        "web/a",
+        "p",
+        &crate::saved::Saved { text: "kept".into(), agent: None, hibernated: false },
+    );
+    assert!(t.open("web/a", "p", &spec(), None).is_err());
+    assert_eq!(t.saved("web/a", "p").map(|s| s.text), Some("kept".into()), "起動に失敗したら、残した出力は消さない");
+}
+
+#[test]
 fn only_idle_agents_with_a_known_session_in_the_foreground_are_hibernated() {
     let pty = Arc::new(FakePty::default());
     let t = Terminals::new(pty.clone());

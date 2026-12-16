@@ -62,7 +62,7 @@ impl ScmGit for GitCli {
     ) -> Result<String, String> {
         let dir = self.check_top(dir)?;
         let context = opts.context.map(|n| format!("-U{n}"));
-        let mut args = vec!["diff"];
+        let mut args = vec!["--literal-pathspecs", "diff"];
         args.extend(context.as_deref());
         if opts.ignore_whitespace {
             args.push("-w");
@@ -126,14 +126,16 @@ impl ScmGit for GitCli {
     fn stage(&self, dir: &Path, files: &[String], stage: bool) -> Result<(), String> {
         let dir = self.check_top(dir)?;
         let paths = files.iter().map(String::as_str);
+        // ファイル名はそのまま（`[id].ts` などをパターンとして読ませず、ほかのファイルを巻き込まない）
         if stage {
-            let args: Vec<&str> = ["add", "-A", "--"].into_iter().chain(paths).collect();
+            let args: Vec<&str> = ["--literal-pathspecs", "add", "-A", "--"].into_iter().chain(paths).collect();
             return self.run(&dir, &args).map(|_| ());
         }
         // ステージを外す。まだコミットが 1 つも無いリポジトリでは HEAD が無いので、索引から外す
-        let reset: Vec<&str> = ["reset", "-q", "--"].into_iter().chain(paths.clone()).collect();
+        let reset: Vec<&str> = ["--literal-pathspecs", "reset", "-q", "--"].into_iter().chain(paths.clone()).collect();
         self.run(&dir, &reset).or_else(|_| {
-            let rm: Vec<&str> = ["rm", "-q", "-r", "--cached", "--"].into_iter().chain(paths).collect();
+            let rm: Vec<&str> =
+                ["--literal-pathspecs", "rm", "-q", "-r", "--cached", "--"].into_iter().chain(paths).collect();
             self.run(&dir, &rm)
         })?;
         Ok(())

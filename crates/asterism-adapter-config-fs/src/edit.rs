@@ -2,7 +2,10 @@ use std::{fs, io, path::Path};
 
 use toml_edit::{ArrayOfTables, DocumentMut, Item, Table};
 
-use crate::{atomic::atomic_write, json_to_toml::to_item};
+use crate::{
+    atomic::{atomic_write, with_lock},
+    json_to_toml::to_item,
+};
 
 /// 1 つのキーを書き換える（`value` が None なら消して、下の階層の値に戻す）。
 /// コメントや他のキーの書式は残す。書いた内容を返す。
@@ -10,6 +13,11 @@ use crate::{atomic::atomic_write, json_to_toml::to_item};
 /// `[[配列]]` の要素はキーの末尾に番号（ファイル内の位置）を付けて 1 件ずつ書き換える。
 /// `+` は末尾に追加。他の要素（不正なものも含む）とそのコメントには触らない。
 pub fn set_value(file: &Path, key: &[String], value: Option<&serde_json::Value>) -> io::Result<String> {
+    // 読んでから書くまでのあいだに、ほかのプロセス（画面・CLI）が同じファイルを書かないように
+    with_lock(file, || set_value_locked(file, key, value))
+}
+
+fn set_value_locked(file: &Path, key: &[String], value: Option<&serde_json::Value>) -> io::Result<String> {
     let text = match fs::read_to_string(file) {
         Ok(t) => t,
         Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),

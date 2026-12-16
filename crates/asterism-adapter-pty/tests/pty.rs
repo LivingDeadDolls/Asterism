@@ -126,3 +126,30 @@ fn fast_output_arrives_in_large_chunks() {
     assert!(total > 1_000_000 && max >= 1024, "まとまって届いていない: {n} 回 {total} バイト 最大 {max}");
     t.close(&id).unwrap();
 }
+
+#[test]
+fn the_last_output_of_a_short_command_arrives_before_the_exit() {
+    let dir = tempfile::tempdir().unwrap();
+    let t = Terminals::new(Arc::new(NativePty));
+    for i in 0..20 {
+        let mut s = spec(dir.path());
+        s.args = vec!["-c".into(), format!("printf 'END{i}'")];
+        let (id, _) = t.open("web/a", &format!("p{i}"), &s, None).unwrap();
+        let got = Arc::new(std::sync::Mutex::new((String::new(), false)));
+        let g = got.clone();
+        t.attach(
+            &id,
+            Arc::new(move |o: &Output| {
+                let mut st = g.lock().unwrap();
+                match o {
+                    Output::Data(d) if !st.1 => st.0.push_str(&String::from_utf8_lossy(d)),
+                    Output::Exit => st.1 = true,
+                    _ => {}
+                }
+                true
+            }),
+        );
+        eventually("終わる", || got.lock().unwrap().1);
+        assert!(got.lock().unwrap().0.contains(&format!("END{i}")), "終了の知らせより前に、最後の出力が届く");
+    }
+}

@@ -28,7 +28,8 @@ export function registerLauncherCommands(app: AppContext, dock: DockviewApi, lau
           const group = typeof a.group === 'string' ? (dock.getGroup(a.group) as DockviewGroupPanel | undefined) : undefined;
           const cfg = config.snapshot?.config;
           if (l.kind === 'diff') return openPanel(dock, 'diff', taskId, group);
-          const command = l.kind === 'command' ? agentLaunchLine(l.command!, cfg?.approval.mode ?? 'supervised') : undefined;
+          const deferred = !!tasks.byId(taskId)?.launch?.deferred;
+          const command = l.kind === 'command' ? agentLaunchLine(l.command!, cfg?.approval.mode ?? 'supervised', deferred) : undefined;
           openAnotherPanel(dock, 'terminal', taskId, {
             group,
             extra: { profile: cfg?.terminal.default_profile, ...(command ? { command, launcher: l.id } : {}) },

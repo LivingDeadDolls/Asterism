@@ -76,18 +76,23 @@ export class BackendConversations {
     }
   }
 
-  /** 送る（動いていなければエージェントを起こしてから）。発言の行はバックエンドが書き、受け口から届く。 */
-  async send(session: string, text: string): Promise<void> {
+  /** 送る（動いていなければエージェントを起こしてから）。発言の行はバックエンドが書き、受け口から届く。送れたら true（失敗はタイムラインにも出す） */
+  async send(session: string, text: string): Promise<boolean> {
     const entry = this.entries.get(session);
-    if (!entry) return;
+    if (!entry) return false;
     try {
       const spec = await this.agentSpec(entry.task);
-      if (!spec) return entry.view.apply({ type: 'error', text: `エージェント ${entry.task.agent} の設定（agents.profiles）がありません` });
+      if (!spec) {
+        entry.view.apply({ type: 'error', text: `エージェント ${entry.task.agent} の設定（agents.profiles）がありません` });
+        return false;
+      }
       const { skippedEnv } = await this.port.start(entry.task, spec);
       if (skippedEnv.length) console.warn(`キーチェーンの値は渡していません: ${skippedEnv.join(', ')}`);
       await this.port.send(session, text);
+      return true;
     } catch (e) {
       entry.view.apply({ type: 'error', text: e instanceof Error ? e.message : String(e) });
+      return false;
     }
   }
 

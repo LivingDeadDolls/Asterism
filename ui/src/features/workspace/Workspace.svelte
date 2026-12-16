@@ -4,7 +4,8 @@
   import { getAllContexts, onMount, untrack } from 'svelte';
   import { useApp } from '../../app/context';
   import type { PanelKind } from '../../domain/config/types.gen';
-  import { applyPreset, hasPanels, openAnotherPanel, retarget } from './layout-ops';
+  import { addExistingTerminal, applyPreset, hasPanels, openAnotherPanel, retarget } from './layout-ops';
+  import { LAUNCHED_PANEL_PREFIX } from '../../domain/terminal-saved';
   import type { PanelParams } from '../../domain/panel';
   import { inBulk, isBulk } from './bulk';
   import { registerLauncherCommands } from './launcher-commands';
@@ -120,6 +121,21 @@
     const defs = JSON.parse(launchersKey);
     const dock = api;
     if (dock) return untrack(() => registerLauncherCommands(app, dock, defs));
+  });
+
+  // CLI から起動したエージェント（agent.launch）のターミナルを、そのタスクを開いているときにタブにする（開いていなければ次に開いたとき）
+  $effect(() => {
+    const id = tasks.activeId;
+    void ui.launchedPanels;
+    const dock = api;
+    if (!id || !dock) return;
+    let stale = false;
+    void ports.core.run('terminal.list', {}).then((list) => {
+      if (stale || tasks.activeId !== id) return;
+      for (const t of list as { task: string; panel: string; exited: boolean; foreground: string | null }[])
+        if (t.task === id && t.panel.startsWith(LAUNCHED_PANEL_PREFIX) && !t.exited) addExistingTerminal(dock, t.panel, id, t.foreground ?? 'agent');
+    });
+    return () => (stale = true);
   });
 
   // 設定の読み直しでは配置を作り直さない（ターミナルが消えるため）。タスクが変わったときだけ

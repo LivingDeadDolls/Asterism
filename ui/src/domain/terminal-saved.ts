@@ -15,6 +15,18 @@ export interface SavedTerminal {
   hibernated: boolean;
 }
 
+/** CLI の agent.launch が画面に頼む起動（src-tauri の agent_launch）。panel は core が決めた、画面が作らない ID */
+export interface LaunchRequest {
+  task: string;
+  panel: string;
+  /** agents.profiles のキー */
+  agent: string;
+  prompt: string;
+}
+
+/** CLI から起動したエージェントのタブ（panel の ID の頭） */
+export const LAUNCHED_PANEL_PREFIX = 'agent-';
+
 /** 「再開」を出すもの（asterism-terminal の `Resumable`）: 新しく起動したターミナルに、前に動いていたエージェント */
 export interface Resumable {
   agent: AgentSession;

@@ -51,7 +51,10 @@ pub fn restored_prelude(text: &str) -> String {
     for seq in ["\x1b[?1049h", "\x1b[?1049l", "\x1b[?1047h", "\x1b[?1047l", "\x1b[?47h", "\x1b[?47l"] {
         out = out.replace(seq, "");
     }
-    out + "\x1b[0m\x1b[?25h\r\n\x1b[2m──── 前回の出力（ここまで）────\x1b[0m\r\n"
+    // TUI が入れたままのもの（マウスの報告・フォーカスの報告・カーソルキーのアプリモード）も切る。切らないと、
+    // 新しいシェルでマウスを動かしただけで報告の文字がプロンプトに打たれる
+    out + "\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?1004l\x1b[?1l\x1b>"
+        + "\x1b[0m\x1b[?25h\r\n\x1b[2m──── 前回の出力（ここまで）────\x1b[0m\r\n"
 }
 
 #[cfg(test)]
@@ -61,7 +64,8 @@ mod tests {
     #[test]
     fn prelude_drops_alternate_screen_and_adds_a_divider() {
         let p = restored_prelude("a\x1b[?1049hTUI\x1b[2J\x1b[?1049lb");
-        assert!(p.starts_with("aTUI\x1b[2Jb\x1b[0m"));
+        assert!(p.starts_with("aTUI\x1b[2Jb"));
+        assert!(p.contains("\x1b[?1003l"), "マウスの報告を切る");
         assert!(p.ends_with("前回の出力（ここまで）────\x1b[0m\r\n"));
     }
 }

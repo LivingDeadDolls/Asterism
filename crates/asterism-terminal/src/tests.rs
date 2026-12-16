@@ -354,3 +354,59 @@ fn only_idle_agents_with_a_known_session_in_the_foreground_are_hibernated() {
     assert!(t.saved("web/a", "p").unwrap().hibernated);
     assert_eq!(*pty.hung.lock().unwrap(), [101]);
 }
+
+#[test]
+fn wait_output_sees_only_new_output_and_returns_on_pattern_idle_or_timeout() {
+    let pty = Arc::new(FakePty::default());
+    let t = Arc::new(Terminals::new(pty.clone()));
+    let (id, _) = t.open("web/a", "p", &spec(), None).unwrap();
+    let out = pty.outputs.lock().unwrap()[0].0.clone();
+    out(b"DONE before\r\n");
+    let ms = std::time::Duration::from_millis;
+    let waited = t.wait_output(&id, Some("DONE"), None, ms(200)).unwrap();
+    assert_eq!(waited.reason, crate::terminals::WaitReason::Timeout, "呼ぶ前の出力では返らない");
+    let (t2, id2) = (t.clone(), id.clone());
+    let h = std::thread::spawn(move || t2.wait_output(&id2, Some("DONE"), None, ms(3000)).unwrap());
+    std::thread::sleep(ms(150));
+    out(b"step 1\r\nDONE\r\n");
+    let w = h.join().unwrap();
+    assert_eq!(w.reason, crate::terminals::WaitReason::Pattern);
+    assert!(w.output.contains("step 1") && !w.output.contains("before"));
+    assert_eq!(t.wait_output(&id, None, Some(ms(150)), ms(3000)).unwrap().reason, crate::terminals::WaitReason::Idle);
+}
+
+#[test]
+fn agent_wait_counts_turns_so_a_send_does_not_look_done_and_reports_waiting_and_end() {
+    let pty = Arc::new(FakePty::default());
+    let t = Arc::new(Terminals::new(pty.clone()));
+    let (id, _) = t.open("web/a", "p", &spec(), None).unwrap();
+    let ms = std::time::Duration::from_millis;
+    use crate::{agent::Report, terminals::AgentOutcome};
+    assert_eq!(
+        t.wait_agent(&id, 0, ms(200)).unwrap().outcome,
+        AgentOutcome::Timeout,
+        "起動した直後の空の状態は終わりではない"
+    );
+    t.report(&id, &Report::Prompt, None).unwrap();
+    t.report(&id, &Report::Stop, None).unwrap();
+    let sent = commands::run(&t, "agent.prompt", json!({ "terminal": id, "text": "next" })).unwrap();
+    assert_eq!(sent["turn"], 1);
+    assert!(pty.written.lock().unwrap().iter().any(|w| w.contains("\u{1b}[200~next\u{1b}[201~")));
+    assert_eq!(
+        t.wait_agent(&id, 1, ms(200)).unwrap().outcome,
+        AgentOutcome::Timeout,
+        "送った直後の入力待ちは前のターン"
+    );
+    t.report(&id, &Report::Prompt, None).unwrap();
+    t.report(&id, &Report::Permission, Some("Bash: ls".into())).unwrap();
+    assert_eq!(
+        t.wait_agent(&id, 1, ms(200)).unwrap().outcome,
+        AgentOutcome::Waiting { message: Some("Bash: ls".into()) }
+    );
+    t.report(&id, &Report::Prompt, None).unwrap();
+    t.report(&id, &Report::Stop, None).unwrap();
+    let w = commands::run(&t, "agent.wait", json!({ "terminal": id, "afterTurn": 1, "timeoutMs": 200 })).unwrap();
+    assert_eq!((w["outcome"].as_str(), w["turn"].as_u64()), (Some("done"), Some(2)));
+    t.report(&id, &Report::End, None).unwrap();
+    assert_eq!(t.wait_agent(&id, 2, ms(200)).unwrap().outcome, AgentOutcome::Ended);
+}

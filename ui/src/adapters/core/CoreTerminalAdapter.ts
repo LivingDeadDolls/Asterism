@@ -1,5 +1,5 @@
 import { configContextOf, type Task } from '../../domain/task.ts';
-import type { Resumable, SavedTerminal } from '../../domain/terminal-saved';
+import type { LaunchRequest, Resumable, SavedTerminal } from '../../domain/terminal-saved';
 import type { TerminalAgent, TerminalAgentState } from '../../domain/terminal-agent';
 import type { AttachTerminal } from '../../domain/terminal';
 import type { CorePort } from '../../ports/CorePort';
@@ -17,17 +17,24 @@ export class CoreTerminalAdapter implements TerminalPort {
   private readonly worktrees: CoreWorktreeAdapter;
   private readonly attach: AttachTerminal;
   private readonly listenAgents: (on: (a: TerminalAgent) => void) => () => void;
+  private readonly listenLaunch: (on: (r: LaunchRequest) => void) => () => void;
 
   constructor(
     core: CorePort,
     worktrees: CoreWorktreeAdapter,
     attach: AttachTerminal,
     listenAgents: (on: (a: TerminalAgent) => void) => () => void = () => () => {},
+    listenLaunch: (on: (r: LaunchRequest) => void) => () => void = () => () => {},
   ) {
     this.core = core;
     this.worktrees = worktrees;
     this.attach = attach;
     this.listenAgents = listenAgents;
+    this.listenLaunch = listenLaunch;
+  }
+
+  onLaunchRequest(on: (r: LaunchRequest) => void): () => void {
+    return this.listenLaunch(on);
   }
 
   async agents(): Promise<TerminalAgent[]> {

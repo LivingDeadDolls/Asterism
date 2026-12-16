@@ -1,0 +1,27 @@
+import { agentCommandLine } from '../domain/agent-command-line';
+import { configContextOf, type TaskLaunch } from '../domain/task';
+import type { LaunchRequest } from '../domain/terminal-saved';
+import type { AppContext } from './context';
+
+/**
+ * CLI の agent.launch の頼み（エージェントがほかのエージェントに仕事を割り振る）を受けて、そのタスクのターミナルで起動する。
+ * コマンド行はタスク作成と同じ（フック・そのタスクの承認モード・最初の指示）。タブは無くても動く（core がターミナルを持つ）。
+ * そのタスクを開いていればタブを足し、開いていなければ、次に開いたときに足す（Workspace）。
+ */
+export async function launchAgent(app: Pick<AppContext, 'ports' | 'tasks' | 'ui'>, r: LaunchRequest): Promise<void> {
+  const task = app.tasks.byId(r.task);
+  if (!task) return;
+  const cfg = (await app.ports.config.snapshot(configContextOf(task))).config;
+  const profile = cfg.agents.profiles[r.agent];
+  const launch: TaskLaunch = { branch: '', worktreeName: '', location: '', model: null, effort: null, permission: 'normal', prompt: r.prompt, issue: null, mode: 'terminal' };
+  const line = agentCommandLine(profile?.terminal_command || r.agent, launch, cfg.approval.mode ?? 'supervised');
+  const shell = cfg.terminal.profiles[cfg.terminal.default_profile];
+  const sink = { data: () => {}, status: () => {}, exit: () => {} };
+  const s = await app.ports.terminal.open(
+    task,
+    { panel: r.panel, profile: cfg.terminal.default_profile, program: shell?.command ?? '/bin/zsh', args: shell?.args ?? ['-l'], run: line, cols: 120, rows: 36 },
+    sink,
+  );
+  s.detach();
+  app.ui.launchedPanels++;
+}

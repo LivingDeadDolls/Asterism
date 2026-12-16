@@ -56,11 +56,17 @@ fn updated(path: &Path) -> u64 {
 }
 
 fn lines(path: &Path) -> impl Iterator<Item = Value> {
-    File::open(path)
-        .ok()
-        .into_iter()
-        .flat_map(|f| BufReader::new(f).lines().map_while(Result::ok))
-        .filter_map(|l| serde_json::from_str(&l).ok())
+    raw_lines(path).filter_map(|l| serde_json::from_str(&l).ok())
+}
+
+fn raw_lines(path: &Path) -> impl Iterator<Item = String> {
+    File::open(path).ok().into_iter().flat_map(|f| BufReader::new(f).lines().map_while(Result::ok))
+}
+
+/// Claude Code の行のうち、読む要るもの（発言と名前）。ファイルは大きくなる（道具の出力・送った中身の記録）ので、
+/// JSON として読む前に文字で絞る
+fn claude_wanted(raw: &str) -> bool {
+    [r#""type":"user""#, r#""type":"assistant""#, r#""custom-title""#].iter().any(|k| raw.contains(k))
 }
 
 /// 人が書いた発言か（`<command-name>` などの道具の出力や、前置きの指示は除く）
@@ -135,7 +141,9 @@ fn claude_sessions(dir: &Path) -> Vec<Session> {
         .filter_map(|path| {
             let id = path.file_stem()?.to_string_lossy().into_owned();
             let mut c = Collect::new();
-            for line in lines(&path) {
+            for line in
+                raw_lines(&path).filter(|l| claude_wanted(l)).filter_map(|l| serde_json::from_str::<Value>(&l).ok())
+            {
                 match line["type"].as_str() {
                     Some("custom-title") => c.title = line["customTitle"].as_str().map(str::to_string),
                     Some(kind @ ("user" | "assistant")) if line["isMeta"] != true && line["isSidechain"] != true => {

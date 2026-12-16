@@ -54,6 +54,32 @@
     "hidden": true
   },
   {
+    "id": "agent.prompt",
+    "title": "ターミナルで動いているエージェントの TUI に指示を送る（返す turn を agent.wait に渡す。チャットの会話は agent.send）",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "terminal": {
+          "type": "string",
+          "description": "エージェントが動いているターミナルの ID"
+        },
+        "text": {
+          "type": "string",
+          "description": "送る文（複数行でも 1 つの発言になる）"
+        }
+      },
+      "required": [
+        "terminal",
+        "text"
+      ],
+      "description": "`agent.prompt` の引数。",
+      "title": "SendArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
     "id": "agent.send",
     "title": "エージェントに発言を送る（ターンの終わりは待たない）",
     "args": {
@@ -190,6 +216,43 @@
         "session"
       ],
       "title": "SessionArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
+    "id": "agent.wait",
+    "title": "エージェントを待つ（ターンが終わる・承認待ちになる・終わる・timeoutMs を過ぎる）",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "terminal": {
+          "type": "string"
+        },
+        "afterTurn": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0,
+          "description": "このターンより後のターンが終わるまで待つ（agent.launch・agent.send が返した turn。省略すると今のターン）",
+          "default": null
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "description": "待つ時間の上限（ミリ秒。1 時間まで）"
+        }
+      },
+      "required": [
+        "terminal",
+        "timeoutMs"
+      ],
+      "description": "`agent.wait` の引数。",
+      "title": "AgentWaitArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
     "hidden": true
@@ -1365,6 +1428,51 @@
       ],
       "description": "`terminal.saved` の引数。",
       "title": "SavedArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
+    "id": "terminal.wait",
+    "title": "ターミナルの出力を待つ（呼んだ後の出力に pattern が出る・idleMs 出力が止まる・終わる・timeoutMs を過ぎる）",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "pattern": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "この文字が（呼んだ後の出力に）出たら返る",
+          "default": null
+        },
+        "idleMs": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0,
+          "description": "この時間（ミリ秒）出力が止まったら返る",
+          "default": null
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "description": "待つ時間の上限（ミリ秒。1 時間まで）"
+        }
+      },
+      "required": [
+        "id",
+        "timeoutMs"
+      ],
+      "description": "`terminal.wait` の引数。",
+      "title": "WaitArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
     "hidden": true

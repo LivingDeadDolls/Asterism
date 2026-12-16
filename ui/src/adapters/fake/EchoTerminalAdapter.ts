@@ -9,6 +9,10 @@ export class EchoTerminalAdapter implements TerminalPort {
   private readonly started = new Set<string>();
 
   // 偽のシェルではエージェントは動かない
+  onLaunchRequest() {
+    return () => {};
+  }
+
   async saved() {
     return null;
   }

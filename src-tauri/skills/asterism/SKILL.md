@@ -1,6 +1,6 @@
 ---
 name: asterism
-description: Asterism（エージェントの開発環境のアプリ）のタスク・プロジェクト・ターミナルを、同梱の CLI で操作する。「Asterism のタスクに追加して」「Asterism のタスクを一覧して」「このタスクを対応済みにして」「Asterism のタスクを消して」と言われたとき、または環境変数 ASTERISM=1 のターミナル（Asterism の中）で、今のタスクやプロジェクトを調べたり変えたりするときに使う。
+description: Asterism（エージェントの開発環境のアプリ）のタスク・プロジェクト・ターミナルを、同梱の CLI で操作する。「Asterism のタスクに追加して」「Asterism のタスクを一覧して」「このタスクを対応済みにして」「Asterism のタスクを消して」と言われたとき、ほかのエージェント（Claude Code・Codex）に仕事を割り振って結果を待つとき、ターミナルの出力が止まるまで・特定の文字が出るまで待つとき、または環境変数 ASTERISM=1 のターミナル（Asterism の中）で、今のタスクやプロジェクトを調べたり変えたりするときに使う。
 ---
 <!-- asterism-skill: Asterism が起動時に書き直すファイル。この行を消すと、以後は書き直さない -->
 
@@ -73,6 +73,44 @@ asterism run task.markDone task="$ASTERISM_TASK" cleanup=worktreeAndBranch
 # タスクを消す
 asterism run task.remove task=web-app/faster-csv
 ```
+
+## ほかのエージェントに仕事を割り振る
+
+同じタスクのワークツリーで、別のエージェントの TUI を新しいタブで起動し、指示を送り、ターンが終わるのを待って、出力を読む。権限のモードはそのタスクの設定（承認モード）で決まる（呼ぶ側からは変えられない）。
+
+```sh
+# 起動（最初の指示つき）。返す terminal と turn を待つときに使う
+asterism run agent.launch task="$ASTERISM_TASK" agent=codex prompt="tests/ の落ちているテストを直して"
+# => {"terminal":"t12","panel":"agent-...","turn":0}
+
+# ターンが終わるまで待つ（timeoutMs は必須、1 時間まで）
+asterism run agent.wait terminal=t12 afterTurn=0 timeoutMs=1800000
+# => {"outcome":"done","turn":1}
+#    outcome: done（ターンが終わって入力待ち）/ waiting（承認待ち。message に中身）/ ended（終わった）/ timeout
+
+# 出力の末尾を読む
+asterism run terminal.read id=t12 maxBytes=20000
+
+# 続けて指示を送り、また待つ（返った turn を afterTurn に渡す）
+asterism run agent.prompt terminal=t12 text="修正の要点を 3 行でまとめて"
+# => {"turn":1}
+asterism run agent.wait terminal=t12 afterTurn=1 timeoutMs=600000
+```
+
+- `waiting` が返ったら、人の承認を待っている。勝手に答えず、利用者に知らせる。
+- チャット（ACP）の会話に送るのは `agent.send`（`session`・`text`）で、ターミナルの TUI とは別。
+
+## ターミナルの出力を待つ
+
+```sh
+# 呼んだ後の出力に「Compiled」が出るまで（最大 2 分）
+asterism run terminal.wait id=t3 pattern=Compiled timeoutMs=120000
+# 出力が 3 秒止まるまで
+asterism run terminal.wait id=t3 idleMs=3000 timeoutMs=60000
+# => {"reason":"pattern"|"idle"|"exited"|"timeout","output":"<待ち始めた後の出力>"}
+```
+
+ターミナルの ID は `asterism run terminal.list`（自分のは環境変数 `ASTERISM_TERMINAL`）。
 
 ## 注意
 

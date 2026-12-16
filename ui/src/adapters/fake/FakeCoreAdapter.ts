@@ -292,6 +292,18 @@ export class FakeCoreAdapter implements CorePort {
         return [];
       case 'terminal.saved':
         return null;
+      // 偽の core は出力もエージェントも動かないので、待つものはすぐ時間切れとして返す
+      case 'terminal.wait':
+        this.terminal(a.id);
+        if (typeof a.timeoutMs !== 'number') throw new Error('timeoutMs が要る');
+        return { reason: 'timeout', output: '' };
+      case 'agent.prompt':
+        this.terminal(a.terminal);
+        return { turn: 0 };
+      case 'agent.wait':
+        this.terminal(a.terminal);
+        if (typeof a.timeoutMs !== 'number') throw new Error('timeoutMs が要る');
+        return { outcome: 'timeout', turn: 0 };
       case 'terminal.clearResumable':
         this.terminal(a.id);
         return null;

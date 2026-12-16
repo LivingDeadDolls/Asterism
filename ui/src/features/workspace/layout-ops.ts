@@ -25,6 +25,12 @@ export interface AnotherPanelOptions {
   beforeAdd?: (id: string) => void;
 }
 
+/** core にあるターミナル（CLI から起動したエージェントなど）を、その ID のままタブにする。すでにあれば何もしない */
+export function addExistingTerminal(api: DockviewApi, panelId: string, taskId: string, title: string) {
+  if (api.getPanel(panelId)) return;
+  api.addPanel({ id: panelId, component: 'terminal', title, params: { kind: 'terminal', taskId } satisfies PanelParams });
+}
+
 /** 同じ種類でも、もう 1 つタブを足す（Terminal を複数開くときなど）。足したパネルの ID を返す。 */
 export function openAnotherPanel(api: DockviewApi, kind: PanelKind, taskId: string, opts: AnotherPanelOptions = {}): string {
   let n = 1;

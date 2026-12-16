@@ -19,6 +19,49 @@ use crate::{
 };
 use std::time::{Duration, Instant};
 
+/// 待つ口が様子を見る間隔。
+const WAIT_POLL: Duration = Duration::from_millis(100);
+
+/// 出力を待った結果。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Waited {
+    pub reason: WaitReason,
+    /// 待ち始めた後の出力（末尾の上限まで）
+    pub output: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum WaitReason {
+    Pattern,
+    Idle,
+    Exited,
+    Timeout,
+}
+
+/// エージェントを待った結果。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct AgentWaited {
+    #[serde(flatten)]
+    pub outcome: AgentOutcome,
+    /// 今のターンの数（続けて送って待つときに渡す）
+    pub turn: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "outcome", rename_all = "camelCase")]
+pub enum AgentOutcome {
+    /// ターンが終わって入力待ち
+    Done,
+    /// 承認待ち（中身があれば message）
+    Waiting {
+        message: Option<String>,
+    },
+    /// エージェントが終わった・ターミナルが閉じた
+    Ended,
+    Timeout,
+}
+
 /// 付け直したときに渡す出力の末尾の上限（バイト）。
 // shortcut: これより前の出力は付け直すと見えない。スクロールを遡って読むようにするときに、保存か上限の設定を足す
 pub const TAIL_BYTES: usize = 256 * 1024;
@@ -84,6 +127,14 @@ struct Shared {
     idle_since: Mutex<Option<Instant>>,
     /// 前に動いていたエージェント（新しく起動したときに残した出力から）。画面が「再開」を出す
     resumable: Mutex<Option<Resumable>>,
+    /// 今までに出力したバイト数（待つ口が、待ち始めた後の出力だけを見るため）
+    written: AtomicU64,
+    /// 最後に出力した時刻（出力が止まるまで待つため。無ければまだ何も出していない）
+    last_output: Mutex<Option<Instant>>,
+    /// エージェントが入力待ち（Idle）になった回数（ターンの数。送った直後の Idle を「終わった」と取り違えないため）
+    turns: AtomicU64,
+    /// エージェントがいて、終わった（次にエージェントが現れるまで）
+    agent_ended: AtomicBool,
     context: Mutex<serde_json::Value>,
     observers: Observers,
 }
@@ -98,6 +149,8 @@ impl Shared {
             let over = tail.len().saturating_sub(TAIL_BYTES);
             tail.drain(..over);
         }
+        self.written.fetch_add(data.len() as u64, Ordering::SeqCst);
+        *self.last_output.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
         listeners.retain(|(_, l)| l(&Output::Data(data)));
         drop(listeners);
         let signals = self.signals.lock().unwrap_or_else(|e| e.into_inner()).feed(data);
@@ -123,6 +176,10 @@ impl Shared {
         }
         *self.idle_since.lock().unwrap_or_else(|e| e.into_inner()) =
             (state == Some(AgentState::Idle)).then(Instant::now);
+        if state == Some(AgentState::Idle) {
+            self.turns.fetch_add(1, Ordering::SeqCst);
+        }
+        self.agent_ended.store(state.is_none() && before.is_some(), Ordering::SeqCst);
         if state.is_none() {
             *self.agent_session.lock().unwrap_or_else(|e| e.into_inner()) = None;
         }
@@ -309,7 +366,8 @@ impl Terminals {
         // 受け口の一覧のロックを持ったまま、末尾をこの受け口に最初に渡してから登録する（新しい出力が末尾より先に届かないように）
         let mut listeners = shared.listeners.lock().unwrap_or_else(|e| e.into_inner());
         let tail: Vec<u8> = shared.tail.lock().unwrap_or_else(|e| e.into_inner()).iter().copied().collect();
-        if !tail.is_empty() && !listener(&Output::Data(&tail)) {
+        // 空でも渡す（画面は最初に届いたものを「今までの出力」として扱うので、空のときに次の新しい出力と取り違えないように）
+        if !listener(&Output::Data(&tail)) {
             return Some(Attached { listener: 0, tail, foreground });
         }
         let n = self.next.fetch_add(1, Ordering::SeqCst);
@@ -321,6 +379,81 @@ impl Terminals {
     pub fn detach(&self, id: &str, listener: u64) {
         if let Some(s) = self.sessions().get(id) {
             s.shared.listeners.lock().unwrap_or_else(|e| e.into_inner()).retain(|(n, _)| *n != listener);
+        }
+    }
+
+    fn shared(&self, id: &str) -> Result<Arc<Shared>, String> {
+        Ok(self.sessions().get(id).ok_or_else(|| unknown(id))?.shared.clone())
+    }
+
+    /// エージェントのターンの数（入力待ちになった回数）。送る前に読み、待つときに渡す
+    pub fn turns(&self, id: &str) -> Result<u64, String> {
+        Ok(self.shared(id)?.turns.load(Ordering::SeqCst))
+    }
+
+    /// 出力を待つ（呼んだ後の出力だけを見る。一覧のロックは持たずに待つ）。
+    /// `pattern` が出た・`idle` の間なにも出なくなった・シェルが終わった・`timeout` を過ぎた、のどれか早いもので返る
+    pub fn wait_output(
+        &self,
+        id: &str,
+        pattern: Option<&str>,
+        idle: Option<Duration>,
+        timeout: Duration,
+    ) -> Result<Waited, String> {
+        let shared = self.shared(id)?;
+        let (start, began) = (shared.written.load(Ordering::SeqCst), Instant::now());
+        loop {
+            let since = shared.written.load(Ordering::SeqCst) - start;
+            let output = || {
+                let tail = shared.tail.lock().unwrap_or_else(|e| e.into_inner());
+                let bytes: Vec<u8> = tail.iter().skip(tail.len().saturating_sub(since as usize)).copied().collect();
+                decode_tail(&bytes)
+            };
+            if let Some(p) = pattern.filter(|p| !p.is_empty()) {
+                let text = output();
+                if text.contains(p) {
+                    return Ok(Waited { reason: WaitReason::Pattern, output: text });
+                }
+            }
+            if shared.exited.load(Ordering::SeqCst) {
+                return Ok(Waited { reason: WaitReason::Exited, output: output() });
+            }
+            if let Some(idle) = idle {
+                let last = shared.last_output.lock().unwrap_or_else(|e| e.into_inner()).unwrap_or(began).max(began);
+                if last.elapsed() >= idle {
+                    return Ok(Waited { reason: WaitReason::Idle, output: output() });
+                }
+            }
+            if began.elapsed() >= timeout {
+                return Ok(Waited { reason: WaitReason::Timeout, output: output() });
+            }
+            std::thread::sleep(WAIT_POLL);
+        }
+    }
+
+    /// エージェントを待つ: `after_turn` より後のターンが終わった（入力待ち）・承認待ちになった・終わった・`timeout` を過ぎた。
+    /// 起動した直後は状態がまだ無いので、一度エージェントの状態を見るまでは「終わった」としない
+    pub fn wait_agent(&self, id: &str, after_turn: u64, timeout: Duration) -> Result<AgentWaited, String> {
+        let shared = self.shared(id)?;
+        let began = Instant::now();
+        let mut seen = shared.agent().is_some();
+        loop {
+            let turn = shared.turns.load(Ordering::SeqCst);
+            let state = shared.agent();
+            let outcome = match &state {
+                Some(AgentState::Waiting { message }) => Some(AgentOutcome::Waiting { message: message.clone() }),
+                Some(AgentState::Idle) if turn > after_turn => Some(AgentOutcome::Done),
+                None if seen || shared.exited.load(Ordering::SeqCst) || shared.agent_ended.load(Ordering::SeqCst) => {
+                    Some(AgentOutcome::Ended)
+                }
+                _ if began.elapsed() >= timeout => Some(AgentOutcome::Timeout),
+                _ => None,
+            };
+            seen |= state.is_some();
+            if let Some(outcome) = outcome {
+                return Ok(AgentWaited { outcome, turn });
+            }
+            std::thread::sleep(WAIT_POLL);
         }
     }
 

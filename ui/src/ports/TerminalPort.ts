@@ -1,6 +1,6 @@
 import type { Task } from '../domain/task';
 import type { TerminalAgent } from '../domain/terminal-agent';
-import type { Resumable, SavedTerminal } from '../domain/terminal-saved';
+import type { LaunchRequest, Resumable, SavedTerminal } from '../domain/terminal-saved';
 
 /** ターミナルから画面に届くもの。 */
 export interface TerminalSink {
@@ -54,6 +54,8 @@ export interface TerminalPort {
   saved(task: Task, panel: string): Promise<SavedTerminal | null>;
   /** ターミナルで動いているエージェントの TUI の今の状態（いるものだけ） */
   agents(): Promise<TerminalAgent[]>;
+  /** CLI の agent.launch が起動を頼んできたら呼ぶ（メインのウィンドウが受ける）。戻り値で外す */
+  onLaunchRequest(on: (r: LaunchRequest) => void): () => void;
   /** エージェントの TUI の状態が変わったら呼ぶ。戻り値で外す */
   watchAgents(on: (a: TerminalAgent) => void): () => void;
 }

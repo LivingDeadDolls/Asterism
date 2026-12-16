@@ -21,7 +21,9 @@
         const ctx = configContextOf(t);
         const snap = await ports.config.snapshot(ctx);
         const own = snap.rules.filter((r) => r.layer === 'task').map((r) => r.rule);
-        if (!own.some(isReadOnlyRule)) await ports.config.set('task', ctx, ['approval', 'rules'], [...READ_ONLY_RULES, ...own], snap.versions?.task);
+        // 種類（編集・削除・移動）ごとに確かめ、足りないものだけを先頭に足す
+        const missing = READ_ONLY_RULES.filter((ro) => !own.some((r) => isReadOnlyRule(r) && r.kind === ro.kind));
+        if (missing.length) await ports.config.set('task', ctx, ['approval', 'rules'], [...missing, ...own], snap.versions?.task);
       }
       await tasks.setLaunch(taskId, ready);
     } catch (e) {

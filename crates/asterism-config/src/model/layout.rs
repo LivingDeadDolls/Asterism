@@ -93,7 +93,8 @@ impl Default for RightPanel {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Layout {
-    /// 新しいタスクの初期レイアウト
+    /// タスクを初めて開いたときに開くタブ（起動時に開くタブ）。既定は何も開かない（タブ列の「+」「⌄」から開く）。
+    /// 例: `main = ["chat"]`、`side = ["diff", "terminal"]`
     pub default: LayoutPreset,
     /// 名前付きのレイアウト。コマンド `layout.apply`（引数 `{ name = "<名前>" }`）で適用する
     pub presets: BTreeMap<String, LayoutPreset>,
@@ -114,7 +115,7 @@ impl Default for Layout {
             side_ratio: 0.4,
         };
         Self {
-            default: LayoutPreset::default(),
+            default: LayoutPreset { main: vec![], side: vec![], ..LayoutPreset::default() },
             presets: BTreeMap::from([("focus".into(), focus), ("terminal".into(), terminal)]),
             remember_per_task: true,
             sidebar: Sidebar::default(),

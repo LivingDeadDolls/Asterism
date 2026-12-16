@@ -322,7 +322,8 @@ export interface Layout {
   sidebar?: Sidebar;
 }
 /**
- * 新しいタスクの初期レイアウト
+ * タスクを初めて開いたときに開くタブ（起動時に開くタブ）。既定は何も開かない（タブ列の「+」「⌄」から開く）。
+ * 例: `main = ["chat"]`、`side = ["diff", "terminal"]`
  */
 export interface LayoutPreset {
   /**

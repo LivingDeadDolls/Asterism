@@ -217,13 +217,8 @@
   "layout": {
     "default": {
       "direction": "right",
-      "main": [
-        "chat"
-      ],
-      "side": [
-        "diff",
-        "terminal"
-      ],
+      "main": [],
+      "side": [],
       "side_ratio": 0.4
     },
     "menus": {

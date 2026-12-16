@@ -4,6 +4,10 @@ import type { Task, TaskLaunch } from '../../domain/task.ts';
 import { baseOf } from '../../domain/worktree-status.ts';
 import { FakeCoreAdapter } from '../fake/FakeCoreAdapter.ts';
 import { CoreTaskInfoAdapter } from './CoreTaskInfoAdapter.ts';
+import type { RepoGitPort } from '../../ports/RepoGitPort.ts';
+
+// 今のブランチを聞かれたら develop と答える git（起動した直後でプロジェクトのブランチをまだ読んでいないとき用）
+const git: RepoGitPort = { isGit: async () => true, branch: async () => 'develop', available: async () => true, init: async () => {} };
 import { CoreWorktreeAdapter, NO_WORKTREE } from './CoreWorktreeAdapter.ts';
 
 // ~/.asterism を ASTERISM_HOME（ここでは /ah）に読み替える、src-tauri の path_resolve の代わり。相対パスは断る
@@ -19,7 +23,7 @@ const task = (over: Partial<Task> = {}): Task => ({ id: 'web/fix', repo, slug: '
 test('作る → 結び付ける → 状態 → ワークツリーを消す → ブランチを消す、が core のコマンドに正しい引数で届く', async () => {
   const core = new FakeCoreAdapter();
   const w = new CoreWorktreeAdapter(core, resolve);
-  const info = new CoreTaskInfoAdapter(w);
+  const info = new CoreTaskInfoAdapter(w, git);
 
   const made = await w.create(repo, launch, { base: 'origin/HEAD', setup: {} });
   assert.equal(made.path, '/ah/worktrees/web/fix', '~/.asterism を読み替えた絶対パス');
@@ -49,8 +53,10 @@ test('状態を読めないときと、ワークツリーを持たないタス�
   }
   assert.deepEqual(await w.status(task({ launch: undefined })), NO_WORKTREE, 'デモの固定データ');
   await w.removeWorktree(task({ launch: undefined }), true); // 何もしない
-  const info = await new CoreTaskInfoAdapter(w).info(task({ launch: undefined, repo: { ...repo, branch: 'main' } }));
-  assert.deepEqual([info.branch, info.worktree, info.location], ['main', 'なし（リポジトリ本体で動く）', '/repos/web'], 'git のプロジェクトに「git なし」と出さない');
+  const info = await new CoreTaskInfoAdapter(w, git).info(task({ launch: undefined, repo: { ...repo, branch: 'main' } }));
+  assert.deepEqual([info.branch, info.worktree, info.location], ['main', 'main', '/repos/web'], 'git のプロジェクトに「git なし」と出さない。本体（main のワークツリー）で動く');
+  const fresh = await new CoreTaskInfoAdapter(w, git).info(task({ launch: undefined }));
+  assert.equal(fresh.branch, 'develop', 'プロジェクトのブランチをまだ読んでいなければ、その場で git に聞く');
 });
 
 test('tree: ワークツリーのタスクはワークツリー、プロジェクトそのものはリポジトリ本体（HEAD と比べる）、見本は null', async () => {

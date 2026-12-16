@@ -716,16 +716,11 @@
           "$ref": "#/$defs/LayoutPreset",
           "default": {
             "direction": "right",
-            "main": [
-              "chat"
-            ],
-            "side": [
-              "diff",
-              "terminal"
-            ],
+            "main": [],
+            "side": [],
             "side_ratio": 0.4
           },
-          "description": "新しいタスクの初期レイアウト"
+          "description": "タスクを初めて開いたときに開くタブ（起動時に開くタブ）。既定は何も開かない（タブ列の「+」「⌄」から開く）。\n例: `main = [\"chat\"]`、`side = [\"diff\", \"terminal\"]`"
         },
         "menus": {
           "$ref": "#/$defs/Menus",
@@ -1883,13 +1878,8 @@
       "default": {
         "default": {
           "direction": "right",
-          "main": [
-            "chat"
-          ],
-          "side": [
-            "diff",
-            "terminal"
-          ],
+          "main": [],
+          "side": [],
           "side_ratio": 0.4
         },
         "menus": {

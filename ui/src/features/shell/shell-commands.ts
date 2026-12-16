@@ -21,6 +21,8 @@ export function registerShellCommands(app: AppContext): () => void {
       run: () => (ui.leftOpen = !ui.leftOpen),
     }),
     commands.register({ id: 'rightPanel.toggle', title: '右パネルを開く・閉じる', run: () => (ui.rightOpen = !ui.rightOpen) }),
+    // 受信箱はサイドバーの上にあるので、閉じていたら開く
+    commands.register({ id: 'inbox.open', title: '受信箱を開く', when: '!taskWindow', run: () => ((ui.leftOpen = true), (ui.inboxOpen = true)) }),
     commands.register({
       id: 'rightPanel.show',
       title: '右パネルの表示を切り替える',

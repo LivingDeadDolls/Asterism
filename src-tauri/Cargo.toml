@@ -28,3 +28,6 @@ notify.workspace = true
 tauri = { version = "2.13", features = ["unstable"] }
 tauri-plugin-dialog = "2.9"
 tauri-plugin-notification = "2"
+
+[dev-dependencies]
+tempfile.workspace = true

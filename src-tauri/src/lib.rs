@@ -1,6 +1,7 @@
 //! 組み立て（composition root）。ロジックは crates/ 側に置く。
 
 mod agent_hook;
+mod agent_skill;
 mod approval_decider;
 mod claude_settings;
 mod commands;
@@ -50,6 +51,10 @@ pub fn run() {
             agent_hook::register(&state.core, paths.clone());
             if let Err(e) = claude_settings::write(&paths.home) {
                 eprintln!("asterism: Claude Code のフックの設定を書けません: {e}");
+            }
+            // エージェントが Asterism を操作するためのスキル（~/.claude/skills などに。確認用のホームでは書かない）
+            if let Some(home) = std::env::var_os("HOME") {
+                agent_skill::install(std::path::Path::new(&home), std::env::var_os("ASTERISM_HOME").is_some());
             }
             state.keep_socket(socket::start(&paths.home, state.core.clone()));
             let w = watcher::start(app.handle().clone(), &state)?;

@@ -42,8 +42,17 @@ impl Git for GitCli {
         let branch_exists = self.has_commit(&root, &head);
         // 同じ場所を別のタスクが使い直していたら（別のブランチに居る）、このタスクのワークツリーとはみなさない。
         // detached HEAD はどのブランチか分からないので、このタスクのものとみなす（消す前の検査は remove_worktree が別にする）
+        // 別のリポジトリが同じ場所・同じブランチ名で置いたものも、このタスクのものとはみなさない（共有の .git の実体で比べる）
+        let common = |dir: &Path| {
+            self.run(dir, &["rev-parse", "--path-format=absolute", "--git-common-dir"])
+                .ok()
+                .and_then(|d| Path::new(&d).canonicalize().ok())
+        };
+        let root_common = common(&root);
         let worktree = path.filter(|p| {
             self.check_top(p).is_ok()
+                && root_common.is_some()
+                && common(p) == root_common
                 && self.run(p, &["symbolic-ref", "-q", "--short", "HEAD"]).map_or(true, |b| b.is_empty() || b == branch)
         });
         let uncommitted = match worktree {

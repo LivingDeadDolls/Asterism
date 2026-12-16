@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { agentCommandLine, agentLaunchLine, forkCommand, resumeLine } from './agent-command-line.ts';
+import { agentCommandLine, agentLaunchLine, canStartReadOnly, forkCommand, resumeLine } from './agent-command-line.ts';
 import type { TaskLaunch } from './task.ts';
 
 const launch = (over: Partial<TaskLaunch> = {}): TaskLaunch => ({
@@ -67,4 +67,12 @@ test('セッションの続きから・分岐して起動する', () => {
   assert.match(resumeLine('codex', 'u-1', true, 'supervised')!, /^codex fork 'u-1' -c tui/);
   assert.match(resumeLine('codex', undefined, false, 'supervised')!, /^codex resume --last /);
   assert.equal(resumeLine('gemini', 'x', false, 'supervised'), null);
+});
+
+test('読み取りだけで起動できるのは claude・codex の 1 つのコマンドだけ（複合コマンドは断る）', () => {
+  assert.equal(canStartReadOnly('claude'), true);
+  assert.equal(canStartReadOnly('/usr/local/bin/codex --x'), true);
+  assert.equal(canStartReadOnly('claude && echo done'), false);
+  assert.equal(canStartReadOnly('claude; rm -rf x'), false);
+  assert.equal(canStartReadOnly('gemini'), false);
 });

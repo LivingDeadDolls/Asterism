@@ -230,7 +230,7 @@ export interface ApprovalRule {
    */
   locked?: boolean;
   /**
-   * 対象パスの glob。allow は全パスの一致、deny / ask は 1 つでも一致で成立
+   * 対象パスの glob。allow は全パスの一致、deny / ask は 1 つでも一致で成立。allow は省いても、作業フォルダの外のパス（`..` を含むものも）には一致しない
    */
   paths?: string[];
 }

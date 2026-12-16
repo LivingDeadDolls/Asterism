@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { useApp } from '../../app/context';
+  import type { ConfigSnapshot } from '../../domain/config/snapshot';
   import { createTask } from '../../app/create-task';
   import SegmentedControl from '../../components/SegmentedControl.svelte';
   import Icon from '../../components/icons/Icon.svelte';
@@ -61,8 +62,10 @@
   let worktreeName = $state('');
   let location = $state('');
 
-  const profiles = $derived(Object.entries(config.snapshot?.config.agents.profiles ?? {}).filter(([, p]) => p.enabled));
-  const profile = $derived(config.snapshot?.config.agents.profiles[agent]);
+  /** 作るプロジェクトの設定（開いているタスクが別のプロジェクトでも、そちらの設定を使わない）。読めるまでは作らせない */
+  let repoConfig = $state<ConfigSnapshot['config'] | null>(null);
+  const profiles = $derived(Object.entries(repoConfig?.agents.profiles ?? {}).filter(([, p]) => p.enabled));
+  const profile = $derived(repoConfig?.agents.profiles[agent]);
   const slug = $derived(issue ? issueSlug(issue) : slugify(title) || 'task');
   const vars = $derived({ repo: repo.name, slug, agent, date: dateStamp(), issue: issue ? String(issue.number) : '' });
   // git ではないプロジェクトでは、ブランチとワークツリーを作れない（空のまま作る）
@@ -70,7 +73,7 @@
   // ブランチ名とワークツリー名が両方空なら、ブランチとワークツリーは作らずに調査から始める（片方だけは作れない）
   const deferred = $derived(!noGit && !branch.trim() && !worktreeName.trim());
   const half = $derived(!noGit && !branch.trim() !== !worktreeName.trim());
-  const ready = $derived(!!title.trim() && !half && (noGit || deferred || !!location.trim()));
+  const ready = $derived(!!repoConfig && !!title.trim() && !half && (noGit || deferred || !!location.trim()));
   /** 調査から始めるのに、ターミナルでは読み取りだけを守れないエージェント（Claude Code・Codex 以外）。チャットなら承認ルールで編集を止められる */
   const terminalUnsafe = $derived(deferred && !canStartReadOnly(terminalCommandOf(profile, agent)));
   /** 取り込んだ Issue が、このプロジェクトの Issue のリポジトリのものでないか */
@@ -93,6 +96,11 @@
       (s) => {
         issueRepo = s.config.project.issue_repo ?? null;
         issueRepoError = null;
+        // 初期値も、このプロジェクトの設定から決め直す
+        agent = s.config.agents.default ?? agent;
+        effort = s.config.agents.default_effort ?? effort;
+        permission = s.config.approval.mode === 'full_access' ? 'full' : 'normal';
+        repoConfig = s.config;
       },
       (e) => (issueRepoError = `Issue のリポジトリの設定を読めません: ${e instanceof Error ? e.message : String(e)}`),
     );
@@ -262,7 +270,7 @@
       <p class="text-[11px] text-muted">このプロジェクトは git で管理されていないため、ブランチとワークツリーは使えません。{tasks.gitAvailable ? 'サイドバーのプロジェクトの ⋯ から git で管理を始められます。' : ''}</p>
     {:else}
       <!-- 空欄ならリポジトリ本体で調査から始め、あとでタスクの ⋯ か右パネルの「情報」から作る -->
-      <WorktreeFields {vars} optional bind:branch bind:worktreeName bind:location />
+      <WorktreeFields {vars} optional worktreeConfig={repoConfig?.worktree} bind:branch bind:worktreeName bind:location />
     {/if}
 
     <fieldset class="flex flex-col gap-1.5">

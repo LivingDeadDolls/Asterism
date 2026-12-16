@@ -196,7 +196,18 @@ fn absolute(s: &str) -> Result<PathBuf, CommandError> {
 
 /// ブランチ名の最低限の検査（`-` で始まると git のオプションになる）。細かい規則は git に任せる。
 fn branch(s: &str) -> Result<&str, CommandError> {
-    if s.is_empty() || s.starts_with('-') || s.chars().any(char::is_whitespace) {
+    // git の ref の名前の決まり（git check-ref-format）のうち、省略表記（`@{-1}`・`@`）と範囲の記法を断るのに要るもの
+    let bad = s.is_empty()
+        || s.starts_with('-')
+        || s == "@"
+        || s.contains("@{")
+        || s.contains("..")
+        || s.ends_with('.')
+        || s.ends_with('/')
+        || s.ends_with(".lock")
+        || s.split('/').any(|part| part.is_empty() || part.starts_with('.'))
+        || s.chars().any(|c| c.is_whitespace() || c.is_control() || "~^:?*[\\".contains(c));
+    if bad {
         Err(CommandError::new(ErrorCode::InvalidArgs, format!("ブランチ名にできません: {s:?}")))
     } else {
         Ok(s)
@@ -208,6 +219,18 @@ mod tests {
     use std::sync::Mutex;
 
     use super::*;
+
+    #[test]
+    fn branch_names_reject_git_shorthands() {
+        for bad in
+            ["@{-1}", "@", "main@{1}", "a..b", "-d", "x y", "a/", "a.lock", ".hidden", "a//b", "a~1", "a^", "a:b"]
+        {
+            assert!(branch(bad).is_err(), "{bad}");
+        }
+        for ok in ["asterism/fix-login", "feature/日本語", "v1.2"] {
+            assert!(branch(ok).is_ok(), "{ok}");
+        }
+    }
     use crate::git::{Base, SetupReport, WorktreeStatus};
 
     /// 呼ばれた操作を覚えるだけの git。

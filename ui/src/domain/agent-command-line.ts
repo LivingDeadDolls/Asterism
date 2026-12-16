@@ -28,8 +28,12 @@ export const terminalCommandOf = (profile: { terminal_command?: string | null } 
 /** コマンド行の先頭のコマンドの名前（`/usr/local/bin/claude --x` なら claude） */
 export const commandName = (command: string) => command.trim().split(/\s+/)[0]?.split('/').pop() ?? '';
 
-/** ターミナルで、読み取りだけ（調査）で起動できるエージェントか（Claude Code の plan、Codex の read-only） */
-export const canStartReadOnly = (command: string) => ['claude', 'codex'].includes(commandName(command));
+/**
+ * ターミナルで、読み取りだけ（調査）で起動できるエージェントか（Claude Code の plan、Codex の read-only）。
+ * 1 つのコマンドとして読めるものに限る（`claude && x` のような複合コマンドでは、読み取りの引数が後ろのコマンドに付いてしまう）
+ */
+export const canStartReadOnly = (command: string) =>
+  ['claude', 'codex'].includes(commandName(command)) && !/[;&|<>`$()\n]/.test(command);
 
 export function agentCommandLine(command: string, launch: TaskLaunch, mode: ApprovalModeName): string {
   const name = commandName(command);

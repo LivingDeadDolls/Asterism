@@ -129,6 +129,14 @@ mod tests {
                 Reason::Mode { mode: ApprovalMode::Supervised },
             ),
             (
+                "paths を省いた allow（種類ごと許可）も、作業フォルダの外のパスには一致しない",
+                vec![rule(Layer::Repo, 5, Allow, None, &[], false)],
+                ApprovalMode::Supervised,
+                edit(&["src/a.ts", "/etc/passwd"]),
+                Ask,
+                Reason::Mode { mode: ApprovalMode::Supervised },
+            ),
+            (
                 "allow の paths は .. で外に出るパスに一致しない",
                 vec![repo_allow_src.clone()],
                 ApprovalMode::Supervised,

@@ -1,6 +1,5 @@
 import type { ConfigContext } from './config/snapshot';
 import type { Issue } from './issue';
-import { shellQuote } from './shell-quote.ts';
 
 export interface RepoRef {
   name: string;
@@ -90,13 +89,3 @@ export function configContextOf(task: Task | undefined): ConfigContext {
   return { repoRoot: task.repo.root, repoName: task.repo.name, task: task.kind === 'repo' ? undefined : task.slug, agent: task.agent };
 }
 
-/** ターミナルで起動するときのコマンド行（例: `claude --model x`）。 */
-export function terminalCommandLine(command: string, launch: TaskLaunch): string {
-  const parts = [command];
-  if (launch.model) parts.push('--model', shellQuote(launch.model));
-  if (launch.effort) parts.push('--effort', shellQuote(launch.effort));
-  if (launch.permission === 'full') parts.push('--dangerously-skip-permissions');
-  // 最初の指示はシェルの 1 語として渡す（JSON の引用符では $( ) やバッククォートがシェルで動いてしまう）
-  if (launch.prompt.trim()) parts.push(shellQuote(launch.prompt.trim()));
-  return parts.join(' ');
-}

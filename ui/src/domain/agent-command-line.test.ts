@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { agentCommandLine } from './agent-command-line.ts';
+import type { TaskLaunch } from './task.ts';
+
+const launch = (over: Partial<TaskLaunch> = {}): TaskLaunch => ({
+  branch: '',
+  worktreeName: '',
+  location: '',
+  model: '',
+  effort: '',
+  permission: 'normal',
+  prompt: '',
+  issue: null,
+  mode: 'terminal',
+  ...over,
+});
+
+test('claude: フックの設定と、Asterism の承認モードに合わせた権限のモードを付ける', () => {
+  assert.equal(
+    agentCommandLine('claude', launch({ model: 'claude-haiku-5-5', prompt: "it's $(x)" }), 'supervised'),
+    `claude --settings "\${ASTERISM_HOME:-$HOME/.asterism}/agent-hooks/claude.json" --permission-mode manual --model 'claude-haiku-5-5' 'it'\\''s $(x)'`,
+  );
+  assert.match(agentCommandLine('claude', launch({ permission: 'full' }), 'supervised'), /--permission-mode bypassPermissions/);
+  assert.match(agentCommandLine('/usr/local/bin/claude', launch(), 'auto_accept_edits'), /--permission-mode acceptEdits/);
+});
+
+test('codex: 端末の通知（OSC 9）を出させ、モデルとエフォートは codex の書き方', () => {
+  const line = agentCommandLine('codex', launch({ model: 'gpt-5', effort: 'high', permission: 'full' }), 'supervised');
+  assert.match(line, /^codex -c tui\.notification_method=osc9 /);
+  assert.match(line, / -m 'gpt-5' -c 'model_reasoning_effort=high' --dangerously-bypass-approvals-and-sandbox$/);
+});
+
+test('ほかのコマンド: 最初の指示だけ', () => {
+  assert.equal(agentCommandLine('gemini', launch({ model: 'x', prompt: 'hi' }), 'supervised'), "gemini 'hi'");
+});

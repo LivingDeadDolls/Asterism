@@ -1,0 +1,37 @@
+import { shellQuote } from './shell-quote.ts';
+import type { TaskLaunch } from './task.ts';
+
+/** Asterism の承認モード（設定 approval.mode）。 */
+export type ApprovalModeName = 'supervised' | 'auto_accept_edits' | 'full_access';
+
+/** Claude Code の `--permission-mode` の値（Asterism の承認モードに合わせる。利用者の Claude Code の既定より強い）。 */
+const CLAUDE_MODE: Record<ApprovalModeName, string> = { supervised: 'manual', auto_accept_edits: 'acceptEdits', full_access: 'bypassPermissions' };
+
+/** Asterism が起動時に書く、Claude Code のフックの設定（`--settings`）。シェルが ASTERISM_HOME を展開する */
+const CLAUDE_SETTINGS = '"${ASTERISM_HOME:-$HOME/.asterism}/agent-hooks/claude.json"';
+
+/**
+ * ターミナルで起動するときのコマンド行（P9: エージェントの TUI）。コマンド名でエージェントを見分け、その CLI の引数を付ける:
+ * - claude: フックの設定（承認ルール・状態の知らせ）、権限のモード、モデル、エフォート
+ * - codex: 承認待ちとターンの終わりを端末の通知（OSC 9）で出させる、モデル、エフォート、全許可
+ * - ほか: 最初の指示だけ
+ * 最初の指示は、シェルで展開されない 1 語にする。
+ * shortcut: エージェントの見分けはコマンド名。プロファイルの設定で選べるようにするときは、agents.profiles に項目を足す
+ */
+export function agentCommandLine(command: string, launch: TaskLaunch, mode: ApprovalModeName): string {
+  const name = command.trim().split(/\s+/)[0]?.split('/').pop() ?? '';
+  const full = launch.permission === 'full' ? 'full_access' : mode;
+  const parts = [command];
+  if (name === 'claude') {
+    parts.push('--settings', CLAUDE_SETTINGS, '--permission-mode', CLAUDE_MODE[full]);
+    if (launch.model) parts.push('--model', shellQuote(launch.model));
+    if (launch.effort) parts.push('--effort', shellQuote(launch.effort));
+  } else if (name === 'codex') {
+    parts.push('-c', 'tui.notification_method=osc9', '-c', shellQuote('tui.notifications=["agent-turn-complete","approval-requested"]'), '-c', 'tui.notification_condition=always');
+    if (launch.model) parts.push('-m', shellQuote(launch.model));
+    if (launch.effort) parts.push('-c', shellQuote(`model_reasoning_effort=${launch.effort}`));
+    if (full === 'full_access') parts.push('--dangerously-bypass-approvals-and-sandbox');
+  }
+  if (launch.prompt.trim()) parts.push(shellQuote(launch.prompt.trim()));
+  return parts.join(' ');
+}

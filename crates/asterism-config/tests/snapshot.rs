@@ -146,8 +146,7 @@ fn user_commands_merge_by_name_across_layers() {
         ),
     ]);
     let cmds = &snap.config.terminal.commands;
-    // claude・codex・gemini は初めから入っている
-    assert_eq!(cmds.keys().collect::<Vec<_>>(), ["build", "claude", "codex", "gemini", "test"], "壊れたものだけ捨てる");
+    assert_eq!(cmds.keys().collect::<Vec<_>>(), ["build", "test"], "壊れたものだけ捨てる");
     assert_eq!(cmds["test"].command, "pnpm test");
     assert_eq!(cmds["test"].title.as_deref(), Some("テスト"));
     assert_eq!(snap.provenance["terminal.commands.build.command"], Layer::Global);

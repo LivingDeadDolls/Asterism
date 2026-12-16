@@ -37,26 +37,6 @@ pub struct UserCommand {
     /// 実行できる条件（when 式。キー割り当てとパレットで見る）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub when: Option<String>,
-    /// タブ列の ⌄ の一番上の列とタブに出すロゴ（プロバイダーの名前: `anthropic`・`openai`・`google`）。省略するとターミナルのアイコン
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub icon: Option<String>,
-    /// 足す環境変数。例: `{ CLAUDE_CONFIG_DIR = "~/.claude-work" }`（`ASTERISM_` で始まるものは Asterism が決めるので上書きできない）
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub env: BTreeMap<String, String>,
-}
-
-impl UserCommand {
-    /// 初めから入れておく、エージェントの CLI を起動するコマンド
-    fn agent(command: &str, title: &str, icon: &str) -> Self {
-        Self {
-            command: command.into(),
-            title: Some(title.into()),
-            profile: None,
-            when: None,
-            icon: Some(icon.into()),
-            env: BTreeMap::new(),
-        }
-    }
 }
 
 /// ターミナル
@@ -102,12 +82,7 @@ impl Default for Terminal {
             scrollback: 5000,
             copy_on_select: false,
             tab_title: "{command}".into(),
-            // エージェントの CLI。この PC に入っていないものは ⌄ の列に出さない
-            commands: BTreeMap::from([
-                ("claude".into(), UserCommand::agent("claude", "Claude Code", "anthropic")),
-                ("codex".into(), UserCommand::agent("codex", "Codex", "openai")),
-                ("gemini".into(), UserCommand::agent("gemini", "Gemini CLI", "google")),
-            ]),
+            commands: BTreeMap::new(),
         }
     }
 }

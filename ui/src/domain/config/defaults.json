@@ -222,6 +222,7 @@
       "side_ratio": 0.4
     },
     "menus": {
+      "launchers": [],
       "project_context": [
         {
           "args": {
@@ -238,6 +239,12 @@
           "command": "project.toggleTasks",
           "label": "タスク一覧を開く",
           "when": "!projectTasksOpen"
+        },
+        {
+          "command": "project.openSettings",
+          "icon": "gear",
+          "label": "プロジェクトの設定...",
+          "when": "projectHasRoot"
         },
         {
           "command": "project.openConfig",
@@ -299,9 +306,17 @@
           "command": "-"
         },
         {
-          "command": "terminal.customizeLaunchRow",
+          "command": "panel.openDiff",
+          "icon": "diff",
+          "label": "Diff"
+        },
+        {
+          "command": "-"
+        },
+        {
+          "command": "launchers.customize",
           "icon": "edit",
-          "label": "上の列をカスタマイズ..."
+          "label": "起動項目のカスタマイズ..."
         },
         {
           "args": {
@@ -312,10 +327,6 @@
           "label": "ターミナルの設定..."
         }
       ],
-      "tab_new_row": {
-        "hidden": [],
-        "order": []
-      },
       "task_context": [
         {
           "command": "task.openInNewWindow",
@@ -396,23 +407,7 @@
     "initial_commit": true
   },
   "terminal": {
-    "commands": {
-      "claude": {
-        "command": "claude",
-        "icon": "anthropic",
-        "title": "Claude Code"
-      },
-      "codex": {
-        "command": "codex",
-        "icon": "openai",
-        "title": "Codex"
-      },
-      "gemini": {
-        "command": "gemini",
-        "icon": "google",
-        "title": "Gemini CLI"
-      }
-    },
+    "commands": {},
     "copy_on_select": false,
     "cursor_blink": true,
     "cursor_style": "block",

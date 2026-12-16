@@ -2,37 +2,38 @@ use std::path::{Path, PathBuf};
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 
-/// 自動で探す場所（上から順に最初に見つかったもの）。
-const CANDIDATES: [&str; 18] = [
+use crate::github_avatar::github_avatar;
+
+/// リポジトリの中で探すファイル名とフォルダ（ファイル名の順に、どのフォルダにあるかを見る。favicon は logo より先）。
+const DIRS: [&str; 7] = ["", "public", "app", "assets", "static", "src/app", "docs"];
+const NAMES: [&str; 9] = [
     "favicon.svg",
     "favicon.png",
     "favicon.ico",
-    "public/favicon.svg",
-    "public/favicon.png",
-    "public/favicon.ico",
-    "static/favicon.svg",
-    "static/favicon.png",
-    "static/favicon.ico",
-    "app/favicon.ico",
-    "src/app/favicon.ico",
-    "src/favicon.ico",
+    "icon.svg",
+    "icon.png",
     "logo.svg",
     "logo.png",
-    "assets/logo.svg",
-    "assets/logo.png",
-    "docs/logo.svg",
-    "docs/logo.png",
+    "apple-touch-icon.png",
+    "icon.ico",
 ];
 
 /// これより大きい画像は使わない（サイドバーに出すだけなので）。
 const MAX_BYTES: u64 = 512 * 1024;
 
-/// リポジトリのアイコンを data URL で返す。`configured` があればそれだけを見る（相対パスはリポジトリから）。
+/// リポジトリのアイコン。次の順で最初に見つかったもの:
+/// 1. 設定 `project.icon`（相対パスはリポジトリから）
+/// 2. git の origin（フォークなら upstream）が GitHub なら、持ち主のアバター画像の URL
+/// 3. リポジトリの中の画像（data URL）
 pub fn find_icon(root: &Path, configured: Option<&str>) -> Option<String> {
-    match configured {
-        Some(path) => data_url(&resolve(root, path)),
-        None => CANDIDATES.iter().find_map(|c| data_url(&root.join(c))),
-    }
+    configured
+        .and_then(|path| data_url(&resolve(root, path)))
+        .or_else(|| github_avatar(root))
+        .or_else(|| find_in_repo(root))
+}
+
+fn find_in_repo(root: &Path) -> Option<String> {
+    NAMES.iter().find_map(|n| DIRS.iter().find_map(|d| data_url(&root.join(d).join(n))))
 }
 
 fn resolve(root: &Path, path: &str) -> PathBuf {
@@ -73,7 +74,10 @@ mod tests {
         assert!(find_icon(root, None).unwrap().starts_with("data:image/x-icon;base64,"), "favicon が logo より先");
 
         assert!(find_icon(root, Some("logo.svg")).unwrap().starts_with("data:image/svg+xml;base64,"));
-        assert_eq!(find_icon(root, Some("missing.png")), None, "指定したファイルがなければ自動検出に戻らない");
-        assert_eq!(find_icon(root, Some("README.md")), None, "画像以外は使わない");
+        assert!(
+            find_icon(root, Some("missing.png")).unwrap().starts_with("data:image/x-icon"),
+            "指定したファイルが無ければ次を探す"
+        );
+        assert!(find_icon(root, Some("README.md")).unwrap().starts_with("data:image/x-icon"), "画像以外は使わない");
     }
 }

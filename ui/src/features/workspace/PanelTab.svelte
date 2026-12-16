@@ -23,7 +23,7 @@
   }: {
     kind: PanelKind;
     taskId: string;
-    /** ⌄ の列から開いたターミナル: ユーザーコマンドの名前（タブにはそのロゴと名前を出し続ける） */
+    /** 起動項目から開いたターミナル: その id（タブにはそのロゴと名前を出し続ける） */
     launcher?: string;
     title?: string;
     panelId: string;
@@ -34,8 +34,8 @@
   let current = $state(title);
   $effect(() => onTitle?.((t) => (current = t)));
   const { tasks, config, commands, ui } = useApp();
-  const launched = $derived(launcher ? config.snapshot?.config.terminal.commands[launcher] : undefined);
-  const name = $derived((launched && (launched.title ?? launcher)) || (kind === 'terminal' && current) || PANEL_TITLES[kind]);
+  const launched = $derived(launcher ? config.snapshot?.config.layout.menus.launchers.find((l) => l.id === launcher) : undefined);
+  const name = $derived(launched?.label || (kind === 'terminal' && current) || PANEL_TITLES[kind]);
   // × は今までどおり確認せずに閉じる（確認はタブ一覧・キー・パレットから閉じるとき）
   // 動いている途中のもの（シェルで何かが動いている・エージェントが応答中）は、閉じる前に確かめる（tab.close）
   const close = () => commands.run('tab.close', { panel: panelId });
@@ -54,7 +54,7 @@
     return agent ? config.snapshot?.config.agents.profiles[agent]?.provider : undefined;
   });
   // ターミナルの中でエージェントの CLI（claude・codex など）が動いている間は、そのプロバイダーのロゴにする（終わったらターミナルのアイコン）
-  // ⌄ の列から開いたものは、そのユーザーコマンドのロゴ（無ければターミナルのアイコン）のまま
+  // 起動項目から開いたものは、その項目のロゴ（無ければターミナルのアイコン）のまま
   const terminalProvider = $derived(
     launched
       ? (launched.icon ?? null)

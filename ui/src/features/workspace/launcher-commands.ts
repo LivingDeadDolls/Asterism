@@ -1,0 +1,42 @@
+import type { DockviewApi, DockviewGroupPanel } from 'dockview-core';
+import type { AppContext } from '../../app/context';
+import { agentLaunchLine } from '../../domain/agent-command-line';
+import { objectArgs } from '../../domain/command';
+import type { Launcher } from '../../domain/config/types.gen';
+import { openAnotherPanel, openPanel } from './layout-ops';
+
+/**
+ * 起動項目（設定 layout.menus.launchers）を `launch.<id>` として登録する。戻り値でまとめて外す。
+ * 設定が変わったら外して登録し直す（Workspace の $effect）。キー割り当てとパレットからも呼べる。
+ * - command: 新しいターミナルのタブでコマンドを流す。タブにはこの項目のロゴと名前を出し、環境変数を足す（`launcher`）。
+ *   claude・codex にはフックと通知の引数を足す（状態の表示と通知のため）
+ * - terminal: 新しいターミナル。diff: Diff タブ
+ */
+export function registerLauncherCommands(app: AppContext, dock: DockviewApi, launchers: Launcher[]): () => void {
+  const { commands, tasks, config, ui } = app;
+  const offs = launchers
+    .filter((l) => l.kind !== 'command' || l.command?.trim())
+    .map((l) =>
+      commands.register({
+        id: `launch.${l.id}`,
+        title: `起動: ${l.label}`,
+        when: 'activeTask',
+        args: objectArgs({ group: { type: 'string', description: 'タブを開くグループの ID。省略すると今のグループ' } }),
+        run: (a) => {
+          const taskId = tasks.activeId;
+          if (!taskId) return;
+          const group = typeof a.group === 'string' ? (dock.getGroup(a.group) as DockviewGroupPanel | undefined) : undefined;
+          const cfg = config.snapshot?.config;
+          if (l.kind === 'diff') return openPanel(dock, 'diff', taskId, group);
+          const command = l.kind === 'command' ? agentLaunchLine(l.command!, cfg?.approval.mode ?? 'supervised') : undefined;
+          openAnotherPanel(dock, 'terminal', taskId, {
+            group,
+            extra: { profile: cfg?.terminal.default_profile, ...(command ? { command, launcher: l.id } : {}) },
+            titleTemplate: cfg?.terminal.tab_title,
+            beforeAdd: (id) => ui.freshTerminals.add(`${taskId}\n${id}`),
+          });
+        },
+      }),
+    );
+  return () => offs.forEach((off) => off());
+}

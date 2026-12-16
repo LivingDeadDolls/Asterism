@@ -1,5 +1,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
 use serde_json::{Value, json};
 
 /// メニューの 1 行。`command = "-"` は区切り線
@@ -31,8 +33,9 @@ pub struct MenuEntry {
 pub struct Menus {
     /// タブ列の ⌄（新規作成）。引数 `group` はそのタブ列で埋まる
     pub tab_new: Vec<MenuEntry>,
-    /// タブ列の ⌄ の一番上に、アイコンで横 1 列に並べる起動の項目（「カスタマイズ」で変える）
-    pub tab_new_row: LaunchRow,
+    /// 起動項目: タブ列の ⌄ の一番上に、この順でアイコンを横 1 列に並べる（「起動項目のカスタマイズ」で変える）。
+    /// それぞれコマンド `launch.<id>` になり、パレットとキー割り当てから呼べる。初めは空
+    pub launchers: Vec<Launcher>,
     /// タブの右クリック。引数 `group` はそのタブのタブ列、`panel` はそのタブで埋まる
     pub tab_context: Vec<MenuEntry>,
     /// タスクのカードの右クリック。引数 `task` と when 式の文脈は、そのカードのタスクになる
@@ -44,13 +47,40 @@ pub struct Menus {
     pub toolbar: Vec<MenuEntry>,
 }
 
-/// 起動の項目の列の並びと非表示。項目はコマンド ID で書く（`terminal.new`・`panel.openDiff`・ユーザーコマンドの `user.<名前>`）。
-/// `order` に無い項目は、その後ろに既定の並び（Terminal・Diff・ユーザーコマンドの名前順）で続く
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
-#[serde(default, deny_unknown_fields)]
-pub struct LaunchRow {
-    pub order: Vec<String>,
-    pub hidden: Vec<String>,
+/// 起動項目の種類
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum LauncherKind {
+    /// 新しいターミナルのタブで `command` を実行する（タブにはこの項目のロゴと名前を出す）
+    Command,
+    /// 新しいターミナル（terminal.default_profile）
+    Terminal,
+    /// Diff タブ
+    Diff,
+}
+
+/// 起動項目（⌄ の一番上の列の 1 つ）
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Launcher {
+    /// コマンド ID `launch.<id>` の後半（キー割り当てに使う）。英数字・`-`・`_`
+    #[schemars(regex(pattern = r"^[A-Za-z0-9_-]+$"))]
+    pub id: String,
+    pub kind: LauncherKind,
+    /// 表示名（ツールチップとタブの名前）
+    pub label: String,
+    /// kind = command: 実行するコマンドと引数。例: `"claude"`
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub command: String,
+    /// kind = command: ロゴ（プロバイダーの名前: `anthropic`・`openai`・`google`）。省略するとターミナルのアイコン
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    /// kind = command: 足す環境変数。`ASTERISM_` で始まるものは Asterism が決めるので足せない
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub env: BTreeMap<String, String>,
+    /// 列に出さない（キー割り当てとパレットからは呼べる）
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
 }
 
 fn entry(command: &str, label: &str, icon: &str) -> MenuEntry {
@@ -91,13 +121,14 @@ impl Default for Menus {
     fn default() -> Self {
         Self {
             tab_new: vec![
-                // Diff と エージェントの CLI は、一番上の列（tab_new_row）に並ぶ
                 entry("terminal.new", "新しいターミナル", "terminal").expand("profile"),
                 separator(),
-                entry("terminal.customizeLaunchRow", "上の列をカスタマイズ...", "edit"),
+                entry("panel.openDiff", "Diff", "diff"),
+                separator(),
+                entry("launchers.customize", "起動項目のカスタマイズ...", "edit"),
                 entry("settings.open", "ターミナルの設定...", "gear").args(json!({ "category": "terminal" })),
             ],
-            tab_new_row: LaunchRow::default(),
+            launchers: vec![],
             tab_context: vec![
                 entry("terminal.new", "右に分割", "split-right").args(json!({ "direction": "right" })),
                 entry("terminal.new", "下に分割", "split-down").args(json!({ "direction": "below" })),
@@ -118,6 +149,7 @@ impl Default for Menus {
                 plain("project.toggleTasks", "タスク一覧を開く")
                     .args(json!({ "open": true }))
                     .when("!projectTasksOpen"),
+                entry("project.openSettings", "プロジェクトの設定...", "gear").when("projectHasRoot"),
                 plain("project.openConfig", "プロジェクトの設定ファイルを開く").when("projectHasRoot"),
                 // git なしのプロジェクトでも、この PC に git があれば後から git init できる
                 entry("project.gitInit", "git で管理を始める（git init）", "git").when("!projectIsGit && gitAvailable"),

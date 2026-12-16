@@ -8,6 +8,10 @@ export type RuleAction = 'allow' | 'deny' | 'ask';
 export type AgentEvent = 'approval_requested' | 'turn_finished' | 'error' | 'any';
 export type PanelKind = ('chat' | 'diff' | 'terminal') | 'preview';
 /**
+ * 起動項目の種類
+ */
+export type LauncherKind = 'command' | 'terminal' | 'diff';
+/**
  * 右パネルのビュー
  */
 export type RightView = 'explorer' | 'scm' | 'sidechat' | 'subagents';
@@ -348,6 +352,11 @@ export interface LayoutPreset {
  */
 export interface Menus {
   /**
+   * 起動項目: タブ列の ⌄ の一番上に、この順でアイコンを横 1 列に並べる（「起動項目のカスタマイズ」で変える）。
+   * それぞれコマンド `launch.<id>` になり、パレットとキー割り当てから呼べる。初めは空
+   */
+  launchers?: Launcher[];
+  /**
    * プロジェクトの見出しの ⋯。引数 `project` はそのプロジェクトになり、when 式の文脈に
    * `projectTasksOpen`（タスク一覧を開いている）・`projectHasRoot`（フォルダがある）・`projectIsGit`・`gitAvailable` が入る
    */
@@ -360,7 +369,6 @@ export interface Menus {
    * タブ列の ⌄（新規作成）。引数 `group` はそのタブ列で埋まる
    */
   tab_new?: MenuEntry[];
-  tab_new_row?: LaunchRow;
   /**
    * タスクのカードの右クリック。引数 `task` と when 式の文脈は、そのカードのタスクになる
    */
@@ -369,6 +377,38 @@ export interface Menus {
    * 窓の右上の開閉アイコンの左に並べるボタン（アイコンがあればアイコン、なければ名前を出す）。`expand` の行は押すとメニューを開く
    */
   toolbar?: MenuEntry[];
+}
+/**
+ * 起動項目（⌄ の一番上の列の 1 つ）
+ */
+export interface Launcher {
+  /**
+   * kind = command: 実行するコマンドと引数。例: `"claude"`
+   */
+  command?: string;
+  /**
+   * kind = command: 足す環境変数。`ASTERISM_` で始まるものは Asterism が決めるので足せない
+   */
+  env?: {
+    [k: string]: string;
+  };
+  /**
+   * 列に出さない（キー割り当てとパレットからは呼べる）
+   */
+  hidden?: boolean;
+  /**
+   * kind = command: ロゴ（プロバイダーの名前: `anthropic`・`openai`・`google`）。省略するとターミナルのアイコン
+   */
+  icon?: string | null;
+  /**
+   * コマンド ID `launch.<id>` の後半（キー割り当てに使う）。英数字・`-`・`_`
+   */
+  id: string;
+  kind: LauncherKind;
+  /**
+   * 表示名（ツールチップとタブの名前）
+   */
+  label: string;
 }
 /**
  * メニューの 1 行。`command = "-"` は区切り線
@@ -400,13 +440,6 @@ export interface MenuEntry {
    * 出す条件（when 式）。成り立たないときは行を出さない
    */
   when?: string | null;
-}
-/**
- * タブ列の ⌄ の一番上に、アイコンで横 1 列に並べる起動の項目（「カスタマイズ」で変える）
- */
-export interface LaunchRow {
-  hidden?: string[];
-  order?: string[];
 }
 /**
  * タスクを開いたときの初期レイアウト
@@ -524,13 +557,17 @@ export interface NotifyRule {
  */
 export interface Project {
   /**
-   * サイドバーに出すアイコン画像。リポジトリからの相対パスか絶対パス。省略するとリポジトリの favicon やロゴを自動で探す
+   * サイドバーに出すアイコン画像。リポジトリからの相対パスか絶対パス。省略する（か読めない）と、GitHub の持ち主のアバター（git の origin、フォークなら upstream）、リポジトリの favicon・icon・logo の順に探す
    */
   icon?: string | null;
   /**
    * Asterism から git init したとき、続けて空の最初のコミットを作る（コミットが無いとワークツリーもブランチも作れないため）
    */
   initial_commit?: boolean;
+  /**
+   * サイドバーに出す名前。省略するとフォルダ名（タスクの ID などに使う名前は変わらない）
+   */
+  name?: string | null;
 }
 /**
  * ターミナル
@@ -578,16 +615,6 @@ export interface UserCommand {
    * ターミナルで流すコマンド行。例: `"pnpm test"`
    */
   command: string;
-  /**
-   * 足す環境変数。例: `{ CLAUDE_CONFIG_DIR = "~/.claude-work" }`（`ASTERISM_` で始まるものは Asterism が決めるので上書きできない）
-   */
-  env?: {
-    [k: string]: string;
-  };
-  /**
-   * タブ列の ⌄ の一番上の列とタブに出すロゴ（プロバイダーの名前: `anthropic`・`openai`・`google`）。省略するとターミナルのアイコン
-   */
-  icon?: string | null;
   /**
    * 使うプロファイル（profiles のキー）。省略すると default_profile
    */

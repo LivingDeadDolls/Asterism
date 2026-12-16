@@ -67,9 +67,9 @@ export function registerWorkspaceCommands(app: AppContext, dock: DockviewApi): (
       },
     }),
     commands.register({
-      id: 'terminal.customizeLaunchRow',
-      title: 'タブ列の ⌄ の一番上の列をカスタマイズ',
-      run: () => (ui.dialog = { kind: 'launchRow' }),
+      id: 'launchers.customize',
+      title: '起動項目のカスタマイズ（タブ列の ⌄ の一番上の列）',
+      run: () => (ui.dialog = { kind: 'launchers' }),
     }),
     commands.register({
       id: 'tab.closeOthers',

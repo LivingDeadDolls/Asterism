@@ -34,20 +34,14 @@
   let el: HTMLDivElement;
   let pos = $state<{ left: number; top: number } | null>(null);
   let sub = $state<{ index: number; anchor: Box } | null>(null);
-  /** メニューの最小の幅（class の min-w-56）。サブメニューの幅を先に見込むのに使う */
-  const SUBMENU_MIN_WIDTH = 224;
-  /** 右に開いたサブメニューを収めるために、自分を左にずらした分 */
+  /** 右に開いたサブメニューを収めるために、自分を左にずらした分（サブメニューを開いたときだけ） */
   let shift = $state(0);
 
   $effect(() => {
     const over = placement === 'right-start' && onOverflow ? submenuOverflow(anchor, el.offsetWidth, boundary) : 0;
     if (over > 0) return onOverflow?.(over);
-    const size = { width: el.offsetWidth, height: el.offsetHeight };
-    const p = placeMenu(anchor, size, placement, boundary);
-    // 右に開くサブメニューがあるなら、開いた時点でその幅（min-w-56）の分を空けておく（乗せたときに親がマウスの下から逃げないように）
-    const hasSub = subPlacement === 'right-start' && items.some((i) => submenuOf(i));
-    const reserve = hasSub ? submenuOverflow({ left: p.left, right: p.left + size.width, top: p.top, bottom: p.top + size.height }, SUBMENU_MIN_WIDTH, boundary) : 0;
-    pos = { left: p.left - reserve - shift, top: p.top };
+    const p = placeMenu(anchor, { width: el.offsetWidth, height: el.offsetHeight }, placement, boundary);
+    pos = { left: p.left - shift, top: p.top };
   });
 
   /** 横に開くメニューの項目（区切り線とアイコンの行には無い） */

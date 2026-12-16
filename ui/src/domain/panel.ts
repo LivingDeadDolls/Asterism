@@ -12,7 +12,7 @@ export interface PanelParams {
   taskId: string;
   /** Terminal: terminal.profiles のキー */
   profile?: string;
-  /** Terminal: タブ列の ⌄ の列から開いたときの、ユーザーコマンドの名前（タブにそのロゴと名前を出し、環境変数を足す） */
+  /** Terminal: 起動項目（layout.menus.launchers）から開いたときの、その id（タブにそのロゴと名前を出し、環境変数を足す） */
   launcher?: string;
   /** Terminal: 起動直後に実行するコマンド */
   command?: string;

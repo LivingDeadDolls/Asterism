@@ -4,13 +4,11 @@
   import { useApp } from '../../app/context';
   import Menu, { type MenuItem } from '../../components/Menu.svelte';
   import Icon from '../../components/icons/Icon.svelte';
-  import { visibleRow } from '../../domain/launch-row';
-  import { launchItems, launchKey } from './launch-items';
+  import { launcherIcon, launchers, launchKey } from './launch-items';
 
   /**
    * + は既定のターミナルを 1 つ足す。⌄ は VS Code の「新規作成」のようなメニュー。どちらもコマンドを呼ぶだけ。
-   * ⌄ の一番上は、起動できるもの（Terminal・Diff・エージェントの CLI など）をアイコンで横 1 列に並べる（設定 layout.menus.tab_new_row。
-   * この PC に入っていない CLI は出さない）。その下は設定 layout.menus.tab_new。
+   * ⌄ の一番上は起動項目（設定 layout.menus.launchers。初めは空）をアイコンで横 1 列に並べる。その下は設定 layout.menus.tab_new。
    * group がなければ（タブを全部閉じたとき）新しいグループに開く。
    */
   let { group }: { dock: DockviewApi; group?: DockviewGroupPanel } = $props();
@@ -20,18 +18,17 @@
   const g = () => (group ? { group: group.id } : {});
   const terminal = (args: Record<string, unknown> = {}) => commands.run('terminal.new', { ...g(), ...args });
 
-  // メニューを開くたびに作る（ターミナルの種類・when・入っている CLI が変わるため）
+  // メニューを開くたびに作る（ターミナルの種類・when・起動項目が変わるため）。押すと launch.<id> を呼ぶ（登録は launcher-commands）
   const items = (): MenuItem[] => {
-    const all = launchItems(app).filter((i) => i.installed);
-    const byId = new Map(all.map((i) => [i.id, i]));
-    const ids = visibleRow(
-      all.map((i) => i.id),
-      config.snapshot?.config.layout.menus.tab_new_row,
-    );
-    const row = ids.map((id) => {
-      const i = byId.get(id)!;
-      return { label: i.label, icon: i.icon, provider: i.provider, hint: launchKey(app, id) ?? undefined, run: () => void commands.run(id, g()) };
-    });
+    const row = launchers(app)
+      .filter((l) => !l.hidden && commands.get(`launch.${l.id}`))
+      .map((l) => ({
+        label: l.label,
+        icon: launcherIcon(l),
+        provider: (l.kind === 'command' && l.icon) || undefined,
+        hint: launchKey(app, l.id) ?? undefined,
+        run: () => void commands.run(`launch.${l.id}`, g()),
+      }));
     const rest = configMenu(commands, config.snapshot?.config.layout.menus.tab_new ?? [], commands.currentContext(), g());
     return row.length ? [{ row }, 'separator', ...rest] : rest;
   };

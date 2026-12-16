@@ -62,7 +62,7 @@
       .open(
         task,
         // ⌄ の列から開いたタブは、そのユーザーコマンドの環境変数を足す（付け直しでも同じ値）
-        { panel: panelId, profile: name, program: p?.command ?? '/bin/zsh', args: p?.args ?? ['-l'], run, env: launcher ? cfg.terminal.commands[launcher]?.env : undefined, cols: term.cols, rows: term.rows },
+        { panel: panelId, profile: name, program: p?.command ?? '/bin/zsh', args: p?.args ?? ['-l'], run, env: launcher ? cfg.layout.menus.launchers.find((l) => l.id === launcher)?.env : undefined, cols: term.cols, rows: term.rows },
         {
           // 見えているのに描画が止まったままなら描き直す（タブを付け直した後に xterm.js が再開しないことがある）
           data: (chunk) => term.write(chunk, () => void (host.isConnected && host.offsetWidth > 0 && repaintIfPaused(term))),

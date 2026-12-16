@@ -13,7 +13,7 @@
   import { SessionStore } from './app/stores/sessions.svelte';
   import { TerminalAgentStore } from './app/stores/terminal-agents.svelte';
   import { InstalledCliStore } from './app/stores/installed-cli.svelte';
-  import { programOf } from './domain/launch-row';
+  import { programOf } from './domain/launcher-form';
   import { TaskStore } from './app/stores/tasks.svelte';
   import { UiStore } from './app/stores/ui.svelte';
   import { WindowStore } from './app/stores/windows.svelte';
@@ -102,10 +102,10 @@
     return () => (stale = true);
   });
 
-  // ユーザーコマンド（エージェントの CLI など）が、この PC のターミナルから起動できるかを調べる（⌄ の列に出すものを決める）
+  // 起動項目のコマンドが、この PC のターミナルから起動できるかを調べる（カスタマイズの画面で「この PC にありません」と出す）
   $effect(() => {
-    const defs = config.snapshot?.config.terminal.commands;
-    if (defs) installed.check(Object.values(defs).map((d) => programOf(d.command)));
+    const defs = config.snapshot?.config.layout.menus.launchers;
+    if (defs) installed.check(defs.filter((d) => d.kind === 'command').map((d) => programOf(d.command ?? '')));
   });
 
   // サイドバーの既定（設定 layout.sidebar）。ドラッグで変えた幅と、開け閉めした「対応済み」はそのまま

@@ -12,4 +12,4 @@ export type DialogRequest =
   | { kind: 'markDone'; task: string; status: WorktreeStatus; preselect: boolean }
   | { kind: 'cleanup'; task: string; target: 'worktree' | 'branch'; info: TaskInfo; status: WorktreeStatus }
   | { kind: 'closeTab'; title: string; reason: string; confirm: () => void }
-  | { kind: 'launchRow' };
+  | { kind: 'launchers' };

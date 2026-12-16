@@ -107,6 +107,8 @@ body {
 .dockview-theme-asterism .dv-tabs-container .dv-tab {
   flex-grow: 0;
   min-width: 0;
+  /* 余白はタブの中身（PanelTab）が持つ。dockview の既定の左右 8px を足すと横に間延びする */
+  padding: 0;
 }
 .dockview-theme-asterism .dv-right-actions-container {
   flex-shrink: 0;
@@ -116,8 +118,8 @@ body {
 }
 
 .dockview-theme-asterism {
-  /* タブ列をサイドバー・右パネルの上段（h-10）と同じ高さにそろえる */
-  --dv-tabs-and-actions-container-height: 40px;
+  /* タブ列は VS Code のタブと同じ 35px。サイドバー・右パネルの上段（h-[35px]）と同じ高さにそろえる */
+  --dv-tabs-and-actions-container-height: 35px;
   --dv-background-color: var(--a-bg);
   --dv-group-view-background-color: var(--a-panel);
   --dv-tabs-and-actions-container-background-color: var(--a-bg);

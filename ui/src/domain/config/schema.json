@@ -762,20 +762,14 @@
                 "label": "削除..."
               }
             ],
-            "tab_new": [
-              {
-                "command": "terminal.new",
-                "expand": "profile",
-                "icon": "terminal",
-                "label": "新しいターミナル"
-              },
+            "tab_context": [
               {
                 "args": {
                   "direction": "right"
                 },
                 "command": "terminal.new",
                 "icon": "split-right",
-                "label": "ターミナルを右に分割"
+                "label": "右に分割"
               },
               {
                 "args": {
@@ -783,7 +777,26 @@
                 },
                 "command": "terminal.new",
                 "icon": "split-down",
-                "label": "ターミナルを下に分割"
+                "label": "下に分割"
+              },
+              {
+                "command": "-"
+              },
+              {
+                "command": "tab.close",
+                "label": "閉じる"
+              },
+              {
+                "command": "tab.closeOthers",
+                "label": "ほかのタブをすべて閉じる"
+              }
+            ],
+            "tab_new": [
+              {
+                "command": "terminal.new",
+                "expand": "profile",
+                "icon": "terminal",
+                "label": "新しいターミナル"
               },
               {
                 "command": "-"
@@ -1070,21 +1083,15 @@
           },
           "type": "array"
         },
-        "tab_new": {
+        "tab_context": {
           "default": [
-            {
-              "command": "terminal.new",
-              "expand": "profile",
-              "icon": "terminal",
-              "label": "新しいターミナル"
-            },
             {
               "args": {
                 "direction": "right"
               },
               "command": "terminal.new",
               "icon": "split-right",
-              "label": "ターミナルを右に分割"
+              "label": "右に分割"
             },
             {
               "args": {
@@ -1092,7 +1099,33 @@
               },
               "command": "terminal.new",
               "icon": "split-down",
-              "label": "ターミナルを下に分割"
+              "label": "下に分割"
+            },
+            {
+              "command": "-"
+            },
+            {
+              "command": "tab.close",
+              "label": "閉じる"
+            },
+            {
+              "command": "tab.closeOthers",
+              "label": "ほかのタブをすべて閉じる"
+            }
+          ],
+          "description": "タブの右クリック。引数 `group` はそのタブのタブ列、`panel` はそのタブで埋まる",
+          "items": {
+            "$ref": "#/$defs/MenuEntry"
+          },
+          "type": "array"
+        },
+        "tab_new": {
+          "default": [
+            {
+              "command": "terminal.new",
+              "expand": "profile",
+              "icon": "terminal",
+              "label": "新しいターミナル"
             },
             {
               "command": "-"
@@ -1920,20 +1953,14 @@
               "label": "削除..."
             }
           ],
-          "tab_new": [
-            {
-              "command": "terminal.new",
-              "expand": "profile",
-              "icon": "terminal",
-              "label": "新しいターミナル"
-            },
+          "tab_context": [
             {
               "args": {
                 "direction": "right"
               },
               "command": "terminal.new",
               "icon": "split-right",
-              "label": "ターミナルを右に分割"
+              "label": "右に分割"
             },
             {
               "args": {
@@ -1941,7 +1968,26 @@
               },
               "command": "terminal.new",
               "icon": "split-down",
-              "label": "ターミナルを下に分割"
+              "label": "下に分割"
+            },
+            {
+              "command": "-"
+            },
+            {
+              "command": "tab.close",
+              "label": "閉じる"
+            },
+            {
+              "command": "tab.closeOthers",
+              "label": "ほかのタブをすべて閉じる"
+            }
+          ],
+          "tab_new": [
+            {
+              "command": "terminal.new",
+              "expand": "profile",
+              "icon": "terminal",
+              "label": "新しいターミナル"
             },
             {
               "command": "-"

@@ -1,5 +1,8 @@
 <script lang="ts">
+  import { configMenu } from '../../app/config-menu';
   import { useApp } from '../../app/context';
+  import ContextMenu from '../../components/ContextMenu.svelte';
+  import type { MenuItem } from '../../components/Menu.svelte';
   import Icon from '../../components/icons/Icon.svelte';
   import ProviderLogo from '../../components/icons/ProviderLogo.svelte';
   import type { PanelKind } from '../../domain/config/types.gen';
@@ -14,8 +17,16 @@
     taskId,
     title,
     panelId,
+    groupId,
     onTitle,
-  }: { kind: PanelKind; taskId: string; title?: string; panelId: string; onTitle?: (set: (t: string) => void) => () => void } = $props();
+  }: {
+    kind: PanelKind;
+    taskId: string;
+    title?: string;
+    panelId: string;
+    groupId: () => string;
+    onTitle?: (set: (t: string) => void) => () => void;
+  } = $props();
   // svelte-ignore state_referenced_locally （開いたときの名前から始め、後は onTitle で追う）
   let current = $state(title);
   $effect(() => onTitle?.((t) => (current = t)));
@@ -24,6 +35,14 @@
   // × は今までどおり確認せずに閉じる（確認はタブ一覧・キー・パレットから閉じるとき）
   // 動いている途中のもの（シェルで何かが動いている・エージェントが応答中）は、閉じる前に確かめる（tab.close）
   const close = () => commands.run('tab.close', { panel: panelId });
+
+  // 右クリックのメニュー。中身は設定 layout.menus.tab_context（引数 group・panel はこのタブで埋める）
+  let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  const openMenu = (e: MouseEvent) => {
+    e.preventDefault();
+    const entries = config.snapshot?.config.layout.menus.tab_context ?? [];
+    menu = { x: e.clientX, y: e.clientY, items: configMenu(commands, entries, commands.currentContext(), { group: groupId(), panel: panelId }) };
+  };
 
   // Chat タブは、そのタスクのエージェントのプロバイダーのロゴを出す
   const provider = $derived.by(() => {
@@ -37,20 +56,21 @@
 </script>
 
 <!-- Chat タブは文字を出さず、プロバイダーのロゴと × だけにする（名前はツールチップと読み上げで出す） -->
-<div class="flex h-full items-center gap-1.5 pr-1 pl-2.5 text-xs whitespace-nowrap" title={name}>
+<!-- svelte-ignore a11y_no_static_element_interactions （右クリックのメニュー。同じ操作はパレットとキーからもできる） -->
+<div class="flex h-full items-center gap-1 pr-1 pl-2 text-[11px] whitespace-nowrap" title={name} oncontextmenu={openMenu}>
   {#if kind === 'chat'}
-    <ProviderLogo {provider} size={14} />
+    <ProviderLogo {provider} size={13} />
     <span class="sr-only">{name}</span>
   {:else if terminalProvider}
-    <ProviderLogo provider={terminalProvider} size={14} />
+    <ProviderLogo provider={terminalProvider} size={13} />
     <span>{name}</span>
   {:else}
-    <Icon name={PANEL_ICONS[kind]} size={14} />
+    <Icon name={PANEL_ICONS[kind]} size={13} />
     <span>{name}</span>
   {/if}
   <!-- タブのドラッグや切り替えが反応しないよう、押下はここで止める -->
   <button
-    class="grid size-5 place-items-center rounded text-muted opacity-60 hover:bg-raised hover:text-fg hover:opacity-100"
+    class="grid size-4 place-items-center rounded text-muted opacity-60 hover:bg-raised hover:text-fg hover:opacity-100"
     aria-label="{name} を閉じる"
     onpointerdown={(e) => e.stopPropagation()}
     onclick={(e) => {
@@ -58,6 +78,7 @@
       close();
     }}
   >
-    <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+    <svg viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
   </button>
 </div>
+{#if menu}<ContextMenu items={menu.items} at={menu} onClose={() => (menu = null)} />{/if}

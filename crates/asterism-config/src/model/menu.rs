@@ -31,6 +31,8 @@ pub struct MenuEntry {
 pub struct Menus {
     /// タブ列の ⌄（新規作成）。引数 `group` はそのタブ列で埋まる
     pub tab_new: Vec<MenuEntry>,
+    /// タブの右クリック。引数 `group` はそのタブのタブ列、`panel` はそのタブで埋まる
+    pub tab_context: Vec<MenuEntry>,
     /// タスクのカードの右クリック。引数 `task` と when 式の文脈は、そのカードのタスクになる
     pub task_context: Vec<MenuEntry>,
     /// プロジェクトの見出しの ⋯。引数 `project` はそのプロジェクトになり、when 式の文脈に
@@ -79,12 +81,17 @@ impl Default for Menus {
         Self {
             tab_new: vec![
                 entry("terminal.new", "新しいターミナル", "terminal").expand("profile"),
-                entry("terminal.new", "ターミナルを右に分割", "split-right").args(json!({ "direction": "right" })),
-                entry("terminal.new", "ターミナルを下に分割", "split-down").args(json!({ "direction": "below" })),
                 separator(),
                 entry("panel.openDiff", "Diff", "diff"),
                 separator(),
                 entry("settings.open", "ターミナルの設定...", "gear").args(json!({ "category": "terminal" })),
+            ],
+            tab_context: vec![
+                entry("terminal.new", "右に分割", "split-right").args(json!({ "direction": "right" })),
+                entry("terminal.new", "下に分割", "split-down").args(json!({ "direction": "below" })),
+                separator(),
+                plain("tab.close", "閉じる"),
+                plain("tab.closeOthers", "ほかのタブをすべて閉じる"),
             ],
             task_context: vec![
                 entry("task.openInNewWindow", "新しいウィンドウで開く", "new-window"),

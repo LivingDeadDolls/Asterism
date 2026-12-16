@@ -71,9 +71,12 @@
     const close = () => (open = false);
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close();
     window.addEventListener('click', close);
+    // 別の場所での右クリック（タブのメニューなど）でも閉じる
+    window.addEventListener('contextmenu', close);
     window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('click', close);
+      window.removeEventListener('contextmenu', close);
       window.removeEventListener('keydown', onKey);
     };
   });

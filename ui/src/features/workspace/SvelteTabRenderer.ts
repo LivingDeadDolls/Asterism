@@ -23,7 +23,8 @@ export class SvelteTabRenderer implements ITabRenderer {
       const d = api.onDidTitleChange((e) => set(e.title));
       return () => d.dispose();
     };
-    this.host.mount({ kind, taskId, title: parameters.title, panelId: api.id, onTitle });
+    // タブは別のタブ列へ動かせるので、右クリックしたときのタブ列を読む
+    this.host.mount({ kind, taskId, title: parameters.title, panelId: api.id, groupId: () => api.group.id, onTitle });
   }
 
   dispose(): void {

@@ -14,6 +14,15 @@ export type Placement = 'below-start' | 'below-end' | 'left-start' | 'right-star
 /** メニューの枠と上の余白の分（py-1 + 枠線）。サブメニューの最初の項目を親の項目の高さにそろえるために引く */
 const MENU_INSET = 5;
 
+/**
+ * 右に開くサブメニュー（right-start）が boundary の右端からはみ出す分。親メニューをこの分だけ左にずらすと、
+ * 親とサブメニューが両方とも内側に収まる（親の左端は boundary の内側で止める）。
+ */
+export function submenuOverflow(parent: Box, subWidth: number, boundary: Box, gap = 4): number {
+  const over = parent.right + subWidth - (boundary.right - gap);
+  return Math.max(0, Math.min(over, parent.left - (boundary.left + gap)));
+}
+
 /** メニューを置く位置。はみ出すときは boundary（メイン領域など）の内側に押し戻す。 */
 export function placeMenu(anchor: Box, size: { width: number; height: number }, placement: Placement, boundary: Box, gap = 4) {
   let left: number;

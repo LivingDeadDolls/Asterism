@@ -13,7 +13,6 @@ pub mod config_snapshot;
 pub mod core_commands;
 pub mod core_run;
 pub mod custom_css_read;
-pub mod demo_repos;
 pub mod git_available;
 pub mod path_resolve;
 pub mod preview;

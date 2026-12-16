@@ -2,7 +2,7 @@
   import Icon from './icons/Icon.svelte';
   import type { MenuItem } from './Menu.svelte';
   import MenuList from './MenuList.svelte';
-  import { placeMenu, type Box, type Placement } from './menu-placement';
+  import { placeMenu, submenuOverflow, type Box, type Placement } from './menu-placement';
 
   /**
    * メニューの一覧（サブメニューも同じ部品を再帰で使う）。body の直下に fixed で出す。
@@ -16,6 +16,7 @@
     boundary,
     onDone,
     onRefresh = () => {},
+    onOverflow,
   }: {
     items: MenuItem[];
     anchor: Box;
@@ -25,15 +26,33 @@
     onDone: () => void;
     /** 行の右端の操作のあとに項目を作り直す（閉じたタブを一覧から消すなど） */
     onRefresh?: () => void;
+    /** サブメニューのとき: 右に開くと boundary からはみ出す分を親に知らせる（親がその分だけ左にずれる） */
+    onOverflow?: (dx: number) => void;
   } = $props();
 
   let el: HTMLDivElement;
   let pos = $state<{ left: number; top: number } | null>(null);
   let sub = $state<{ index: number; anchor: Box } | null>(null);
+  /** メニューの最小の幅（class の min-w-56）。サブメニューの幅を先に見込むのに使う */
+  const SUBMENU_MIN_WIDTH = 224;
+  /** 右に開いたサブメニューを収めるために、自分を左にずらした分 */
+  let shift = $state(0);
 
   $effect(() => {
-    pos = placeMenu(anchor, { width: el.offsetWidth, height: el.offsetHeight }, placement, boundary);
+    const over = placement === 'right-start' && onOverflow ? submenuOverflow(anchor, el.offsetWidth, boundary) : 0;
+    if (over > 0) return onOverflow?.(over);
+    const size = { width: el.offsetWidth, height: el.offsetHeight };
+    const p = placeMenu(anchor, size, placement, boundary);
+    // 右に開くサブメニューがあるなら、開いた時点でその幅（min-w-56）の分を空けておく（乗せたときに親がマウスの下から逃げないように）
+    const hasSub = subPlacement === 'right-start' && items.some((i) => i !== 'separator' && i.submenu);
+    const reserve = hasSub ? submenuOverflow({ left: p.left, right: p.left + size.width, top: p.top, bottom: p.top + size.height }, SUBMENU_MIN_WIDTH, boundary) : 0;
+    pos = { left: p.left - reserve - shift, top: p.top };
   });
+
+  function moveLeft(dx: number) {
+    shift += dx;
+    if (sub) sub = { ...sub, anchor: { ...sub.anchor, left: sub.anchor.left - dx, right: sub.anchor.right - dx } };
+  }
 
   function portal(node: HTMLElement) {
     document.body.appendChild(node);
@@ -107,7 +126,7 @@
   {@const parent = items[sub.index]}
   {#if parent !== 'separator' && parent.submenu}
     {#key sub.index}
-      <MenuList items={parent.submenu} anchor={sub.anchor} placement={subPlacement} {subPlacement} {boundary} {onDone} />
+      <MenuList items={parent.submenu} anchor={sub.anchor} placement={subPlacement} {subPlacement} {boundary} {onDone} onOverflow={moveLeft} />
     {/key}
   {/if}
 {/if}

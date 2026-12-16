@@ -23,6 +23,6 @@
 <button class={btn} aria-label="ターミナルを追加" title="ターミナルを追加" onclick={() => terminal()}>
   <Icon name="plus" size={14} />
 </button>
-<Menu label="新規作成" {items} class={btn} placement="below-end" subPlacement="left-start">
+<Menu label="新規作成" {items} class={btn} placement="below-end">
   {#snippet button()}<Icon name="chevron-down" size={14} />{/snippet}
 </Menu>

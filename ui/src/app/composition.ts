@@ -34,7 +34,6 @@ import { LocalStorageProjectAdapter } from '../adapters/local/LocalStorageProjec
 import { TauriApprovalAdapter } from '../adapters/tauri/TauriApprovalAdapter';
 import { TauriConfigAdapter } from '../adapters/tauri/TauriConfigAdapter';
 import { TauriCoreAdapter } from '../adapters/tauri/TauriCoreAdapter';
-import { TauriDemoRepoAdapter } from '../adapters/tauri/TauriDemoRepoAdapter';
 import { TauriFolderPickerAdapter } from '../adapters/tauri/TauriFolderPickerAdapter';
 import { TauriPreviewAdapter } from '../adapters/tauri/TauriPreviewAdapter';
 import { TauriRepoGitAdapter } from '../adapters/tauri/TauriRepoGitAdapter';
@@ -48,6 +47,7 @@ import { TauriTrashAdapter } from '../adapters/tauri/TauriTrashAdapter';
 import { TauriWindowAdapter } from '../adapters/tauri/TauriWindowAdapter';
 import { isTauri } from '../adapters/tauri/isTauri';
 import type { Ports } from '../ports';
+import type { RepoPort } from '../ports/RepoPort';
 
 /**
  * どの adapter を使うかを決める唯一の場所。
@@ -55,7 +55,8 @@ import type { Ports } from '../ports';
  */
 export function createPorts(): Ports {
   const tauri = isTauri();
-  const repos = tauri ? new TauriDemoRepoAdapter() : new StaticRepoAdapter();
+  // 最初から入っている見本のプロジェクトとタスクは、ブラウザ（画面の確認用）だけ。アプリでは自分で足したプロジェクトだけを出す
+  const repos: RepoPort = tauri ? { list: async () => [] } : new StaticRepoAdapter();
   const repoGit = tauri ? new TauriRepoGitAdapter() : new UnknownRepoGitAdapter();
   const core = tauri ? new TauriCoreAdapter() : new FakeCoreAdapter();
   // ワークツリーはアプリでは本物（core → git）。ブラウザは偽物（消したことを覚えるだけ）

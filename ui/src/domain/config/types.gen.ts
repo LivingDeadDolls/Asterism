@@ -353,6 +353,10 @@ export interface Menus {
    */
   project_context?: MenuEntry[];
   /**
+   * タブの右クリック。引数 `group` はそのタブのタブ列、`panel` はそのタブで埋まる
+   */
+  tab_context?: MenuEntry[];
+  /**
    * タブ列の ⌄（新規作成）。引数 `group` はそのタブ列で埋まる
    */
   tab_new?: MenuEntry[];

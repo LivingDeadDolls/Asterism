@@ -6,7 +6,6 @@ mod approval_decider;
 mod claude_settings;
 mod commands;
 mod core_events;
-mod demo;
 mod hooks_observer;
 mod notify_observer;
 mod socket;
@@ -25,8 +24,11 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .setup(move |app| {
-            demo::seed(&paths)?;
+            // グローバル設定のファイルを、なければ作る
+            asterism_adapter_config_fs::seed::seed_if_missing(&paths.global(), false)?;
             let state = state::AppState::new(paths.clone());
+            // 前の版が入れていたデモのプロジェクトを一覧から外す
+            asterism_core::legacy_demo::remove_from_projects(&paths.home, &state.core);
             core_events::forward(app.handle().clone(), &state.core);
             terminal_status::start(state.core.terminals());
             state.core.conversations().set_decider(approval_decider::decider(paths.clone()));
@@ -78,7 +80,6 @@ pub fn run() {
             commands::core_run::core_run,
             commands::core_run::core_run_slow,
             commands::approval_decide::approval_decide,
-            commands::demo_repos::demo_repos,
             commands::project_trash::project_trash,
             commands::repo_icon::repo_icon,
             commands::repo_is_git::repo_is_git,

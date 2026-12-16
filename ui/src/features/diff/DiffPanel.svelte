@@ -3,6 +3,7 @@
   import { useApp } from '../../app/context';
   import type { ChangedFile } from '../../domain/diff';
   import type { PanelParams } from '../../domain/panel';
+  import FileContentView from './FileContentView.svelte';
   import FileDiffView from './FileDiffView.svelte';
 
   let { taskId }: PanelParams = $props();
@@ -14,8 +15,8 @@
   /** 読み直すたびに増やす（各ファイルの中身も読み直させる） */
   let round = $state(0);
   let box: HTMLDivElement;
-  /** file.open で頼まれたが、差分のないファイル */
-  let missing = $state<string | null>(null);
+  /** file.open で頼まれたが、差分のないファイル（中身を読むだけで出す） */
+  let missing = $state<{ path: string; line?: number } | null>(null);
   $effect(() => {
     const task = tasks.byId(taskId);
     void round;
@@ -52,14 +53,18 @@
   $effect(() => {
     const reveal = ui.revealFile;
     if (!reveal || !files || tasks.activeId !== taskId) return;
-    missing = files.some((d) => d.path === reveal.path) ? null : reveal.path;
-    void tick().then(() => box?.querySelector(`[data-diff-path="${CSS.escape(reveal.path)}"]`)?.scrollIntoView({ block: 'start' }));
+    // missing を読むと、書くたびにこの effect が回り直すので、手元の値で決める
+    const next = files.some((d) => d.path === reveal.path) ? null : { path: reveal.path, line: reveal.line };
+    missing = next;
+    if (next) box?.scrollTo({ top: 0 });
+    else void tick().then(() => box?.querySelector(`[data-diff-path="${CSS.escape(reveal.path)}"]`)?.scrollIntoView({ block: 'start' }));
   });
 </script>
 
 <div bind:this={box} class="h-full overflow-auto bg-panel p-3">
   {#if missing}
-    <div class="mb-2 rounded border border-line px-2 py-1 text-xs text-muted">{missing} にはベースとの差分がありません（エディタはまだないので、ここでは開けません）</div>
+    <!-- 差分の一覧を読み直しても、同じファイルと行なら読み直さない -->
+    {#key `${missing.path}:${missing.line}`}<FileContentView path={missing.path} line={missing.line} {load} />{/key}
   {/if}
   {#if error}
     <div class="text-err">差分を読めません: {error}</div>

@@ -14,13 +14,14 @@
   import { toTomlText } from '../../domain/toml-text';
   import { configContextOf } from '../../domain/task';
   import { fieldFilter, parseSettingsQuery } from './settings-query';
+  import { scheduleLabel } from '../../domain/schedule-due';
 
   /**
    * 設定のポップアップ。左: 分類、中央: 設定項目、右: 選んでいる（マウスを乗せている）項目の説明。
    * 後ろの画面はぼかして暗くする（::backdrop）。Esc か × で閉じる
    */
   let { onClose }: { onClose: () => void } = $props();
-  const { config, tasks, ui } = useApp();
+  const { config, tasks, ui, commands } = useApp();
 
   // 「ターミナルの設定...」のように、開く場所の指定があればその分類から始める
   let category = $state(ui.settingsCategory ?? 'approval');
@@ -142,6 +143,15 @@
               {#if category === 'approval'}
                 <RulesEditor rules={snap.rules} {layer} {disabled}
                   setRule={(i, rule) => void config.set(layer, ['approval', 'rules', String(i)], rule)} />
+              {/if}
+              {#if category === 'schedules' && snap.config.schedules.list.length}
+                <div class="mt-4 mb-1 text-[11px] font-semibold text-muted">今すぐ実行（新しいタスクを作り、エージェントに指示を送る）</div>
+                {#each snap.config.schedules.list.filter((s) => s.id) as s (s.id)}
+                  <div class="flex items-center gap-2 py-0.5 text-xs">
+                    <span class="min-w-0 flex-1 truncate">{s.name}<span class="ml-2 text-muted">{scheduleLabel(s)}{s.enabled ? '' : '（止めている）'}</span></span>
+                    <button class="rounded border border-line px-2 py-0.5" onclick={() => commands.run('schedule.runNow', { id: s.id })}>今すぐ実行</button>
+                  </div>
+                {/each}
               {/if}
               <!-- プロジェクトの分類には、プロジェクトごとに決めることが多い worktree の項目も並べる（値の置き場所は worktree のまま） -->
               {#if category === 'project'}

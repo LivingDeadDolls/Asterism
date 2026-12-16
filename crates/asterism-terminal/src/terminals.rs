@@ -89,6 +89,17 @@ pub struct Attached {
     pub foreground: Option<String>,
 }
 
+/// タスクのターミナルから起動したプロセスが待ち受けているポート（`terminal.ports`）。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PortInfo {
+    pub port: u16,
+    pub pid: u32,
+    pub command: String,
+    /// 起動したターミナルの ID とパネル
+    pub terminal: String,
+    pub panel: String,
+}
+
 /// 一覧の 1 行（CLI の `terminal.list`）。
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct TerminalInfo {
@@ -498,6 +509,38 @@ impl Terminals {
                 }
             })
             .collect()
+    }
+
+    /// そのタスクのターミナル（のシェルとその子孫）が待ち受けている TCP のポート（番号順。同じポートの IPv4・IPv6 は 1 つ）。
+    pub fn ports(&self, task: &str) -> Vec<PortInfo> {
+        let roots: Vec<(u32, String, String)> = self
+            .sessions()
+            .iter()
+            .filter(|(_, s)| s.task == task && !s.shared.exited.load(Ordering::SeqCst))
+            .filter_map(|(id, s)| Some((s.proc.pid()?, id.clone(), s.panel.clone())))
+            .collect();
+        if roots.is_empty() {
+            return vec![];
+        }
+        let pids: Vec<u32> = roots.iter().map(|r| r.0).collect();
+        let mut out: Vec<PortInfo> = self
+            .pty
+            .listening(&pids)
+            .into_iter()
+            .filter_map(|l| {
+                let (_, terminal, panel) = roots.iter().find(|r| r.0 == l.root)?;
+                Some(PortInfo {
+                    port: l.port,
+                    pid: l.pid,
+                    command: l.command,
+                    terminal: terminal.clone(),
+                    panel: panel.clone(),
+                })
+            })
+            .collect();
+        out.sort_by_key(|p| (p.port, p.pid));
+        out.dedup_by_key(|p| (p.port, p.pid));
+        out
     }
 
     /// 前面のコマンドを見て、変わったものだけ付けた受け口に知らせる（ADE が低い頻度で呼ぶ）。

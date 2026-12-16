@@ -75,6 +75,10 @@ pub enum RightView {
     Subagents,
     /// ターミナルで動かしたエージェントの過去のセッション（再開・分岐）
     Sessions,
+    /// ファイルの中身の検索（全文検索）
+    Search,
+    /// ターミナルで起動したサーバーが待ち受けているポート（押すとブラウザで開く）
+    Ports,
 }
 
 /// 右パネル
@@ -91,7 +95,9 @@ impl Default for RightPanel {
             views: vec![
                 RightView::Explorer,
                 RightView::Scm,
+                RightView::Search,
                 RightView::Sessions,
+                RightView::Ports,
                 RightView::Sidechat,
                 RightView::Subagents,
             ],

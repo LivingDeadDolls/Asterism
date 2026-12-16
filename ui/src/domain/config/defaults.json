@@ -376,7 +376,9 @@
       "views": [
         "explorer",
         "scm",
+        "search",
         "sessions",
+        "ports",
         "sidechat",
         "subagents"
       ]
@@ -406,6 +408,9 @@
   },
   "project": {
     "initial_commit": true
+  },
+  "schedules": {
+    "list": []
   },
   "terminal": {
     "commands": {},

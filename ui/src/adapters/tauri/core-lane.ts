@@ -9,7 +9,7 @@ export type CoreLane = 'slow' | 'terminal' | 'main';
 export function laneOf(id: string): CoreLane {
   // 待つ・時間のかかるもの（ログインシェルを起こす which・出力やエージェントを待つ wait・画面の起動を待つ launch・ファイルを読む履歴）は
   // ターミナルの列（打った文字）にも 1 本の列にも並べない
-  const slow = ['terminal.which', 'terminal.wait', 'agent.wait', 'agent.prompt', 'agent.launch'];
+  const slow = ['terminal.which', 'terminal.ports', 'terminal.wait', 'agent.wait', 'agent.prompt', 'agent.launch'];
   if (['worktree.', 'scm.', 'forge.', 'agentHistory.'].some((p) => id.startsWith(p)) || slow.includes(id)) return 'slow';
   if (id.startsWith('terminal.')) return 'terminal';
   return 'main';

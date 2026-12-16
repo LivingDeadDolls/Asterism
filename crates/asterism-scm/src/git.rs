@@ -74,6 +74,9 @@ pub trait ScmGit: Send + Sync {
         untracked: bool,
         opts: &DiffOptions,
     ) -> Result<String, String>;
+    /// 作業ツリーのファイルの中身から文字列を探す（大文字小文字を区別しない。バイナリと .gitignore のものは除く）。
+    /// `git grep -z -n -I -i -F --untracked` の生の出力（見つからなければ空）
+    fn grep(&self, dir: &Path, query: &str) -> Result<Vec<u8>, String>;
     /// `git status --porcelain=v1 -z`
     fn status(&self, dir: &Path) -> Result<Vec<u8>, String>;
     /// `from..HEAD` のコミット（新しい順）。`from` が None なら HEAD までの全部（コミットが無ければ空）

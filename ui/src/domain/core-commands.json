@@ -701,6 +701,41 @@
     "hidden": true
   },
   {
+    "id": "scm.search",
+    "title": "作業ツリーのファイルの中身から文字列を探す（全文検索。.gitignore のものとバイナリは除く）",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "query": {
+          "type": "string",
+          "description": "探す文字列（そのまま。大文字小文字は区別しない）"
+        },
+        "limit": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0,
+          "description": "返す行の数の上限（既定 500）",
+          "default": null
+        }
+      },
+      "required": [
+        "path",
+        "query"
+      ],
+      "description": "`scm.search` の引数。",
+      "title": "SearchArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
     "id": "scm.stage",
     "title": "ファイルをステージする",
     "args": {
@@ -1342,6 +1377,25 @@
       ],
       "description": "`terminal.open` の引数。",
       "title": "OpenArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
+    "id": "terminal.ports",
+    "title": "そのタスクのターミナルから起動したプロセスが待ち受けている TCP のポート",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "task": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "task"
+      ],
+      "title": "TaskArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
     "hidden": true

@@ -29,7 +29,7 @@ export class UiStore {
   rightView = $state<RightView>('explorer');
   settingsOpen = $state(false);
   /** 開いているパレット（コマンド ⌘⇧P / タスクの切り替え ⌘P） */
-  palette = $state<'commands' | 'tasks' | null>(null);
+  palette = $state<'commands' | 'tasks' | 'files' | null>(null);
   /** 設定を開いたときに最初に出すカテゴリ（null なら前回のまま） */
   settingsCategory = $state<string | null>(null);
   /** プロジェクトの「⋯」から開いたとき、そのプロジェクト（設定の文脈と書き込む階層をそのリポジトリにする） */

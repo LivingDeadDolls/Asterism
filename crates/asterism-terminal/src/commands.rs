@@ -183,6 +183,7 @@ pub fn specs() -> Vec<CommandSpec> {
         spec::<ReadArgs>("terminal.read", "ターミナルの出力の末尾を読む"),
         spec::<ResizeArgs>("terminal.resize", "ターミナルの大きさを変える"),
         spec::<CloseArgs>("terminal.close", "ターミナルを止める（ID か、タスクとパネルで）"),
+        spec::<TaskArgs>("terminal.ports", "そのタスクのターミナルから起動したプロセスが待ち受けている TCP のポート"),
         spec::<TaskArgs>("terminal.closeTask", "そのタスクのターミナルを全部止める（ワークツリーを片付ける前に）"),
         spec::<ReportArgs>("terminal.agentReport", "ターミナルで動くエージェントのフックからの報告（状態を変える）"),
         spec::<WhichArgs>("terminal.which", "ターミナルから起動できるコマンド（PATH にあるもの）だけを返す"),
@@ -271,6 +272,10 @@ pub fn run(t: &Terminals, id: &str, args: Value) -> Result<Value, CommandError> 
                 }
             }
             Ok(Value::Null)
+        }
+        "terminal.ports" => {
+            let a: TaskArgs = parse(args)?;
+            Ok(json!(t.ports(&a.task)))
         }
         "terminal.closeTask" => {
             let a: TaskArgs = parse(args)?;

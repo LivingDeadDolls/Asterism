@@ -14,8 +14,12 @@ export type LauncherKind = 'command' | 'terminal' | 'diff';
 /**
  * 右パネルのビュー
  */
-export type RightView = ('explorer' | 'scm' | 'sidechat' | 'subagents') | 'sessions';
+export type RightView = ('explorer' | 'scm' | 'sidechat' | 'subagents') | 'sessions' | 'search' | 'ports';
 export type Channel = 'system' | 'sound' | 'badge';
+/**
+ * 曜日
+ */
+export type Weekday = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
 
 /**
  * Asterism の設定（`~/.asterism/config.toml`、`<repo>/.asterism.toml`、タスク単位の上書き）。
@@ -31,6 +35,7 @@ export interface Config {
   mcp?: Mcp;
   notifications?: Notifications;
   project?: Project;
+  schedules?: Schedules;
   terminal?: Terminal;
   timeline?: Timeline;
   worktree?: Worktree;
@@ -568,6 +573,57 @@ export interface Project {
    * サイドバーに出す名前。省略するとフォルダ名（タスクの ID などに使う名前は変わらない）
    */
   name?: string | null;
+}
+/**
+ * 定期実行
+ */
+export interface Schedules {
+  /**
+   * 定期実行の一覧（設定の「定期実行」で足す・止める・今すぐ実行）
+   */
+  list?: Schedule[];
+}
+/**
+ * 定期実行の 1 件: 決めた時刻か間隔で、プロジェクトに新しいタスク（ワークツリー）を作り、エージェントに指示を実行させる。
+ * アプリを開いている間だけ動く（閉じていた間の分は実行せず、次に開いたときに受信箱に「実行しなかった」と出す）
+ */
+export interface Schedule {
+  /**
+   * エージェント（agents.profiles のキー）
+   */
+  agent: string;
+  /**
+   * `time` の曜日（空なら毎日）
+   */
+  days?: Weekday[];
+  /**
+   * 止めているときは false
+   */
+  enabled?: boolean;
+  /**
+   * 前回いつ実行したかを覚えるための ID（英数字・`-`・`_`）
+   */
+  id: string;
+  /**
+   * この分数ごとに実行する（5 分以上）。`time` とどちらか
+   */
+  interval_minutes?: number | null;
+  /**
+   * 名前（作るタスクの名前の頭）
+   */
+  name: string;
+  /**
+   * プロジェクト（リポジトリのフォルダの名前。サイドバーの表示名 `project.name` ではない）
+   */
+  project: string;
+  /**
+   * エージェントへの指示
+   */
+  prompt: string;
+  /**
+   * 毎日この時刻（`HH:MM`、24 時間）に実行する。`interval_minutes` とどちらか
+   */
+  time?: string | null;
 }
 /**
  * ターミナル

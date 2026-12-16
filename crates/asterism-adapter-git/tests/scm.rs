@@ -202,3 +202,21 @@ fn stage_unstage_files_and_amend_even_before_the_first_commit() {
     assert_eq!(sh(&dir, &["log", "--format=%s"]).trim(), "first", "amend は直前のコミットを直し、メッセージはそのまま");
     assert_eq!(sh(&dir, &["show", "--name-only", "--format="]).trim(), "-n\na.txt");
 }
+
+#[test]
+fn search_finds_tracked_and_untracked_text_but_not_ignored_or_binary_files() {
+    let t = tempfile::tempdir().unwrap();
+    let (_, wt) = repo_and_worktree(t.path());
+    fs::write(wt.join(".gitignore"), "skip.txt\n").unwrap();
+    fs::write(wt.join("new.txt"), "Two words\n").unwrap();
+    fs::write(wt.join("skip.txt"), "two\n").unwrap();
+    fs::write(wt.join("bin.dat"), b"two\0\x01").unwrap();
+    let got = scm("scm.search", json!({ "path": wt.to_str().unwrap(), "query": "TWO" }));
+    assert_eq!(
+        got["matches"],
+        json!([{ "path": "a.txt", "line": 2, "text": "two" }, { "path": "new.txt", "line": 1, "text": "Two words" }])
+    );
+    // オプションに見える文字列もそのまま探す
+    let dash = scm("scm.search", json!({ "path": wt.to_str().unwrap(), "query": "-v" }));
+    assert_eq!(dash["matches"], json!([]));
+}

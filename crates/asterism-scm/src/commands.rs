@@ -74,6 +74,18 @@ struct StageArgs {
     files: Vec<String>,
 }
 
+/// `scm.search` の引数。
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct SearchArgs {
+    path: String,
+    /// 探す文字列（そのまま。大文字小文字は区別しない）
+    query: String,
+    /// 返す行の数の上限（既定 500）
+    #[serde(default)]
+    limit: Option<usize>,
+}
+
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct PushArgs {
@@ -104,6 +116,10 @@ pub fn specs() -> Vec<CommandSpec> {
         spec::<StageArgs>("scm.stage", "ファイルをステージする"),
         spec::<StageArgs>("scm.unstage", "ファイルのステージを外す（変更は残す）"),
         spec::<PushArgs>("scm.push", "今のブランチを push する（追跡するブランチにする）"),
+        spec::<SearchArgs>(
+            "scm.search",
+            "作業ツリーのファイルの中身から文字列を探す（全文検索。.gitignore のものとバイナリは除く）",
+        ),
         spec::<PathArgs>("scm.files", "作業ツリーのファイル（.gitignore のものを除く。名前順）"),
     ]
 }
@@ -180,6 +196,15 @@ pub fn run(git: &dyn ScmGit, id: &str, args: Value) -> Result<Value, CommandErro
             }
             git.push(&absolute(&a.path)?, &a.remote).map_err(failed)?;
             Ok(Value::Null)
+        }
+        "scm.search" => {
+            let a: SearchArgs = parse_args(args)?;
+            if a.query.trim().is_empty() {
+                return Err(CommandError::new(ErrorCode::InvalidArgs, "探す文字列が空です"));
+            }
+            let raw = git.grep(&absolute(&a.path)?, &a.query).map_err(failed)?;
+            let (matches, truncated) = parse::grep(&raw, a.limit.unwrap_or(500));
+            Ok(json!({ "matches": matches, "truncated": truncated }))
         }
         "scm.files" => {
             let a: PathArgs = parse_args(args)?;
@@ -289,6 +314,10 @@ mod tests {
                 .push(format!("diff {from} {file} {untracked} {:?} {}", o.context, o.ignore_whitespace));
             Ok("@@ -1 +1 @@\n-a\n+b\n".into())
         }
+        fn grep(&self, _: &Path, query: &str) -> Result<Vec<u8>, String> {
+            self.calls.lock().unwrap().push(format!("grep {query}"));
+            Ok(b"a.ts\x001\x00hit\nb.ts\x002\x00hit\n".to_vec())
+        }
         fn status(&self, _: &Path) -> Result<Vec<u8>, String> {
             Ok(b"M  a.ts\0".to_vec())
         }
@@ -316,6 +345,15 @@ mod tests {
 
     fn calls(g: &FakeGit) -> Vec<String> {
         std::mem::take(&mut *g.calls.lock().unwrap())
+    }
+
+    #[test]
+    fn search_returns_matches_and_says_when_it_stopped_early() {
+        let g = FakeGit::default();
+        let got = run(&g, "scm.search", json!({ "path": "/w", "query": "hit", "limit": 1 })).unwrap();
+        assert_eq!(got, json!({ "matches": [{ "path": "a.ts", "line": 1, "text": "hit" }], "truncated": true }));
+        assert_eq!(calls(&g), ["grep hit"]);
+        assert!(run(&g, "scm.search", json!({ "path": "/w", "query": " " })).is_err());
     }
 
     #[test]

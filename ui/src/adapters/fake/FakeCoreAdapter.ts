@@ -216,6 +216,10 @@ export class FakeCoreAdapter implements CorePort {
       case 'scm.push':
         abs(a.path);
         return null;
+      case 'scm.search':
+        abs(a.path);
+        if (!String(a.query ?? '').trim()) throw new Error('探す文字列が空です');
+        return { matches: [], truncated: false };
       case 'scm.files':
         abs(a.path);
         return [];
@@ -310,6 +314,10 @@ export class FakeCoreAdapter implements CorePort {
       case 'terminal.which':
         if (!Array.isArray(a.commands)) throw new Error('commands は文字列の配列');
         return a.commands;
+      // 偽のターミナルはプロセスを持たないので、待ち受けているポートも無い
+      case 'terminal.ports':
+        if (typeof a.task !== 'string') throw new Error('task は文字列');
+        return [];
       case 'terminal.list':
         return [...this.terminals].map(([id, t]) => ({ id, task: t.task, panel: t.panel, pid: null, foreground: null, busy: false, exited: false }));
       case 'worktree.attach':

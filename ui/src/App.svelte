@@ -16,6 +16,7 @@
   import { InboxStore } from './app/stores/inbox.svelte';
   import { inboxFromAgent } from './domain/inbox';
   import { launchAgent } from './app/agent-launch';
+  import { startScheduler } from './app/scheduler';
   import { ReviewNotesStore } from './app/stores/review-notes.svelte';
   import { programOf } from './domain/launcher-form';
   import { TaskStore } from './app/stores/tasks.svelte';
@@ -84,6 +85,8 @@
     const unwatchAgents = agents.init();
     // CLI の agent.launch（メインのウィンドウだけが受ける。別ウィンドウも受けると 2 回起動する）
     const unwatchLaunch = windowTask ? () => {} : ports.terminal.onLaunchRequest((r) => void launchAgent(app, r).catch((e) => console.error('エージェントを起動できません', e)));
+    // 定期実行（メインのウィンドウで 1 つだけ。アプリを開いている間だけ）
+    const stopScheduler = windowTask ? () => {} : startScheduler(app, localStorage);
     commands.setContext(() => whenContext(app));
     const unregister = registerAppCommands(app);
     const uninstall = installKeybindings(() => config.snapshot?.config.keybindings.bindings ?? [], commands);
@@ -95,6 +98,7 @@
       unwatch();
       unwatchAgents();
       unwatchLaunch();
+      stopScheduler();
     };
   });
 

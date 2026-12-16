@@ -20,6 +20,17 @@ pub type OutputFn = Arc<dyn Fn(&[u8]) + Send + Sync>;
 /// 子が終わったら呼ばれる。
 pub type ExitFn = Arc<dyn Fn() + Send + Sync>;
 
+/// 待ち受けている TCP のポート 1 つ（`Pty::listening`）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listening {
+    pub port: u16,
+    /// 待ち受けているプロセス
+    pub pid: u32,
+    pub command: String,
+    /// 渡した `roots` のうち、このプロセスの先祖（か自身）であるもの
+    pub root: u32,
+}
+
 /// 動いている PTY 1 つ。
 pub trait PtyProcess: Send {
     fn pid(&self) -> Option<u32>;
@@ -35,6 +46,10 @@ pub trait Pty: Send + Sync {
     fn spawn(&self, spec: &SpawnSpec, on_output: OutputFn, on_exit: ExitFn) -> Result<Box<dyn PtyProcess>, String>;
     /// 名前のうち、ターミナル（ログインシェル）から起動できるコマンド（PATH にあるもの）。既定は「分からない」で空
     fn which(&self, _names: &[String]) -> Vec<String> {
+        Vec::new()
+    }
+    /// `roots` のプロセスとその子孫が待ち受けている TCP のポート。既定は「分からない」で空
+    fn listening(&self, _roots: &[u32]) -> Vec<Listening> {
         Vec::new()
     }
 }

@@ -27,3 +27,8 @@ function byKindThenName(a: FileNode, b: FileNode): number {
   if (!!a.children !== !!b.children) return a.children ? -1 : 1;
   return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
 }
+
+/** 入れ子のファイル一覧から、ファイルのパスだけを並びのまま取り出す（Quick Open） */
+export function filePaths(nodes: FileNode[]): string[] {
+  return nodes.flatMap((n) => (n.children ? filePaths(n.children) : [n.path]));
+}

@@ -7,7 +7,7 @@ use serde_json::json;
 use crate::{
     agent::{AgentChange, AgentState},
     commands,
-    pty::{ExitFn, OutputFn, Pty, PtyProcess, SpawnSpec},
+    pty::{ExitFn, Listening, OutputFn, Pty, PtyProcess, SpawnSpec},
     terminals::{Output, TAIL_BYTES, Terminals, decode_tail},
 };
 
@@ -64,6 +64,31 @@ impl Pty for FakePty {
     fn which(&self, names: &[String]) -> Vec<String> {
         names.iter().filter(|n| n.as_str() == "claude").cloned().collect()
     }
+    /// 101 番のシェルの子が 5173 を IPv4 と IPv6 で、102 番の子が 3000 を待ち受けている。ほかのシェル（root でないもの）の分も混ぜて返す
+    fn listening(&self, roots: &[u32]) -> Vec<Listening> {
+        let l = |port, pid, root| Listening { port, pid, command: "node".into(), root };
+        [l(5173, 200, 101), l(5173, 200, 101), l(3000, 201, 102), l(8080, 300, 999)]
+            .into_iter()
+            .filter(|x| roots.contains(&x.root))
+            .collect()
+    }
+}
+
+#[test]
+fn ports_are_those_of_the_tasks_own_terminals_in_port_order_without_duplicates() {
+    let t = Terminals::new(Arc::new(FakePty::default()));
+    let (a, _) = t.open("web/a", "terminal", &spec(), None).unwrap();
+    let (b, _) = t.open("web/a", "terminal-2", &spec(), None).unwrap();
+    t.open("web/b", "terminal", &spec(), None).unwrap();
+    let got = commands::run(&t, "terminal.ports", json!({ "task": "web/a" })).unwrap();
+    assert_eq!(
+        got,
+        json!([
+            { "port": 3000, "pid": 201, "command": "node", "terminal": b, "panel": "terminal-2" },
+            { "port": 5173, "pid": 200, "command": "node", "terminal": a, "panel": "terminal" },
+        ])
+    );
+    assert_eq!(commands::run(&t, "terminal.ports", json!({ "task": "web/none" })).unwrap(), json!([]));
 }
 
 #[test]

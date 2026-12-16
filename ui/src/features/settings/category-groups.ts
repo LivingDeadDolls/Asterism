@@ -2,7 +2,7 @@
 export const CATEGORY_GROUPS: { title: string; categories: string[] }[] = [
   { title: 'プロジェクト', categories: ['project'] },
   { title: '見た目', categories: ['appearance', 'layout', 'keybindings'] },
-  { title: 'エージェント', categories: ['agents', 'mcp', 'approval', 'hooks'] },
+  { title: 'エージェント', categories: ['agents', 'mcp', 'approval', 'hooks', 'schedules'] },
   { title: '作業場所', categories: ['worktree', 'terminal', 'diff'] },
   { title: 'その他', categories: ['notifications', 'timeline'] },
 ];

@@ -46,6 +46,12 @@ impl ScmGit for GitCli {
         Ok(nul_list(&out).into_iter().filter(|f| dir.join(f).symlink_metadata().is_ok()).collect())
     }
 
+    fn grep(&self, dir: &Path, query: &str) -> Result<Vec<u8>, String> {
+        let dir = self.check_top(dir)?;
+        // 見つからないと 1 で終わる。-e で、- で始まる文字列もオプションと取り違えない
+        self.run_bytes(&dir, &["grep", "-z", "-n", "-I", "-i", "-F", "--untracked", "-e", query], &[0, 1])
+    }
+
     fn file_diff(
         &self,
         dir: &Path,

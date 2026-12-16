@@ -11,12 +11,13 @@
   const { inbox, tasks, commands, ui } = useApp();
 
   const tone: Record<InboxItem['kind'], string> = { approval: 'bg-warn', done: 'bg-ok', error: 'bg-err', missed: 'bg-muted' };
-  const titleOf = (task: string) => tasks.byId(task)?.title ?? task;
+  // 定期実行の知らせなど、タスクに結び付かないものは「定期実行」とだけ出す
+  const titleOf = (task: string) => (task ? (tasks.byId(task)?.title ?? task) : '定期実行');
 
   function open(item: InboxItem) {
     inbox.markRead(item.id);
     ui.inboxOpen = false;
-    commands.run('task.focus', { task: item.task });
+    if (item.task) commands.run('task.focus', { task: item.task });
   }
 
   $effect(() => {

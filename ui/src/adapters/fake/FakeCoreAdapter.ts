@@ -299,6 +299,10 @@ export class FakeCoreAdapter implements CorePort {
       // ブラウザでは、聞かれたコマンドは全部あることにする（列の見た目を確かめられるように）
       // 偽の core は出力を残さない
       // 偽の core はエージェントのセッションのファイルを読まない
+      // 偽の core はエージェントのセッションのファイルを読まない
+      case 'agentHistory.transcript':
+        if (typeof a.cwd !== 'string' || !a.cwd.startsWith('/')) throw new Error('cwd は絶対パス');
+        return null;
       case 'agentHistory.list':
         if (typeof a.cwd !== 'string' || !a.cwd.startsWith('/')) throw new Error('cwd は絶対パス');
         return [];

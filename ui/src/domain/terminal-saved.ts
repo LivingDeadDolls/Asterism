@@ -1,3 +1,4 @@
+import type { Effort } from './task.ts';
 /** ターミナルで動いていたエージェントの TUI と、そのセッション（asterism-terminal の `AgentSession`）。 */
 export interface AgentSession {
   /** コマンド名（claude・codex） */
@@ -22,6 +23,9 @@ export interface LaunchRequest {
   /** agents.profiles のキー */
   agent: string;
   prompt: string;
+  /** モデルとエフォート（省略するとエージェントの既定） */
+  model?: string | null;
+  effort?: Effort | null;
 }
 
 /** CLI から起動したエージェントのタブ（panel の ID の頭） */

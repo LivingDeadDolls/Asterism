@@ -12,8 +12,8 @@ export class CoreIssueAdapter implements IssuePort {
     this.core = core;
   }
 
-  async get(repo: RepoRef, ref: string): Promise<ImportedIssue> {
+  async get(repo: RepoRef, ref: string, issueRepo?: string | null): Promise<ImportedIssue> {
     if (!repo.root) throw new Error(`プロジェクト ${repo.name} のフォルダが分かりません`);
-    return (await this.core.run('forge.issue', { path: repo.root, ref })) as ImportedIssue;
+    return (await this.core.run('forge.issue', { path: repo.root, ref, ...(issueRepo ? { issueRepo } : {}) })) as ImportedIssue;
   }
 }

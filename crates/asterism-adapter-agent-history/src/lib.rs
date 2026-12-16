@@ -14,7 +14,8 @@ use std::{
 use asterism_agent_history::{History, Session, SessionSummary};
 use serde_json::Value;
 
-/// 検索に使う本文の上限（1 セッションあたり）
+/// 検索と引き継ぎに使う本文の上限（1 セッションあたり）。
+/// shortcut: 長いセッションは初めの方だけを持つ（引き継ぎには終わりの方が欲しい）。引き継ぎで足りなければ、終わりから読む口を足す
 const TEXT_MAX: usize = 256 * 1024;
 /// 一覧の名前の長さの上限（文字）
 const TITLE_MAX: usize = 120;
@@ -109,6 +110,9 @@ impl Collect {
         self.messages += 1;
         if user && self.first.is_none() {
             self.first = Some(parts[0].clone());
+        }
+        if self.text.len() < TEXT_MAX {
+            self.text.push_str(if user { "[利用者]\n" } else { "[エージェント]\n" });
         }
         for p in parts {
             if self.text.len() < TEXT_MAX {

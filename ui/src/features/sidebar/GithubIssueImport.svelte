@@ -10,10 +10,11 @@
    */
   let {
     repo,
+    issueRepo = null,
     onImport,
     onOpenTask,
     onCancel,
-  }: { repo: RepoRef; onImport: (issue: ImportedIssue) => void; onOpenTask: (task: Task) => void; onCancel: () => void } = $props();
+  }: { repo: RepoRef; issueRepo?: string | null; onImport: (issue: ImportedIssue) => void; onOpenTask: (task: Task) => void; onCancel: () => void } = $props();
   const { ports, tasks } = useApp();
 
   let ref = $state('');
@@ -28,7 +29,7 @@
     error = null;
     pending = null;
     try {
-      const issue = await ports.issues.get(repo, ref.trim());
+      const issue = await ports.issues.get(repo, ref.trim(), issueRepo);
       const closed = issue.state === 'closed';
       const existing = taskFromIssue(tasks.list, repo.name, issue);
       if (closed || existing) pending = { issue, closed, existing };

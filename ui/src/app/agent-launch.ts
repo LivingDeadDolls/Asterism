@@ -13,7 +13,7 @@ export async function launchAgent(app: Pick<AppContext, 'ports' | 'tasks' | 'ui'
   if (!task) return;
   const cfg = (await app.ports.config.snapshot(configContextOf(task))).config;
   const profile = cfg.agents.profiles[r.agent];
-  const launch: TaskLaunch = { branch: '', worktreeName: '', location: '', model: null, effort: null, permission: 'normal', prompt: r.prompt, issue: null, mode: 'terminal' };
+  const launch: TaskLaunch = { branch: '', worktreeName: '', location: '', model: r.model ?? null, effort: r.effort ?? null, permission: 'normal', prompt: r.prompt, issue: null, mode: 'terminal' };
   const line = agentCommandLine(profile?.terminal_command || r.agent, launch, cfg.approval.mode ?? 'supervised');
   const shell = cfg.terminal.profiles[cfg.terminal.default_profile];
   const sink = { data: () => {}, status: () => {}, exit: () => {} };

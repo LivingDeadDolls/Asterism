@@ -54,6 +54,18 @@ fn not_issue() -> String {
     "Issue の URL（https://github.com/owner/repo/issues/123）か番号を入れてください".into()
 }
 
+/// 設定に書いたリポジトリ（`owner/name` か `host/owner/name`）を読む。host を省いたら `default_host`
+pub fn parse_repo_name(s: &str, default_host: &str) -> Option<RepoId> {
+    let parts: Vec<&str> = s.trim().trim_end_matches('/').split('/').collect();
+    let (host, owner, name) = match parts.as_slice() {
+        [owner, name] => (default_host, *owner, *name),
+        [host, owner, name] => (*host, *owner, *name),
+        _ => return None,
+    };
+    (!host.is_empty() && !owner.is_empty() && !name.is_empty())
+        .then(|| RepoId { host: host.into(), name: format!("{owner}/{name}") })
+}
+
 /// git の remote の URL（`git@github.com:o/r.git`・`https://github.com/o/r.git`・`ssh://git@github.com/o/r`）から
 /// リポジトリを読む。読めなければ None。
 pub fn parse_remote(url: &str) -> Option<RepoId> {
@@ -96,6 +108,16 @@ mod tests {
         assert!(parse_issue_ref("https://github.com/octo/app").is_err());
         assert!(parse_issue_ref("fix login").is_err());
         assert!(parse_issue_ref("0").is_err());
+    }
+
+    #[test]
+    fn repository_names_with_and_without_a_host() {
+        assert_eq!(parse_repo_name("octo/issues", "github.com"), Some(repo("github.com", "octo/issues")));
+        assert_eq!(
+            parse_repo_name("ghe.example.com/octo/issues", "github.com"),
+            Some(repo("ghe.example.com", "octo/issues"))
+        );
+        assert_eq!(parse_repo_name("octo", "github.com"), None);
     }
 
     #[test]

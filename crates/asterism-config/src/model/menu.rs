@@ -138,6 +138,7 @@ impl Default for Menus {
             ],
             task_context: vec![
                 entry("task.openInNewWindow", "新しいウィンドウで開く", "new-window"),
+                entry("task.createWorktree", "ブランチとワークツリーを作る...", "tree").when("taskDeferred"),
                 separator(),
                 entry("task.confirmDone", "対応済みにする", "check").when("!taskDone"),
                 entry("task.reopen", "元に戻す", "undo").when("taskDone"),

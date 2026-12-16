@@ -88,7 +88,7 @@
   {:else if name === 'edit'}
     <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z" /><path d="M13.5 6.5l4 4" />
   {:else if name === 'import'}
-    <path d="M12 4v10" /><path d="M8 10.5l4 4 4-4" /><path d="M4.5 15v3.5h15V15" />
+    <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" /><path d="M10 17l5-5-5-5" /><path d="M15 12H3" />
   {:else if name === 'search'}
     <circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" />
   {:else if name === 'plug'}

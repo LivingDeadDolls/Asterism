@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 use crate::{
     forge::{Forge, NewPr},
-    issue_ref::{IssueRef, parse_issue_ref, parse_remote},
+    issue_ref::{IssueRef, parse_issue_ref, parse_remote, parse_repo_name},
 };
 
 #[derive(Deserialize, JsonSchema)]
@@ -55,6 +55,9 @@ struct IssueArgs {
     /// Issue の URL か番号（`123`・`#123`）
     #[serde(rename = "ref")]
     reference: String,
+    /// プロジェクトの Issue のリポジトリ（設定 `project.issue_repo`。`owner/name` か `host/owner/name`）。省略すると git の origin
+    #[serde(default)]
+    issue_repo: Option<String>,
 }
 
 /// 引数の無いコマンド。
@@ -110,12 +113,25 @@ pub fn run(forge: &dyn Forge, id: &str, args: Value) -> Result<Value, CommandErr
             let a: IssueArgs = parse(args)?;
             let dir = absolute(&a.path)?;
             let reference = parse_issue_ref(&a.reference).map_err(|m| CommandError::new(ErrorCode::InvalidArgs, m))?;
-            // プロジェクトのリポジトリ（origin）。番号だけのときはここから読み、URL のときは違うリポジトリかを知らせるのに使う
-            let project = forge.origin_url(&dir).map_err(failed)?.as_deref().and_then(parse_remote);
+            // プロジェクトの Issue のリポジトリ（設定、無ければ origin）。番号だけのときはここから読み、URL のときは違うリポジトリかを知らせるのに使う
+            let origin = forge.origin_url(&dir).map_err(failed)?.as_deref().and_then(parse_remote);
+            let project = match a.issue_repo.as_deref().filter(|s| !s.trim().is_empty()) {
+                Some(s) => Some(
+                    parse_repo_name(s, origin.as_ref().map_or("github.com", |o| o.host.as_str())).ok_or_else(|| {
+                        CommandError::new(
+                            ErrorCode::InvalidArgs,
+                            format!("Issue のリポジトリ {s:?} を読めません（owner/name で書いてください）"),
+                        )
+                    })?,
+                ),
+                None => origin,
+            };
             let (repo, number) = match reference {
                 IssueRef::Url { repo, number } => (repo, number),
                 IssueRef::Number(n) => (
-                    project.clone().ok_or_else(|| failed("このプロジェクトの git の origin が GitHub のリポジトリではありません。Issue の URL を入れてください"))?,
+                    project.clone().ok_or_else(|| {
+                        failed("このプロジェクトの git の origin が GitHub のリポジトリではありません。Issue の URL を入れるか、プロジェクトの設定に Issue のリポジトリを書いてください")
+                    })?,
                     n,
                 ),
             };
@@ -244,7 +260,12 @@ mod tests {
         let other =
             run(&f, "forge.issue", json!({ "path": "/w", "ref": "https://github.com/someone/else/issues/3" })).unwrap();
         assert_eq!((other["repo"].clone(), other["projectRepo"].clone()), (json!("someone/else"), json!("octo/app")));
-        assert_eq!(*f.calls.lock().unwrap(), ["issue github.com/octo/app 12", "issue github.com/someone/else 3"]);
+        assert_eq!(f.calls.lock().unwrap()[..2], ["issue github.com/octo/app 12", "issue github.com/someone/else 3"]);
+        // 設定の Issue のリポジトリがあれば、番号はそこから読み、そこを「プロジェクトのリポジトリ」として返す
+        let set = run(&f, "forge.issue", json!({ "path": "/w", "ref": "9", "issueRepo": "octo/issues" })).unwrap();
+        assert_eq!((set["repo"].clone(), set["projectRepo"].clone()), (json!("octo/issues"), json!("octo/issues")));
+        assert_eq!(f.calls.lock().unwrap().last().unwrap(), "issue github.com/octo/issues 9");
+        assert!(run(&f, "forge.issue", json!({ "path": "/w", "ref": "9", "issueRepo": "bad" })).is_err());
         let pr = run(&f, "forge.issue", json!({ "path": "/w", "ref": "5" })).unwrap_err();
         assert!(pr.message.contains("Pull Request"), "{}", pr.message);
         assert_eq!(

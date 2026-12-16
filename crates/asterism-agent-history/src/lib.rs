@@ -29,7 +29,7 @@ pub struct SessionSummary {
 /// 読んだセッション（一覧の行と、検索に使う本文）。
 pub struct Session {
     pub summary: SessionSummary,
-    /// 人とエージェントの発言を並べたもの（検索だけに使う）
+    /// 人とエージェントの発言を並べたもの（検索と、ワークツリーへの引き継ぎに使う）。発言の頭に `[利用者]`・`[エージェント]` の行
     pub text: String,
 }
 
@@ -57,14 +57,42 @@ fn default_limit() -> usize {
     200
 }
 
+/// `agentHistory.transcript` の引数。
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct TranscriptArgs {
+    /// 作業フォルダ（そのセッションを動かしたフォルダの絶対パス）
+    cwd: String,
+    /// コマンド名（`claude`・`codex`）
+    agent: String,
+    /// セッション ID
+    id: String,
+    /// 返す文字数の上限（多ければ終わりの方を返す）
+    #[serde(default = "default_chars")]
+    max_chars: usize,
+}
+
+fn default_chars() -> usize {
+    40_000
+}
+
 pub fn specs() -> Vec<CommandSpec> {
-    vec![CommandSpec {
-        id: "agentHistory.list".into(),
-        title: "その作業フォルダで動かしたエージェントの過去のセッション（新しい順。名前と中身で絞れる）".into(),
-        args: schema_for!(ListArgs).to_value(),
-        when: None,
-        hidden: true,
-    }]
+    vec![
+        CommandSpec {
+            id: "agentHistory.list".into(),
+            title: "その作業フォルダで動かしたエージェントの過去のセッション（新しい順。名前と中身で絞れる）".into(),
+            args: schema_for!(ListArgs).to_value(),
+            when: None,
+            hidden: true,
+        },
+        CommandSpec {
+            id: "agentHistory.transcript".into(),
+            title: "セッションの発言（人とエージェント）の文字。長ければ終わりの方。無ければ null".into(),
+            args: schema_for!(TranscriptArgs).to_value(),
+            when: None,
+            hidden: true,
+        },
+    ]
 }
 
 pub fn run(history: &dyn History, id: &str, args: Value) -> Result<Value, CommandError> {
@@ -77,11 +105,29 @@ pub fn run(history: &dyn History, id: &str, args: Value) -> Result<Value, Comman
             }
             Ok(json!(list(history.sessions(Path::new(&a.cwd)), &a.query, a.limit)))
         }
+        "agentHistory.transcript" => {
+            let a: TranscriptArgs =
+                serde_json::from_value(args).map_err(|e| CommandError::new(ErrorCode::InvalidArgs, e.to_string()))?;
+            if !Path::new(&a.cwd).is_absolute() {
+                return Err(CommandError::new(ErrorCode::InvalidArgs, format!("{} は絶対パスで書いてください", a.cwd)));
+            }
+            let found = history
+                .sessions(Path::new(&a.cwd))
+                .into_iter()
+                .find(|s| s.summary.agent == a.agent && s.summary.id == a.id);
+            Ok(json!(found.map(|s| tail(&s.text, a.max_chars))))
+        }
         _ => Err(CommandError::new(
             ErrorCode::NotFound,
             format!("{id} は asterism-agent-history のコマンドではありません"),
         )),
     }
+}
+
+/// 終わりの max 文字（文字の途中で切らない）
+pub fn tail(text: &str, max: usize) -> String {
+    let n = text.chars().count();
+    text.chars().skip(n.saturating_sub(max)).collect()
 }
 
 /// 語がすべて（名前か本文に）含まれるものを、新しい順に limit 件。
@@ -131,6 +177,22 @@ mod tests {
         assert_eq!(ids("login", 10), ["c"]);
         assert_eq!(ids("ログイン Redirect", 10), ["a"]);
         assert_eq!(ids("", 1), ["b"]);
+    }
+
+    #[test]
+    fn transcript_is_the_end_of_the_matching_session() {
+        struct Two;
+        impl History for Two {
+            fn sessions(&self, _: &Path) -> Vec<Session> {
+                vec![s("a", "t", 1, "あいうえお"), s("b", "t", 2, "x")]
+            }
+        }
+        let r = |id: &str| {
+            run(&Two, "agentHistory.transcript", json!({ "cwd": "/w", "agent": "claude", "id": id, "maxChars": 3 }))
+                .unwrap()
+        };
+        assert_eq!(r("a"), json!("うえお"));
+        assert_eq!(r("none"), Value::Null);
     }
 
     #[test]

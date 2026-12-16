@@ -57,6 +57,14 @@
     <span class="transition-transform {open ? 'rotate-90' : ''}"><Icon name="chevron-right" size={12} /></span>
     情報
   </button>
+  {#if open && task?.launch?.deferred}
+    <!-- 調査から始めたタスク: リポジトリ本体で動いている。調査が終わったらここから作る -->
+    <div class="px-3 pb-1.5">
+      <button class="flex w-full items-center justify-center gap-1.5 rounded-md border border-line px-2 py-1 text-xs hover:bg-raised" onclick={() => commands.run('task.createWorktree', { task: taskId })}>
+        <Icon name="tree" size={13} />ブランチとワークツリーを作る
+      </button>
+    </div>
+  {/if}
   {#if open && info}
     <dl class="flex flex-col gap-1 px-3 pb-2.5 text-xs">
       {#each rows as row (row.name)}

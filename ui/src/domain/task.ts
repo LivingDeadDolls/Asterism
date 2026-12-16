@@ -32,6 +32,8 @@ export interface TaskLaunch {
   issue: number | null;
   /** chat はチャットで、terminal はエージェントの CLI をターミナルで動かす */
   mode: 'chat' | 'terminal';
+  /** ブランチとワークツリーを「あとで作る」タスク（作るまではリポジトリ本体で、ファイルを書き換えずに調査する） */
+  deferred?: boolean;
 }
 
 export interface Task {
@@ -81,7 +83,8 @@ export function readTaskMeta(raw: unknown): TaskMeta {
     (l.permission === 'normal' || l.permission === 'full') &&
     (l.model === null || str(l.model)) &&
     (l.effort === null || (EFFORTS as readonly unknown[]).includes(l.effort)) &&
-    (l.issue === null || typeof l.issue === 'number');
+    (l.issue === null || typeof l.issue === 'number') &&
+    (l.deferred === undefined || typeof l.deferred === 'boolean');
   return {
     agent: str(m.agent) ? (m.agent as string) : undefined,
     launch: launchOk ? (l as unknown as TaskLaunch) : undefined,

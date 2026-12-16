@@ -49,6 +49,10 @@ export interface Agents {
    */
   default?: string;
   /**
+   * タスク作成で最初に選ばれているエフォート
+   */
+  default_effort?: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+  /**
    * エージェントの定義。キーがエージェント名
    */
   profiles?: {
@@ -570,6 +574,11 @@ export interface Project {
    * Asterism から git init したとき、続けて空の最初のコミットを作る（コミットが無いとワークツリーもブランチも作れないため）
    */
   initial_commit?: boolean;
+  /**
+   * Issue のあるリポジトリ（`owner/name`。GitHub Enterprise なら `host/owner/name`）。タスク作成で Issue を番号だけで取り込むときはここから読み、
+   * ほかのリポジトリの Issue を取り込んだときに知らせる。省略すると git の origin のリポジトリ
+   */
+  issue_repo?: string | null;
   /**
    * サイドバーに出す名前。省略するとフォルダ名（タスクの ID などに使う名前は変わらない）
    */

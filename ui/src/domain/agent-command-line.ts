@@ -12,8 +12,8 @@ const CLAUDE_SETTINGS = '"${ASTERISM_HOME:-$HOME/.asterism}/agent-hooks/claude.j
 
 /**
  * ターミナルで起動するときのコマンド行（P9: エージェントの TUI）。コマンド名でエージェントを見分け、その CLI の引数を付ける:
- * - claude: フックの設定（承認ルール・状態の知らせ）、権限のモード、モデル、エフォート
- * - codex: 承認待ちとターンの終わりを端末の通知（OSC 9）で出させる、モデル、エフォート、全許可
+ * - claude: フックの設定（承認ルール・状態の知らせ）、権限のモード（調査なら plan）、モデル、エフォート
+ * - codex: 承認待ちとターンの終わりを端末の通知（OSC 9）で出させる、モデル、エフォート、全許可（調査なら読み取りだけのサンドボックス）
  * - ほか: 最初の指示だけ
  * 最初の指示は、シェルで展開されない 1 語にする。
  * shortcut: エージェントの見分けはコマンド名。プロファイルの設定で選べるようにするときは、agents.profiles に項目を足す
@@ -23,14 +23,16 @@ export function agentCommandLine(command: string, launch: TaskLaunch, mode: Appr
   const full = launch.permission === 'full' ? 'full_access' : mode;
   const parts = [command];
   if (name === 'claude') {
-    parts.push('--settings', CLAUDE_SETTINGS, '--permission-mode', CLAUDE_MODE[full]);
+    // 調査（ワークツリーをあとで作る）では、ファイルを書き換えない plan モードで起動する
+    parts.push('--settings', CLAUDE_SETTINGS, '--permission-mode', launch.deferred ? 'plan' : CLAUDE_MODE[full]);
     if (launch.model) parts.push('--model', shellQuote(launch.model));
     if (launch.effort) parts.push('--effort', shellQuote(launch.effort));
   } else if (name === 'codex') {
     parts.push('-c', 'tui.notification_method=osc9', '-c', shellQuote('tui.notifications=["agent-turn-complete","approval-requested"]'), '-c', 'tui.notification_condition=always');
     if (launch.model) parts.push('-m', shellQuote(launch.model));
     if (launch.effort) parts.push('-c', shellQuote(`model_reasoning_effort=${launch.effort}`));
-    if (full === 'full_access') parts.push('--dangerously-bypass-approvals-and-sandbox');
+    if (launch.deferred) parts.push('--sandbox', 'read-only');
+    else if (full === 'full_access') parts.push('--dangerously-bypass-approvals-and-sandbox');
   }
   if (launch.prompt.trim()) parts.push(shellQuote(launch.prompt.trim()));
   return parts.join(' ');

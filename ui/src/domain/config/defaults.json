@@ -1,6 +1,7 @@
 {
   "agents": {
     "default": "claude",
+    "default_effort": "medium",
     "profiles": {
       "claude": {
         "args": [
@@ -334,6 +335,12 @@
           "command": "task.openInNewWindow",
           "icon": "new-window",
           "label": "新しいウィンドウで開く"
+        },
+        {
+          "command": "task.createWorktree",
+          "icon": "tree",
+          "label": "ブランチとワークツリーを作る...",
+          "when": "taskDeferred"
         },
         {
           "command": "-"

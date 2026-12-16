@@ -31,6 +31,13 @@ test('codex: 端末の通知（OSC 9）を出させ、モデルとエフォー�
   assert.match(line, / -m 'gpt-5' -c 'model_reasoning_effort=high' --dangerously-bypass-approvals-and-sandbox$/);
 });
 
+test('調査（ワークツリーをあとで作る）は、ファイルを書き換えない形で起動する（全許可より強い）', () => {
+  assert.match(agentCommandLine('claude', launch({ deferred: true, permission: 'full' }), 'full_access'), /--permission-mode plan/);
+  const codex = agentCommandLine('codex', launch({ deferred: true, permission: 'full' }), 'supervised');
+  assert.match(codex, /--sandbox read-only/);
+  assert.doesNotMatch(codex, /dangerously/);
+});
+
 test('ほかのコマンド: 最初の指示だけ', () => {
   assert.equal(agentCommandLine('gemini', launch({ model: 'x', prompt: 'hi' }), 'supervised'), "gemini 'hi'");
 });

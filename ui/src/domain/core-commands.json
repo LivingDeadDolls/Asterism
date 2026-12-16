@@ -291,6 +291,44 @@
     "hidden": true
   },
   {
+    "id": "agentHistory.transcript",
+    "title": "セッションの発言（人とエージェント）の文字。長ければ終わりの方。無ければ null",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cwd": {
+          "type": "string",
+          "description": "作業フォルダ（そのセッションを動かしたフォルダの絶対パス）"
+        },
+        "agent": {
+          "type": "string",
+          "description": "コマンド名（`claude`・`codex`）"
+        },
+        "id": {
+          "type": "string",
+          "description": "セッション ID"
+        },
+        "maxChars": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0,
+          "description": "返す文字数の上限（多ければ終わりの方を返す）",
+          "default": 40000
+        }
+      },
+      "required": [
+        "cwd",
+        "agent",
+        "id"
+      ],
+      "description": "`agentHistory.transcript` の引数。",
+      "title": "TranscriptArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
     "id": "forge.authStatus",
     "title": "GitHub CLI（gh）があるか・どのアカウントでログインしているか",
     "args": {
@@ -336,6 +374,14 @@
         "ref": {
           "type": "string",
           "description": "Issue の URL か番号（`123`・`#123`）"
+        },
+        "issueRepo": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "プロジェクトの Issue のリポジトリ（設定 `project.issue_repo`。`owner/name` か `host/owner/name`）。省略すると git の origin",
+          "default": null
         }
       },
       "required": [

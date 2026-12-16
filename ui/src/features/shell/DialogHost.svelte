@@ -1,5 +1,6 @@
 <script lang="ts">
   import { useApp } from '../../app/context';
+  import CreateWorktreeDialog from '../sidebar/CreateWorktreeDialog.svelte';
   import MarkDoneDialog from '../sidebar/MarkDoneDialog.svelte';
   import NewTaskDialog from '../sidebar/NewTaskDialog.svelte';
   import NotGitDialog from '../sidebar/NotGitDialog.svelte';
@@ -38,5 +39,7 @@
     <ConfirmCloseTabDialog title={d.title} reason={d.reason} onConfirm={d.confirm} onClose={close} />
   {:else if d.kind === 'launchers'}
     <LaunchersDialog onClose={close} />
+  {:else if d.kind === 'createWorktree' && tasks.byId(d.task)}
+    <CreateWorktreeDialog task={tasks.byId(d.task)!} onClose={close} />
   {/if}
 {/if}

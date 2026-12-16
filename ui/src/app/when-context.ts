@@ -17,7 +17,7 @@ let lastFlat: Record<string, WhenValue> = {};
 /**
  * when 式の文脈を作る。キー:
  * - `focus`（terminal / dialog / sidebar / workspace / rightPanel / palette / other / none）、`terminalFocus`、`inputFocus`
- * - `activeTask`、`taskKind`（task / repo）、`taskDone`、`taskStatus`（idle / running / waiting / done / error）、`agent`
+ * - `activeTask`、`taskKind`（task / repo）、`taskDone`、`taskDeferred`（ブランチとワークツリーをまだ作っていない）、`taskStatus`（idle / running / waiting / done / error）、`agent`
  * - `approvalPending`、`taskWindow`（タスク専用の別ウィンドウ）、`settingsOpen`、`paletteOpen`
  * - `config.<設定のパス>`（例: `config.appearance.theme`）
  *
@@ -41,6 +41,7 @@ export function whenContext(app: Pick<AppContext, 'tasks' | 'sessions' | 'ui' | 
     activeTask: !!task,
     taskKind: task ? (task.kind ?? 'task') : null,
     taskDone: !!task && tasks.isDone(task.id),
+    taskDeferred: !!task?.launch?.deferred,
     taskStatus: session?.status ?? null,
     agent: task?.agent ?? null,
     approvalPending: !!session?.pending,

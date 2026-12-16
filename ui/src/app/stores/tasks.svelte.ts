@@ -196,6 +196,12 @@ export class TaskStore {
     return this.byId(s.id) ?? { id: s.id, repo, slug: s.id.slice(repo.name.length + 1), title, agent, launch, issues };
   }
 
+  /** タスクの起動の条件を書き換える（ブランチとワークツリーをあとで作ったとき） */
+  async setLaunch(id: string, launch: TaskLaunch) {
+    await this.core.run('task.setMeta', { task: id, key: 'launch', value: JSON.parse(JSON.stringify(launch)) });
+    await this.refresh();
+  }
+
   byId(id: string): Task | undefined {
     return this.list.find((t) => t.id === id) ?? this.repoWorkspaces.find((t) => t.id === id);
   }

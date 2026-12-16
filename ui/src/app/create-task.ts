@@ -1,5 +1,6 @@
 import type { Issue } from '../domain/issue';
-import type { RepoRef, Task, TaskLaunch } from '../domain/task';
+import { READ_ONLY_RULES } from '../domain/research';
+import { configContextOf, type RepoRef, type Task, type TaskLaunch } from '../domain/task';
 import { baseOf } from '../domain/worktree-status';
 import type { AppContext } from './context';
 
@@ -17,7 +18,8 @@ export async function createTask(
   issues?: Issue[],
 ): Promise<Task> {
   const { ports, tasks } = app;
-  const noGit = repo.git === false;
+  // あとで作るタスクは、作るまでリポジトリ本体で動く
+  const noGit = repo.git === false || !!launch.deferred;
   let base: string | null = null;
   if (!noGit) {
     const target = (await ports.config.snapshot({ repoRoot: repo.root, repoName: repo.name })).config.worktree;
@@ -29,5 +31,7 @@ export async function createTask(
   const task = await tasks.add(repo, title, agent, launch, slug, issues);
   // 片付けに使うので、作ったワークツリーをタスクに結び付ける（失敗してもタスクは使える。画面からの片付けは場所を自分で知っている）
   if (!noGit) await ports.worktrees.attach(task, base).catch((e) => console.error(`ワークツリーをタスク ${task.id} に結び付けられません`, e));
+  // 調査のあいだはファイルの編集・削除・移動を止める（チャットとターミナルの Claude Code はこの承認ルールで止まる。ワークツリーを作ったら消す）
+  if (launch.deferred) await ports.config.set('task', configContextOf(task), ['approval', 'rules'], READ_ONLY_RULES);
   return task;
 }

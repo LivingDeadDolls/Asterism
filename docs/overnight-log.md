@@ -741,7 +741,11 @@ dev のアプリ（`ASTERISM_HOME=target/p52app`、エージェントは偽の `
   - Claude は OSC 7501 を問い合わせるだけ（`ESC ] 7501;? BEL`）で、端末が答えないと状態を送らない。
   - Codex は OSC 7501 を自分から送る: `state=blocked:app=codex:kind=permission:id=startup/trust`（初めてのフォルダの信頼）、`state=clear:id=…`、`state=idle:app=codex`、`state=working:app=codex`、`state=blocked:app=codex:kind=permission`（承認待ち）。終わりは ST（`ESC \`）。`-c tui.notification_method=osc9` などで OSC 9「Approval requested: <コマンド>」。人が Esc で断ると `working` → `idle`。`-c notify=[…]` は `agent-turn-complete` の JSON を最後の引数で渡した（題名を作る内部のターンでも来た）。
   - どちらも、初めてのフォルダでは「このフォルダを信頼するか」を聞く（利用者の Claude・Codex の設定に信頼の記録が足される。推測: `~/.claude.json` と `~/.codex/` の下）。確認では信頼した。
-  - **見つけた不具合**: タスクのターミナルのタブで、出力が画面に描かれないことがある（PTY には出ている。右パネルを開け閉めして大きさが変わると、まとめて描かれる）。直す。
+  - **見つけた不具合（飛ばした）**: タスクのターミナルのタブで、出力が画面に描かれないことがある（PTY には出ている。右パネルを開け閉めして大きさが変わると、まとめて描かれる）。
+    - 再現: dev で、Diff と Terminal が同じグループにあるタスクで、Diff → Terminal とタブを切り替えてから `echo` を打つ（画面の作り直し（HMR）の後によく出た。起動したてでは出ないこともあった）。カーソルは 1 行ずつ下がるが、文字が見えない。
+    - 試したこと（3 通り、どれも直らなかったので元に戻した）: (1) ターミナルのタブだけ dockview の `renderer: 'always'`（隠れている間も DOM に残す）→ かえって大きさを変えても描かれなくなった。しかも配置の保存に `renderer` が残り、確認用のホームの 2 つの配置を `layout.forget` で消した。(2) 見えるようになったら 1 フレームだけ位置をずらす（xterm.js の IntersectionObserver を起こすつもり）→ 変わらず。(3) xterm.js の内部の「描画の一時停止を解く口」を直接呼ぶ → 変わらず。
+    - 推測: 隠れている間に xterm.js が文字の幅を 0 と測り、大きさが変わるまで測り直さない（カーソルの行は進むのに文字が見えないことと、大きさが変わると直ることから）。次に試すなら、見えるようになったときにフォントの設定を一度変えて戻す（測り直しを起こす）か、タブが見えるまで `term.open` を遅らせる。
+- **最初の指示のシェルのクォート**（5611120）: ターミナルで起動するときの最初の指示・モデル・エフォートを、`'…'` で囲む（中の `'` は `'\''`）。前は `JSON.stringify` で、`$( )` やバッククォートがシェルで動いた。テスト（node）を足した。
 - 途中で、tauri dev が Rust の編集の途中のビルド失敗で終わった（tauri dev は失敗すると止まる）。確認用のホームを消さずに起こし直した（`dev-restart.sh`）。
 
 

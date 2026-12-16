@@ -98,12 +98,36 @@ impl Git for GitCli {
             if made.is_empty() {
                 return Ok(());
             }
-            self.exclude(path, &made).map_err(|e| format!("コピー・リンクしたものを git に無視させられません: {e}"))
+            self.exclude(path, &made).map_err(|e| format!("コピー・リンクしたものを git に無視させられません: {e}"))?;
+            self.ensure_ignored(path, &made)
         })
     }
 }
 
 impl GitCli {
+    /// `rels` が git に無視されるかを確かめる（info/exclude に書いても、.gitignore の `!` の行が勝つと無視されない）。
+    /// 無視されないものは、置いたばかりの写し・リンクなので取り除き、誤りにする（秘密のファイルを「全部コミット」に入れないように）
+    fn ensure_ignored(&self, worktree: &Path, rels: &[&String]) -> Result<(), String> {
+        // 日本語の名前をそのまま出させる（`"` や改行を含む名前は引用されて一致しないが、そのときは無視されないとみなして取り除く側に倒れる）
+        let mut args = vec!["-c", "core.quotePath=false", "check-ignore", "--"];
+        args.extend(rels.iter().map(|r| r.as_str()));
+        // 1 は「どれも無視されない」
+        let out = self.run_bytes(worktree, &args, &[0, 1])?;
+        let ignored: Vec<String> = String::from_utf8_lossy(&out).lines().map(String::from).collect();
+        let shown: Vec<&String> = rels.iter().copied().filter(|r| !ignored.contains(r)).collect();
+        if shown.is_empty() {
+            return Ok(());
+        }
+        for r in &shown {
+            let _ = std::fs::remove_file(worktree.join(r));
+        }
+        let names: Vec<&str> = shown.iter().map(|s| s.as_str()).collect();
+        Err(format!(
+            "{} は .gitignore の `!` の行で無視されないので、置かずに取り除きました（コミットに入らないように）",
+            names.join("・")
+        ))
+    }
+
     /// リポジトリの `info/exclude`（コミットしない、手元だけの無視の一覧。本体と全ワークツリーで 1 つ）の、このワークツリーの区画に書く。
     fn exclude(&self, worktree: &Path, rels: &[&String]) -> Result<(), String> {
         let lines: Vec<String> = rels.iter().map(|r| exclude::literal_line(r)).collect();

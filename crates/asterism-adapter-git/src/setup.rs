@@ -25,10 +25,11 @@ pub fn run_setup(
     after_files: impl FnOnce(&SetupReport) -> Result<(), String>,
 ) -> SetupReport {
     let mut report = SetupReport::default();
-    if let Err(e) = copy(root, path, &setup.copy, &mut report)
-        .and_then(|()| link(root, path, &setup.symlink, &mut report))
-        .and_then(|()| after_files(&report))
-    {
+    let placed =
+        copy(root, path, &setup.copy, &mut report).and_then(|()| link(root, path, &setup.symlink, &mut report));
+    // 途中で失敗しても、それまでに置いたものは無視させる（置いたまま「全部コミット」に入らないように）
+    let ignored = after_files(&report);
+    if let Err(e) = placed.and(ignored) {
         report.error = Some(e);
         return report;
     }

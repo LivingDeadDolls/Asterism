@@ -27,10 +27,10 @@ export function readLastRuns(storage: KeyValueStore): Record<string, number> {
 export function startScheduler(app: App, storage: KeyValueStore): () => void {
   let prevTick: number | null = null;
   const tick = async () => {
-    // 毎回読み直す（「今すぐ実行」が書いた時刻を上書きしないように）
+    const list = (await app.ports.config.snapshot({}).catch(() => null))?.config.schedules.list ?? [];
+    // 設定を読んだ後に読み直す（読んでいる間に「今すぐ実行」が書いた時刻を、古い時刻で上書きしないように）
     const last = readLastRuns(storage);
     const save = () => storage.setItem(KEY, JSON.stringify(last));
-    const list = (await app.ports.config.snapshot({}).catch(() => null))?.config.schedules.list ?? [];
     const now = Date.now();
     const ids = list.map((s) => s.id);
     const projects = app.tasks.repos.map((r) => r.name);

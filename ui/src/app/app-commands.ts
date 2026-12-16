@@ -1,4 +1,5 @@
 import { objectArgs } from '../domain/command';
+import { scheduleProblem } from '../domain/schedule-due';
 import type { AppContext } from './context';
 import { runScheduleNow } from './scheduler';
 
@@ -59,8 +60,12 @@ export function registerAppCommands(app: AppContext): () => void {
       argChoices: { id: () => (config.snapshot?.config.schedules.list ?? []).map((s) => ({ value: s.id, title: s.name })) },
       when: '!taskWindow',
       run: async (a) => {
-        const s = config.snapshot?.config.schedules.list.find((x) => x.id === a.id);
+        const list = config.snapshot?.config.schedules.list ?? [];
+        const s = list.find((x) => x.id === a.id);
         if (!s) throw new Error(`定期実行 ${String(a.id)} がありません`);
+        // 設定の画面で「動きません」と出すもの（ID の重複・指示が空など）は、パレットからも動かさない
+        const problem = scheduleProblem(s, tasks.repos.map((r) => r.name), list.map((x) => x.id));
+        if (problem) throw new Error(`定期実行 ${s.name || s.id} は動きません: ${problem}`);
         await runScheduleNow(app, localStorage, s);
       },
     }),

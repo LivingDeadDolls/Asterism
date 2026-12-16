@@ -176,6 +176,32 @@ fn setup_commands_run_after_the_copies_are_ignored() {
 }
 
 #[test]
+fn a_copy_that_gitignore_unignores_is_removed_and_a_later_failure_still_ignores_the_copies() {
+    let t = tempfile::tempdir().unwrap();
+    let (root, wt) = (t.path().join("repo"), t.path().join("wt"));
+    fs::create_dir_all(&root).unwrap();
+    repo_with_commit(&root);
+    fs::write(root.join(".env.local"), "SECRET=1\n").unwrap();
+    // .gitignore の ! の行は info/exclude より強い
+    fs::write(root.join(".gitignore"), "!/.env.local\n").unwrap();
+    sh(&root, &["add", ".gitignore"]);
+    sh(&root, &["commit", "-q", "-m", "unignore"]);
+    git().add_worktree(&root, &wt, "asterism/x", "HEAD").unwrap();
+    let setup = Setup { copy: vec![".env*".into()], commands: vec!["git add -A".into()], ..Default::default() };
+    let r = git().setup(&root, &wt, &setup);
+    assert!(r.error.as_deref().is_some_and(|e| e.contains(".env.local")), "{r:?}");
+    assert!(!wt.join(".env.local").exists() && r.ran.is_empty(), "取り除いて、コマンドは流さない");
+
+    // コピーの後でリンクが失敗しても、コピーしたものは無視させる
+    let wt2 = t.path().join("wt2");
+    fs::write(root.join(".env.dev"), "X=1\n").unwrap();
+    git().add_worktree(&root, &wt2, "asterism/y", "HEAD").unwrap();
+    let setup = Setup { copy: vec![".env.dev".into()], symlink: vec!["../shared".into()], ..Default::default() };
+    assert!(git().setup(&root, &wt2, &setup).error.is_some());
+    assert_eq!(sh(&wt2, &["ls-files", "--others", "--exclude-standard"]), "");
+}
+
+#[test]
 fn what_setup_copies_or_links_is_ignored_so_commit_all_does_not_take_it() {
     let t = tempfile::tempdir().unwrap();
     let (root, wt) = (t.path().join("repo"), t.path().join("wt"));

@@ -1,5 +1,40 @@
 @import 'tailwindcss';
 
+/*
+ * ターミナル用のフォント（xterm.js の DOM 描画は、行の高さをフォントの行の高さで、全角の幅を 2 マスで取る）。
+ * - Asterism Mono: Menlo の行の高さ（1.17em）を、ブロック文字（█ ▛ ▜ など。1.02em）と同じにする。行の間にすき間が出ないように
+ * - Asterism CJK: 日本語（ヒラギノ角ゴ。幅 1.0em）を、Menlo の 2 マス分（1.204em）に大きくする。1 文字ずつすき間が空かないように
+ * 値は WebKit で測った Menlo とヒラギノの寸法から（docs/overnight-log.md）。'SF Mono' は WebKit から名前で選べない（Menlo になる）
+ */
+@font-face {
+  font-family: 'Asterism Mono';
+  src: local('Menlo-Regular'), local('Menlo');
+  ascent-override: 77%;
+  descent-override: 25%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Asterism Mono';
+  font-weight: bold;
+  src: local('Menlo-Bold');
+  ascent-override: 77%;
+  descent-override: 25%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Asterism CJK';
+  src: local('HiraginoSans-W3'), local('Hiragino Sans');
+  size-adjust: 120.4%;
+  unicode-range: U+3000-30FF, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00-FFEF;
+}
+@font-face {
+  font-family: 'Asterism CJK';
+  font-weight: bold;
+  src: local('HiraginoSans-W6');
+  size-adjust: 120.4%;
+  unicode-range: U+3000-30FF, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00-FFEF;
+}
+
 /* 色は CSS 変数で持ち、appearance.colors で上書きできる */
 :root {
   --a-accent: #5eead4;

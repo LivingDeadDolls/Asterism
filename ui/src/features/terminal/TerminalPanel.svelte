@@ -23,7 +23,8 @@
     if (!task || !cfg || !panelId) return;
     // WebGL の描画は WKWebView で壊れる既知の問題があるので、既定の DOM 描画のまま使う
     const term = new Terminal({
-      fontFamily: cfg.terminal.font_family ?? cfg.appearance.font_mono,
+      // 設定が無ければ Asterism Mono（ブロック文字の行のすき間を消した Menlo）。日本語はいつも Asterism CJK（2 マスちょうどの幅）で
+      fontFamily: `${cfg.terminal.font_family ?? "'Asterism Mono', " + cfg.appearance.font_mono}, 'Asterism CJK'`,
       fontSize: cfg.terminal.font_size,
       cursorStyle: cfg.terminal.cursor_style,
       cursorBlink: cfg.terminal.cursor_blink,

@@ -6,6 +6,7 @@
   import { useApp } from '../../app/context';
   import { terminalTitle, type PanelParams } from '../../domain/panel';
   import type { TerminalSession } from '../../ports/TerminalPort';
+  import { evenCellWidth } from './even-cell-width';
   import { repaintIfPaused } from './render-pause';
 
   /**
@@ -40,6 +41,7 @@
     try {
       const webgl = new WebglAddon();
       webgl.onContextLoss(() => webgl.dispose());
+      evenCellWidth(term);
       term.loadAddon(webgl);
     } catch (e) {
       console.warn('WebGL で描けないので DOM で描きます', e);

@@ -914,6 +914,40 @@
     "hidden": true
   },
   {
+    "id": "terminal.agentReport",
+    "title": "ターミナルで動くエージェントのフックからの報告（状態を変える）",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "ターミナルの ID（フックの環境変数 `ASTERISM_TERMINAL`）"
+        },
+        "event": {
+          "type": "string",
+          "description": "prompt（入力を受けた）/ permission（承認待ち）/ stop（ターンの終わり）/ end（エージェントが終わった）"
+        },
+        "message": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "承認待ちの中身（例: `Edit README.md`）",
+          "default": null
+        }
+      },
+      "required": [
+        "id",
+        "event"
+      ],
+      "description": "`terminal.agentReport` の引数: エージェントのフックからの報告。",
+      "title": "ReportArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
     "id": "terminal.close",
     "title": "ターミナルを止める（ID か、タスクとパネルで）",
     "args": {
@@ -1027,6 +1061,14 @@
           ],
           "description": "新しく起動したときだけ流すコマンド（付け直しでは流さない）",
           "default": null
+        },
+        "env": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "足す環境変数（エージェントのフックが使う `ASTERISM_CONTEXT` など）。`ASTERISM_TERMINAL`（このターミナルの ID）はいつも入る",
+          "default": {}
         }
       },
       "required": [

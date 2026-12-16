@@ -252,6 +252,11 @@ export class FakeCoreAdapter implements CorePort {
       case 'terminal.closeTask':
         for (const [id, t] of this.terminals) if (t.task === a.task) this.terminals.delete(id);
         return null;
+      // エージェントのフックからの報告（偽の core はエージェントの状態を持たない。Rust と同じ引数の検査だけ）
+      case 'terminal.agentReport':
+        this.terminal(a.id);
+        if (!['prompt', 'permission', 'stop', 'end'].includes(String(a.event))) throw new Error(`知らない報告: ${String(a.event)}`);
+        return null;
       case 'terminal.list':
         return [...this.terminals].map(([id, t]) => ({ id, task: t.task, panel: t.panel, pid: null, foreground: null, busy: false, exited: false }));
       case 'worktree.attach':

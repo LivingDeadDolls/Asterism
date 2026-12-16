@@ -6,6 +6,7 @@ use schemars::{JsonSchema, schema_for};
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
+use crate::agent::Report;
 use crate::{pty::SpawnSpec, terminals::Terminals};
 
 /// `terminal.open` の引数。
@@ -29,6 +30,23 @@ struct OpenArgs {
     /// 新しく起動したときだけ流すコマンド（付け直しでは流さない）
     #[serde(default)]
     run: Option<String>,
+    /// 足す環境変数（エージェントのフックが使う `ASTERISM_CONTEXT` など）。`ASTERISM_TERMINAL`（このターミナルの ID）はいつも入る
+    #[serde(default)]
+    env: std::collections::BTreeMap<String, String>,
+}
+
+/// `terminal.agentReport` の引数: エージェントのフックからの報告。
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct ReportArgs {
+    /// ターミナルの ID（フックの環境変数 `ASTERISM_TERMINAL`）
+    id: String,
+    /// prompt（入力を受けた）/ permission（承認待ち）/ stop（ターンの終わり）/ end（エージェントが終わった）
+    #[schemars(with = "String")]
+    event: Report,
+    /// 承認待ちの中身（例: `Edit README.md`）
+    #[serde(default)]
+    message: Option<String>,
 }
 
 fn cols() -> u16 {
@@ -98,6 +116,7 @@ pub fn specs() -> Vec<CommandSpec> {
         spec::<ResizeArgs>("terminal.resize", "ターミナルの大きさを変える"),
         spec::<CloseArgs>("terminal.close", "ターミナルを止める（ID か、タスクとパネルで）"),
         spec::<TaskArgs>("terminal.closeTask", "そのタスクのターミナルを全部止める（ワークツリーを片付ける前に）"),
+        spec::<ReportArgs>("terminal.agentReport", "ターミナルで動くエージェントのフックからの報告（状態を変える）"),
         CommandSpec {
             id: "terminal.list".into(),
             title: "開いているターミナルの一覧（前面のコマンド・動いている途中か）".into(),
@@ -119,12 +138,17 @@ pub fn run(t: &Terminals, id: &str, args: Value) -> Result<Value, CommandError> 
                 cwd: a.cwd.into(),
                 program: a.program,
                 args: a.args,
-                env: vec![],
+                env: a.env.into_iter().collect(),
                 cols: a.cols,
                 rows: a.rows,
             };
             let (id, created) = t.open(&a.task, &a.panel, &spec, a.run.as_deref()).map_err(failed)?;
             Ok(json!({ "id": id, "created": created }))
+        }
+        "terminal.agentReport" => {
+            let a: ReportArgs = parse(args)?;
+            t.report(&a.id, &a.event, a.message).map_err(failed)?;
+            Ok(Value::Null)
         }
         "terminal.write" => {
             let a: WriteArgs = parse(args)?;

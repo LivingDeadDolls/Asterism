@@ -11,7 +11,11 @@ use std::{
 
 use serde::Serialize;
 
-use crate::pty::{Pty, PtyProcess, SpawnSpec};
+use crate::{
+    agent::{AgentChange, AgentObserver, AgentState, Report, after_report, after_signal},
+    pty::{Pty, PtyProcess, SpawnSpec},
+    signals::{Signal, SignalReader},
+};
 
 /// 付け直したときに渡す出力の末尾の上限（バイト）。
 // shortcut: これより前の出力は付け直すと見えない。スクロールを遡って読むようにするときに、保存か上限の設定を足す
@@ -51,14 +55,25 @@ pub struct TerminalInfo {
     /// シェルの中で何かが動いている途中か（前面がシェル自身でない）
     pub busy: bool,
     pub exited: bool,
+    /// 中で動いているエージェントの TUI の状態（分からなければ無し）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent: Option<AgentState>,
 }
+
+type Observers = Arc<Mutex<Vec<AgentObserver>>>;
 
 #[derive(Default)]
 struct Shared {
+    id: String,
+    task: String,
+    panel: String,
     tail: Mutex<VecDeque<u8>>,
     listeners: Mutex<Vec<(u64, Listener)>>,
     exited: AtomicBool,
     status: Mutex<Option<String>>,
+    signals: Mutex<SignalReader>,
+    agent: Mutex<Option<AgentState>>,
+    observers: Observers,
 }
 
 impl Shared {
@@ -72,6 +87,37 @@ impl Shared {
             tail.drain(..over);
         }
         listeners.retain(|(_, l)| l(&Output::Data(data)));
+        drop(listeners);
+        let signals = self.signals.lock().unwrap_or_else(|e| e.into_inner()).feed(data);
+        // 同じ塊の中の通知の文（OSC 9）は、続く「待ち」の文として使う（Codex は 7501 の blocked と OSC 9 を並べて出す）
+        let notice = signals.iter().find_map(|s| if let Signal::Notice(n) = s { Some(n.clone()) } else { None });
+        for signal in &signals {
+            let next = after_signal(self.agent().as_ref(), signal, notice.as_deref());
+            if let Some(next) = next {
+                self.set_agent(Some(next));
+            }
+        }
+    }
+
+    fn agent(&self) -> Option<AgentState> {
+        self.agent.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// 状態を変え、見ている口に知らせる。
+    fn set_agent(&self, state: Option<AgentState>) {
+        let before = std::mem::replace(&mut *self.agent.lock().unwrap_or_else(|e| e.into_inner()), state.clone());
+        if before == state {
+            return;
+        }
+        let change = AgentChange {
+            terminal: self.id.clone(),
+            task: self.task.clone(),
+            panel: self.panel.clone(),
+            state,
+            before,
+        };
+        let observers = self.observers.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        observers.iter().for_each(|o| o(&change));
     }
 
     fn notify(&self, out: &Output) {
@@ -90,11 +136,12 @@ pub struct Terminals {
     pty: Arc<dyn Pty>,
     sessions: Mutex<BTreeMap<String, Session>>,
     next: AtomicU64,
+    observers: Observers,
 }
 
 impl Terminals {
     pub fn new(pty: Arc<dyn Pty>) -> Self {
-        Self { pty, sessions: Mutex::default(), next: AtomicU64::new(1) }
+        Self { pty, sessions: Mutex::default(), next: AtomicU64::new(1), observers: Observers::default() }
     }
 
     fn sessions(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, Session>> {
@@ -113,10 +160,20 @@ impl Terminals {
         }
         // 終わったものが同じキーで残っていれば、新しく起動する前に一覧から外す
         sessions.retain(|_, s| !(s.task == task && s.panel == panel));
-        let shared = Arc::new(Shared::default());
+        let id = format!("t{}", self.next.fetch_add(1, Ordering::SeqCst));
+        let shared = Arc::new(Shared {
+            id: id.clone(),
+            task: task.into(),
+            panel: panel.into(),
+            observers: self.observers.clone(),
+            ..Shared::default()
+        });
         let (out, exit) = (shared.clone(), shared.clone());
+        // エージェントのフックが、どのターミナルからの報告かを書けるように
+        let mut spec = spec.clone();
+        spec.env.push(("ASTERISM_TERMINAL".into(), id.clone()));
         let mut proc = self.pty.spawn(
-            spec,
+            &spec,
             Arc::new(move |data| out.push(data)),
             Arc::new(move || {
                 exit.exited.store(true, Ordering::SeqCst);
@@ -126,7 +183,6 @@ impl Terminals {
         if let Some(cmd) = run.filter(|c| !c.trim().is_empty()) {
             proc.write(format!("{cmd}\r").as_bytes())?;
         }
-        let id = format!("t{}", self.next.fetch_add(1, Ordering::SeqCst));
         sessions.insert(id.clone(), Session { task: task.into(), panel: panel.into(), proc, shared });
         Ok((id, true))
     }
@@ -188,6 +244,7 @@ impl Terminals {
                     busy: foreground.is_some(),
                     foreground,
                     exited,
+                    agent: s.shared.agent(),
                 }
             })
             .collect()
@@ -201,15 +258,34 @@ impl Terminals {
             if *last != now {
                 last.clone_from(&now);
                 drop(last);
+                // 前面がシェルに戻った = エージェントの TUI は終わった
+                if now.is_none() {
+                    s.shared.set_agent(None);
+                }
                 s.shared.notify(&Output::Status { foreground: now });
             }
         }
+    }
+
+    /// エージェントの状態が変わったときに呼ぶ口を付ける。
+    pub fn observe(&self, observer: AgentObserver) {
+        self.observers.lock().unwrap_or_else(|e| e.into_inner()).push(observer);
+    }
+
+    /// エージェントのフックからの報告で状態を変える。
+    pub fn report(&self, id: &str, report: &Report, message: Option<String>) -> Result<(), String> {
+        let shared = self.sessions().get(id).ok_or_else(|| unknown(id))?.shared.clone();
+        if let Some(next) = after_report(shared.agent().as_ref(), report, message) {
+            shared.set_agent(next);
+        }
+        Ok(())
     }
 
     /// 止めて一覧から外す（タブを明示で閉じたとき）。
     pub fn close(&self, id: &str) -> Result<(), String> {
         let mut s = self.sessions().remove(id).ok_or_else(|| unknown(id))?;
         s.proc.hangup();
+        s.shared.set_agent(None);
         Ok(())
     }
 
@@ -221,6 +297,7 @@ impl Terminals {
         for id in ids {
             if let Some(mut s) = sessions.remove(&id) {
                 s.proc.hangup();
+                s.shared.set_agent(None);
             }
         }
     }
@@ -232,6 +309,7 @@ impl Terminals {
         for id in ids {
             if let Some(mut s) = sessions.remove(&id) {
                 s.proc.hangup();
+                s.shared.set_agent(None);
             }
         }
     }

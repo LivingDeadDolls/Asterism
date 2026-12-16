@@ -1,3 +1,4 @@
+import { SvelteMap } from 'svelte/reactivity';
 import type { ThemeFile } from '../../domain/theme';
 import type { RightView } from '../../domain/config/types.gen';
 import { moveItem } from '../../domain/reorder';
@@ -38,6 +39,8 @@ export class UiStore {
   readonly freshTerminals = new Set<string>();
   /** 開いているターミナルのタブ（パネル ID）ごとの「何かが動いている途中か」。タブを閉じる前の確認に使う */
   readonly terminalBusy = new Map<string, () => boolean>();
+  /** ターミナルのタブ（パネルの ID）ごとの前面のコマンド（タブのアイコンをエージェントのロゴにする） */
+  readonly terminalForeground = new SvelteMap<string, string | null>();
   /** サイドバーでのプロジェクトの並び（リポジトリ名）。ここにないものは後ろに付く */
   repoOrder = $state<string[]>([]);
 

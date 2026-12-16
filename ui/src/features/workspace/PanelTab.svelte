@@ -4,6 +4,7 @@
   import ProviderLogo from '../../components/icons/ProviderLogo.svelte';
   import type { PanelKind } from '../../domain/config/types.gen';
   import { PANEL_TITLES } from '../../domain/panel';
+  import { providerOfCommand } from '../../domain/terminal-provider';
   import { PANEL_ICONS } from './panel-icons';
 
   /** title は開いたときに付けた名前（Terminal なら zsh・claude など）。Terminal 以外は種類の名前（保存した古いレイアウトの名前は使わない） */
@@ -19,7 +20,7 @@
   let current = $state(title);
   $effect(() => onTitle?.((t) => (current = t)));
   const name = $derived((kind === 'terminal' && current) || PANEL_TITLES[kind]);
-  const { tasks, config, commands } = useApp();
+  const { tasks, config, commands, ui } = useApp();
   // × は今までどおり確認せずに閉じる（確認はタブ一覧・キー・パレットから閉じるとき）
   // 動いている途中のもの（シェルで何かが動いている・エージェントが応答中）は、閉じる前に確かめる（tab.close）
   const close = () => commands.run('tab.close', { panel: panelId });
@@ -29,6 +30,10 @@
     const agent = tasks.byId(taskId)?.agent;
     return agent ? config.snapshot?.config.agents.profiles[agent]?.provider : undefined;
   });
+  // ターミナルの中でエージェントの CLI（claude・codex など）が動いている間は、そのプロバイダーのロゴにする（終わったらターミナルのアイコン）
+  const terminalProvider = $derived(
+    kind === 'terminal' ? providerOfCommand(ui.terminalForeground.get(panelId), config.snapshot?.config.agents.profiles) : null,
+  );
 </script>
 
 <!-- Chat タブは文字を出さず、プロバイダーのロゴと × だけにする（名前はツールチップと読み上げで出す） -->
@@ -36,6 +41,9 @@
   {#if kind === 'chat'}
     <ProviderLogo {provider} size={14} />
     <span class="sr-only">{name}</span>
+  {:else if terminalProvider}
+    <ProviderLogo provider={terminalProvider} size={14} />
+    <span>{name}</span>
   {:else}
     <Icon name={PANEL_ICONS[kind]} size={14} />
     <span>{name}</span>

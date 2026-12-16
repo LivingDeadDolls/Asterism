@@ -52,7 +52,10 @@
         { panel: panelId, profile: name, program: p?.command ?? '/bin/zsh', args: p?.args ?? ['-l'], run, cols: term.cols, rows: term.rows },
         {
           data: (chunk) => term.write(chunk),
-          status: (fg) => tab?.setTitle(terminalTitle(base, fg, config.snapshot?.config.terminal.tab_title ?? '{command}', name)),
+          status: (fg) => {
+            ui.terminalForeground.set(panelId, fg);
+            tab?.setTitle(terminalTitle(base, fg, config.snapshot?.config.terminal.tab_title ?? '{command}', name));
+          },
           exit: () => term.write('\r\n\x1b[2m[シェルが終わりました。タブを閉じて開き直してください]\x1b[0m\r\n'),
         },
       )
@@ -77,6 +80,7 @@
       resized.dispose();
       selection.dispose();
       ui.terminalBusy.delete(panelId);
+      ui.terminalForeground.delete(panelId);
       shell?.detach();
       term.dispose();
     };

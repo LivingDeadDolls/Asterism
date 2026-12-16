@@ -6,7 +6,7 @@ use super::{
     rule::{ApprovalRule, RuleAction},
 };
 
-/// ルールが要求に一致するか。不正な glob を含むルールは一致しない（検証で警告済み）。
+/// ルールが要求に一致するか。不正な glob を含むルールは一致しない（設定の読み込みで警告して捨てている。asterism-config の `rules`）。
 pub fn rule_matches(rule: &ApprovalRule, req: &PermissionRequest) -> bool {
     text_glob(&rule.agent).is_some_and(|g| g.is_match(&req.agent))
         && rule.kind.as_ref().is_none_or(|k| k == "*" || k == &req.kind)
@@ -52,11 +52,4 @@ fn text_glob(pattern: &str) -> Option<GlobMatcher> {
 /// `*` は `/` をまたがず、`**` がまたぐ glob（パス用）。
 fn path_glob(pattern: &str) -> Option<GlobMatcher> {
     GlobBuilder::new(pattern).literal_separator(true).build().ok().map(|g| g.compile_matcher())
-}
-
-/// 設定の検証用。不正な glob を返す。
-pub fn invalid_globs(rule: &ApprovalRule) -> Vec<String> {
-    let text = std::iter::once(&rule.agent).chain(rule.command.iter()).filter(|p| text_glob(p).is_none());
-    let paths = rule.paths.iter().filter(|p| path_glob(p).is_none());
-    text.chain(paths).cloned().collect()
 }

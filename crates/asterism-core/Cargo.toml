@@ -6,6 +6,8 @@ version.workspace = true
 
 [dependencies]
 asterism-kernel.workspace = true
+asterism-config.workspace = true
+asterism-approval.workspace = true
 asterism-command.workspace = true
 asterism-task.workspace = true
 asterism-session.workspace = true
@@ -21,4 +23,6 @@ asterism-adapter-pty.workspace = true
 asterism-adapter-acp.workspace = true
 
 [dev-dependencies]
+toml.workspace = true
+schemars.workspace = true
 tempfile.workspace = true

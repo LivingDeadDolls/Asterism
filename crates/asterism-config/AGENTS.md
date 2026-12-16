@@ -8,8 +8,8 @@
 
 ## 持ってよい依存
 
-- workspace の crate: `asterism-kernel`。`asterism-approval` は例外として許している（承認ルールの型を設定のモデルとスキーマに使うため。消し方は未決。依存の表のコメント参照）。ほかの責務の crate への依存は足さない
-- 外部: `serde`、`serde_json`、`schemars`、`toml`。ファイルの読み書きと監視はしない（`asterism-adapter-config-fs` の仕事）
+- workspace の crate: `asterism-kernel` だけ。ほかの責務の crate への依存は足さない。承認ルールの型（`model/approval.rs`）は、判定の crate（`asterism-approval`）と同じ形のものをここにも持つ（K3 の案 A）。形を変えるときは両方を直す（`asterism-core` の `tests/approval.rs` が、2 つのスキーマが同じことを確かめる）
+- 外部: `serde`、`serde_json`、`schemars`、`toml`、`globset`（承認ルールの glob が書けるかの検証だけ）。ファイルの読み書きと監視はしない（`asterism-adapter-config-fs` の仕事）
 
 ## 触ってよい範囲
 

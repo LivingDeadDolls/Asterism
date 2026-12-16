@@ -254,8 +254,8 @@ dependencies = [
 name = "asterism-config"
 version = "0.1.0"
 dependencies = [
- "asterism-approval",
  "asterism-kernel",
+ "globset",
  "schemars 1.2.3",
  "serde",
  "serde_json",
@@ -271,7 +271,9 @@ dependencies = [
  "asterism-adapter-git",
  "asterism-adapter-pty",
  "asterism-adapter-sqlite",
+ "asterism-approval",
  "asterism-command",
+ "asterism-config",
  "asterism-forge",
  "asterism-kernel",
  "asterism-scm",
@@ -279,8 +281,10 @@ dependencies = [
  "asterism-task",
  "asterism-terminal",
  "asterism-worktree",
+ "schemars 1.2.3",
  "serde_json",
  "tempfile",
+ "toml",
 ]
 
 [[package]]

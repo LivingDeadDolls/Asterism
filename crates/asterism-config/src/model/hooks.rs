@@ -42,7 +42,7 @@ pub struct Hooks {
 impl Hooks {
     /// 起きたイベントに当たるフック（上から順に、当たるものすべて）。run も webhook も無いものは除く。
     /// `glob(パターン, 名前)` はエージェント名・リポジトリ名の glob の判定（呼ぶ側が asterism-approval の `text_matches` を渡す。
-    /// 責務の crate どうしの依存（K3）を増やさないため）
+    /// 責務の crate どうしの依存を作らないため）
     pub fn matching(
         &self,
         event: AgentEvent,

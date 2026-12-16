@@ -210,6 +210,11 @@ export class FakeCoreAdapter implements CorePort {
         if (!Array.isArray(a.files) || a.files.some((f) => typeof f !== 'string' || !f || f.startsWith('/') || f.split('/').includes('..')))
           throw new Error('files は作業ツリーからの相対パスの配列');
         return null;
+      case 'forge.issue':
+        abs(a.path);
+        if (!String(a.ref ?? '').trim()) throw new Error('Issue の URL か番号を入れてください');
+        // GitHub に触らず、番号だけを返す見本
+        return { number: 1, title: '見本の Issue', body: '', state: 'open', url: 'https://example.invalid/issues/1', repo: 'example/repo', projectRepo: 'example/repo' };
       // 偽の core には gh が無い
       case 'forge.authStatus':
         return { installed: false, path: null, version: null, accounts: [] };

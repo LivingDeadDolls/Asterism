@@ -49,6 +49,7 @@ test('Rust が書き出した core のコマンドを、偽の core がすべて
     'scm.unstage': { path: '/w/a', files: ['a.ts'] },
     'forge.checks': { path: '/w/a' },
     'forge.authStatus': {},
+    'forge.issue': { path: '/w/a', ref: '1' },
     'terminal.clearResumable': { id: 't2' },
     'terminal.wait': { id: 't2', timeoutMs: 10 },
     'agent.prompt': { terminal: 't2', text: 'x' },

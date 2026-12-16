@@ -45,3 +45,10 @@ export const GH_COMMANDS = {
   refresh: `gh auth refresh --hostname github.com --scopes ${NEEDED_SCOPES.join(',')}`,
   logout: (host: string, login: string) => `gh auth logout --hostname ${host} --user ${login}`,
 };
+
+/** gh で GitHub を読めない理由（読めるなら null）。タスク作成の取り込みのメニューに出す */
+export function ghUnavailable(s: GhAuthStatus): string | null {
+  if (!s.installed) return 'GitHub CLI（gh）が入っていません（設定 > 連携 > github で入れられます）';
+  if (!s.accounts.some((a) => a.active && a.state === 'success')) return 'gh にログインしていません（設定 > 連携 > github でログインできます）';
+  return null;
+}

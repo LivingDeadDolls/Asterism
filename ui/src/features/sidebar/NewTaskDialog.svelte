@@ -5,12 +5,14 @@
   import SegmentedControl from '../../components/SegmentedControl.svelte';
   import Icon from '../../components/icons/Icon.svelte';
   import ProviderLogo from '../../components/icons/ProviderLogo.svelte';
-  import type { Issue } from '../../domain/issue';
+  import Menu, { type MenuItem } from '../../components/Menu.svelte';
+  import { issueMeta, issuePrompt, issueSlug, type ImportedIssue } from '../../domain/issue-import';
   import { slugify } from '../../domain/slug';
   import { agentCommandLine } from '../../domain/agent-command-line';
   import { configContextOf, EFFORTS, type Effort, type RepoRef, type Task, type TaskLaunch } from '../../domain/task';
   import { dateStamp, expandTemplate } from '../../domain/template';
-  import IssuePicker from './IssuePicker.svelte';
+  import GithubIssueImport from './GithubIssueImport.svelte';
+  import { IMPORT_SOURCES, type ImportSource } from './import-sources';
   import ModelPicker from './ModelPicker.svelte';
 
   /**
@@ -20,11 +22,15 @@
    */
   let { repo, onClose }: { repo: RepoRef; onClose: () => void } = $props();
   const app = useApp();
-  const { tasks, sessions, config, ports, ui } = app;
+  const { tasks, sessions, config, ports, ui, commands } = app;
 
   let dialog: HTMLDialogElement;
-  let source = $state<'new' | 'issue'>('new');
-  let issue = $state<Issue | null>(null);
+  /** 取り込んだ Issue（取り込んでいなければ null） */
+  let issue = $state<ImportedIssue | null>(null);
+  /** 取り込みの入力欄を出している取り込み元 */
+  let importing = $state<ImportSource['id'] | null>(null);
+  /** 取り込み元ごとの、使えない理由（null は使える。無いのは確かめている途中） */
+  let unavailable = $state<Record<string, string | null>>({});
   let title = $state('');
   // svelte-ignore state_referenced_locally
   let agent = $state(config.snapshot?.config.agents.default ?? 'claude');
@@ -43,8 +49,8 @@
   const wt = $derived(config.snapshot?.config.worktree);
   const profiles = $derived(Object.entries(config.snapshot?.config.agents.profiles ?? {}).filter(([, p]) => p.enabled));
   const profile = $derived(config.snapshot?.config.agents.profiles[agent]);
-  const slug = $derived(issue && source === 'issue' ? `issue-${issue.number}` : slugify(title) || 'task');
-  const vars = $derived({ repo: repo.name, slug, agent, date: dateStamp(), issue: issue && source === 'issue' ? String(issue.number) : '' });
+  const slug = $derived(issue ? issueSlug(issue) : slugify(title) || 'task');
+  const vars = $derived({ repo: repo.name, slug, agent, date: dateStamp(), issue: issue ? String(issue.number) : '' });
   const branch = $derived(edited.branch ? branchInput : expandTemplate(wt?.branch_template ?? 'asterism/{slug}', vars));
   const worktreeName = $derived(edited.worktree ? worktreeInput : expandTemplate(wt?.name_template ?? '{slug}', vars));
   const location = $derived(edited.location ? locationInput : expandTemplate(wt?.root ?? '~/.asterism/worktrees/{repo}', vars));
@@ -58,11 +64,34 @@
     model = null;
   });
 
-  onMount(() => dialog.showModal());
+  onMount(() => {
+    dialog.showModal();
+    for (const src of IMPORT_SOURCES)
+      void src.unavailable(ports).then(
+        (reason) => (unavailable[src.id] = reason),
+        (e) => (unavailable[src.id] = e instanceof Error ? e.message : String(e)),
+      );
+  });
 
-  function pickIssue(picked: Issue) {
+  const importItems = (): MenuItem[] =>
+    IMPORT_SOURCES.map((src) => {
+      const reason = src.id in unavailable ? unavailable[src.id] : '使えるか確かめています…';
+      return { label: src.label, icon: src.icon, disabled: reason !== null, title: reason ?? undefined, run: () => (importing = src.id) };
+    });
+
+  /** 取り込んだ Issue で、タスク・ブランチ名・ワークツリー名・最初の指示を埋める（あとから手で直せる） */
+  function applyIssue(picked: ImportedIssue) {
     issue = picked;
     title = picked.title;
+    prompt = issuePrompt(picked);
+    edited.branch = false;
+    edited.worktree = false;
+    importing = null;
+  }
+
+  function openExisting(task: Task) {
+    dialog.close();
+    void commands.run('task.focus', { task: task.id });
   }
 
   async function browse() {
@@ -96,13 +125,13 @@
       effort,
       permission,
       prompt,
-      issue: source === 'issue' ? (issue?.number ?? null) : null,
+      issue: issue?.number ?? null,
       mode,
     };
     let task: Task;
     try {
       launchError = null;
-      task = await createTask(app, repo, title.trim(), agent, l, slug, source === 'issue' && issue ? [issue] : undefined);
+      task = await createTask(app, repo, title.trim(), agent, l, slug, issue ? [issueMeta(issue)] : undefined);
     } catch (e) {
       // 作れなかったらダイアログを閉じずに理由を出す
       launchError = e instanceof Error ? e.message : String(e);
@@ -146,22 +175,34 @@
       launch('terminal');
     }}
   >
-    <div class="flex items-center gap-3">
-      <h2 id="new-task-title" class="text-sm font-semibold">{repo.name} にタスクを作成</h2>
-      <div class="ml-auto">
-        <SegmentedControl label="作り方" bind:value={source} options={[{ value: 'new', label: '新規' }, { value: 'issue', label: 'GitHub の Issue から' }]} />
+    <h2 id="new-task-title" class="text-sm font-semibold">{repo.name} にタスクを作成</h2>
+
+    <div class="flex flex-col gap-1">
+      <label for="new-task-input" class={fieldLabel}>タスク</label>
+      <div class="flex gap-2">
+        <!-- svelte-ignore a11y_autofocus -->
+        <input id="new-task-input" class="{input} min-w-0 flex-1 text-sm" placeholder="例: ログイン後のリダイレクトを直す" bind:value={title} required autofocus />
+        <!-- 取り込み元（今は GitHub だけ）。使えないものは押せず、理由を出す -->
+        <Menu label="取り込む" items={importItems} placement="below-end" class="flex items-center rounded-md border border-line px-2 text-muted hover:bg-raised hover:text-fg">
+          {#snippet button()}<span title="取り込む（GitHub の Issue など）"><Icon name="import" size={15} /></span>{/snippet}
+        </Menu>
       </div>
+      {#if issue}
+        <p class="flex items-center gap-1.5 text-[11px] text-muted">
+          <Icon name="git" size={12} /><a class="text-accent hover:underline" href={issue.url} onclick={(e) => { e.preventDefault(); void ports.desktop.openUrl(issue!.url); }}>{issue.repo}#{issue.number}</a> から取り込みました
+          <button type="button" class="rounded px-1 hover:bg-raised hover:text-fg" onclick={() => (issue = null)}>取り込みを外す</button>
+        </p>
+        {#if issue.repo !== issue.projectRepo}
+          <p class="text-[11px] text-warn">
+            {issue.projectRepo ? `この Issue は、このプロジェクトのリポジトリ（${issue.projectRepo}）ではなく ${issue.repo} のものです。` : `このプロジェクトの git の origin が GitHub のリポジトリではありません（Issue は ${issue.repo} のものです）。`}
+          </p>
+        {/if}
+      {/if}
     </div>
 
-    {#if source === 'issue'}
-      <IssuePicker {repo} selected={issue} onPick={pickIssue} />
+    {#if importing === 'github'}
+      <GithubIssueImport {repo} onImport={applyIssue} onOpenTask={openExisting} onCancel={() => (importing = null)} />
     {/if}
-
-    <label class="flex flex-col gap-1">
-      <span class={fieldLabel}>タスク名</span>
-      <!-- svelte-ignore a11y_autofocus -->
-      <input class="{input} text-sm" placeholder="例: ログイン後のリダイレクトを直す" bind:value={title} required autofocus />
-    </label>
 
     <div class="flex flex-col gap-1">
       <div class="grid grid-cols-2 gap-3">

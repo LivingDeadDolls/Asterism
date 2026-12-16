@@ -10,7 +10,10 @@ use schemars::{JsonSchema, schema_for};
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
-use crate::forge::{Forge, NewPr};
+use crate::{
+    forge::{Forge, NewPr},
+    issue_ref::{IssueRef, parse_issue_ref, parse_remote},
+};
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -43,6 +46,17 @@ struct IssuesArgs {
     limit: u32,
 }
 
+/// `forge.issue` の引数。
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct IssueArgs {
+    /// プロジェクトのフォルダ（番号だけのときは、ここの git の origin のリポジトリから読む）
+    path: String,
+    /// Issue の URL か番号（`123`・`#123`）
+    #[serde(rename = "ref")]
+    reference: String,
+}
+
 /// 引数の無いコマンド。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -62,6 +76,7 @@ pub fn specs() -> Vec<CommandSpec> {
         spec::<CreateArgs>("forge.prCreate", "今のブランチから PR を作る"),
         spec::<DirArgs>("forge.prStatus", "今のブランチの PR（無ければ null）"),
         spec::<IssuesArgs>("forge.issues", "開いている Issue"),
+        spec::<IssueArgs>("forge.issue", "Issue を 1 件読む（URL か番号。番号はプロジェクトの origin のリポジトリ）"),
         spec::<NoArgs>("forge.authStatus", "GitHub CLI（gh）があるか・どのアカウントでログインしているか"),
         spec::<DirArgs>("forge.checks", "今のコミットの CI の結果（ワークフローごとに最後の実行）"),
     ]
@@ -90,6 +105,37 @@ pub fn run(forge: &dyn Forge, id: &str, args: Value) -> Result<Value, CommandErr
         "forge.issues" => {
             let a: IssuesArgs = parse(args)?;
             Ok(json!(forge.issues(&absolute(&a.path)?, a.limit.clamp(1, 200)).map_err(failed)?))
+        }
+        "forge.issue" => {
+            let a: IssueArgs = parse(args)?;
+            let dir = absolute(&a.path)?;
+            let reference = parse_issue_ref(&a.reference).map_err(|m| CommandError::new(ErrorCode::InvalidArgs, m))?;
+            // プロジェクトのリポジトリ（origin）。番号だけのときはここから読み、URL のときは違うリポジトリかを知らせるのに使う
+            let project = forge.origin_url(&dir).map_err(failed)?.as_deref().and_then(parse_remote);
+            let (repo, number) = match reference {
+                IssueRef::Url { repo, number } => (repo, number),
+                IssueRef::Number(n) => (
+                    project.clone().ok_or_else(|| failed("このプロジェクトの git の origin が GitHub のリポジトリではありません。Issue の URL を入れてください"))?,
+                    n,
+                ),
+            };
+            let issue = forge.issue(&repo.gh_arg(), number).map_err(failed)?;
+            // 番号が Pull Request のものだったとき（GitHub では Issue と番号を共有する）
+            if issue.url.contains("/pull/") {
+                return Err(CommandError::new(
+                    ErrorCode::InvalidArgs,
+                    format!("#{number} は Pull Request です。Issue の URL か番号を入れてください"),
+                ));
+            }
+            Ok(json!({
+                "number": issue.number,
+                "title": issue.title,
+                "body": issue.body,
+                "state": issue.state,
+                "url": issue.url,
+                "repo": repo.name,
+                "projectRepo": project.map(|p| p.name),
+            }))
         }
         "forge.authStatus" => {
             let _: NoArgs = parse(args)?;
@@ -148,6 +194,20 @@ mod tests {
             self.calls.lock().unwrap().push("checks".into());
             Ok(vec![])
         }
+        fn issue(&self, repo: &str, number: u64) -> Result<crate::forge::IssueDetail, String> {
+            self.calls.lock().unwrap().push(format!("issue {repo} {number}"));
+            let kind = if number == 5 { "pull" } else { "issues" };
+            Ok(crate::forge::IssueDetail {
+                number,
+                title: "Fix login".into(),
+                body: "b".into(),
+                state: "open".into(),
+                url: format!("https://github.com/{}/{kind}/{number}", repo.trim_start_matches("github.com/")),
+            })
+        }
+        fn origin_url(&self, _: &Path) -> Result<Option<String>, String> {
+            Ok(Some("git@github.com:octo/app.git".into()))
+        }
         fn auth_status(&self) -> Result<crate::forge::AuthStatus, String> {
             Ok(crate::forge::AuthStatus { installed: true, ..Default::default() })
         }
@@ -171,6 +231,26 @@ mod tests {
         assert_eq!(run(&f, "forge.prStatus", json!({ "path": "/w" })).unwrap(), Value::Null);
         run(&f, "forge.issues", json!({ "path": "/w", "limit": 9999 })).unwrap();
         assert_eq!(*f.calls.lock().unwrap(), ["issues 200"], "件数は 200 まで");
+    }
+
+    #[test]
+    fn an_issue_by_number_is_read_from_origin_and_a_url_says_which_repository_it_is_from() {
+        let f = FakeForge::default();
+        let got = run(&f, "forge.issue", json!({ "path": "/w", "ref": "#12" })).unwrap();
+        assert_eq!(
+            (got["repo"].clone(), got["projectRepo"].clone(), got["title"].clone()),
+            (json!("octo/app"), json!("octo/app"), json!("Fix login"))
+        );
+        let other =
+            run(&f, "forge.issue", json!({ "path": "/w", "ref": "https://github.com/someone/else/issues/3" })).unwrap();
+        assert_eq!((other["repo"].clone(), other["projectRepo"].clone()), (json!("someone/else"), json!("octo/app")));
+        assert_eq!(*f.calls.lock().unwrap(), ["issue github.com/octo/app 12", "issue github.com/someone/else 3"]);
+        let pr = run(&f, "forge.issue", json!({ "path": "/w", "ref": "5" })).unwrap_err();
+        assert!(pr.message.contains("Pull Request"), "{}", pr.message);
+        assert_eq!(
+            run(&f, "forge.issue", json!({ "path": "/w", "ref": "https://github.com/o/r/pull/1" })).unwrap_err().code,
+            ErrorCode::InvalidArgs
+        );
     }
 
     #[test]

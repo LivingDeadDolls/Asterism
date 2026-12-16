@@ -7,7 +7,9 @@ use std::{
     process::{Command, Stdio},
 };
 
-use asterism_forge::forge::{Account, AuthStatus, Check, Forge, Issue, NewPr, PrState, PullRequest, check_state};
+use asterism_forge::forge::{
+    Account, AuthStatus, Check, Forge, Issue, IssueDetail, NewPr, PrState, PullRequest, check_state,
+};
 use serde::Deserialize;
 
 /// `gh` を呼ぶもの。`program` と `envs` はテストで偽の gh に差し替えるために使う。
@@ -185,6 +187,30 @@ impl Forge for GhCli {
                 author: i.author.map(|a| a.login).unwrap_or_default(),
             })
             .collect())
+    }
+
+    fn issue(&self, repo: &str, number: u64) -> Result<IssueDetail, String> {
+        let number = number.to_string();
+        let out =
+            self.exec(None, &["issue", "view", &number, "--repo", repo, "--json", "number,title,body,state,url"])?;
+        let mut issue: IssueDetail = serde_json::from_str(&out).map_err(|e| format!("gh の出力を読めません: {e}"))?;
+        // gh は OPEN・CLOSED で返す
+        issue.state = issue.state.to_lowercase();
+        Ok(issue)
+    }
+
+    fn origin_url(&self, dir: &Path) -> Result<Option<String>, String> {
+        if !dir.is_absolute() || !dir.is_dir() {
+            return Err(format!("{} はフォルダではありません", dir.display()));
+        }
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(["remote", "get-url", "origin"])
+            .output()
+            .map_err(|e| e.to_string())?;
+        let url = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        Ok((out.status.success() && !url.is_empty()).then_some(url))
     }
 
     fn auth_status(&self) -> Result<AuthStatus, String> {

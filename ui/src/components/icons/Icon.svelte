@@ -35,6 +35,7 @@
     'bell',
     'search',
     'plug',
+    'import',
   ] as const;
   export type IconName = (typeof ICON_NAMES)[number];
   /** 設定に書いた名前（文字列）が知っているアイコンなら、その名前 */
@@ -86,6 +87,8 @@
     <path d="M3 3l18 18M10.6 5.6A9.7 9.7 0 0 1 12 5.5C18 5.5 21.5 12 21.5 12a17 17 0 0 1-3 3.8M6.6 6.6C4 8.3 2.5 12 2.5 12S6 18.5 12 18.5c1.6 0 3-.4 4.2-1M9.9 9.9a2.8 2.8 0 0 0 4.2 4.2" />
   {:else if name === 'edit'}
     <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z" /><path d="M13.5 6.5l4 4" />
+  {:else if name === 'import'}
+    <path d="M12 4v10" /><path d="M8 10.5l4 4 4-4" /><path d="M4.5 15v3.5h15V15" />
   {:else if name === 'search'}
     <circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" />
   {:else if name === 'plug'}

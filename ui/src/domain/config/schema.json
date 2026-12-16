@@ -782,11 +782,13 @@
           "$ref": "#/$defs/LayoutPreset",
           "default": {
             "direction": "right",
-            "main": [],
+            "main": [
+              "terminal"
+            ],
             "side": [],
             "side_ratio": 0.4
           },
-          "description": "タスクを初めて開いたときに開くタブ（起動時に開くタブ）。既定は何も開かない（タブ列の「+」「⌄」から開く）。\n例: `main = [\"chat\"]`、`side = [\"diff\", \"terminal\"]`"
+          "description": "タスクを初めて開いたときに開くタブ（起動時に開くタブ）。既定は Terminal を 1 つ。\n空にしても、開いたときにタブが 1 つも無ければ Terminal を 1 つ開く。\n例: `main = [\"chat\"]`、`side = [\"diff\", \"terminal\"]`"
         },
         "menus": {
           "$ref": "#/$defs/Menus",
@@ -2161,7 +2163,9 @@
       "default": {
         "default": {
           "direction": "right",
-          "main": [],
+          "main": [
+            "terminal"
+          ],
           "side": [],
           "side_ratio": 0.4
         },

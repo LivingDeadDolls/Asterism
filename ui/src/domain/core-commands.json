@@ -323,6 +323,32 @@
     "hidden": true
   },
   {
+    "id": "forge.issue",
+    "title": "Issue を 1 件読む（URL か番号。番号はプロジェクトの origin のリポジトリ）",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "プロジェクトのフォルダ（番号だけのときは、ここの git の origin のリポジトリから読む）"
+        },
+        "ref": {
+          "type": "string",
+          "description": "Issue の URL か番号（`123`・`#123`）"
+        }
+      },
+      "required": [
+        "path",
+        "ref"
+      ],
+      "description": "`forge.issue` の引数。",
+      "title": "IssueArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
     "id": "forge.issues",
     "title": "開いている Issue",
     "args": {

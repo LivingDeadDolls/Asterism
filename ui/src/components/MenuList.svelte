@@ -53,7 +53,8 @@
   }
 
   function portal(node: HTMLElement) {
-    document.body.appendChild(node);
+    // モーダルのダイアログ（タスク作成など）が開いていれば、その中に出す（外は押せなくなるため）
+    (document.querySelector('dialog:modal') ?? document.body).appendChild(node);
     return { destroy: () => node.remove() };
   }
 
@@ -103,13 +104,13 @@
       </div>
     {:else}
       <!-- 行の右端の操作（× など）は、マウスを乗せた行だけに出す -->
-      <div class="group/item relative {item.checked ? 'bg-fg/[0.08]' : 'hover:bg-fg/[0.05]'}">
+      <div title={item.title} class="group/item relative {item.checked ? 'bg-fg/[0.08]' : 'hover:bg-fg/[0.05]'}">
         <button
           role="menuitem"
           aria-haspopup={item.submenu ? 'menu' : undefined}
           aria-expanded={item.submenu ? sub?.index === i : undefined}
           aria-current={item.checked ? 'true' : undefined}
-          class="flex w-full items-center gap-2 px-3 py-1.5 text-left outline-none focus-visible:bg-fg/[0.05] disabled:opacity-50 {sub?.index === i ? 'bg-fg/[0.05]' : ''} {item.trailing ? 'pr-9' : ''}"
+          class="flex w-full items-center gap-2 px-3 py-1.5 text-left outline-none focus-visible:bg-fg/[0.05] disabled:pointer-events-none disabled:opacity-50 {sub?.index === i ? 'bg-fg/[0.05]' : ''} {item.trailing ? 'pr-9' : ''}"
           disabled={item.disabled}
           onmouseenter={(e) => enter(i, e.currentTarget)}
           onfocus={(e) => enter(i, e.currentTarget)}
@@ -120,7 +121,7 @@
           }}
         >
           <span class="w-4 text-muted">{#if item.icon}<Icon name={item.icon} size={14} />{/if}</span>
-          <span class="flex-1">{item.label}</span>
+          <span class="flex-1">{item.label}{#if item.disabled && item.title}<span class="block max-w-56 text-[10px] text-muted">{item.title}</span>{/if}</span>
           {#if item.checked}<span class="text-accent group-hover/item:invisible"><Icon name={item.checkedIcon ?? 'check'} size={13} /></span>{/if}
           {#if item.submenu}<span class="text-muted"><Icon name="chevron-right" size={12} /></span>{/if}
         </button>

@@ -217,7 +217,9 @@
   "layout": {
     "default": {
       "direction": "right",
-      "main": [],
+      "main": [
+        "terminal"
+      ],
       "side": [],
       "side_ratio": 0.4
     },

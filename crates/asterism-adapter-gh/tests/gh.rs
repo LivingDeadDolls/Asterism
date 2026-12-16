@@ -97,3 +97,26 @@ fn auth_status_reads_the_version_and_accounts_and_a_missing_gh_is_not_an_error()
         json!({ "installed": false, "path": null, "version": null, "accounts": [] })
     );
 }
+
+#[test]
+fn an_issue_by_number_uses_the_origin_repository_and_a_missing_one_gives_the_reason() {
+    let t = tempfile::tempdir().unwrap();
+    let dir = t.path();
+    let git = |args: &[&str]| {
+        assert!(std::process::Command::new("git").arg("-C").arg(dir).args(args).output().unwrap().status.success())
+    };
+    git(&["init", "-q"]);
+    git(&["remote", "add", "origin", "git@github.com:octo/app.git"]);
+    let gh = fake(dir);
+    let path = dir.to_str().unwrap();
+    let got = run(&gh, "forge.issue", json!({ "path": path, "ref": "123" })).unwrap();
+    assert_eq!(
+        got,
+        json!({ "number": 123, "title": "Fix login redirect", "body": "本文", "state": "closed", "url": "https://github.com/octo/app/issues/123", "repo": "octo/app", "projectRepo": "octo/app" })
+    );
+    assert!(
+        log(dir).contains(&"issue view 123 --repo github.com/octo/app --json number,title,body,state,url".to_string())
+    );
+    let err = run(&gh, "forge.issue", json!({ "path": path, "ref": "404" })).unwrap_err();
+    assert!(err.message.contains("Could not resolve"), "{}", err.message);
+}

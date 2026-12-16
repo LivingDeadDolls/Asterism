@@ -331,7 +331,8 @@ export interface Layout {
   sidebar?: Sidebar;
 }
 /**
- * タスクを初めて開いたときに開くタブ（起動時に開くタブ）。既定は何も開かない（タブ列の「+」「⌄」から開く）。
+ * タスクを初めて開いたときに開くタブ（起動時に開くタブ）。既定は Terminal を 1 つ。
+ * 空にしても、開いたときにタブが 1 つも無ければ Terminal を 1 つ開く。
  * 例: `main = ["chat"]`、`side = ["diff", "terminal"]`
  */
 export interface LayoutPreset {

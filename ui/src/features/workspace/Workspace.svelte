@@ -4,7 +4,7 @@
   import { getAllContexts, onMount, untrack } from 'svelte';
   import { useApp } from '../../app/context';
   import type { PanelKind } from '../../domain/config/types.gen';
-  import { addExistingTerminal, applyPreset, hasPanels, openAnotherPanel, retarget } from './layout-ops';
+  import { addExistingTerminal, applyPreset, hasPanels, openAnotherPanel, openPanel, retarget } from './layout-ops';
   import { LAUNCHED_PANEL_PREFIX } from '../../domain/terminal-saved';
   import type { PanelParams } from '../../domain/panel';
   import { inBulk, isBulk } from './bulk';
@@ -55,6 +55,8 @@
     }
     const preset = layoutConfig()?.default;
     if (preset) applyPreset(api, preset, taskId);
+    // 初期配置を空にしていても、タブが 1 つも無い画面にはしない
+    if (!api.panels.length) openPanel(api, 'terminal', taskId);
   }
 
   function hide() {
@@ -153,6 +155,8 @@
     if (!api || !pending || tasks.activeId !== pending.taskId) return;
     untrack(() => {
       ui.pendingTerminal = null;
+      // 作ったばかりのタスクには初期配置の Terminal だけがある。エージェントのターミナルに置き換える（空のシェルを残さない）
+      if (api!.panels.length === 1) api!.getPanel('terminal')?.api.close();
       openAnotherPanel(api!, 'terminal', pending.taskId, {
         extra: { command: pending.command },
         titleTemplate: config.snapshot?.config.terminal.tab_title,

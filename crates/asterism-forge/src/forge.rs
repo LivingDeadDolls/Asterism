@@ -31,6 +31,17 @@ pub struct Issue {
     pub author: String,
 }
 
+/// 1 件の Issue の中身（タスクに取り込む）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct IssueDetail {
+    pub number: u64,
+    pub title: String,
+    pub body: String,
+    /// `open` か `closed`
+    pub state: String,
+    pub url: String,
+}
+
 /// CI の結果（GitHub Actions のワークフローの、今のコミットの最後の実行）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -119,6 +130,10 @@ pub trait Forge: Send + Sync {
     fn issues(&self, dir: &Path, limit: u32) -> Result<Vec<Issue>, String>;
     /// 今のコミットの CI（ワークフローごとに最後の実行。push していなければ空）
     fn checks(&self, dir: &Path) -> Result<Vec<Check>, String>;
+    /// Issue を 1 件読む（`repo` は gh の `--repo` の形 `HOST/OWNER/REPO`）。見つからない・見る権限が無いときは理由を返す
+    fn issue(&self, repo: &str, number: u64) -> Result<IssueDetail, String>;
+    /// git の origin の URL（origin が無ければ None）
+    fn origin_url(&self, dir: &Path) -> Result<Option<String>, String>;
     /// gh があるか・どのアカウントでログインしているか（リポジトリによらない）
     fn auth_status(&self) -> Result<AuthStatus, String>;
 }

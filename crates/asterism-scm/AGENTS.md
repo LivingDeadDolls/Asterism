@@ -4,7 +4,7 @@
 
 ## 責務
 
-ソース管理: ワークツリーのベースに対する差分（`scm.changes`・`scm.diff`）、状態（`scm.status`）、コミット（`scm.commit`）、push（`scm.push`）（PLAN P6）。git の出力の読み取り（`parse`: `-z` の名前の一覧・`status --porcelain=v1 -z`・unified diff）もここで持つ。
+ソース管理: ワークツリーのベースに対する差分（`scm.changes`・`scm.diff`）、状態（`scm.status`）、コミット（`scm.commit`）、push（`scm.push`）、作業ツリーのファイルの一覧（`scm.files`。エクスプローラー）（PLAN P6）。git の出力の読み取り（`parse`: `-z` の名前の一覧・`status --porcelain=v1 -z`・unified diff）もここで持つ。
 
 比べる先は「ベース（ワークツリーを作ったときの分岐元）と HEAD の分岐点」→ HEAD → 空のツリー（コミットが無いブランチ）の順。まだ git に追加していないファイル（エージェントが作ったばかりのもの）も変更として出す（インデックスは触らない）。
 

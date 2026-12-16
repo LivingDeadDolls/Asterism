@@ -231,7 +231,7 @@
   - 事実: 同じウィンドウの中で、片付けつきの `task.markDone` が git を呼んでいる間、そのウィンドウの `terminal.write`・`agent.answer` などは後ろで待つ（画面全体が固まるよりは良いが、既知の限界）。 → 1b582b9 で、`terminal.*` は別の列にした（ターミナルどうしの順は守る）。`agent.answer` などは今も後ろで待つ。ウィンドウをまたいだ順は、前のメインスレッドではなく core のロックで決まる（CLI と同じ扱い）。閉じるときに送るコマンドは無い（別ウィンドウの大きさは Rust の側が保存する）ので、待ち行列に残って消えるものは無い。
   - 別の案: バックエンドの側で 1 本のワーカーに並べる（画面に依存しないが、Tauri のコマンドの返し方が変わる）／ `terminal.*` を別の待ち行列にする（打った文字が片付けの git を待たない）。
 
-- **K67. エクスプローラーのファイル一覧は git で取る（`scm.files` = `git ls-files --cached --others --exclude-standard`、5c0277a）。** タスクが動くフォルダ（ワークツリーかリポジトリ本体）を読む。git のリポジトリでないフォルダは一覧を出せない（「読めません」と出す）。理由: どちらのフォルダも git の作業ツリーのはずで、.gitignore の解釈を git に任せられる。別の案: core にフォルダをたどる adapter を足す（.gitignore の解釈を自前で持つ）。
+- **K67. エクスプローラーのファイル一覧は git で取る（`scm.files` = `git ls-files --cached --others --exclude-standard`、5c0277a と次のコミット）。** 本物にするのは、差分・ソース管理と同じく、ワークツリーを持つタスクだけ（ワークツリーを持たないタスクは見本の一覧。見本の差分と食い違わないように）。理由: ワークツリーは git の作業ツリーで、.gitignore の解釈を git に任せられる。別の案: core にフォルダをたどる adapter を足す（.gitignore の解釈を自前で持つ）。
 
 - **K60. キーチェーンはまだ読まない。** エージェントの環境変数の `keychain:<名前>` は渡さずに飛ばし、飛ばした名前を返す。読むのは adapter で macOS のキーチェーンから（`security` コマンドか Security.framework）。
 
@@ -702,12 +702,16 @@ dev のアプリ（`ASTERISM_HOME=target/p52app`、エージェントは偽の `
 - **ソース管理の区画**（P6）: ブランチ、ベースより ↑2、変更、コミットの一覧が出た。PR の欄は `gh` にログインしていないので誤りの文になり、PR のボタンは押せない（PR の確認のダイアログの見た目は見ていない）。画面からコミット（確認用のリポジトリで 2 回）と push（スクラッチパッドの bare リポジトリへ）ができた。
   - **直したもの**（e44c429）: コミットした後も、Diff のタブに「未追加」の印が残っていた → ソース管理でコミット・push したら Diff のタブも読み直す。直した後、コミットすると Diff が今の状態になった。
 - **「止める」のボタン**: 応答中（`slow` を送った直後）に押す → `session.events` の最後が `turn` の `stopReason: "cancelled"`。
-  - **直したもの**（084b773）: 承認待ちの間は「止める」が出なかった（`canCancel` が応答中だけを見ていた）。それに、バックエンドの cancel は ACP の `session/cancel` を送るだけで、答えを待っている権限に「取り消し」を返していなかった（ACP の決まり「The Client MUST respond to all pending session/request_permission requests with the Cancelled outcome」に反し、エージェントが待ち続ける）。直して、承認待ちでも「止める」を出し、止めたら待っている権限に取り消しを返して `resolve` の行（`allow: false`、`reason: 止めたので取り消し`）を書く。偽のエージェントも、権限を待つ間に cancel が来たら `cancelled` で終える。テスト: Rust（止めた会話の権限だけ取り消す・エージェントは止めない）。画面で、承認待ちのカードが出た状態で「止める」 → カードが消え、「権限の答え: cancelled」、`turn` が `stopReason: "cancelled"`、Dock のバッジが 1 → 無しになった。
-- **Preview タブ**（P7-2）: パレットの「Preview タブを開く」 → URL に `http://127.0.0.1:3999/probe.html`（スクラッチパッドの確かめ用のページ）を入れて Enter → ページがタブの区画にちょうど重なって出た。ページの中の表示は「tauri internals: present / ipc: refused」（プレビューのページから IPC は呼べない）。⌘⇧P のパレットを開くと隠れ、Esc で戻る。Chat のタブに切り替えると隠れる。設定のポップアップを開くと隠れる。
+  - **直したもの**（084b773）: 承認待ちの間は「止める」が出なかった（`canCancel` が応答中だけを見ていた）。それに、バックエンドの cancel は ACP の `session/cancel` を送るだけで、答えを待っている権限に「取り消し」を返していなかった（ACP の決まりに反し、エージェントが待ち続ける。原文は agent-client-protocol-schema 1.25.0 の `RequestPermissionOutcome::Cancelled` の説明「When a client sends a `session/cancel` notification to cancel an ongoing prompt turn, it MUST respond to all pending `session/request_permission` requests with this `cancelled` outcome.」）。直して、承認待ちでも「止める」を出し、止めたら待っている権限に取り消しを返して `resolve` の行（`allow: false`、`reason: 止めたので取り消し`）を書く。偽のエージェントも、権限を待つ間に cancel が来たら `cancelled` で終える。テスト: Rust（止めた会話の権限だけ取り消す・エージェントは止めない）。画面で、承認待ちのカードが出た状態で「止める」 → カードが消え、「権限の答え: cancelled」、`turn` が `stopReason: "cancelled"`、Dock のバッジが 1 → 無しになった。
+  - 既知の限界: 止めて取り消した権限は、タイムラインでは「✕ 拒否」と、人が拒否したときと同じ見た目になる（`resolve` の行の `reason` は「止めたので取り消し」だが、画面は理由を出さない）。
+- **Preview タブ**（P7-2）: パレットの「Preview タブを開く」 → URL に `http://127.0.0.1:3999/probe.html`（スクラッチパッドの確かめ用のページ）を入れて Enter → ページがタブの区画にちょうど重なって出た。ページの中の表示は「tauri internals: present / ipc: refused」（プレビューのページから IPC は呼べない）。⌘⇧P のパレットを開くと隠れ、Esc で戻る。Chat のタブに切り替えると隠れる。設定のポップアップ（⌘,）を開くと隠れ、ポップアップの外を押して閉じると戻る。
+  - 事実: 1 回目の「設定で隠れる」の確認は無効だった（Preview のタブを AX の press で選び直したとき、タブの × に当たって Preview が閉じていた。後の画面でタブが無かった）。Preview を開き直して、⌘, で確かめ直した。
+  - 設定のポップアップは、裏で送った Esc（cua-driver の背景のキー）では閉じなかった。ポップアップは `<dialog>` の `showModal()` で、Esc で閉じるのはブラウザの既定の動き。推測: 背景に送ったキーでは WebKit の既定の「取り消し」が動かない（パレットは JS でキーを受けるので Esc で閉じた）。手で Esc を押して閉じるかは見ていない。
 - **Dock のバッジ**（P8-2）: 確認用のホームの設定に、承認待ち → バッジだけの規則を一時的に書いた（確かめた後、元の `notifications.enabled = false` に戻した）。承認待ちのカードが出ると、Dock の `AXStatusLabel` が `1`、「許可」を押すと無し（`missing value`）。上の「止める」でも消えた。OS の通知と音は試していない（バッジだけの規則にした）。
 - **エクスプローラー**:
-  - **直したもの**（5c0277a）: アプリでも、どのタスクでもエクスプローラーが見本のファイル一覧（`FakeFileTreeAdapter`）だった。core に `scm.files`（`git ls-files --cached --others --exclude-standard`。消したファイルは出さない、.gitignore のものは出さない、名前順）を足し、アプリでは、タスクが動くフォルダ（ワークツリーかリポジトリ本体。ターミナルと同じ規則）の本物のファイルを出す。ターンの終わり・コミットの後に読み直す。git のリポジトリでないフォルダは「ファイルの一覧を読めません: …」と出す。ブラウザ版は見本のまま。テスト: Rust（一時リポジトリで、消したもの・.gitignore のものが出ない）、node（パスの並びを入れ子にする）。画面で: price fix のタスク → `price.ts`・`メモ.md`・`メモ2.md`・`割引 rate.ts`（消した `README.md` は出ない。Diff と同じ）、見本のタスク → デモのリポジトリの 2 ファイル。CLI の `scm.files` も同じ一覧を返し、`/tmp` では「git のリポジトリ（の一番上）ではありません」で終了コード 1。
-  - 仮決め（K67）: ファイルの一覧は git で取る（`scm.files`。asterism-scm に置いた）。git のリポジトリでないフォルダは出せない。別の案: core にフォルダをたどる adapter を足す（.gitignore の解釈を自前で持つことになり重い）。理由: タスクが動くフォルダは、ワークツリーかリポジトリ本体で、どちらも git の作業ツリーのはず（DESIGN の worktree の決定）。
+  - **直したもの**（5c0277a）: アプリでも、どのタスクでもエクスプローラーが見本のファイル一覧（`FakeFileTreeAdapter`）だった。core に `scm.files`（`git ls-files --cached --others --exclude-standard`。消したファイルは出さない、.gitignore のものは出さない、名前順）を足し、アプリでは、ワークツリーを持つタスクの本物のファイルを出す（差分・ソース管理と同じ規則。最初はリポジトリ本体で動くタスクも本物にしたが、見本の差分と食い違うので、advisor の指摘で同じ規則に揃えた）。ターンの終わり・コミットの後に読み直す。git のリポジトリでないフォルダは「ファイルの一覧を読めません: …」と出す。ブラウザ版は見本のまま。テスト: Rust（一時リポジトリで、消したもの・.gitignore のものが出ない）、node（パスの並びを入れ子にする）。画面で: price fix のタスク → `price.ts`・`メモ.md`・`メモ2.md`・`割引 rate.ts`（消した `README.md` は出ない。Diff と同じ）、ワークツリーを持たないタスク（P5 確認）→ 見本の一覧。price fix の一覧のファイルを押す → Diff のタブに切り替わる（`file.open`）。CLI の `scm.files` も同じ一覧を返し、`/tmp` では「git のリポジトリ（の一番上）ではありません」で終了コード 1。
+  - 仮決め（K67）: ファイルの一覧は git で取る（`scm.files`。asterism-scm に置いた）。本物にするのはワークツリーを持つタスクだけ。別の案: core にフォルダをたどる adapter を足す（.gitignore の解釈を自前で持つことになり重い）。理由: ワークツリーは git の作業ツリー（DESIGN の worktree の決定）。
+  - 既知の限界（前からのもの）: リポジトリ本体で動くタスク（ワークツリーを作らないタスク）は、差分・ソース管理・ファイル一覧のどれも見本のまま。本物にするなら 3 つまとめて（`CoreDiffAdapter`・`CoreScmAdapter`・`CoreFileTreeAdapter` の「ワークツリーが無ければ見本」をリポジトリ本体に向ける）。
 - 途中で、tauri dev が Rust の編集の途中のビルド失敗で終わった（tauri dev は失敗すると止まる）。確認用のホームを消さずに起こし直した（`dev-restart.sh`）。
 
 
@@ -918,7 +922,7 @@ dev のアプリ（`ASTERISM_HOME=target/p52app`、エージェントは偽の `
 
 詳しくは上の「仮決め」。特に決めてほしいもの:
 
-- **K67**（画面の確認の後）エクスプローラーのファイル一覧は git（`scm.files`）で取る。git のリポジトリでないフォルダでは出せない。
+- **K67**（画面の確認の後）エクスプローラーのファイル一覧は git（`scm.files`）で取り、本物にするのはワークツリーを持つタスクだけ（リポジトリ本体で動くタスクは、差分・ソース管理と同じく見本のまま）。
 - **K65**（P6）準備がコピー・リンクしたものをリポジトリの `info/exclude`（本体と共有）に足す。リポジトリの階層（`.asterism.toml`）の `mcp.servers` と `worktree.setup.commands` に、clone したリポジトリがコマンドを書けることは、PLAN §4 Q2 の決定「他人のリポジトリの設定も信頼する」（DESIGN §2「リポジトリの設定」、7cfa06c）で決まっているので、問いからは外した（作りもその決定のとおり）。
 - **§7 のメモリ**: 目標「アイドル時の RSS 合計 150 MB 以下」は、何も無いページでも約 160〜170 MB になる（推測、「既知の限界」の測定）。RSS 合計のままにするか、phys_footprint（今は約 100 MB）で測るか。
 - **K62〜K64**（P6）ソース管理と PR・Issue を別の責務の crate に、GitHub は `gh`（トークンを持たない。PR の状態はメモリだけ）、差分のベースを記録に覚える（DB の版 7）。**本物の GitHub で PR を作って確かめるかどうかも決めてほしい。**

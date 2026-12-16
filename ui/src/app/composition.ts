@@ -50,7 +50,7 @@ import type { Ports } from '../ports';
 
 /**
  * どの adapter を使うかを決める唯一の場所。
- * アプリ（Tauri）では設定・承認・ワークツリー・ターミナル・タスク作成で作ったタスクの会話と差分・ソース管理・ファイル一覧が本物。見本のタスクの会話・差分などは偽物。
+ * アプリ（Tauri）では設定・承認・ワークツリー・ターミナル・タスク作成で作ったタスクの会話と差分・ソース管理・ファイル一覧（ワークツリーを持つタスク）が本物。見本のタスクの会話・差分などは偽物。
  */
 export function createPorts(): Ports {
   const tauri = isTauri();
@@ -67,7 +67,7 @@ export function createPorts(): Ports {
     agent: new FakeAgentAdapter(),
     // アプリでは、タスク作成で作ったチャットのタスクを本物のエージェント（core → ACP）で動かす。作業フォルダはターミナルと同じ規則
     conversations: terminal ? new CoreConversationAdapter(core, (t) => terminal.cwd(t), attachConversations) : null,
-    // アプリでは、ワークツリーを持つタスクの差分とソース管理は本物（core → git）。見本のタスクは偽のまま
+    // アプリでは、ワークツリーを持つタスクの差分・ソース管理・ファイル一覧は本物（core → git）。見本のタスクは偽のまま
     diff: worktrees ? new CoreDiffAdapter(core, worktrees, new FakeDiffAdapter()) : new FakeDiffAdapter(),
     terminal: terminal ?? new EchoTerminalAdapter(),
     preview: tauri ? new TauriPreviewAdapter() : new NoPreviewAdapter(),
@@ -75,8 +75,7 @@ export function createPorts(): Ports {
     layoutState: tauri ? new CoreLayoutAdapter(core, localStorage) : new LocalStorageLayoutAdapter(),
     repoIcon: tauri ? new TauriRepoIconAdapter() : new NoRepoIconAdapter(),
     themes: tauri ? new TauriThemeAdapter() : new SampleThemeAdapter(),
-    // アプリでは、タスクが動くフォルダ（ワークツリーかリポジトリ本体）の本物のファイル（core → git ls-files）
-    files: terminal ? new CoreFileTreeAdapter(core, (t) => terminal.cwd(t)) : new FakeFileTreeAdapter(),
+    files: worktrees ? new CoreFileTreeAdapter(core, worktrees, new FakeFileTreeAdapter()) : new FakeFileTreeAdapter(),
     scm: worktrees ? new CoreScmAdapter(core, worktrees, new FakeScmAdapter()) : new FakeScmAdapter(),
     subagents: new FakeSubagentAdapter(),
     taskInfo: worktrees ? new CoreTaskInfoAdapter(worktrees) : new FakeTaskInfoAdapter(),

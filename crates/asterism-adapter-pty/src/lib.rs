@@ -67,6 +67,12 @@ impl Pty for NativePty {
                 cmd.env(k, v);
             }
         }
+        // 起動元のアプリ（T3 Code・Claude Code・Orca など）が自分の子のために入れた変数は渡さない
+        for (k, _) in std::env::vars_os() {
+            if asterism_terminal::env::is_foreign(&k.to_string_lossy()) {
+                cmd.env_remove(&k);
+            }
+        }
         for (k, v) in &spec.env {
             cmd.env(k, v);
         }

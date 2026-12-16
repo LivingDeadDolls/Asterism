@@ -173,6 +173,7 @@ impl Terminals {
         let (out, exit) = (shared.clone(), shared.clone());
         // エージェントのフックが、どのターミナルからの報告かを書けるように
         let mut spec = spec.clone();
+        spec.env.push(("ASTERISM".into(), "1".into()));
         spec.env.push(("ASTERISM_TERMINAL".into(), id.clone()));
         let mut proc = self.pty.spawn(
             &spec,

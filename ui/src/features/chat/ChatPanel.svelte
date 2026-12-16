@@ -21,9 +21,10 @@
         const ctx = configContextOf(t);
         const snap = await ports.config.snapshot(ctx);
         const own = snap.rules.filter((r) => r.layer === 'task').map((r) => r.rule);
-        // 種類（編集・削除・移動）ごとに確かめ、足りないものだけを先頭に足す
-        const missing = READ_ONLY_RULES.filter((ro) => !own.some((r) => isReadOnlyRule(r) && r.kind === ro.kind));
-        if (missing.length) await ports.config.set('task', ctx, ['approval', 'rules'], [...missing, ...own], snap.versions?.task);
+        // 調査のルールを必ず先頭にそろえる（判定は最初に一致したルールを使うので、利用者のルールが前にあると禁止が効かない）。
+        // 利用者のほかのルールは順番を変えずに後ろに残す
+        const rules = [...READ_ONLY_RULES, ...own.filter((r) => !isReadOnlyRule(r))];
+        if (JSON.stringify(rules) !== JSON.stringify(own)) await ports.config.set('task', ctx, ['approval', 'rules'], rules, snap.versions?.task);
       }
       await tasks.setLaunch(taskId, ready);
     } catch (e) {

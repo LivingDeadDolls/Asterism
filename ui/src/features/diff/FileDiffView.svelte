@@ -3,6 +3,7 @@
   import { useApp } from '../../app/context';
   import { countChanges, type ChangedFile, type DiffLine, type FileDiff } from '../../domain/diff';
   import { externalDiffCommand } from '../../domain/external-diff';
+  import { anchorOf, numberLines, type NumberedLine, type ReviewNote } from '../../domain/review-notes';
 
   // shortcut: 自前の簡易描画。シンタックスハイライトが要るときに @pierre/diffs へ差し替える
   /** 中身（`load`）は、このファイルが画面に入ったときに初めて読む（表示しているファイルの分だけ計算する。DESIGN §7）。external は設定 `diff.external_tool`（あれば、ターミナルのタブで開くボタンを出す） */
@@ -19,7 +20,25 @@
   let error = $state<string | null>(null);
   let el: HTMLElement;
   const c = $derived(diff ? countChanges(diff) : null);
-  const { commands, ui } = useApp();
+  const { commands, ui, reviewNotes } = useApp();
+
+  // 差分の行のメモ（レビューのコメント）。行の「+」で書き、まとめてエージェントに送る（DiffPanel）
+  const notes = $derived(reviewNotes.list(taskId).filter((n) => n.path === file.path));
+  const notesAt = (side: 'new' | 'old', line: number) => notes.filter((n) => n.side === side && n.line === line);
+  let editing = $state<{ side: 'new' | 'old'; line: number; excerpt: string; id: string | null; text: string } | null>(null);
+  function startNote(l: NumberedLine, note?: ReviewNote) {
+    const at = anchorOf(l);
+    if (at) editing = { ...at, excerpt: l.text, id: note?.id ?? null, text: note?.text ?? '' };
+  }
+  async function saveNote() {
+    const e = editing;
+    if (!e || !e.text.trim()) return;
+    const all = reviewNotes.list(taskId);
+    const note: ReviewNote = { id: e.id ?? crypto.randomUUID(), path: file.path, side: e.side, line: e.line, excerpt: e.excerpt, text: e.text.trim() };
+    editing = null;
+    await reviewNotes.set(taskId, e.id ? all.map((n) => (n.id === e.id ? note : n)) : [...all, note]);
+  }
+  const removeNote = (id: string) => reviewNotes.set(taskId, reviewNotes.list(taskId).filter((n) => n.id !== id));
   // 外部の diff ツールは、そのタスクのターミナル（作業フォルダはワークツリー）で動かす
   const openExternal = (tool: string) => (ui.pendingTerminal = { taskId, command: externalDiffCommand(tool, file, diff?.from ?? null) });
   const tone = (t: DiffLine['type']) => (t === 'add' ? 'bg-ok/10 text-ok' : t === 'del' ? 'bg-err/10 text-err' : '');
@@ -40,6 +59,53 @@
   });
 </script>
 
+<!-- 1 行: 行番号・メモを書く「+」・中身。その行のメモと、書いている途中の欄を下に出す -->
+{#snippet row(l: NumberedLine, side: 'new' | 'old')}
+  {@const at = anchorOf(l)}
+  {@const no = side === 'old' ? l.oldNo : l.newNo}
+  <div class="group/line flex {tone(l.type)}">
+    <span class="w-10 shrink-0 pr-1 text-right text-muted/60 select-none">{no ?? ''}</span>
+    <button
+      class="w-4 shrink-0 text-center text-accent opacity-0 group-hover/line:opacity-100 focus-visible:opacity-100 disabled:hidden"
+      aria-label="{file.path}:{at?.line} にメモを書く"
+      title="この行にメモを書く"
+      disabled={!at}
+      onclick={() => startNote(l)}
+    >+</button>
+    <div class="min-w-0 flex-1 pr-3 {wrap ? 'whitespace-pre-wrap' : 'whitespace-pre'}">{sign(l.type)} {l.text}</div>
+  </div>
+  {#if at}
+    {#each notesAt(at.side, at.line) as n (n.id)}
+      <div class="mx-3 my-1 flex items-start gap-2 rounded border border-warn/40 bg-warn/10 px-2 py-1 font-sans text-fg">
+        <span class="min-w-0 flex-1 whitespace-pre-wrap">{n.text}</span>
+        <button class="text-muted hover:text-fg" onclick={() => startNote(l, n)}>直す</button>
+        <button class="text-muted hover:text-err" onclick={() => removeNote(n.id)}>消す</button>
+      </div>
+    {/each}
+    {#if editing && editing.side === at.side && editing.line === at.line}
+      <div class="mx-3 my-1 flex flex-col gap-1 rounded border border-accent/60 bg-panel p-2 font-sans">
+        <!-- svelte-ignore a11y_autofocus -->
+        <textarea
+          bind:value={editing.text}
+          rows="2"
+          autofocus
+          class="w-full resize-y rounded border border-line bg-bg px-2 py-1 outline-none focus:border-accent"
+          placeholder="この行へのメモ（⌘Enter で保存、Esc でやめる）"
+          aria-label="この行へのメモ"
+          onkeydown={(e) => {
+            if (e.key === 'Enter' && e.metaKey && !e.isComposing) void saveNote();
+            else if (e.key === 'Escape') editing = null;
+          }}
+        ></textarea>
+        <div class="flex justify-end gap-1.5">
+          <button class="rounded border border-line px-2 py-0.5" onclick={() => (editing = null)}>やめる</button>
+          <button class="rounded bg-accent px-2 py-0.5 text-bg disabled:opacity-40" disabled={!editing.text.trim()} onclick={() => void saveNote()}>保存</button>
+        </div>
+      </div>
+    {/if}
+  {/if}
+{/snippet}
+
 <section bind:this={el} class="mb-3 scroll-mt-3 overflow-hidden rounded-md border border-line font-mono text-xs" data-diff-path={file.path}>
   <header class="flex gap-2 border-b border-line bg-raised px-3 py-1.5">
     <button class="flex-1 truncate text-left hover:underline" title="{file.path} を開く" onclick={() => commands.run('file.open', { path: file.path })}>
@@ -57,24 +123,19 @@
     <div class="px-3 py-1 text-muted">バイナリのファイル（行の差分はありません）</div>
   {/if}
   {#each diff?.hunks ?? [] as h, hi (hi)}
+    {@const lines = numberLines(h)}
     <div class="bg-info/10 px-3 py-0.5 text-info">{h.header}</div>
     {#if split}
       <div class="grid grid-cols-2">
-        <div class="border-r border-line">
-          {#each h.lines.filter((l) => l.type !== 'add') as l, i (i)}
-            <div class="px-3 {tone(l.type)} {wrap ? 'whitespace-pre-wrap' : 'whitespace-pre'}">{sign(l.type)} {l.text}</div>
-          {/each}
+        <div class="min-w-0 border-r border-line">
+          {#each lines.filter((l) => l.type !== 'add') as l, i (i)}{@render row(l, 'old')}{/each}
         </div>
-        <div>
-          {#each h.lines.filter((l) => l.type !== 'del') as l, i (i)}
-            <div class="px-3 {tone(l.type)} {wrap ? 'whitespace-pre-wrap' : 'whitespace-pre'}">{sign(l.type)} {l.text}</div>
-          {/each}
+        <div class="min-w-0">
+          {#each lines.filter((l) => l.type !== 'del') as l, i (i)}{@render row(l, 'new')}{/each}
         </div>
       </div>
     {:else}
-      {#each h.lines as l, i (i)}
-        <div class="px-3 {tone(l.type)} {wrap ? 'whitespace-pre-wrap' : 'whitespace-pre'}">{sign(l.type)} {l.text}</div>
-      {/each}
+      {#each lines as l, i (i)}{@render row(l, l.type === 'del' ? 'old' : 'new')}{/each}
     {/if}
   {/each}
 </section>

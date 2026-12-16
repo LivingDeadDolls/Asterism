@@ -90,6 +90,7 @@ export class TaskStore {
       launch: meta.launch,
       issues: meta.issues,
       pr: meta.pr,
+      reviewNotes: meta.reviewNotes,
     };
   }
 

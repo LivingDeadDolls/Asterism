@@ -6,7 +6,8 @@
   import FileDiffView from './FileDiffView.svelte';
 
   let { taskId }: PanelParams = $props();
-  const { ports, tasks, config, ui, sessions } = useApp();
+  const { ports, tasks, config, ui, sessions, commands, reviewNotes } = useApp();
+  const noteCount = $derived(reviewNotes.list(taskId).length);
 
   let files = $state<ChangedFile[] | null>(null);
   let error = $state<string | null>(null);
@@ -69,6 +70,14 @@
       <span class="flex-1">ベースとの差分 · {files.length} ファイル · {opts?.style}</span>
       <button class="rounded px-1.5 hover:bg-raised" onclick={() => round++}>読み直す</button>
     </div>
+    <!-- 行に書いたメモ（行番号の右の「+」で書く）。まとめてこのタスクのエージェントに送る -->
+    {#if noteCount}
+      <div class="sticky top-0 z-10 mb-2 flex items-center gap-2 rounded-md border border-warn/40 bg-raised px-2.5 py-1.5 text-xs">
+        <span class="flex-1">メモ {noteCount} 件</span>
+        <button class="rounded bg-accent px-2 py-0.5 font-semibold text-bg" onclick={() => commands.run('review.sendNotes', { task: taskId })}>エージェントに送る</button>
+        <button class="rounded border border-line px-2 py-0.5" onclick={() => void reviewNotes.set(taskId, [])}>すべて消す</button>
+      </div>
+    {/if}
     {#if files.length === 0}
       <div class="text-muted">ベースとの差分はありません</div>
     {/if}

@@ -35,6 +35,8 @@
 
   onMount(() => {
     const task = tasks.byId(taskId);
+    // 部品が消えた後に届く書き込みの終わりでも読めるよう、要素は最初に覚えておく（bind:this は消えると null になる）
+    const el = host;
     const cfg = config.snapshot?.config;
     if (!task || !cfg || !panelId) return;
     const term = new Terminal({
@@ -109,7 +111,7 @@
               if (replay) replaying = true;
               term.write(chunk, () => {
                 if (replay) replaying = false;
-                if (host.isConnected && host.offsetWidth > 0) repaintIfPaused(term);
+                if (el.isConnected && el.offsetWidth > 0) repaintIfPaused(term);
               });
             },
             status: (fg) => {

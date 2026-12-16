@@ -13,6 +13,7 @@
   import { SessionStore } from './app/stores/sessions.svelte';
   import { TerminalAgentStore } from './app/stores/terminal-agents.svelte';
   import { InstalledCliStore } from './app/stores/installed-cli.svelte';
+  import { ReviewNotesStore } from './app/stores/review-notes.svelte';
   import { programOf } from './domain/launcher-form';
   import { TaskStore } from './app/stores/tasks.svelte';
   import { UiStore } from './app/stores/ui.svelte';
@@ -40,7 +41,8 @@
   const prs = new PrStore((task, pr) => void ports.core.run('task.setMeta', { task, key: 'pr', value: pr }).catch((e) => console.error('PR を保存できません', e)));
   const agents = new TerminalAgentStore(ports.terminal);
   const installed = new InstalledCliStore(ports.core);
-  const app = { ports, config, tasks, sessions, commands, files, ui, windows, prs, agents, installed };
+  const reviewNotes = new ReviewNotesStore(ports.core, (id) => tasks.byId(id));
+  const app = { ports, config, tasks, sessions, commands, files, ui, windows, prs, agents, installed, reviewNotes };
   provideApp(app);
 
   // タスク専用の別ウィンドウなら、サイドバーを出さずにそのタスクだけを開く

@@ -6,6 +6,7 @@ import type { ConfigStore } from './stores/config.svelte';
 import type { PrStore } from './stores/prs.svelte';
 import type { SessionStore } from './stores/sessions.svelte';
 import type { InstalledCliStore } from './stores/installed-cli.svelte';
+import type { ReviewNotesStore } from './stores/review-notes.svelte';
 import type { TerminalAgentStore } from './stores/terminal-agents.svelte';
 import type { TaskStore } from './stores/tasks.svelte';
 import type { UiStore } from './stores/ui.svelte';
@@ -28,6 +29,8 @@ export interface AppContext {
   agents: TerminalAgentStore;
   /** この PC のターミナルから起動できる CLI（⌄ の列に出すか） */
   installed: InstalledCliStore;
+  /** 差分の行に書いたメモ（タスクごと） */
+  reviewNotes: ReviewNotesStore;
 }
 
 const KEY = Symbol('asterism-app');

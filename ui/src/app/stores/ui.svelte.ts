@@ -34,6 +34,8 @@ export class UiStore {
   settingsCategory = $state<string | null>(null);
   /** プロジェクトの「⋯」から開いたとき、そのプロジェクト（設定の文脈と書き込む階層をそのリポジトリにする） */
   settingsProject = $state<RepoRef | null>(null);
+  /** 画面の下に少しの間だけ出す一言（送った・写したなど。読み上げにも届く） */
+  notice = $state<string | null>(null);
   pendingTerminal = $state<PendingTerminal | null>(null);
   /**
    * 明示の操作（ターミナルで起動・ユーザーコマンド）で作ったばかりのターミナルのパネル（`<タスク>\n<パネル>`）。

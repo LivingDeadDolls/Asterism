@@ -35,7 +35,7 @@ pub struct StatusEntry {
     pub path: String,
     pub kind: ChangeKind,
     pub staged: bool,
-    /// 名前を変えた（R）・写した（C）ときの前の名前（ステージを外すとき、前の名前の削除も一緒に外すため）
+    /// 名前を変えた（R）ときの前の名前（ステージを外すとき、前の名前の削除も一緒に外すため。写した C では残さない）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub old_path: Option<String>,
 }

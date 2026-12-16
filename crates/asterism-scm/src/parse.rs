@@ -105,8 +105,11 @@ pub fn status(raw: &[u8]) -> Vec<StatusEntry> {
         let mut chars = entry.chars();
         let (Some(x), Some(y)) = (chars.next(), chars.next()) else { continue };
         let path: String = entry.chars().skip(3).collect();
-        let old_path =
+        // R・C は前の名前がもう 1 つ続く（読み飛ばす）。残すのは名前の変更（R）だけ: コピー（C）の元はそのまま残っているので、
+        // ステージを外すときに一緒に外すと、コピー元の変更まで外れる
+        let from =
             if x == 'R' || x == 'C' { parts.next().map(|o| String::from_utf8_lossy(o).into_owned()) } else { None };
+        let old_path = from.filter(|_| x == 'R');
         if x == '?' {
             out.push(StatusEntry { path, kind: ChangeKind::Untracked, staged: false, old_path: None });
             continue;
@@ -177,7 +180,7 @@ mod tests {
 
     #[test]
     fn status_splits_staged_and_unstaged_and_skips_rename_origins() {
-        let raw = b"MM both.ts\0A  added.ts\0 D removed.ts\0R  new.ts\0old.ts\0?? new file.txt\0";
+        let raw = b"MM both.ts\0A  added.ts\0 D removed.ts\0R  new.ts\0old.ts\0C  copy.ts\0src.ts\0?? new file.txt\0";
         let got: Vec<(String, ChangeKind, bool)> =
             status(raw).into_iter().map(|s| (s.path, s.kind, s.staged)).collect();
         assert_eq!(
@@ -188,8 +191,15 @@ mod tests {
                 ("added.ts".into(), ChangeKind::A, true),
                 ("removed.ts".into(), ChangeKind::D, false),
                 ("new.ts".into(), ChangeKind::R, true),
+                ("copy.ts".into(), ChangeKind::R, true),
                 ("new file.txt".into(), ChangeKind::Untracked, false),
             ]
+        );
+        let olds: Vec<Option<String>> = status(raw).into_iter().filter(|s| s.staged).map(|s| s.old_path).collect();
+        assert_eq!(
+            olds[2..],
+            [Some("old.ts".into()), None],
+            "写した（C）ものは前の名前を残さない（外すときにコピー元まで外さない）"
         );
         assert_eq!(status(raw)[4].old_path.as_deref(), Some("old.ts"), "名前を変えた前の名前を残す");
     }

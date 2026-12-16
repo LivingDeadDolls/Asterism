@@ -162,6 +162,20 @@ fn setup_does_not_write_through_a_symlink_the_branch_put_in_the_worktree() {
 }
 
 #[test]
+fn setup_commands_run_after_the_copies_are_ignored() {
+    let t = tempfile::tempdir().unwrap();
+    let (root, wt) = (t.path().join("repo"), t.path().join("wt"));
+    fs::create_dir_all(&root).unwrap();
+    repo_with_commit(&root);
+    fs::write(root.join(".env.local"), "SECRET=1\n").unwrap();
+    git().add_worktree(&root, &wt, "asterism/x", "HEAD").unwrap();
+    // 準備のコマンドが全部をステージしても、コピーした秘密のファイルは拾わない
+    let setup = Setup { copy: vec![".env*".into()], commands: vec!["git add -A".into()], ..Default::default() };
+    assert_eq!(git().setup(&root, &wt, &setup).error, None);
+    assert!(!sh(&wt, &["diff", "--cached", "--name-only"]).contains(".env.local"));
+}
+
+#[test]
 fn what_setup_copies_or_links_is_ignored_so_commit_all_does_not_take_it() {
     let t = tempfile::tempdir().unwrap();
     let (root, wt) = (t.path().join("repo"), t.path().join("wt"));

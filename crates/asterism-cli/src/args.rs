@@ -197,11 +197,21 @@ fn parse_config(rest: &[String]) -> Result<Cli, UsageError> {
     }
 }
 
-/// `--repo` のパスを絶対パスにする（今のフォルダから。`.` と末尾の `/` は落とす。リンクはたどらない）
+/// `--repo` のパスを絶対パスにする（今のフォルダから。`.`・`..`・末尾の `/` を文字の上で解く。リンクはたどらない）
 fn absolute_repo(path: &str) -> Result<PathBuf, UsageError> {
-    std::path::absolute(path)
-        .map(|p| p.components().collect())
-        .map_err(|e| UsageError(format!("--repo のパスを決められません（{path}）: {e}")))
+    let abs =
+        std::path::absolute(path).map_err(|e| UsageError(format!("--repo のパスを決められません（{path}）: {e}")))?;
+    let mut out = PathBuf::new();
+    for c in abs.components() {
+        match c {
+            std::path::Component::ParentDir => {
+                out.pop();
+            }
+            std::path::Component::CurDir => {}
+            c => out.push(c),
+        }
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -236,6 +246,8 @@ mod tests {
     fn a_relative_repo_becomes_absolute() {
         let Cli::ConfigGet { scope, .. } = p("config get x --repo ./sub/").unwrap() else { panic!() };
         assert_eq!(scope.repo.unwrap(), std::env::current_dir().unwrap().join("sub"));
+        let Cli::ConfigGet { scope, .. } = p("config get x --repo sub/../other/.").unwrap() else { panic!() };
+        assert_eq!(scope.repo.unwrap(), std::env::current_dir().unwrap().join("other"), "`..` も解く");
     }
 
     #[test]

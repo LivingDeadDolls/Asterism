@@ -17,10 +17,17 @@ const MAX_DEPTH: usize = 4;
 /// コマンドの出力は末尾だけ残す（文字数）
 const OUTPUT_TAIL: usize = 2000;
 
-pub fn run_setup(root: &Path, path: &Path, setup: &Setup) -> SetupReport {
+/// 準備を流す。`after_files` はコピーとリンクの後、コマンドの前に呼ぶ（失敗したらコマンドは流さない）
+pub fn run_setup(
+    root: &Path,
+    path: &Path,
+    setup: &Setup,
+    after_files: impl FnOnce(&SetupReport) -> Result<(), String>,
+) -> SetupReport {
     let mut report = SetupReport::default();
-    if let Err(e) =
-        copy(root, path, &setup.copy, &mut report).and_then(|()| link(root, path, &setup.symlink, &mut report))
+    if let Err(e) = copy(root, path, &setup.copy, &mut report)
+        .and_then(|()| link(root, path, &setup.symlink, &mut report))
+        .and_then(|()| after_files(&report))
     {
         report.error = Some(e);
         return report;

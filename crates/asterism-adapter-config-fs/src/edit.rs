@@ -89,9 +89,17 @@ fn set_element(table: &mut Table, array_key: &str, at: &str, value: Option<&serd
         Some(_) => return Err(io::Error::other("配列の要素はテーブルで指定してください")),
         None => None,
     };
-    // 空の配列（`rules = []`。CLI で空にしたときなど）は、消してから [[配列]] で作り直す（キーの飾りも付け直す）
-    if table.get(array_key).and_then(Item::as_array).is_some_and(|a| a.is_empty()) {
+    // インラインの配列（`rules = []`・`rules = [{ … }]`。CLI でまとめて書いたときなど）は、要素を残したまま [[配列]] に作り直す
+    // （キーの飾りも付け直す）。テーブルでない要素があれば触らない
+    let inline: Option<Vec<Table>> = table
+        .get(array_key)
+        .and_then(Item::as_array)
+        .and_then(|a| a.iter().map(|v| v.as_inline_table().map(|t| t.clone().into_table())).collect());
+    if let Some(elements) = inline {
         table.remove(array_key);
+        let mut array = ArrayOfTables::new();
+        elements.into_iter().for_each(|t| array.push(t));
+        table.insert(array_key, Item::ArrayOfTables(array));
     }
     let array = table
         .entry(array_key)
@@ -179,6 +187,11 @@ mod tests {
 
         let out = set_value(&file, &key("approval.rules.0"), None, None).unwrap();
         assert!(!out.contains("rm -rf*") && out.contains("action = \"maybe\""), "{out}");
+
+        // インラインの配列（rules = [{ … }]）も、要素を残して画面から変えられる
+        std::fs::write(&file, "[approval]\nrules = [{ kind = \"read\", action = \"allow\" }]\n").unwrap();
+        let out = set_value(&file, &key("approval.rules.+"), Some(&added), None).unwrap();
+        assert!(out.matches("[[approval.rules]]").count() == 2 && out.contains("kind = \"read\""), "{out}");
 
         // CLI で空にした配列（rules = []）にも、画面から足せる
         std::fs::write(&file, "[approval]\nrules = []\n").unwrap();

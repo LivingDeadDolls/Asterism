@@ -91,16 +91,15 @@ impl Git for GitCli {
     }
 
     fn setup(&self, root: &Path, path: &Path, setup: &Setup) -> SetupReport {
-        let mut report = run_setup(root, path, setup);
-        // コピーとリンクしたものは、git に無視させる（「全部コミット」で拾わないように。`node_modules/` は symlink に当たらない）
-        let made: Vec<&String> = report.copied.iter().chain(&report.linked).collect();
-        if !made.is_empty()
-            && let Err(e) = self.exclude(path, &made)
-            && report.error.is_none()
-        {
-            report.error = Some(format!("コピー・リンクしたものを git に無視させられません: {e}"));
-        }
-        report
+        // コピーとリンクしたものは、準備のコマンドより先に git に無視させる（「全部コミット」や、コマンドの中の git add -A で拾わないように。
+        // `node_modules/` は symlink に当たらない）。無視させられなければコマンドは流さない
+        run_setup(root, path, setup, |report| {
+            let made: Vec<&String> = report.copied.iter().chain(&report.linked).collect();
+            if made.is_empty() {
+                return Ok(());
+            }
+            self.exclude(path, &made).map_err(|e| format!("コピー・リンクしたものを git に無視させられません: {e}"))
+        })
     }
 }
 

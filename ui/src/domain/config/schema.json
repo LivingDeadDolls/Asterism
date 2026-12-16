@@ -1500,6 +1500,21 @@
       ],
       "type": "string"
     },
+    "Teardown": {
+      "additionalProperties": false,
+      "description": "ワークツリーを消す前に流すもの",
+      "properties": {
+        "commands": {
+          "default": [],
+          "description": "worktree の中で順に実行するコマンド（`sh -c`）。失敗したらそこで止める（ワークツリーは消す）。例: `[\"docker compose down\"]`",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
     "Terminal": {
       "additionalProperties": false,
       "description": "ターミナル",
@@ -1768,6 +1783,13 @@
             "copy": [],
             "symlink": []
           }
+        },
+        "teardown": {
+          "$ref": "#/$defs/Teardown",
+          "default": {
+            "commands": []
+          },
+          "description": "ワークツリーを消す前の後片付け（setup の削除時版。例: 動かしているサーバーを止める・一時ファイルを消す）"
         }
       },
       "type": "object"
@@ -2272,6 +2294,9 @@
           "commands": [],
           "copy": [],
           "symlink": []
+        },
+        "teardown": {
+          "commands": []
         }
       }
     }

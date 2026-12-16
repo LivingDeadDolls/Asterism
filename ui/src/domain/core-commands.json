@@ -1491,5 +1491,37 @@
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
     "hidden": true
+  },
+  {
+    "id": "worktree.teardown",
+    "title": "ワークツリーを消す前の後片付け（worktree.teardown）を、ワークツリーの中で流す",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repoRoot": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "commands": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "ワークツリーの中で順に実行するコマンド（設定 `worktree.teardown.commands`）。失敗したらそこで止める"
+        }
+      },
+      "required": [
+        "repoRoot",
+        "path",
+        "commands"
+      ],
+      "description": "`worktree.teardown` の引数。",
+      "title": "TeardownArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
   }
 ]

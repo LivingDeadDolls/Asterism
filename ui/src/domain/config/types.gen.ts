@@ -685,6 +685,7 @@ export interface Worktree {
    */
   root?: string;
   setup?: Setup;
+  teardown?: Teardown;
 }
 /**
  * worktree を作った直後の準備
@@ -702,4 +703,13 @@ export interface Setup {
    * シンボリックリンクで共有するディレクトリ。例: `["node_modules"]`
    */
   symlink?: string[];
+}
+/**
+ * ワークツリーを消す前の後片付け（setup の削除時版。例: 動かしているサーバーを止める・一時ファイルを消す）
+ */
+export interface Teardown {
+  /**
+   * worktree の中で順に実行するコマンド（`sh -c`）。失敗したらそこで止める（ワークツリーは消す）。例: `["docker compose down"]`
+   */
+  commands?: string[];
 }

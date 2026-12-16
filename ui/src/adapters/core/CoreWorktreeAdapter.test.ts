@@ -65,3 +65,15 @@ test('tree: ワークツリーのタスクはワークツリー、プロジェ�
   assert.deepEqual(await w.tree(task({ kind: 'repo', launch: undefined })), { path: '/repos/web', base: null });
   assert.equal(await w.tree(task({ launch: undefined })), null);
 });
+
+test('後片付けはワークツリーのパスとコマンドを core に渡し、コマンドが無ければ呼ばない', async () => {
+  const core = new FakeCoreAdapter();
+  const sent: unknown[] = [];
+  const run = core.run.bind(core);
+  core.run = async (id: string, args: Record<string, unknown> = {}) => (id === 'worktree.teardown' && sent.push(args), run(id, args));
+  const w = new CoreWorktreeAdapter(core, resolve);
+  await w.create(repo, launch, { base: 'origin/HEAD', setup: {} });
+  await w.teardown(task(), []);
+  await w.teardown(task(), ['make stop']);
+  assert.deepEqual(sent, [{ repoRoot: '/repos/web', path: '/ah/worktrees/web/fix', commands: ['make stop'] }]);
+});

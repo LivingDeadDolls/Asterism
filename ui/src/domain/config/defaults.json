@@ -456,6 +456,9 @@
       "commands": [],
       "copy": [],
       "symlink": []
+    },
+    "teardown": {
+      "commands": []
     }
   }
 }

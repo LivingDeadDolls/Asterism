@@ -4,7 +4,7 @@
 
 ## 責務
 
-ワークツリーとブランチの作成・状態・片付け（DESIGN §3.1）。コマンドは `worktree.create`（作って準備を流す）・`worktree.status`（消すと失われる変更を数える）・`worktree.remove`・`worktree.deleteBranch`（このブランチにしかないコミットがあれば、`blockIfUnpushed` のとき force でも消さない）。
+ワークツリーとブランチの作成・状態・片付け（DESIGN §3.1）。コマンドは `worktree.create`（作って準備を流す）・`worktree.status`（消すと失われる変更を数える）・`worktree.teardown`（消す前の後片付け。準備と同じ流し方でコマンドだけを流す。無いワークツリーでは流さない）・`worktree.remove`・`worktree.deleteBranch`（このブランチにしかないコミットがあれば、`blockIfUnpushed` のとき force でも消さない）。
 
 タスクとワークツリーの対応（`records`。`worktree.attach` で覚え、`worktree.get` で読む）を持ち、保存は port（`records::RecordStore`、実装は asterism-adapter-sqlite）越し。core から `TaskMarkedDone` を受けて片付ける（`service::Worktrees::cleanup`。失われる変更があるものは消さない）。
 

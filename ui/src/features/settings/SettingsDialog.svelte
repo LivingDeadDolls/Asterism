@@ -33,7 +33,7 @@
     return () => void config.useContext(configContextOf(tasks.active));
   });
   /** プロジェクトの分類に一緒に出す worktree の項目（タスク作成の初期値） */
-  const PROJECT_WORKTREE_KEYS = ['root', 'name_template', 'branch_template', 'base_ref'];
+  const PROJECT_WORKTREE_KEYS = ['root', 'name_template', 'branch_template', 'base_ref', 'setup', 'teardown'];
   let openedPath = $state<string | null>(null);
   let query = $state('');
   /** 「TOML でコピー」「既定に戻す」の結果の一言 */

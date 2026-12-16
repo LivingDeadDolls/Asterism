@@ -295,6 +295,10 @@ export class FakeCoreAdapter implements CorePort {
         const path = a.path === undefined ? null : abs(a.path);
         return { uncommitted: 0, unpushed: 0, worktreeExists: !!path && this.worktrees.has(path), branchExists: this.branches.has(`${root}#${branch}`) };
       }
+      case 'worktree.teardown':
+        if (!Array.isArray(a.commands)) throw new Error('commands は文字列の配列');
+        abs(a.path);
+        return { copied: [], linked: [], ran: [], error: null };
       case 'worktree.remove': {
         const path = abs(a.path);
         if (!this.worktrees.delete(path)) throw new Error(`${path} はワークツリーではありません`);

@@ -63,7 +63,8 @@ export class SessionStore {
     void backend.open(task, view, prompt).then(
       (restored) => {
         // 記録から戻した会話でターンの途中なら、エージェントはもう動いていないので、ひと区切りついたものとして見せる
-        if (restored && !session.finished) session.finished = 'done';
+        // （別のウィンドウが送ってまだ動いているなら、動いているまま見せる）
+        if (restored && !session.finished && !backend.running(task.id)) session.finished = 'done';
       },
       (e) => void session.apply({ type: 'error', text: `会話の記録を読めない: ${e instanceof Error ? e.message : String(e)}` }),
     );

@@ -30,6 +30,8 @@ export class BackendConversations {
   private readonly agentSpec: (task: Task) => Promise<AgentLaunchSpec | null>;
   private readonly entries = new Map<string, Entry>();
   private attached: Promise<() => void> | null = null;
+  /** 受け口に届いた会話ごとの「ターンの途中か」（開く前の会話の分も覚える。付けたときに全部の会話の分が届く） */
+  private readonly runningBySession = new Map<string, boolean>();
 
   constructor(port: ConversationPort, agentSpec: (task: Task) => Promise<AgentLaunchSpec | null>) {
     this.port = port;
@@ -67,7 +69,13 @@ export class BackendConversations {
     return rows.length > 0;
   }
 
+  /** バックエンドでエージェントがターンの途中か（別のウィンドウが送った会話を開いたときに、止めるボタンを出すため） */
+  running(session: string): boolean {
+    return this.runningBySession.get(session) ?? false;
+  }
+
   private route(m: ConversationMessage) {
+    if (m.type === 'status') this.runningBySession.set(m.session, m.running);
     const entry = this.entries.get(m.session);
     if (!entry) return;
     if (entry.queue) return void entry.queue.push(m);

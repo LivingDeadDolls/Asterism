@@ -146,3 +146,19 @@ test('止めるのは、このクラスで開いた会話だけ', async () => {
   await new Promise((r) => setTimeout(r, 0));
   assert.deepEqual(calls, ['cancel web/a']);
 });
+
+test('付けたときに届いた「ターンの途中」を覚え、開く前の会話の分も答える', async () => {
+  const { port } = fakePort([{ seq: 1, kind: 'user', entry: { text: 'a' } }]);
+  const attach = port.attach;
+  port.attach = async (on) => {
+    on({ type: 'status', session: 'web/a', running: true, exited: false });
+    on({ type: 'status', session: 'web/b', running: false, exited: false });
+    return attach(on);
+  };
+  const b = new BackendConversations(port, async () => spec);
+  assert.equal(b.running('web/a'), false, '付ける前');
+  await b.open(task, fakeView().view, null);
+  assert.equal(b.running('web/a'), true);
+  assert.equal(b.running('web/b'), false);
+  assert.equal(b.running('web/c'), false, '知らない会話');
+});

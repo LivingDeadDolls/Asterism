@@ -145,6 +145,14 @@ mod tests {
                 Reason::Mode { mode: ApprovalMode::Supervised },
             ),
             (
+                "allow の paths は ~ で始まるパス（ホーム）に一致しない",
+                vec![rule(Layer::Repo, 3, Allow, None, &["**"], false)],
+                ApprovalMode::Supervised,
+                edit(&["~/.ssh/id_rsa"]),
+                Ask,
+                Reason::Mode { mode: ApprovalMode::Supervised },
+            ),
+            (
                 "どれにも一致しなければモードで決める",
                 vec![repo_allow_test.clone()],
                 ApprovalMode::Supervised,

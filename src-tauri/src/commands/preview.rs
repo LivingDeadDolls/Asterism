@@ -38,18 +38,30 @@ pub fn preview_show(
     let (pos, size) = (LogicalPosition::new(x, y), LogicalSize::new(width.max(1.0), height.max(1.0)));
     match window.app_handle().get_webview(&label) {
         Some(w) => {
-            if w.url().ok().as_ref() != Some(&url) {
+            // 移るのは、頼まれた URL が前に頼まれたものから変わったときだけ（今表示している URL とは比べない。
+            // 比べると、Preview の中でリンクを押した・リダイレクトされた後、置き直すたびに最初の URL へ戻してしまう）
+            if requested().insert(label.clone(), url.to_string()).as_deref() != Some(url.as_str()) {
                 w.navigate(url).map_err(|e| e.to_string())?;
             }
             w.set_position(pos).map_err(|e| e.to_string())?;
             w.set_size(size).map_err(|e| e.to_string())?;
             w.show().map_err(|e| e.to_string())
         }
-        None => window
-            .add_child(WebviewBuilder::new(&label, WebviewUrl::External(url)), pos, size)
-            .map(drop)
-            .map_err(|e| e.to_string()),
+        None => {
+            requested().insert(label.clone(), url.to_string());
+            window
+                .add_child(WebviewBuilder::new(&label, WebviewUrl::External(url)), pos, size)
+                .map(drop)
+                .map_err(|e| e.to_string())
+        }
     }
+}
+
+/// 子 WebView ごとの、最後に頼まれた URL
+fn requested() -> std::sync::MutexGuard<'static, std::collections::HashMap<String, String>> {
+    static REQUESTED: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String, String>>> =
+        std::sync::LazyLock::new(Default::default);
+    REQUESTED.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// 隠す（タブを切り替えた・ダイアログを開いたとき）。無ければ何もしない。
@@ -64,6 +76,7 @@ pub fn preview_hide(window: Window, label: String) -> Result<(), String> {
 /// 閉じる（タブを閉じたとき）。無ければ何もしない。
 #[tauri::command]
 pub fn preview_close(window: Window, label: String) -> Result<(), String> {
+    requested().remove(&label);
     match window.app_handle().get_webview(&label) {
         Some(w) => w.close().map_err(|e| e.to_string()),
         None => Ok(()),

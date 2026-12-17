@@ -33,14 +33,17 @@ pub fn preview_show(
     y: f64,
     width: f64,
     height: f64,
+    navigate: Option<bool>,
 ) -> Result<(), String> {
     let url = allowed(&url)?;
     let (pos, size) = (LogicalPosition::new(x, y), LogicalSize::new(width.max(1.0), height.max(1.0)));
     match window.app_handle().get_webview(&label) {
         Some(w) => {
-            // 移るのは、頼まれた URL が前に頼まれたものから変わったときだけ（今表示している URL とは比べない。
-            // 比べると、Preview の中でリンクを押した・リダイレクトされた後、置き直すたびに最初の URL へ戻してしまう）
-            if requested().insert(label.clone(), url.to_string()).as_deref() != Some(url.as_str()) {
+            // 移るのは、頼まれた URL が前に頼まれたものから変わったときと、利用者が「開く」を押したとき（navigate）だけ
+            // （今表示している URL とは比べない。比べると、Preview の中でリンクを押した・リダイレクトされた後、
+            // 置き直すたびに最初の URL へ戻してしまう）
+            let changed = requested().insert(label.clone(), url.to_string()).as_deref() != Some(url.as_str());
+            if changed || navigate.unwrap_or(false) {
                 w.navigate(url).map_err(|e| e.to_string())?;
             }
             w.set_position(pos).map_err(|e| e.to_string())?;

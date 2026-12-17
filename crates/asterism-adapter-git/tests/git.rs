@@ -73,10 +73,14 @@ fn a_hand_deleted_worktree_does_not_block_its_branch_or_place_and_remote_bases_a
     git().add_worktree(&root, &wt, "asterism/fix", "origin/main").unwrap();
     assert!(git().run(&root, &["rev-parse", "--abbrev-ref", "asterism/fix@{u}"]).is_err(), "upstream にしない");
 
-    // フォルダを手で消しても、同じ場所に作り直せて、ブランチも消せる
+    // フォルダを手で消しても、同じ場所に作り直せて、ブランチも消せる。ほかの無くなったワークツリーの登録には触れない
+    let other = t.path().join("wts/other");
+    git().add_worktree(&root, &other, "asterism/other", "HEAD").unwrap();
     fs::remove_dir_all(&wt).unwrap();
+    fs::remove_dir_all(&other).unwrap();
     git().add_worktree(&root, &wt, "asterism/again", "HEAD").unwrap();
     git().delete_branch(&root, "asterism/fix", true).unwrap();
+    assert!(sh(&root, &["worktree", "list", "--porcelain"]).contains("branch refs/heads/asterism/other"));
 }
 
 #[test]

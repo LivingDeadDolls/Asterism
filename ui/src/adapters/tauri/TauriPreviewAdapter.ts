@@ -5,8 +5,8 @@ import type { PreviewPort } from '../../ports/PreviewPort';
 export class TauriPreviewAdapter implements PreviewPort {
   readonly available = true;
 
-  async show(label: string, url: string, rect: { x: number; y: number; width: number; height: number }): Promise<void> {
-    await invoke('preview_show', { label, url, ...rect });
+  async show(label: string, url: string, rect: { x: number; y: number; width: number; height: number }, navigate = false): Promise<void> {
+    await invoke('preview_show', { label, url, ...rect, navigate });
   }
 
   async hide(label: string): Promise<void> {

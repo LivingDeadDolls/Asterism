@@ -30,6 +30,7 @@ pub fn receivers(kind: EventKind) -> &'static [Receiver] {
             &[Receiver::TerminalClose, Receiver::AgentStop, Receiver::WorktreeForget, Receiver::Subscribers]
         }
         EventKind::TaskOrderChanged => &[Receiver::Subscribers],
+        EventKind::TaskMetaChanged => &[Receiver::Subscribers],
         EventKind::ProjectsChanged => &[Receiver::Subscribers],
     }
 }
@@ -50,6 +51,7 @@ mod tests {
                 "TaskReopened → [Subscribers]",
                 "TaskRemoved → [TerminalClose, AgentStop, WorktreeForget, Subscribers]",
                 "TaskOrderChanged → [Subscribers]",
+                "TaskMetaChanged → [Subscribers]",
                 "ProjectsChanged → [Subscribers]",
             ]
         );

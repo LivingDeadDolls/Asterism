@@ -5,7 +5,7 @@ import type { CorePort } from '../../ports/CorePort';
 
 /**
  * 差分の行に書いたメモ（タスクごと）。core のタスクの付帯情報 `reviewNotes` に保存する（起動し直しても残る）。
- * task.setMeta は知らせを出さないので、書いた分はここに持つ（PR の写しと同じ）。
+ * 書いた分はここにも持つ（一覧を取り直す前に画面に出すため。PR の写しと同じ）。
  * shortcut: プロジェクトそのもの（core のタスクではない）のメモは保存しない。別ウィンドウには、そのウィンドウで読み直すまで届かない
  */
 export class ReviewNotesStore {

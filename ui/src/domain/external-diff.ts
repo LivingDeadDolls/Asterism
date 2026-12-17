@@ -12,5 +12,6 @@ export function externalDiffCommand(template: string, file: ChangedFile, from: s
   const added = file.kind === 'A' || file.kind === '?' || !from;
   const left = added ? '/dev/null' : `<(git show ${shellQuote(`${from}:${before}`)})`;
   const right = file.kind === 'D' ? '/dev/null' : shellQuote(file.path);
-  return template.replaceAll('{left}', left).replaceAll('{right}', right);
+  // 1 回の走査で関数で置き換える（差し込んだパスの中の {right} や $ を、もう一度読ませない）
+  return template.replace(/\{(left|right)\}/g, (_, k: string) => (k === 'left' ? left : right));
 }

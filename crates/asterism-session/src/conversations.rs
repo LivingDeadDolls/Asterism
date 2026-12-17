@@ -465,7 +465,12 @@ impl Conversations {
             }
             AgentEvent::Failed(message) => {
                 self.flush_text(session);
+                // ターンがエラーで返った（session/prompt の失敗）。ターンの途中のままにすると、次の送信を断り続ける
+                if let Some(c) = self.items().get_mut(session).filter(|c| c.generation == generation) {
+                    c.running = false;
+                }
                 self.error(session, message, None);
+                self.notify_status(session);
             }
             AgentEvent::Exit => {
                 self.flush_text(session);

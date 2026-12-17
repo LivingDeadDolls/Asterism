@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { useApp } from '../../app/context';
   import { countChanges, type ChangedFile, type DiffLine, type FileDiff } from '../../domain/diff';
   import { externalDiffCommand } from '../../domain/external-diff';
@@ -14,7 +14,17 @@
     split,
     wrap,
     external,
-  }: { taskId: string; file: ChangedFile; load: () => Promise<FileDiff>; split: boolean; wrap: boolean; external: string | null } = $props();
+    round,
+  }: {
+    taskId: string;
+    file: ChangedFile;
+    load: () => Promise<FileDiff>;
+    split: boolean;
+    wrap: boolean;
+    external: string | null;
+    /** 差分の読み直しの回（変わったら、もう読んだ中身を読み直す。部品は作り直さず、書いている途中のメモを残す） */
+    round: number;
+  } = $props();
 
   let diff = $state<FileDiff | null>(null);
   let error = $state<string | null>(null);
@@ -45,14 +55,26 @@
   const sign = (t: DiffLine['type']) => (t === 'add' ? '+' : t === 'del' ? '-' : ' ');
   const KIND_LABEL: Record<ChangedFile['kind'], string> = { M: '変更', A: '追加', D: '削除', R: '名前の変更', '?': '未追加' };
 
+  let started = false;
+  const fetchDiff = () =>
+    load().then(
+      (d) => ((diff = d), (error = null)),
+      (e) => (error = e instanceof Error ? e.message : String(e)),
+    );
+  let lastRound = untrack(() => round);
+  $effect(() => {
+    const r = round;
+    if (r === lastRound) return;
+    lastRound = r;
+    if (started) void fetchDiff();
+  });
+
   onMount(() => {
     const seen = new IntersectionObserver((entries) => {
       if (!entries.some((e) => e.isIntersecting)) return;
       seen.disconnect();
-      load().then(
-        (d) => (diff = d),
-        (e) => (error = e instanceof Error ? e.message : String(e)),
-      );
+      started = true;
+      void fetchDiff();
     });
     seen.observe(el);
     return () => seen.disconnect();

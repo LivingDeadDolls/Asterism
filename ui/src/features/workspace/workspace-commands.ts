@@ -155,7 +155,7 @@ export function registerWorkspaceCommands(app: AppContext, dock: DockviewApi): (
     files.register('diff', (t) => {
       if (!tasks.activeId) return;
       openPanel(dock, 'diff', tasks.activeId);
-      ui.revealFile = { path: t.path, line: t.line, seq: ++seq };
+      ui.revealFile = { task: tasks.activeId, path: t.path, line: t.line, seq: ++seq };
     }),
   ];
   return () => offs.forEach((off) => off());

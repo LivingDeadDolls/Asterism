@@ -63,6 +63,23 @@ fn creates_from_head_when_the_base_ref_is_missing_and_counts_what_would_be_lost(
 }
 
 #[test]
+fn a_hand_deleted_worktree_does_not_block_its_branch_or_place_and_remote_bases_are_not_tracked() {
+    let t = tempfile::tempdir().unwrap();
+    let (root, wt) = (t.path().join("repo"), t.path().join("wts/fix"));
+    fs::create_dir_all(&root).unwrap();
+    repo_with_commit(&root);
+    sh(&root, &["remote", "add", "origin", "/nonexistent"]);
+    sh(&root, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    git().add_worktree(&root, &wt, "asterism/fix", "origin/main").unwrap();
+    assert!(git().run(&root, &["rev-parse", "--abbrev-ref", "asterism/fix@{u}"]).is_err(), "upstream にしない");
+
+    // フォルダを手で消しても、同じ場所に作り直せて、ブランチも消せる
+    fs::remove_dir_all(&wt).unwrap();
+    git().add_worktree(&root, &wt, "asterism/again", "HEAD").unwrap();
+    git().delete_branch(&root, "asterism/fix", true).unwrap();
+}
+
+#[test]
 fn a_worktree_with_commits_on_a_detached_head_is_not_removed_even_with_force() {
     let t = tempfile::tempdir().unwrap();
     let (root, wt) = (t.path().join("repo"), t.path().join("wts/fix"));

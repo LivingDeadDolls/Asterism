@@ -12,6 +12,8 @@ export type { RightView };
 export interface PendingTerminal {
   taskId: string;
   command: string;
+  /** 起動するエージェントのプロファイルのキー（PanelParams.agent） */
+  agent?: string;
 }
 
 /** 画面の開閉状態や並び順（保存はしない）。 */

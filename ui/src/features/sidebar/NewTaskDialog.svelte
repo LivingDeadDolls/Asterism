@@ -205,7 +205,7 @@
         launchError = 'タスクは作りましたが、エージェントのコマンドが空なので起動していません（agents.profiles の terminal_command を確かめてください）';
         return;
       }
-      ui.pendingTerminal = { taskId: task.id, command: agentCommandLine(command, l, chosen) };
+      ui.pendingTerminal = { taskId: task.id, command: agentCommandLine(command, l, chosen), agent: chosenAgent };
     }
     dialog.close();
   }

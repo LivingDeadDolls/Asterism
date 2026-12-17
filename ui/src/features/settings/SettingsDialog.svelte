@@ -135,7 +135,7 @@
           <WarningList warnings={snap.warnings} />
           {#if root && catSchema}
             {#if category === 'keybindings'}
-              <KeybindingsEditor bindings={snap.config.keybindings.bindings} provenance={snap.provenance} {layer} {disabled}
+              <KeybindingsEditor bindings={snap.config.keybindings.bindings} provenance={snap.provenance} warnings={snap.warnings} {layer} {disabled}
                 setBinding={(i, b) => void config.set(layer, ['keybindings', 'bindings', String(i)], b)} />
             {:else}
               {#each Object.entries(catSchema.properties ?? {}) as [key, sub] (key)}

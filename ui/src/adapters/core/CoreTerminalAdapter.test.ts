@@ -114,8 +114,11 @@ test('ユーザーコマンドの環境変数を足す。ASTERISM_ で始まる�
   const run = core.run.bind(core);
   core.run = async (id: string, args: Record<string, unknown> = {}) => (id === 'terminal.open' && sent.push(args), run(id, args));
   const t = new CoreTerminalAdapter(core, new CoreWorktreeAdapter(core, resolve), fakeAttach().attach);
-  await t.open(demo, { ...opts(), env: { CLAUDE_CONFIG_DIR: '/c', ASTERISM_TASK: 'x' } }, collect().sink);
+  await t.open(demo, { ...opts(), env: { CLAUDE_CONFIG_DIR: '/c', ASTERISM_TASK: 'x', ASTERISM_AGENT: 'x' } }, collect().sink);
   const env = sent[0].env as Record<string, string>;
   assert.equal(env.CLAUDE_CONFIG_DIR, '/c');
   assert.equal(env.ASTERISM_TASK, 'web/demo');
+  assert.equal(env.ASTERISM_AGENT, undefined, 'エージェントを起動しないタブには付けない');
+  await t.open(demo, { ...opts(), panel: 'p2', agent: 'haiku' }, collect().sink);
+  assert.equal((sent[1].env as Record<string, string>).ASTERISM_AGENT, 'haiku', '起動したプロファイルのキーをフックに渡す');
 });

@@ -28,7 +28,7 @@ export async function launchAgent(app: Pick<AppContext, 'ports' | 'tasks' | 'ui'
   const sink = { data: () => {}, status: () => {}, exit: () => {} };
   const s = await app.ports.terminal.open(
     task,
-    { panel: r.panel, profile: cfg.terminal.default_profile, program: shell?.command ?? '/bin/zsh', args: shell?.args ?? ['-l'], run: line, cols: 120, rows: 36 },
+    { panel: r.panel, profile: cfg.terminal.default_profile, program: shell?.command ?? '/bin/zsh', args: shell?.args ?? ['-l'], run: line, agent: r.agent, cols: 120, rows: 36 },
     sink,
   );
   s.detach();

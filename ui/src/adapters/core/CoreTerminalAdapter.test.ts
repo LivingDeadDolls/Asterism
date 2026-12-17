@@ -122,3 +122,17 @@ test('ユーザーコマンドの環境変数を足す。ASTERISM_ で始まる�
   await t.open(demo, { ...opts(), panel: 'p2', agent: 'haiku' }, collect().sink);
   assert.equal((sent[1].env as Record<string, string>).ASTERISM_AGENT, 'haiku', '起動したプロファイルのキーをフックに渡す');
 });
+
+test('作業フォルダを調べている間に閉じたタブは開かない（遅れて空のシェルがパネルを取らない）', async () => {
+  const core = new FakeCoreAdapter();
+  const sent: string[] = [];
+  const run = core.run.bind(core);
+  core.run = async (id: string, args: Record<string, unknown> = {}) => (sent.push(id), run(id, args));
+  const t = new CoreTerminalAdapter(core, new CoreWorktreeAdapter(core, resolve), fakeAttach().attach);
+  const opening = t.open(demo, opts(), collect().sink);
+  await t.close(demo, 'terminal-2');
+  await assert.rejects(opening, /閉じた/);
+  assert.ok(!sent.includes('terminal.open'));
+  await t.open(demo, opts('claude'), collect().sink);
+  assert.ok(sent.includes('terminal.open'), '閉じた後に開き直したものは開く');
+});

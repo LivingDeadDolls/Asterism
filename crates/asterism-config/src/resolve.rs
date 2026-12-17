@@ -56,6 +56,11 @@ fn apply(acc: &mut Value, path: &mut Vec<String>, value: &Value, prov: &Provenan
         out.warnings.push(warning(path, None, err, prov));
         return;
     };
+    // その項目が配列を受け付けない（配列でない項目・不明なキー）なら、値ごと捨てて警告 1 件にする（要素ごとに試しても通らない）
+    if let Err(e) = try_set(&mut acc.clone(), path, Value::Array(vec![])) {
+        out.warnings.push(warning(path, None, e, prov));
+        return;
+    }
     let mut kept = vec![];
     for (i, item) in items.iter().enumerate() {
         let mut candidate = kept.clone();
@@ -68,7 +73,10 @@ fn apply(acc: &mut Value, path: &mut Vec<String>, value: &Value, prov: &Provenan
             }
         }
     }
-    try_set(acc, path, Value::Array(kept)).expect("通った要素だけなので失敗しない");
+    // 通った要素だけなので失敗しない。万一失敗しても panic せず警告にする（設定を読む操作を全部止めないように）
+    if let Err(e) = try_set(acc, path, Value::Array(kept)) {
+        out.warnings.push(warning(path, None, e, prov));
+    }
 }
 
 fn try_set(acc: &mut Value, path: &[String], value: Value) -> Result<(), String> {

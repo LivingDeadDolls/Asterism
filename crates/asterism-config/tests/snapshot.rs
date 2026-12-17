@@ -185,3 +185,13 @@ fn agent_overrides_apply_after_all_layers_for_that_agent_only() {
     let paths: Vec<_> = codex.warnings.iter().map(|w| w.path.as_str()).collect();
     assert_eq!(paths, ["agents.profiles.codex.overrides.agents", "agents.profiles.codex.overrides.approval.rules"]);
 }
+
+#[test]
+fn an_array_for_a_key_that_is_not_a_list_is_dropped_with_a_warning_not_a_panic() {
+    let s = ConfigSnapshot::build(vec![layer(
+        Layer::Global,
+        "foo = [1]\n[terminal]\nfont_size = []\nscrollback = 500\n[worktree.setup]\ncomands = [\"npm install\"]\n",
+    )]);
+    assert_eq!(s.config.terminal.scrollback, 500, "ほかの値は残る");
+    assert!(s.warnings.len() >= 3, "{:?}", s.warnings);
+}

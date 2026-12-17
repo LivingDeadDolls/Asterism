@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use asterism_session::log::{LogEntry, LogError, SessionLog};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde_json::Value;
 
 use crate::schema::migrate;
@@ -29,7 +29,9 @@ impl SqliteSessionLog {
 
 impl SessionLog for SqliteSessionLog {
     fn append(&mut self, session: &str, rows: &[(String, Value)]) -> Result<u64, LogError> {
-        let tx = self.conn.transaction().map_err(err)?;
+        // 初めから書き込みのロックを取る（読んでから書く DEFERRED だと、別の接続のタスクの保存と重なったとき、
+        // 待たずに database is locked で失敗し、その行が記録から消える）
+        let tx = self.conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(err)?;
         let last: Option<i64> = tx
             .query_row("SELECT MAX(seq) FROM session_log WHERE session = ?1", params![session], |r| r.get(0))
             .optional()

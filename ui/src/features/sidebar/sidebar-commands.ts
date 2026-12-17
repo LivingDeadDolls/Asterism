@@ -26,7 +26,7 @@ export function registerSidebarCommands(app: AppContext): () => void {
       when: '!taskWindow',
       run: async () => {
         if (!ports.folderPicker.available) return;
-        const root = await ports.folderPicker.pick();
+        const root = await ports.folderPicker.pick('追加するプロジェクトのフォルダ');
         if (!root) return;
         const git = await tasks.checkGit(root);
         if (git === false) ui.dialog = { kind: 'notGit', root };

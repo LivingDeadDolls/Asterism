@@ -3,6 +3,7 @@
 //! - PermissionRequest: 承認ルールで allow / deny が決まれば、その答え（Claude Code のフックの出力）を返す。決まらなければ何も返さず
 //!   （Claude Code が人に聞く）、ターミナルの状態を承認待ちにする。
 //! - UserPromptSubmit / Stop / SessionEnd: ターミナルの状態を、作業中 / 入力待ち / いない にする。
+//! - Notification の idle_prompt（入力待ちが続いた）: 入力待ちにする（TUI の確認で人が断ったときは、ほかのフックが来ないため）。
 
 use std::{path::Path, sync::Arc};
 
@@ -53,6 +54,10 @@ pub fn register(core: &Arc<Core>, paths: ConfigPaths) {
                 String::new()
             }
             "Stop" => {
+                report(Report::Stop, None);
+                String::new()
+            }
+            "Notification" if args["input"]["notification_type"] == "idle_prompt" => {
                 report(Report::Stop, None);
                 String::new()
             }

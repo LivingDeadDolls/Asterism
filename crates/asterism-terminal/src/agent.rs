@@ -52,12 +52,13 @@ pub type AgentObserver = Arc<dyn Fn(&AgentChange) + Send + Sync>;
 pub fn after_signal(now: Option<&AgentState>, signal: &Signal, notice: Option<&str>) -> Option<AgentState> {
     let next = match signal {
         Signal::Working => AgentState::Working,
-        Signal::Idle => AgentState::Idle,
+        Signal::Idle | Signal::TitleIdle => AgentState::Idle,
         Signal::Blocked { .. } => AgentState::Waiting { message: notice.map(String::from) },
         Signal::Notice(_) => return None,
     };
-    // 待ちの間に来た「入力待ち」の印は、待ちを解かない（Claude は確認を出している間も題名が ✳）
-    if matches!(now, Some(AgentState::Waiting { .. })) && next == AgentState::Idle && matches!(signal, Signal::Idle) {
+    // 待ちの間に来た題名の「入力待ち」の印は、待ちを解かない（Claude は確認を出している間も題名が ✳）。
+    // OSC 7501 の idle・clear（Codex の信頼の確認の後など）は解く
+    if matches!(now, Some(AgentState::Waiting { .. })) && matches!(signal, Signal::TitleIdle) {
         return None;
     }
     (now != Some(&next)).then_some(next)
@@ -81,7 +82,13 @@ mod tests {
     #[test]
     fn waiting_is_cleared_by_work_but_not_by_the_idle_title() {
         let waiting = AgentState::Waiting { message: None };
-        assert_eq!(after_signal(Some(&waiting), &Signal::Idle, None), None, "確認を出している間の ✳ では解かない");
+        assert_eq!(after_signal(Some(&waiting), &Signal::TitleIdle, None), None, "確認を出している間の ✳ では解かない");
+        assert_eq!(
+            after_signal(Some(&waiting), &Signal::Idle, None),
+            Some(AgentState::Idle),
+            "OSC 7501 の idle・clear では解く"
+        );
+        assert_eq!(after_signal(Some(&AgentState::Working), &Signal::TitleIdle, None), Some(AgentState::Idle));
         assert_eq!(
             after_signal(Some(&waiting), &Signal::Working, None),
             Some(AgentState::Working),

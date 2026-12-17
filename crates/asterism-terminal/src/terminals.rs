@@ -148,6 +148,8 @@ struct Shared {
     agent_ended: AtomicBool,
     context: Mutex<serde_json::Value>,
     observers: Observers,
+    /// 一覧から外した（閉じた・休止した）。後から届く出力の合図で状態を生き返らせない
+    closed: AtomicBool,
 }
 
 /// 待つ口が付けた受け口を、待ち終わったら外す
@@ -176,6 +178,9 @@ impl Shared {
         *self.last_output.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
         listeners.retain(|(_, l)| l(&Output::Data(data)));
         drop(listeners);
+        if self.closed.load(Ordering::SeqCst) {
+            return;
+        }
         let signals = self.signals.lock().unwrap_or_else(|e| e.into_inner()).feed(data);
         // 同じ塊の中の通知の文（OSC 9）は、続く「待ち」の文として使う（Codex は 7501 の blocked と OSC 9 を並べて出す）
         let notice = signals.iter().find_map(|s| if let Signal::Notice(n) = s { Some(n.clone()) } else { None });
@@ -216,6 +221,12 @@ impl Shared {
         };
         let observers = self.observers.lock().unwrap_or_else(|e| e.into_inner()).clone();
         observers.iter().for_each(|o| o(&change));
+    }
+
+    /// 一覧から外すときに呼ぶ。エージェントはいなくなったものとし、この後の合図は読まない
+    fn close(&self) {
+        self.closed.store(true, Ordering::SeqCst);
+        self.set_agent(None);
     }
 
     fn notify(&self, out: &Output) {
@@ -320,7 +331,7 @@ impl Terminals {
             }
             if let Some(mut s) = sessions.remove(&id) {
                 s.proc.hangup();
-                s.shared.set_agent(None);
+                s.shared.close();
             }
             stopped.push(id);
         }
@@ -384,6 +395,8 @@ impl Terminals {
             Arc::new(move |data| out.push(data)),
             Arc::new(move || {
                 exit.exited.store(true, Ordering::SeqCst);
+                // エージェントが前面のままシェルごと終わっても、状態を残さない
+                exit.set_agent(None);
                 exit.notify(&Output::Exit);
             }),
         )?;
@@ -441,6 +454,13 @@ impl Terminals {
 
     fn shared(&self, id: &str) -> Result<Arc<Shared>, String> {
         Ok(self.sessions().get(id).ok_or_else(|| unknown(id))?.shared.clone())
+    }
+
+    /// 前面で動いているコマンド。シェル自身が前面のとき・シェルが終わったときは None
+    pub fn foreground(&self, id: &str) -> Result<Option<String>, String> {
+        let sessions = self.sessions();
+        let s = sessions.get(id).ok_or_else(|| unknown(id))?;
+        Ok(if s.shared.exited.load(Ordering::SeqCst) { None } else { s.proc.foreground() })
     }
 
     /// エージェントのターンの数（入力待ちになった回数）。送る前に読み、待つときに渡す
@@ -669,7 +689,7 @@ impl Terminals {
     pub fn close(&self, id: &str) -> Result<(), String> {
         let mut s = self.sessions().remove(id).ok_or_else(|| unknown(id))?;
         s.proc.hangup();
-        s.shared.set_agent(None);
+        s.shared.close();
         self.forget(&s.task, &s.panel);
         Ok(())
     }
@@ -682,7 +702,7 @@ impl Terminals {
         for id in ids {
             if let Some(mut s) = sessions.remove(&id) {
                 s.proc.hangup();
-                s.shared.set_agent(None);
+                s.shared.close();
             }
         }
         drop(sessions);
@@ -696,7 +716,7 @@ impl Terminals {
         for id in ids {
             if let Some(mut s) = sessions.remove(&id) {
                 s.proc.hangup();
-                s.shared.set_agent(None);
+                s.shared.close();
             }
         }
         drop(sessions);

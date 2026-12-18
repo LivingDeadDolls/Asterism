@@ -151,6 +151,9 @@ pub fn run(state: &mut State, id: &str, args: Value) -> Result<(Value, Vec<Event
                     format!("slug `{s}` には英小文字・数字・- だけを使う"),
                 ));
             }
+            if !state.projects.list().iter().any(|p| p.name == a.project) {
+                return Err(CommandError::new(ErrorCode::Failed, format!("プロジェクト `{}` がない", a.project)));
+            }
             let (task, e) =
                 board.add(&a.project, &a.title, a.slug.as_deref(), a.meta.map_or(Value::Null, Value::Object));
             Ok((json!(task), vec![e]))
@@ -220,9 +223,24 @@ mod tests {
         assert_eq!(run(&mut b, "project.add", json!({"root": "/"})).unwrap_err().code, ErrorCode::InvalidArgs);
     }
 
+    /// プロジェクト web（/w/web）だけがある状態
+    fn web() -> State {
+        let mut b = State::default();
+        run(&mut b, "project.add", json!({"root": "/w/web"})).unwrap();
+        b
+    }
+
+    #[test]
+    fn task_add_refuses_a_project_that_is_not_there() {
+        let mut b = web();
+        let err = run(&mut b, "task.add", json!({"project": "api", "title": "x"})).unwrap_err();
+        assert_eq!(err.code, ErrorCode::Failed);
+        assert!(b.tasks.list().is_empty());
+    }
+
     #[test]
     fn mark_done_via_json() {
-        let mut b = State::default();
+        let mut b = web();
         let (task, _) = run(&mut b, "task.add", json!({"project": "web", "title": "Fix login"})).unwrap();
         assert_eq!(task["id"], "web/fix-login");
         let (_, events) =
@@ -237,7 +255,7 @@ mod tests {
 
     #[test]
     fn add_takes_a_checked_slug_and_core_resolves_clashes() {
-        let mut b = State::default();
+        let mut b = web();
         let add = |b: &mut State, slug: &str| run(b, "task.add", json!({"project": "web", "title": "x", "slug": slug}));
         assert_eq!(add(&mut b, "issue-142").unwrap().0["id"], "web/issue-142");
         assert_eq!(add(&mut b, "issue-142").unwrap().0["id"], "web/issue-142-2");
@@ -248,7 +266,7 @@ mod tests {
 
     #[test]
     fn set_meta_tells_other_windows() {
-        let mut b = State::default();
+        let mut b = web();
         run(&mut b, "task.add", json!({"project": "web", "title": "a"})).unwrap();
         let (_, events) = run(&mut b, "task.setMeta", json!({"task": "web/a", "key": "pr", "value": 1})).unwrap();
         assert_eq!(events, [Event::TaskMetaChanged { task: TaskId("web/a".into()) }]);
@@ -256,7 +274,7 @@ mod tests {
 
     #[test]
     fn remove_drops_the_task_its_done_mark_and_meta() {
-        let mut b = State::default();
+        let mut b = web();
         run(&mut b, "task.add", json!({"project": "web", "title": "a", "meta": {"agent": "codex"}})).unwrap();
         run(&mut b, "task.add", json!({"project": "web", "title": "b"})).unwrap();
         run(&mut b, "task.markDone", json!({"task": "web/a"})).unwrap();
@@ -276,7 +294,7 @@ mod tests {
 
     #[test]
     fn set_meta_writes_and_removes_one_key() {
-        let mut b = State::default();
+        let mut b = web();
         run(&mut b, "task.add", json!({"project": "web", "title": "a", "meta": {"agent": "codex"}})).unwrap();
         let pr = json!({"number": 1, "url": "u", "state": "open"});
         run(&mut b, "task.setMeta", json!({"task": "web/a", "key": "pr", "value": pr})).unwrap();
@@ -291,7 +309,7 @@ mod tests {
 
     #[test]
     fn add_keeps_the_screens_meta_and_list_returns_it() {
-        let mut b = State::default();
+        let mut b = web();
         let meta = json!({"agent": "codex", "launch": {"model": "x"}, "issues": [{"number": 1}]});
         run(&mut b, "task.add", json!({"project": "web", "title": "a", "meta": meta})).unwrap();
         run(&mut b, "task.add", json!({"project": "web", "title": "b"})).unwrap();
@@ -304,7 +322,7 @@ mod tests {
 
     #[test]
     fn missing_task_is_a_failure_not_a_panic() {
-        let mut b = State::default();
+        let mut b = web();
         let err = run(&mut b, "task.reopen", json!({"task": "web/none"})).unwrap_err();
         assert_eq!(err.code, ErrorCode::Failed);
     }

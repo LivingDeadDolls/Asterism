@@ -18,12 +18,14 @@ fn task_commands_reach_subscribers_as_events() {
     let s = seen.clone();
     core.subscribe(Arc::new(move |e: &Event| s.lock().unwrap().push(e.clone())));
 
+    core.run("project.add", json!({"root": "/w/web-app"})).unwrap();
     core.run("task.add", json!({"project": "web-app", "title": "Fix login"})).unwrap();
     core.run("task.markDone", json!({"task": "web-app/fix-login"})).unwrap();
 
     let seen = seen.lock().unwrap();
-    assert_eq!(seen.len(), 2);
-    assert_eq!(seen[1], Event::TaskMarkedDone { task: TaskId("web-app/fix-login".into()), cleanup: Cleanup::None });
+    assert_eq!(seen.len(), 3);
+    assert_eq!(seen[0], Event::ProjectsChanged);
+    assert_eq!(seen[2], Event::TaskMarkedDone { task: TaskId("web-app/fix-login".into()), cleanup: Cleanup::None });
 }
 
 #[test]

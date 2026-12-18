@@ -45,6 +45,11 @@ impl ConfigPaths {
         self.home.join("themes")
     }
 
+    /// 背景画像（`appearance.translucency.image`）をコピーして置く場所。
+    pub fn backgrounds_dir(&self) -> PathBuf {
+        self.home.join("backgrounds")
+    }
+
     pub fn tasks_dir(&self) -> PathBuf {
         self.home.join("tasks")
     }

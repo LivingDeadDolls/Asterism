@@ -1,23 +1,34 @@
 [package]
-name = "asterism-app"
+name = "asterism-ade"
 edition.workspace = true
 license.workspace = true
 version.workspace = true
 
 [lib]
-name = "asterism_app"
+name = "asterism_ade"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2.8", features = [] }
 
 [dependencies]
-asterism-domain.workspace = true
+asterism-kernel.workspace = true
+asterism-approval.workspace = true
+asterism-core.workspace = true
+asterism-terminal.workspace = true
+asterism-session.workspace = true
+asterism-protocol.workspace = true
 asterism-config.workspace = true
-asterism-config-fs.workspace = true
-asterism-repo-fs.workspace = true
+asterism-adapter-config-fs.workspace = true
+asterism-adapter-repo-fs.workspace = true
+asterism-adapter-macos.workspace = true
+asterism-adapter-hooks.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 notify.workspace = true
-tauri = { version = "2.13", features = [] }
+tauri = { version = "2.13", features = ["unstable"] }
 tauri-plugin-dialog = "2.9"
+tauri-plugin-notification = "2"
+
+[dev-dependencies]
+tempfile.workspace = true

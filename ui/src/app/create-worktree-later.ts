@@ -1,10 +1,10 @@
-import { commandName, terminalCommandOf } from '../domain/agent-command-line';
-import { chatTranscript, handoffPrompt, isReadOnlyRule, READ_ONLY_RULES, withResearchRules } from '../domain/research';
-import { configContextOf, type Task, type TaskLaunch } from '../domain/task';
-import { LAUNCHED_PANEL_PREFIX } from '../domain/terminal-saved';
-import { baseOf } from '../domain/worktree-status';
-import { worktreePath } from '../domain/worktree-target';
-import { launchAgent } from './agent-launch';
+import { commandName, terminalCommandOf } from '../domain/agent-command-line.ts';
+import { chatTranscript, handoffPrompt, isReadOnlyRule, READ_ONLY_RULES, withResearchRules } from '../domain/research.ts';
+import { configContextOf, type Task, type TaskLaunch } from '../domain/task.ts';
+import { LAUNCHED_PANEL_PREFIX } from '../domain/terminal-saved.ts';
+import { baseOf } from '../domain/worktree-status.ts';
+import { worktreePath } from '../domain/worktree-target.ts';
+import { launchAgent } from './agent-launch.ts';
 import type { AppContext } from './context';
 
 type App = Pick<AppContext, 'ports' | 'tasks' | 'ui' | 'sessions'>;
@@ -37,7 +37,8 @@ export async function createWorktreeLater(app: App, task: Task, where: Pick<Task
   if (record && (record.path !== (await ports.worktrees.pathOf(task.repo, launch)) || record.branch !== launch.branch)) {
     throw new Error(`前の試みで ${record.path}（ブランチ ${record.branch}）にワークツリーを作っています。同じブランチ名と場所でやり直してください`);
   }
-  if (!record) {
+  // 記録があってもフォルダが消えていれば（手で消した）、作り直す（ブランチが残っていれば、作るときに git が断る）
+  if (!record || !(await ports.worktrees.status(moved)).worktreeExists) {
     const made = await ports.worktrees.create(task.repo, launch, { base: cfg.base_ref, setup: cfg.setup });
     if (made.setup.error) console.error(`ワークツリーの準備が失敗しました（${made.path}）: ${made.setup.error}`, made.setup.ran);
     path = made.path;
@@ -50,11 +51,16 @@ export async function createWorktreeLater(app: App, task: Task, where: Pick<Task
   }
   // 調査のチャットはリポジトリ本体で動いていて、書き込みを止めているのは調査のルールだけ。ルールを外す前に止める
   // （止めずに外すと、同じチャットから送った指示がリポジトリ本体を書き換えられる）。次に送ると、ワークツリーで動き直す
-  await ports.conversations?.stop(task.id);
-  // 調査中の印を外してから、調査のために足したルールを外す（逆だと、外す途中で失敗したときに、調査中なのに編集を止めるルールだけが無くなる）
-  await tasks.setLaunch(task.id, launch);
-  // 止めたチャットを次に起こすときは、ワークツリーで起こす
+  // 止めたチャットを次に起こすときは、ワークツリーで起こす。止める前に向け直す（送信の途中の起動が、止めた後にリポジトリ本体で起きないように）
   app.sessions.retarget(moved);
+  try {
+    await ports.conversations?.stop(task.id);
+    // 調査中の印を外してから、調査のために足したルールを外す（逆だと、外す途中で失敗したときに、調査中なのに編集を止めるルールだけが無くなる）
+    await tasks.setLaunch(task.id, launch);
+  } catch (e) {
+    app.sessions.retarget(task);
+    throw e;
+  }
   const ctx = configContextOf(moved);
   // 調査のために足したルールだけを外す（調査中に利用者が足したルールは残す）。
   // 外せなければ調査中に戻す（調査中の印が無いと、やり直しの口が閉じ、編集を止めるルールだけが残るため）

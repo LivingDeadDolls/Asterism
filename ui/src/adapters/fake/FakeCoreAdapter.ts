@@ -81,7 +81,8 @@ export class FakeCoreAdapter implements CorePort {
         if (a.slug !== undefined && !/^[a-z0-9-]+$/.test(String(a.slug))) throw new Error(`slug \`${String(a.slug)}\` には英小文字・数字・- だけを使う`);
         const project = String(a.project);
         const taken = this.tasks.filter((t) => t.id.startsWith(`${project}/`)).map((t) => t.id.slice(project.length + 1));
-        const base = (a.slug as string | undefined) || slugify(String(a.title)) || 'task';
+        // Rust の slugify は NFKC をかけないので、小文字にした後の ASCII でない文字（全角英数字を含む）は区切りにする
+        const base = (a.slug as string | undefined) || slugify(String(a.title).toLowerCase().replace(/[^\x00-\x7f]/g, '-')) || 'task';
         if (a.meta !== undefined && (typeof a.meta !== 'object' || a.meta === null || Array.isArray(a.meta))) throw new Error('meta はオブジェクトで渡す');
         const task = { id: `${project}/${uniqueSlug(base, taken)}`, project, title: String(a.title) };
         if (a.meta) this.meta.set(task.id, a.meta as Record<string, unknown>);

@@ -624,8 +624,9 @@ impl Terminals {
             }
             drop(gate);
             match (s.proc.input(), s.proc.line_editor_ready()) {
-                // 長い行（再開のコマンドなど）は、シェルが起動の途中なら行エディタを待ってから書く（行の入力のままだと欠ける）
-                (Some(input), Some(ready)) if data.len() >= LONG_LINE && !ready() => {
+                // 長い行（再開のコマンドなど）は、シェルが起動の途中なら行エディタを待ってから書く（行の入力のままだと欠ける）。
+                // 前面がシェル自身のときだけ（エディタや cat など、行の入力のまま読むプログラムへの貼り付けは待たせない）
+                (Some(input), Some(ready)) if data.len() >= LONG_LINE && !ready() && s.proc.foreground().is_none() => {
                     write_when_ready(&s.shared, input, ready, data.to_vec());
                     return Ok(());
                 }

@@ -102,7 +102,10 @@ pub fn specs() -> Vec<CommandSpec> {
             "worktree.teardown",
             "ワークツリーを消す前の後片付け（worktree.teardown）を、ワークツリーの中で流す",
         ),
-        spec::<DeleteBranchArgs>("worktree.deleteBranch", "ローカルブランチを消す（git branch -d）"),
+        spec::<DeleteBranchArgs>(
+            "worktree.deleteBranch",
+            "ローカルブランチを消す（git branch -d。このブランチにしかないコミットが無ければ -D）",
+        ),
         spec::<crate::service::AttachArgs>(
             "worktree.attach",
             "タスクにワークツリーを結び付けて覚える（対応済みにしたときの片付けに使う）",
@@ -148,15 +151,18 @@ pub fn run(git: &dyn Git, id: &str, args: Value) -> Result<Value, CommandError> 
         "worktree.deleteBranch" => {
             let a: DeleteBranchArgs = parse(args)?;
             let (root, branch) = (absolute(&a.repo_root)?, branch(&a.branch)?);
+            let unpushed = git.status(&root, None, branch).map(|s| s.unpushed);
             if a.block_if_unpushed {
-                let unpushed = git.status(&root, None, branch).map_err(failed)?.unpushed;
+                let unpushed = unpushed.clone().map_err(failed)?;
                 if unpushed > 0 {
                     return Err(failed(format!(
                         "{branch} にしかないコミットが {unpushed} 件あるので消しません（push するか、設定 worktree.block_if_unpushed を false にする）"
                     )));
                 }
             }
-            git.delete_branch(&root, branch, a.force).map_err(failed)?;
+            // このブランチにしかないコミットが無ければ、消しても失われないので -D で消す
+            // （-d はマージ済みかで決めるので、push 済みでまだマージしていないブランチを消せない）
+            git.delete_branch(&root, branch, a.force || unpushed == Ok(0)).map_err(failed)?;
             Ok(Value::Null)
         }
         _ => Err(CommandError::new(ErrorCode::NotFound, format!("{id} は asterism-worktree のコマンドではありません"))),
@@ -308,5 +314,20 @@ mod tests {
         )
         .unwrap();
         assert_eq!(*git.calls.lock().unwrap(), ["branch -d b true"]);
+    }
+
+    #[test]
+    fn delete_branch_without_commits_only_on_it_does_not_wait_for_a_merge() {
+        let args = json!({ "repoRoot": "/r", "branch": "b", "blockIfUnpushed": false });
+        let pushed = FakeGit::default();
+        run(&pushed, "worktree.deleteBranch", args.clone()).unwrap();
+        assert_eq!(*pushed.calls.lock().unwrap(), ["branch -d b true"], "push 済みでマージ前でも消せる");
+        let local = FakeGit { unpushed: 1, ..Default::default() };
+        run(&local, "worktree.deleteBranch", args).unwrap();
+        assert_eq!(
+            *local.calls.lock().unwrap(),
+            ["branch -d b false"],
+            "失われるコミットがあれば git のマージの判定に任せる"
+        );
     }
 }

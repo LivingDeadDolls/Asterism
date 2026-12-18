@@ -35,6 +35,47 @@ fn bad_values_are_dropped_and_the_rest_is_kept() {
 }
 
 #[test]
+fn a_bad_value_falls_back_to_the_lower_layer_not_the_default() {
+    let global = || layer(Layer::Global, "[terminal]\nfont_size = 14\nscrollback = 500");
+    let snap = ConfigSnapshot::build(vec![global(), layer(Layer::Task, "[terminal]\nfont_size = 'big'")]);
+    assert_eq!(snap.config.terminal.font_size, 14, "下の階層の正しい値に戻る");
+    assert_eq!(snap.provenance["terminal.font_size"], Layer::Global);
+    let warned: Vec<_> = snap.warnings.iter().map(|w| (w.layer, w.path.as_str())).collect();
+    assert_eq!(warned, [(Some(Layer::Task), "terminal.font_size")]);
+
+    let snap = ConfigSnapshot::build(vec![global(), layer(Layer::Repo, "terminal = []")]);
+    assert_eq!(snap.config.terminal.scrollback, 500, "表のところの配列は警告にして、下の階層の表を残す");
+    let warned: Vec<_> = snap.warnings.iter().map(|w| (w.layer, w.path.as_str())).collect();
+    assert_eq!(warned, [(Some(Layer::Repo), "terminal")]);
+
+    // 途中の階層の壊れた表（その上の階層の表に消される）も、下の階層の表を消さずに警告にする
+    let snap = ConfigSnapshot::build(vec![
+        global(),
+        layer(Layer::Repo, "terminal = 5"),
+        layer(Layer::Task, "[terminal]\nfont_size = 'big'"),
+    ]);
+    assert_eq!((snap.config.terminal.font_size, snap.config.terminal.scrollback), (14, 500));
+    let warned: Vec<_> = snap.warnings.iter().map(|w| (w.layer, w.path.as_str())).collect();
+    assert_eq!(warned, [(Some(Layer::Repo), "terminal"), (Some(Layer::Task), "terminal.font_size")]);
+}
+
+#[test]
+fn schedules_keep_unfinished_rows_so_the_settings_screen_can_fix_them() {
+    // 設定画面の「項目を足す」は必須の項目を空で書く。読み込みで捨てると画面に出ず、直せない
+    let blank = "[[schedules.list]]\nid = ''\nname = ''\nproject = ''\nagent = ''\nprompt = ''\ninterval_minutes = 1\n";
+    let snap = ConfigSnapshot::build(vec![layer(Layer::Global, blank)]);
+    assert_eq!(snap.config.schedules.list.len(), 1);
+    assert!(snap.warnings.is_empty(), "{:?}", snap.warnings);
+}
+
+#[test]
+fn a_bad_element_of_a_replaced_list_is_warned_with_its_layer() {
+    let snap = ConfigSnapshot::build(vec![layer(Layer::Repo, "[appearance]\ntask_card_meta = ['approval', 'nope']")]);
+    assert_eq!(snap.warnings.len(), 1);
+    assert_eq!(snap.warnings[0].layer, Some(Layer::Repo), "{:?}", snap.warnings);
+}
+
+#[test]
 fn keybindings_concatenate_across_layers_and_drop_bad_elements() {
     let defaults = ConfigSnapshot::build(vec![]).config.keybindings.bindings.len();
     let snap = ConfigSnapshot::build(vec![

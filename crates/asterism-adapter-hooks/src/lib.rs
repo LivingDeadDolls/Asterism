@@ -2,11 +2,15 @@
 //! どれを動かすか（当たり判定）は asterism-config（`Hooks::matching`）。ここは動かすだけ。
 
 use std::{
+    fs::OpenOptions,
     io::{Read, Write},
-    os::unix::process::CommandExt,
-    path::Path,
+    os::unix::{fs::OpenOptionsExt, process::CommandExt},
+    path::{Path, PathBuf},
     process::{Child, Command, Stdio},
-    sync::mpsc,
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        mpsc,
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -53,10 +57,14 @@ fn post(url: &str, event: &str, limit: Duration) -> Result<(), String> {
     if !(url.starts_with("http://") || url.starts_with("https://")) {
         return Err("webhook は http:// か https:// の URL にしてください".into());
     }
+    // URL は引数に書かず、自分だけが読める設定ファイル（curl -K）で渡す（引数は ps でほかの利用者にも見え、URL に秘密の文字が入ることがある）。
+    // 標準入力は本文で使うので、設定は一時ファイルにする
+    let config = UrlConfig::write(url)?;
     let mut child = Command::new("curl")
         .args(["-sS", "-f", "--globoff", "-X", "POST", "-H", "Content-Type: application/json", "--max-time"])
         .arg(limit.as_secs().to_string())
-        .args(["--data-binary", "@-", "--", url])
+        .args(["--data-binary", "@-", "-K"])
+        .arg(&config.0)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
@@ -67,6 +75,40 @@ fn post(url: &str, event: &str, limit: Duration) -> Result<(), String> {
     }
     // curl のエラー出力には URL 全体が出ることがある（解析エラーなど）ので、webhook では出さない
     wait(child, limit + Duration::from_secs(1), &format!("webhook（{}）", host_of(url)), false)
+}
+
+/// `url = "…"` だけを書いた、0600 の curl の設定ファイル。落とすときに消す
+struct UrlConfig(PathBuf);
+
+impl UrlConfig {
+    fn write(url: &str) -> Result<Self, String> {
+        // 改行などは設定の別の行になるので断る。`\` と `"` は curl の設定の引用の決まりで前に `\` を付ける
+        if url.chars().any(char::is_control) {
+            return Err("webhook の URL に改行などの制御文字は使えません".into());
+        }
+        let quoted = url.replace('\\', "\\\\").replace('"', "\\\"");
+        static SEQ: AtomicU64 = AtomicU64::new(0);
+        // 時刻も入れる（落ちた回の残りと、使い回された pid で名前がぶつからないように）
+        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+        let seq = SEQ.fetch_add(1, Ordering::Relaxed);
+        let name = format!("asterism-webhook-{}-{nanos}-{seq}.curlrc", std::process::id());
+        let path = std::env::temp_dir().join(name);
+        let mut f = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&path)
+            .map_err(|e| format!("webhook の設定ファイルを作れません: {e}"))?;
+        let config = Self(path);
+        f.write_all(format!("url = \"{quoted}\"\n").as_bytes()).map_err(|e| e.to_string())?;
+        Ok(config)
+    }
+}
+
+impl Drop for UrlConfig {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
 }
 
 /// URL のホストだけ（エラーに出す。パス・クエリ・ユーザー情報には秘密の文字が入ることがあるので出さない）
@@ -145,5 +187,17 @@ mod tests {
             "hooks.example.com:8443"
         );
         assert_eq!(super::host_of("http://example.com"), "example.com");
+    }
+
+    #[test]
+    fn the_webhook_url_goes_to_a_private_config_file_that_is_removed_afterwards() {
+        use std::os::unix::fs::PermissionsExt;
+        let c = super::UrlConfig::write(r#"https://example.com/a"b\c"#).unwrap();
+        assert_eq!(std::fs::read_to_string(&c.0).unwrap(), "url = \"https://example.com/a\\\"b\\\\c\"\n");
+        assert_eq!(std::fs::metadata(&c.0).unwrap().permissions().mode() & 0o777, 0o600);
+        let path = c.0.clone();
+        drop(c);
+        assert!(!path.exists());
+        assert!(super::UrlConfig::write("https://example.com/\nupload-file = /etc/passwd").is_err());
     }
 }

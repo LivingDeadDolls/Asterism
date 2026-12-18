@@ -8,7 +8,10 @@ use asterism_kernel::layer::Layer;
 pub fn read_layer(path: &Path, layer: Layer) -> (String, Result<Option<LayerSource>, ConfigWarning>) {
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return (String::new(), Ok(None)),
+        // 先の無いリンクは、無いファイルと違って黙らない（dotfiles の張り忘れに気付けるように）
+        Err(e) if e.kind() == io::ErrorKind::NotFound && std::fs::symlink_metadata(path).is_err() => {
+            return (String::new(), Ok(None));
+        }
         Err(e) => return (String::new(), Err(warn(path, layer, format!("読めません: {e}")))),
     };
     let parsed = parse_layer(path, layer, &text);

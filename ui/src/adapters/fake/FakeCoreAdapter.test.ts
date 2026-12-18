@@ -109,6 +109,9 @@ test('Rust と同じ動き: seed は何度渡しても並びと対応済みを�
     { type: 'taskMarkedDone', task: 'p/b', cleanup: 'worktree' },
   ]);
   assert.deepEqual(await core.run('task.add', { project: 'p', title: 'x', slug: 'a' }), { id: 'p/a-2', project: 'p', title: 'x' });
+  await assert.rejects(core.run('task.add', { project: 'none', title: 'x' }), /がない/);
+  // ブラウザ版（プロジェクトを偽の core に載せない）では、一覧が空なので確かめない
+  assert.deepEqual(await new FakeCoreAdapter().run('task.add', { project: 'web-app', title: 'x' }), { id: 'web-app/x', project: 'web-app', title: 'x' });
   await assert.rejects(core.run('task.reopen', { task: 'p/none' }), /がない/);
   for (const bad of ['a/b', '@repo', 'API', '']) await assert.rejects(core.run('task.add', { project: 'p', title: 'x', slug: bad }), /slug/, bad);
   // slug を省くとタイトルから作る。Rust と同じく NFKC をかけない（全角英数字は英数字にしない）

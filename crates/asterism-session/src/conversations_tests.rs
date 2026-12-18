@@ -207,7 +207,7 @@ fn restarting_loads_the_recorded_agent_session() {
 }
 
 #[test]
-fn keychain_values_are_not_passed_and_their_names_are_returned() {
+fn keychain_references_are_passed_as_written_for_the_wrapper_to_read() {
     let (c, rt, _) = setup();
     let out = agent_commands::run(
         &c,
@@ -215,8 +215,9 @@ fn keychain_values_are_not_passed_and_their_names_are_returned() {
         json!({ "session": "web/a", "program": "p", "cwd": "/w", "env": { "PLAIN": "1", "TOKEN": "keychain:github" } }),
     )
     .unwrap();
-    assert_eq!(out["skippedEnv"], json!(["TOKEN"]));
-    assert_eq!(rt.envs.lock().unwrap()[0], [("PLAIN".to_string(), "1".to_string())]);
+    assert_eq!(out, json!({ "started": true }));
+    let pair = |k: &str, v: &str| (k.to_string(), v.to_string());
+    assert_eq!(rt.envs.lock().unwrap()[0], [pair("PLAIN", "1"), pair("TOKEN", "keychain:github")]);
 }
 
 #[test]

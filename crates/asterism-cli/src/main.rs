@@ -7,6 +7,7 @@ mod exit;
 mod hook_cmd;
 mod profile_cmd;
 mod remote;
+mod secret_cmd;
 mod usage;
 
 use asterism_adapter_config_fs::paths::ConfigPaths;
@@ -50,6 +51,9 @@ fn run(argv: &[String]) -> i32 {
             println!("asterism {}（protocol {VERSION}）", env!("CARGO_PKG_VERSION"));
             return exit::OK;
         }
+        // キーチェーンはアプリにも設定の場所にも頼らない
+        Cli::SecretExec { program, args } => return secret_cmd::exec(program, args),
+        Cli::SecretSet { name } => return secret_cmd::set(name),
         _ => {}
     }
     let Some(paths) = ConfigPaths::from_env() else {
@@ -57,7 +61,7 @@ fn run(argv: &[String]) -> i32 {
         return exit::USAGE;
     };
     match cli {
-        Cli::Help | Cli::Version | Cli::Hook { .. } => exit::OK,
+        Cli::Help | Cli::Version | Cli::Hook { .. } | Cli::SecretExec { .. } | Cli::SecretSet { .. } => exit::OK,
         Cli::Status => remote(&paths, Request::Hello, remote::print_status),
         Cli::Commands { json } => remote(&paths, Request::Commands, remote::print_commands(json)),
         Cli::Run { command, args } => remote(&paths, Request::Run { command, args }, remote::print_value),

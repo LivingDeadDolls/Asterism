@@ -7,6 +7,7 @@ pub mod env;
 pub mod pty;
 pub mod saved;
 pub mod signals;
+pub mod subagents;
 pub mod terminals;
 
 #[cfg(test)]

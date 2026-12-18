@@ -108,14 +108,15 @@ fn pre_tool_use(paths: &ConfigPaths, ctx: &ConfigContext, input: &Value) -> Opti
 fn plan_file(tool_input: &Value) -> bool {
     let path = Path::new(tool_input["file_path"].as_str().unwrap_or_default());
     let dir = path.parent().filter(|d| d.file_name().is_some_and(|n| n == "plans"));
-    // shortcut: CLAUDE_CONFIG_DIR で設定のフォルダを変えた人の計画ファイルは見分けない。困る人が出たらフックの環境変数から読む
+    // shortcut: CLAUDE_CONFIG_DIR で設定のフォルダを変えた人・plansDirectory で計画の場所を変えた人の計画ファイルは見分けない。
+    // 困る人が出たら、フックの環境変数と Claude Code の設定から計画の場所を読む
     path.is_absolute()
         && path.extension().is_some_and(|e| e == "md")
         && !path.components().any(|c| c == std::path::Component::ParentDir)
         && dir.and_then(Path::parent).and_then(Path::file_name).is_some_and(|n| n == ".claude")
 }
 
-/// フックの入力（tool_name・tool_input・cwd）を承認ルールで判定する。読めないツールは None（unknown_as_other なら種類 other として判定）。
+/// フックの入力（tool_name・tool_input・cwd）を承認ルールで判定する。読めないツールは None（unknown_as_other なら MCP のツールを種類 other として判定）。
 /// 要求の種類と拒否の文も返す
 fn decide(
     paths: &ConfigPaths,
@@ -128,7 +129,9 @@ fn decide(
     // リンクの実体と書かれたままの名前の両方で比べる（approval_paths）
     let req = claude_request(&agent, input["tool_name"].as_str()?, &input["tool_input"], |p| request_paths(&[p], cwd))
         .or_else(|| {
-            unknown_as_other.then(|| PermissionRequest {
+            // MCP のツール（mcp__<サーバー>__<ツール>）だけ。一覧に無い組み込みのツール（TodoWrite・ExitPlanMode・Agent など）は答えない
+            let mcp = input["tool_name"].as_str().is_some_and(|t| t.starts_with("mcp__"));
+            (unknown_as_other && mcp).then(|| PermissionRequest {
                 agent: agent.clone(),
                 kind: "other".into(),
                 command: None,
@@ -188,6 +191,9 @@ mod tests {
         let mcp = json!({ "cwd": cwd, "tool_name": "mcp__x__write", "tool_input": {} });
         assert!(pre_tool_use(&paths, &ctx, &mcp).is_some());
         assert_eq!(permission(&paths, &ctx, &mcp), None);
+        // 一覧に無い組み込みのツールは止めない（計画の提示・ToDo・サブエージェントが使えなくなるため）
+        let todo = json!({ "cwd": cwd, "tool_name": "ExitPlanMode", "tool_input": {} });
+        assert_eq!(pre_tool_use(&paths, &ctx, &todo), None);
         // allow は答えない（Claude Code の権限の設定に任せる）。PermissionRequest では allow を返す
         assert_eq!(pre_tool_use(&paths, &ctx, &edit("src/a.ts")), None);
         assert!(permission(&paths, &ctx, &edit("src/a.ts")).unwrap().contains("\"allow\""));

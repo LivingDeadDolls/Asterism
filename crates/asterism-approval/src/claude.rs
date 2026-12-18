@@ -1,5 +1,5 @@
 //! Claude Code のフック（`PermissionRequest`・`PreToolUse`）で届くツールの呼び出しを、判定の要求にする（P9: TUI のエージェント）。
-//! 知っているツールだけを読む。知らないツール（MCP のツールなど）・読めない形は None（PermissionRequest では何も答えず Claude Code 自身が人に聞き、PreToolUse では種類 other として deny だけを判定する）。
+//! 知っているツールだけを読む。知らないツール（MCP のツールなど）・読めない形は None（PermissionRequest では何も答えず Claude Code 自身が人に聞き、PreToolUse では MCP のツールだけを種類 other として deny だけを判定する）。
 
 use serde_json::Value;
 

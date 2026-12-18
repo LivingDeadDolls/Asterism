@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { Layer } from '../../domain/config/snapshot.ts';
 import type { Schema } from './schema.ts';
-import { categoryHasMatch, fieldFilter, inProjectSettings, parseSettingsQuery, projectWorktreeKeys } from './settings-query.ts';
+import { categoryHasMatch, fieldFilter, inProjectSettings, parseSettingsQuery, projectWorktreeKeys, worktreeKeysOutsideProject } from './settings-query.ts';
 
 const root = JSON.parse(readFileSync(new URL('../../domain/config/schema.json', import.meta.url), 'utf8')) as Schema;
 const provenance: Record<string, Layer> = { 'terminal.font_size': 'repo', 'terminal.scrollback': 'default', 'layout.sidebar.width': 'global' };
@@ -50,6 +50,9 @@ test('プロジェクトの設定には、印の付いた項目と、そのリ�
 
 test('プロジェクトの分類に並べる worktree の項目は、印で決める', () => {
   assert.deepEqual(projectWorktreeKeys(root).sort(), ['base_ref', 'branch_template', 'name_template', 'root', 'setup', 'teardown']);
+  // プロジェクトの設定の「ワークツリー」の既定に戻すは、印の無い項目だけを消す（setup などを巻き込まない）
+  assert.ok(!worktreeKeysOutsideProject(root).some((k) => projectWorktreeKeys(root).includes(k)));
+  assert.ok(worktreeKeysOutsideProject(root).length > 0);
 });
 
 test('プロジェクトの分類は、一緒に出す worktree の項目でも当たる', () => {

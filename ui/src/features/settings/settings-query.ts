@@ -39,6 +39,12 @@ export function projectWorktreeKeys(root: Schema): string[] {
     .map(([k]) => k);
 }
 
+/** worktree の項目のうち、印の無いもの（プロジェクトの設定では「ワークツリー」の分類に並ぶもの） */
+export function worktreeKeysOutsideProject(root: Schema): string[] {
+  const own = projectWorktreeKeys(root);
+  return Object.keys(deref(root.properties?.worktree, root).properties ?? {}).filter((k) => !own.includes(k));
+}
+
 /**
  * プロジェクトの設定に並べるか: 印（x-project）の付いた項目と、印は無いがそのリポジトリで値を決めている項目（手で書いたものも戻せるように）。
  * 印の付いた worktree の項目はプロジェクトの分類に並べるので、worktree の分類には出さない

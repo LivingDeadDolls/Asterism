@@ -44,7 +44,10 @@
   const groups = $derived(
     CATEGORY_GROUPS.map((g) => ({
       ...g,
-      categories: root ? g.categories.filter((c) => (c in UI_CATEGORIES ? uiMatch(c) : categoryHasMatch(root, c, parsed, provenance, !!project))) : g.categories,
+      // 「プロジェクト」の分類はリポジトリごとの値なので、プロジェクトの設定にだけ出す（グローバルに書くと全プロジェクトに効く）
+      categories: (root ? g.categories.filter((c) => (c in UI_CATEGORIES ? uiMatch(c) : categoryHasMatch(root, c, parsed, provenance, !!project))) : g.categories).filter(
+        (c) => c !== 'project' || !!project,
+      ),
     })).filter((g) => g.categories.length > 0),
   );
   const visible = $derived(groups.flatMap((g) => g.categories));

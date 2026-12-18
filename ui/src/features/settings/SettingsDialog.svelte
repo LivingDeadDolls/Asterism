@@ -17,7 +17,7 @@
   import RulesEditor from './RulesEditor.svelte';
   import { childSchema, deref, kindOf, titleOf, type Schema } from './schema';
   import SchemaPage from './SchemaPage.svelte';
-  import { fieldFilter, parseSettingsQuery, projectWorktreeKeys, worktreeFilter } from './settings-query';
+  import { fieldFilter, parseSettingsQuery, projectWorktreeKeys, worktreeKeysOutsideProject, worktreeFilter } from './settings-query';
   import SettingsSection from './SettingsSection.svelte';
   import TranslucencySettings from './TranslucencySettings.svelte';
   import WarningList from './WarningList.svelte';
@@ -33,7 +33,8 @@
   const { config, tasks, ui, commands, ports } = app;
 
   // 「ターミナルの設定...」のように、開く場所の指定があればその分類から始める
-  let category = $state(ui.settingsCategory ?? 'approval');
+  // 「プロジェクト」の分類はプロジェクトの設定にだけある
+  let category = $state(ui.settingsCategory === 'project' && !ui.settingsProject ? 'approval' : (ui.settingsCategory ?? 'approval'));
   /** 分類の中で進んだ下の画面（`agents.profiles.claude` なら ['profiles', 'claude']） */
   let sub = $state<string[]>([]);
   const project = $derived(ui.settingsProject);
@@ -55,6 +56,19 @@
       await config.useContext(ctx);
       loaded = JSON.stringify(ctx);
     });
+  });
+  // 無視されている値の警告は、サイドバーの件数と同じ文脈（開いているタスク）で読む。グローバルの画面は {} で読むので、
+  // リポジトリ・タスク・エージェント別の上書きの警告が出ず、件数を押しても理由が見えなかった
+  let appWarnings = $state<NonNullable<typeof config.snapshot>['warnings']>([]);
+  $effect(() => {
+    void config.snapshot;
+    const ctx = configContextOf(tasks.active);
+    let stale = false;
+    void ports.config.snapshot(ctx).then(
+      (s) => !stale && (appWarnings = s.warnings),
+      () => {},
+    );
+    return () => void (stale = true);
   });
   const ready = $derived(loaded !== null && loaded === JSON.stringify(viewContext) && loaded === JSON.stringify(config.ctx));
 
@@ -132,10 +146,13 @@
 
   function openProject(repo: RepoRef) {
     ui.settingsProject = repo;
+    // 下の画面（印の無い項目のこともある）のまま、リポジトリの階層に書かせない
+    sub = [];
   }
   function openGlobal() {
     ui.settingsProject = null;
     sub = [];
+    if (category === 'project') category = 'approval';
   }
   provideRowContext({
     get layer() {
@@ -158,7 +175,8 @@
     if (!resetArmed) return void (resetArmed = true);
     resetArmed = false;
     const worktree = category === 'project' && !sub.length && root ? projectWorktreeKeys(root).map((k) => ['worktree', k]) : [];
-    for (const key of [[category, ...sub], ...worktree]) {
+    const shown = project && category === 'worktree' && !sub.length && root ? worktreeKeysOutsideProject(root).map((k) => ['worktree', k]) : null;
+    for (const key of shown ?? [[category, ...sub], ...worktree]) {
       await config.set(layer, key, null);
       // config.set は失敗を config.error に出して戻る（そのときは「戻しました」と出さない）
       if (config.error) return;
@@ -239,7 +257,7 @@
           {:else}
             {#if config.error}<div class="mb-3 text-xs text-err">{config.error}</div>{/if}
             {#if snap && root && node && ready}
-              <WarningList warnings={snap.warnings} />
+              <WarningList warnings={project ? snap.warnings : appWarnings} />
               {#if category === 'keybindings' && !sub.length}
                 <KeybindingsEditor bindings={snap.config.keybindings.bindings} provenance={snap.provenance} warnings={snap.warnings} {layer} {disabled}
                   setBinding={(i, b) => void config.set(layer, ['keybindings', 'bindings', String(i)], b)} />

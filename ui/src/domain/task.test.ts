@@ -19,6 +19,9 @@ test('付帯情報: そろった launch は使い、欠けた launch や形の�
   // CLI で prompt のない launch を渡されても、起動のときに落ちないように捨てる
   assert.deepEqual(readTaskMeta({ agent: 'codex', launch: { model: 'o9', mode: 'chat' } }), { agent: 'codex', launch: undefined, issues: undefined, pr: undefined, reviewNotes: undefined });
   assert.deepEqual(readTaskMeta({ agent: 1, issues: 'x' }), { agent: undefined, launch: undefined, issues: undefined, pr: undefined, reviewNotes: undefined });
+  // issues の要素も確かめる（null や番号の無いものは捨てる）
+  const issue = { number: 3, title: 't', labels: [], author: '' };
+  assert.deepEqual(readTaskMeta({ issues: [null, 1, { title: 'x' }, issue, { number: 4 }] }).issues, [issue, { number: 4 }]);
   assert.deepEqual(readTaskMeta(null), {});
   assert.deepEqual(readTaskMeta([1]), {});
 });

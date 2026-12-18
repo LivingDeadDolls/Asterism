@@ -148,8 +148,12 @@ fn ask_title(input: &Value) -> String {
     let tool = input["tool_name"].as_str().unwrap_or("権限");
     let t = &input["tool_input"];
     let what = t["command"].as_str().or_else(|| t["file_path"].as_str()).or_else(|| t["url"].as_str()).unwrap_or("");
-    let what =
-        what.strip_prefix(input["cwd"].as_str().unwrap_or("\u{0}")).map(|p| p.trim_start_matches('/')).unwrap_or(what);
+    // 文字列の前方一致だと、隣のフォルダ（/w/app と /w/app-old）まで相対に見える
+    let what = input["cwd"]
+        .as_str()
+        .and_then(|cwd| Path::new(what).strip_prefix(cwd).ok())
+        .and_then(Path::to_str)
+        .unwrap_or(what);
     if what.is_empty() { tool.to_string() } else { format!("{tool} {what}") }
 }
 
@@ -161,6 +165,9 @@ mod tests {
     fn ask_titles_are_short_and_relative() {
         let edit = json!({ "cwd": "/w/t", "tool_name": "Edit", "tool_input": { "file_path": "/w/t/src/a.ts" } });
         assert_eq!(ask_title(&edit), "Edit src/a.ts");
+        let next_door =
+            json!({ "cwd": "/w/app", "tool_name": "Edit", "tool_input": { "file_path": "/w/app-old/config" } });
+        assert_eq!(ask_title(&next_door), "Edit /w/app-old/config", "名前の先頭が同じ隣のフォルダは相対にしない");
         assert_eq!(
             ask_title(&json!({ "tool_name": "Bash", "tool_input": { "command": "npm test" } })),
             "Bash npm test"

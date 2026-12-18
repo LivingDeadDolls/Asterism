@@ -122,6 +122,64 @@ fn config_works_without_the_app() {
 }
 
 #[test]
+fn hook_and_help_need_no_home_and_hook_gives_up_on_a_silent_app() {
+    let no_home = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_asterism"))
+            .args(args)
+            .env_remove("HOME")
+            .env_remove("ASTERISM_HOME")
+            .stdin(std::process::Stdio::null())
+            .status()
+            .unwrap()
+            .code()
+    };
+    assert_eq!(no_home(&["help"]), Some(0));
+    assert_eq!(no_home(&["hook", "claude", "PreToolUse"]), Some(0), "2 は PreToolUse の拒否になる");
+    // 受け付けるだけで答えないアプリを、ツールの呼び出しごとに待ち続けない
+    let h = home("silent");
+    let _listener = std::os::unix::net::UnixListener::bind(socket_path(&h).unwrap()).unwrap();
+    let started = std::time::Instant::now();
+    assert_eq!(asterism(&h, &["hook", "claude", "PreToolUse"]).0, 0);
+    assert!(started.elapsed() < std::time::Duration::from_secs(10), "{:?}", started.elapsed());
+}
+
+#[test]
+fn a_plain_file_at_the_socket_means_the_app_is_not_running() {
+    let h = home("plain");
+    std::fs::write(socket_path(&h).unwrap(), "").unwrap();
+    assert_eq!(asterism(&h, &["status"]).0, 3);
+}
+
+#[test]
+fn profile_list_refuses_an_unknown_profile_and_get_reads_array_elements() {
+    let h = home("plist");
+    assert_eq!(asterism(&h, &["config", "profile", "list", "--profile", "wrok"]).0, 2);
+    std::fs::write(h.join("config.toml"), "[[hooks.on]]\nevent = \"any\"\nrun = \"x\"\n").unwrap();
+    let (code, out, _) = asterism(&h, &["config", "get", "hooks.on.0.run"]);
+    assert_eq!((code, out.trim()), (0, "\"x\""));
+}
+
+#[test]
+fn set_fails_only_for_what_it_wrote() {
+    let h = home("judge");
+    let repo = h.join("web-app");
+    std::fs::create_dir_all(&repo).unwrap();
+    let repo = repo.to_str().unwrap();
+    // エージェント別の上書きに書いた型違いは 1
+    let over = "agents.profiles.claude.overrides.terminal.font_size";
+    assert_eq!(asterism(&h, &["config", "set", over, "\"big\""]).0, 1);
+    // 壊れた上書きが同じ階層にあっても、上書きの外のキーは 0
+    assert_eq!(asterism(&h, &["config", "set", "terminal.font_size", "20", "--agent", "claude"]).0, 0);
+    // ほかの階層の壊れた配列要素を、書いた階層のせいにしない
+    std::fs::write(h.join("config.toml"), "[appearance]\ntask_card_meta = ['nope']\n").unwrap();
+    let args = ["config", "set", "appearance", r##"{"accent":"#ff0000"}"##, "--layer", "repo", "--repo", repo];
+    assert_eq!(asterism(&h, &args).0, 0);
+    // 強い階層が同じキーを上書きしていても、書いた型違いは 1
+    std::fs::write(std::path::Path::new(repo).join(".asterism.toml"), "[terminal]\nfont_size = 16\n").unwrap();
+    assert_eq!(asterism(&h, &["config", "set", "terminal.font_size", "\"big\"", "--repo", repo]).0, 1);
+}
+
+#[test]
 fn usage_errors_exit_2() {
     let h = home("usage");
     assert_eq!(asterism(&h, &["fly"]).0, 2);

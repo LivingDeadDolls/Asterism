@@ -30,6 +30,15 @@ test('初めの 1 回だけ、localStorage の追加・除外を core に取り�
   assert.deepEqual((await again.list()).map((p) => p.name), ['web-app', 'mine']);
 });
 
+test('準備が 1 回失敗しても、次の呼び出しでやり直す', async () => {
+  const core = new FakeCoreAdapter();
+  let failOnce = true;
+  const flaky = { list: async () => (failOnce ? ((failOnce = false), Promise.reject(new Error('まだ読めない'))) : builtin.list()) };
+  const projects = new CoreProjectAdapter(core, flaky, memoryStorage());
+  await assert.rejects(projects.list(), /まだ読めない/);
+  assert.deepEqual((await projects.list()).map((p) => p.name), ['web-app', 'cli-tool']);
+});
+
 test('追加・削除は core のコマンドを通る', async () => {
   const core = new FakeCoreAdapter();
   const projects = new CoreProjectAdapter(core, builtin, memoryStorage());

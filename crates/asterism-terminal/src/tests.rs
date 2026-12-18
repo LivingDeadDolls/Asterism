@@ -492,6 +492,8 @@ fn wait_output_sees_only_new_output_and_returns_on_pattern_idle_or_timeout() {
     assert_eq!(w.reason, crate::terminals::WaitReason::Pattern);
     assert!(w.output.contains("step 1") && !w.output.contains("before"));
     assert_eq!(t.wait_output(&id, None, Some(ms(150)), ms(3000)).unwrap().reason, crate::terminals::WaitReason::Idle);
+    // 止まった期限（190ms）より先にタイムアウト（150ms）が来る。見に行く 200ms の時点で両方過ぎていてもタイムアウト
+    assert_eq!(t.wait_output(&id, None, Some(ms(190)), ms(150)).unwrap().reason, crate::terminals::WaitReason::Timeout);
 }
 
 #[test]
@@ -506,6 +508,9 @@ fn agent_wait_counts_turns_so_a_send_does_not_look_done_and_reports_waiting_and_
         AgentOutcome::Timeout,
         "起動した直後の空の状態は終わりではない"
     );
+    // 最初の指示に取りかかる前の入力待ち（題名の ✳ など）は、ターンの終わりではない
+    t.report(&id, &Report::Stop, None).unwrap();
+    assert_eq!(t.wait_agent(&id, 0, ms(200)).unwrap().outcome, AgentOutcome::Timeout);
     t.report(&id, &Report::Prompt, None).unwrap();
     t.report(&id, &Report::Stop, None).unwrap();
     let refused = commands::run(&t, "agent.prompt", json!({ "terminal": id, "text": "rm -rf x" })).unwrap_err();
@@ -532,6 +537,29 @@ fn agent_wait_counts_turns_so_a_send_does_not_look_done_and_reports_waiting_and_
     assert_eq!((w["outcome"].as_str(), w["turn"].as_u64()), (Some("done"), Some(2)));
     t.report(&id, &Report::End, None).unwrap();
     assert_eq!(t.wait_agent(&id, 2, ms(200)).unwrap().outcome, AgentOutcome::Ended);
+    // 作業中に落ちてから起動し直した直後の入力待ちも、ターンに数えない
+    t.report(&id, &Report::Prompt, None).unwrap();
+    t.report(&id, &Report::End, None).unwrap();
+    t.report(&id, &Report::Stop, None).unwrap();
+    assert_eq!(t.turns(&id).unwrap(), 2);
+}
+
+#[test]
+fn a_listener_attached_after_the_shell_ended_is_told_it_ended() {
+    let pty = Arc::new(FakePty::default());
+    let t = Terminals::new(pty.clone());
+    let (id, _) = t.open("web/a", "p", &spec(), None).unwrap();
+    pty.outputs.lock().unwrap()[0].1();
+    let exits = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let seen = exits.clone();
+    let listener: crate::terminals::Listener = Arc::new(move |o: &Output| {
+        if matches!(o, Output::Exit) {
+            seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+        true
+    });
+    t.attach(&id, listener).unwrap();
+    assert_eq!(exits.load(std::sync::atomic::Ordering::SeqCst), 1);
 }
 
 #[test]

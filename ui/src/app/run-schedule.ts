@@ -1,11 +1,11 @@
 import type { Schedule } from '../domain/config/types.gen';
-import { scheduleSlug } from '../domain/schedule-due';
+import { scheduleSlug } from '../domain/schedule-due.ts';
 import type { TaskLaunch } from '../domain/task';
-import { LAUNCHED_PANEL_PREFIX } from '../domain/terminal-saved';
-import { dateStamp, expandTemplate } from '../domain/template';
-import { launchAgent } from './agent-launch';
+import { LAUNCHED_PANEL_PREFIX } from '../domain/terminal-saved.ts';
+import { dateStamp, expandTemplate } from '../domain/template.ts';
+import { launchableProfile, launchAgent } from './agent-launch.ts';
 import type { AppContext } from './context';
-import { createTask } from './create-task';
+import { createTask } from './create-task.ts';
 
 type App = Pick<AppContext, 'ports' | 'tasks' | 'ui' | 'inbox'>;
 
@@ -19,7 +19,10 @@ export async function runSchedule(app: App, s: Schedule, now = new Date()): Prom
   const hhmm = `${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
   // 名前は日本語のことが多い（slug にすると空になり、同じ時刻の予定どうしでぶつかる）ので、英数字に限った ID から作る
   const slug = scheduleSlug(s.id, now);
-  const wt = (await app.ports.config.snapshot({ repoRoot: repo.root, repoName: repo.name })).config.worktree;
+  const cfg = (await app.ports.config.snapshot({ repoRoot: repo.root, repoName: repo.name })).config;
+  // 起動できないエージェントなら、タスクとワークツリーを作る前に断る（実行のたびに空のタスクが増えないように）
+  launchableProfile(cfg.agents.profiles, s.agent);
+  const wt = cfg.worktree;
   const vars = { repo: repo.name, slug, agent: s.agent, date: dateStamp(now), issue: '' };
   const git = repo.git !== false;
   const launch: TaskLaunch = {

@@ -108,7 +108,10 @@ fn walk(root: &Path, dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
         let Ok(kind) = e.file_type() else { continue };
         let p = e.path();
         if kind.is_dir() && depth < MAX_DEPTH && !SKIP_DIRS.iter().any(|s| e.file_name() == *s) {
-            walk(root, &p, depth + 1, out);
+            // サブモジュール・入れ子のリポジトリには入らない（中のパスは git check-ignore が受け付けず、準備が全部失敗する）
+            if !p.join(".git").exists() {
+                walk(root, &p, depth + 1, out);
+            }
         } else if kind.is_file()
             && let Ok(rel) = p.strip_prefix(root)
         {

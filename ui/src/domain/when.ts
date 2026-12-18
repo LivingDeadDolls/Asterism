@@ -100,6 +100,9 @@ export function parseWhen(src: string): Expr {
     const flags = s.slice(start, i).join('');
     const bad = [...flags].find((c) => !'imsugy'.includes(c));
     if (bad) throw err(`正規表現のフラグ \`${bad}\` は使えない（i・m・s・u）`);
+    // 同じフラグを 2 回書いたものは断る（g・y を除いた後の RegExp では気付けず、Rust とも合わせる）
+    const dup = [...flags].find((c, n) => flags.indexOf(c) !== n);
+    if (dup) throw err(`正規表現のフラグ \`${dup}\` が重なっている`);
     try {
       // g・y は VS Code と同じく無視する
       return new RegExp(pattern, flags.replace(/[gy]/g, ''));
@@ -152,23 +155,35 @@ export function parseWhen(src: string): Expr {
 const truthy = (v: WhenValue | undefined) =>
   v === undefined || v === null ? false : typeof v === 'object' ? true : Boolean(v);
 
+/** 文脈の値。継承したもの（constructor・toString など）は無いものとする（Rust の Map と同じ） */
+const get = (ctx: WhenContext, key: string) => (Object.hasOwn(ctx, key) ? ctx[key] : undefined);
+
+/**
+ * Rust の `str::parse::<f64>` と同じ書き方だけを数として読む（Number は前後の空白・0x・0b も読むため）。
+ * 符号・10 進（`1.`・`.5`・指数）・inf・infinity・nan（大文字小文字を問わない）
+ */
+function parseF64(s: string): number | undefined {
+  const m = /^([+-]?)(?:(inf|infinity)|nan|((?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?))$/i.exec(s);
+  if (!m) return undefined;
+  return m[2] ? (m[1] === '-' ? -Infinity : Infinity) : m[3] ? Number(m[1] + m[3]) : NaN;
+}
+
 function equals(v: WhenValue | undefined, lit: Lit): boolean {
   if ('bool' in lit) return v === lit.bool;
   if (typeof v === 'string') return v === lit.str;
-  if (typeof v === 'number') return lit.str.trim() !== '' && Number(lit.str) === v;
+  if (typeof v === 'number') return parseF64(lit.str) === v;
   if (typeof v === 'boolean') return String(v) === lit.str;
   return false;
 }
 
-const toNumber = (v: WhenValue | undefined) =>
-  typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' && !isNaN(Number(v)) ? Number(v) : undefined;
+const toNumber = (v: WhenValue | undefined) => (typeof v === 'number' ? v : typeof v === 'string' ? parseF64(v) : undefined);
 
 function evalExpr(e: Expr, ctx: WhenContext): boolean {
   switch (e.t) {
     case 'const':
       return e.v;
     case 'key':
-      return truthy(ctx[e.key]);
+      return truthy(get(ctx, e.key));
     case 'not':
       return !evalExpr(e.x, ctx);
     case 'and':
@@ -176,20 +191,20 @@ function evalExpr(e: Expr, ctx: WhenContext): boolean {
     case 'or':
       return evalExpr(e.a, ctx) || evalExpr(e.b, ctx);
     case 'cmp': {
-      if (e.op === '==') return equals(ctx[e.key], e.value);
-      if (e.op === '!=') return !equals(ctx[e.key], e.value);
-      const a = toNumber(ctx[e.key]);
-      const b = 'str' in e.value && e.value.str.trim() !== '' ? Number(e.value.str) : NaN;
-      if (a === undefined || isNaN(b)) return false;
+      if (e.op === '==') return equals(get(ctx, e.key), e.value);
+      if (e.op === '!=') return !equals(get(ctx, e.key), e.value);
+      const a = toNumber(get(ctx, e.key));
+      const b = 'str' in e.value ? parseF64(e.value.str) : undefined;
+      if (a === undefined || b === undefined) return false;
       return e.op === '>' ? a > b : e.op === '>=' ? a >= b : e.op === '<' ? a < b : a <= b;
     }
     case 'match': {
-      const v = ctx[e.key];
+      const v = get(ctx, e.key);
       return typeof v === 'string' && e.re.test(v);
     }
     case 'in': {
-      const item = ctx[e.key];
-      const box = ctx[e.container];
+      const item = get(ctx, e.key);
+      const box = get(ctx, e.container);
       let found = false;
       if (item !== undefined && item !== null && typeof item !== 'object') {
         if (Array.isArray(box)) found = box.includes(item);

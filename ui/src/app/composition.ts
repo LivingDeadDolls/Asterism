@@ -39,6 +39,8 @@ import { TauriPreviewAdapter } from '../adapters/tauri/TauriPreviewAdapter';
 import { TauriRepoGitAdapter } from '../adapters/tauri/TauriRepoGitAdapter';
 import { TauriRepoIconAdapter } from '../adapters/tauri/TauriRepoIconAdapter';
 import { TauriThemeAdapter } from '../adapters/tauri/TauriThemeAdapter';
+import { TauriTranslucencyAdapter } from '../adapters/tauri/TauriTranslucencyAdapter';
+import { NoTranslucencyAdapter } from '../adapters/browser/NoTranslucencyAdapter';
 import { resolvePath } from '../adapters/tauri/resolve-path';
 import { attachConversations } from '../adapters/tauri/agent-attach';
 import { attachTerminal } from '../adapters/tauri/terminal-attach';
@@ -85,6 +87,7 @@ export function createPorts(): Ports {
     layoutState: tauri ? new CoreLayoutAdapter(core, localStorage) : new LocalStorageLayoutAdapter(),
     repoIcon: tauri ? new TauriRepoIconAdapter() : new NoRepoIconAdapter(),
     themes: tauri ? new TauriThemeAdapter() : new SampleThemeAdapter(),
+    translucency: tauri ? new TauriTranslucencyAdapter() : new NoTranslucencyAdapter(),
     files: worktrees ? new CoreFileTreeAdapter(core, worktrees, new FakeFileTreeAdapter()) : new FakeFileTreeAdapter(),
     scm: worktrees ? new CoreScmAdapter(core, worktrees, new FakeScmAdapter()) : new FakeScmAdapter(),
     // アプリでは、タスクのターミナルで動く Claude Code のサブエージェント（core がフックで覚えたもの）。ブラウザは見本のまま

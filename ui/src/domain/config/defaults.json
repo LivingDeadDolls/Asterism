@@ -76,6 +76,12 @@
     "task_title_overflow": "ellipsis",
     "theme": "system",
     "theme_overrides": {},
+    "translucency": {
+      "enabled": false,
+      "image_blur": 0,
+      "image_opacity": 0.5,
+      "opacity": 0.7
+    },
     "tray": true,
     "ui_zoom": 1.0
   },

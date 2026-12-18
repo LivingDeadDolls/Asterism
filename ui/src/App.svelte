@@ -26,7 +26,8 @@
   import { TaskStore } from './app/stores/tasks.svelte';
   import { UiStore } from './app/stores/ui.svelte';
   import { WindowStore } from './app/stores/windows.svelte';
-  import { applyAppearance, applyCustomCss } from './app/theme';
+  import { applyAppearance, applyBackdrop, applyCustomCss } from './app/theme';
+  import { backdropImage } from './domain/translucency';
   import { agentLaunchSpec } from './domain/agent-launch';
   import { configContextOf } from './domain/task';
   import Shell from './features/shell/Shell.svelte';
@@ -140,6 +141,29 @@
     return () => (stale = true);
   });
 
+  // ウィンドウの後ろのすりガラス。オン・オフが変わったときだけ付け直す（付けるたびに OS の部品を入れ直すため）
+  const translucent = $derived(config.snapshot ? config.snapshot.config.appearance.translucency.enabled : null);
+  $effect(() => {
+    if (translucent !== null) void ports.translucency.setWindowEffect(translucent).catch((e) => console.error('ウィンドウを半透明にできません', e));
+  });
+  // 半透明の後ろに敷く画像。名前が変わったときだけ読み直し、前の URL は放す
+  const backdrop = $derived(config.snapshot ? backdropImage(config.snapshot.config.appearance.translucency) : null);
+  $effect(() => {
+    const name = backdrop;
+    if (!name) return applyBackdrop(null);
+    let url: string | null = null;
+    let stale = false;
+    void ports.translucency.imageUrl(name).then((u) => {
+      if (stale) return u && URL.revokeObjectURL(u);
+      url = u;
+      applyBackdrop(u);
+    });
+    return () => {
+      stale = true;
+      if (url) URL.revokeObjectURL(url);
+    };
+  });
+
   // 起動項目のコマンドが、この PC のターミナルから起動できるかを調べる（カスタマイズの画面で「この PC にありません」と出す）
   $effect(() => {
     const defs = config.snapshot?.config.layout.menus.launchers;
@@ -174,7 +198,7 @@
 
 {#if ready && windowTask && !tasks.active}
   <!-- shortcut: タスクはウィンドウごとにメモリで持つので、起動した後に作ったタスクは別ウィンドウで見つからない。SQLite に保存するようになったら直る -->
-  <div class="grid h-full place-items-center text-muted" data-tauri-drag-region>このタスクはこのウィンドウでは開けません</div>
+  <div class="a-glass grid h-full place-items-center bg-bg text-muted" data-tauri-drag-region>このタスクはこのウィンドウでは開けません</div>
 {:else if ready}
   <Shell />
 {:else}

@@ -40,6 +40,31 @@ impl History for AgentFiles {
         out.extend(codex_sessions(&self.codex.join("sessions"), cwd));
         out
     }
+
+    fn subagent_transcript(&self, path: &Path) -> Option<String> {
+        // 画面から来たパスなので、Claude Code のサブエージェントの記録（projects/…/subagents/agent-*.jsonl）の形のものだけを読む
+        let name = path.file_name()?.to_str()?;
+        let inside = path.starts_with(self.claude.join("projects"))
+            && !path.components().any(|c| c == std::path::Component::ParentDir)
+            && path.parent()?.file_name()? == "subagents"
+            && name.starts_with("agent-")
+            && name.ends_with(".jsonl");
+        if !inside {
+            return None;
+        }
+        let mut c = Collect::new();
+        for line in raw_lines(path).filter(|l| claude_wanted(l)).filter_map(|l| serde_json::from_str::<Value>(&l).ok())
+        {
+            // サブエージェントの記録は、どの行も isSidechain が true
+            match line["type"].as_str() {
+                Some(kind @ ("user" | "assistant")) if line["isMeta"] != true => {
+                    c.message(kind == "user", texts(&line["message"]["content"]))
+                }
+                _ => {}
+            }
+        }
+        (c.messages > 0).then_some(c.text)
+    }
 }
 
 /// Claude Code が作業フォルダから付けるフォルダ名（英数字以外を `-` にする）
@@ -224,6 +249,31 @@ mod tests {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         let body: Vec<String> = lines.iter().map(Value::to_string).collect();
         std::fs::write(path, body.join("\n") + "\n").unwrap();
+    }
+
+    #[test]
+    fn reads_subagent_transcripts_only_where_claude_keeps_them() {
+        let home = tempfile::tempdir().unwrap();
+        let files = AgentFiles::from_home(home.path());
+        let lines = [
+            serde_json::json!({ "type": "user", "isSidechain": true, "message": { "content": "ファイルを数えて" } }),
+            serde_json::json!({ "type": "assistant", "isSidechain": true, "message": { "content": [{ "type": "tool_use" }] } }),
+            serde_json::json!({ "type": "user", "isSidechain": true, "message": { "content": [{ "type": "tool_result" }] } }),
+            serde_json::json!({ "type": "assistant", "isSidechain": true, "message": { "content": [{ "type": "text", "text": "2 件です" }] } }),
+        ];
+        let path = files.claude.join("projects/-w-web-app/s-1/subagents/agent-a1.jsonl");
+        write(&path, &lines);
+        let text = files.subagent_transcript(&path).unwrap();
+        assert!(text.contains("ファイルを数えて") && text.contains("2 件です"));
+        // 記録の場所の外・形の違うファイルは読まない
+        let outside = home.path().join("subagents/agent-a1.jsonl");
+        write(&outside, &lines);
+        assert_eq!(files.subagent_transcript(&outside), None);
+        let session = files.claude.join("projects/-w-web-app/s-1.jsonl");
+        write(&session, &lines);
+        assert_eq!(files.subagent_transcript(&session), None);
+        let up = files.claude.join("projects/-w-web-app/s-1/subagents/../../../../subagents/agent-a1.jsonl");
+        assert_eq!(files.subagent_transcript(&up), None);
     }
 
     #[test]

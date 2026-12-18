@@ -46,6 +46,7 @@ test('Rust が書き出した core のコマンドを、偽の core がすべて
     'terminal.saved': { task: 'web/a', panel: 'p' },
     'agentHistory.list': { cwd: '/w/a' },
     'agentHistory.transcript': { cwd: '/w/a', agent: 'claude', id: 's' },
+    'agentHistory.subagentTranscript': { path: '/w/a/subagents/agent-a1.jsonl' },
     'scm.stage': { path: '/w/a', files: ['a.ts'] },
     'scm.unstage': { path: '/w/a', files: ['a.ts'] },
     'forge.checks': { path: '/w/a' },

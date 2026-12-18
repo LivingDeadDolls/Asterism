@@ -276,6 +276,24 @@ fn status_is_sent_only_when_the_foreground_command_changes_and_close_hangs_up() 
 }
 
 #[test]
+fn subagents_from_hooks_are_listed_with_the_terminal_and_announced_with_the_task() {
+    let t = Terminals::new(Arc::new(FakePty::default()));
+    let seen: Arc<Mutex<Vec<(String, String)>>> = Arc::default();
+    let s = seen.clone();
+    t.observe_subagents(Arc::new(move |terminal: &str, task: &str| {
+        s.lock().unwrap().push((terminal.into(), task.into()))
+    }));
+    let (id, _) = t.open("web/a", "p1", &spec(), None).unwrap();
+    t.subagent_hook(&id, "Stop", &json!({})).unwrap();
+    assert!(seen.lock().unwrap().is_empty(), "一覧が変わらなければ知らせない");
+    assert!(t.list()[0].subagents.is_empty());
+    t.subagent_hook(&id, "SubagentStart", &json!({ "agent_id": "a1", "agent_type": "Explore" })).unwrap();
+    assert_eq!(*seen.lock().unwrap(), [(id.clone(), "web/a".to_string())]);
+    assert_eq!(t.list()[0].subagents[0].kind, "Explore");
+    assert!(t.subagent_hook("nope", "SubagentStart", &json!({ "agent_id": "a1" })).is_err());
+}
+
+#[test]
 fn agent_state_follows_terminal_signals_and_hook_reports() {
     let pty = Arc::new(FakePty::default());
     let t = Terminals::new(pty.clone());

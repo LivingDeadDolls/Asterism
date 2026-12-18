@@ -310,6 +310,9 @@ export class FakeCoreAdapter implements CorePort {
       case 'agentHistory.transcript':
         if (typeof a.cwd !== 'string' || !a.cwd.startsWith('/')) throw new Error('cwd は絶対パス');
         return null;
+      case 'agentHistory.subagentTranscript':
+        if (typeof a.path !== 'string' || !a.path.startsWith('/')) throw new Error('path は絶対パス');
+        return null;
       case 'agentHistory.list':
         if (typeof a.cwd !== 'string' || !a.cwd.startsWith('/')) throw new Error('cwd は絶対パス');
         return [];

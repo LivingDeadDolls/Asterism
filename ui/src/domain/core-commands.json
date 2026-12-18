@@ -291,6 +291,34 @@
     "hidden": true
   },
   {
+    "id": "agentHistory.subagentTranscript",
+    "title": "サブエージェントの発言の記録の文字。長ければ終わりの方。読めなければ null",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "記録のファイルの絶対パス（ターミナルの一覧のサブエージェントの `transcript`）"
+        },
+        "maxChars": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0,
+          "description": "返す文字数の上限（多ければ終わりの方を返す）",
+          "default": 40000
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "description": "`agentHistory.subagentTranscript` の引数。",
+      "title": "SubagentTranscriptArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
     "id": "agentHistory.transcript",
     "title": "セッションの発言（人とエージェント）の文字。長ければ終わりの方。無ければ null",
     "args": {

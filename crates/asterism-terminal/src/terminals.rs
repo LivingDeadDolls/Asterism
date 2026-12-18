@@ -16,6 +16,7 @@ use crate::{
     pty::{Pty, PtyProcess, SpawnSpec},
     saved::{AgentSession, RESUMABLE_AGENTS, Resumable, Saved, SavedStore, restored_prelude},
     signals::{Signal, SignalReader},
+    subagents::{Subagent, Subagents},
 };
 use std::time::{Duration, Instant};
 
@@ -117,9 +118,15 @@ pub struct TerminalInfo {
     /// 中で動いているエージェントのセッション（フックで分かったもの）
     #[serde(rename = "agentSession", skip_serializing_if = "Option::is_none")]
     pub agent_session: Option<AgentSession>,
+    /// 中で動いているエージェントが起動したサブエージェント（フックで分かったもの。古い順）
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub subagents: Vec<Subagent>,
 }
 
 type Observers = Arc<Mutex<Vec<AgentObserver>>>;
+
+/// サブエージェントの一覧が変わったときに呼ばれる口（引数はターミナルとタスク）。
+pub type SubagentObserver = Arc<dyn Fn(&str, &str) + Send + Sync>;
 
 #[derive(Default)]
 struct Shared {
@@ -134,6 +141,7 @@ struct Shared {
     agent: Mutex<Option<AgentState>>,
     /// 中で動いているエージェントのセッション（フックで分かったもの）
     agent_session: Mutex<Option<AgentSession>>,
+    subagents: Mutex<Subagents>,
     /// エージェントが入力待ち（Idle）になった時刻（休止の判定に使う）
     idle_since: Mutex<Option<Instant>>,
     /// 前に動いていたエージェント（新しく起動したときに残した出力から）。画面が「再開」を出す
@@ -252,6 +260,7 @@ pub struct Terminals {
     sessions: Mutex<BTreeMap<String, Session>>,
     next: AtomicU64,
     observers: Observers,
+    subagent_observers: Mutex<Vec<SubagentObserver>>,
     /// アプリを閉じたとき・休止したときに出力を残す先（無ければ残さない）
     store: Mutex<Option<Arc<dyn SavedStore>>>,
 }
@@ -263,6 +272,7 @@ impl Terminals {
             sessions: Mutex::default(),
             next: AtomicU64::new(1),
             observers: Observers::default(),
+            subagent_observers: Mutex::default(),
             store: Mutex::default(),
         }
     }
@@ -623,6 +633,7 @@ impl Terminals {
                     exited,
                     agent: s.shared.agent(),
                     agent_session: s.shared.agent_session.lock().unwrap_or_else(|e| e.into_inner()).clone(),
+                    subagents: s.shared.subagents.lock().unwrap_or_else(|e| e.into_inner()).list(),
                 }
             })
             .collect()
@@ -680,6 +691,25 @@ impl Terminals {
     /// エージェントの状態が変わったときに呼ぶ口を付ける。
     pub fn observe(&self, observer: AgentObserver) {
         self.observers.lock().unwrap_or_else(|e| e.into_inner()).push(observer);
+    }
+
+    /// サブエージェントの一覧が変わったときに呼ぶ口を付ける。
+    pub fn observe_subagents(&self, observer: SubagentObserver) {
+        self.subagent_observers.lock().unwrap_or_else(|e| e.into_inner()).push(observer);
+    }
+
+    /// エージェントのフック（Claude Code の形）でサブエージェントの一覧を変える（`subagents::Subagents::hook`）。
+    pub fn subagent_hook(&self, id: &str, event: &str, input: &serde_json::Value) -> Result<(), String> {
+        let shared = self.sessions().get(id).ok_or_else(|| unknown(id))?.shared.clone();
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0);
+        if shared.subagents.lock().unwrap_or_else(|e| e.into_inner()).hook(event, input, now) {
+            let observers = self.subagent_observers.lock().unwrap_or_else(|e| e.into_inner()).clone();
+            observers.iter().for_each(|o| o(id, &shared.task));
+        }
+        Ok(())
     }
 
     /// 設定の文脈（中身は見ない）を覚える。エージェントの状態を知らせるときに一緒に渡す。

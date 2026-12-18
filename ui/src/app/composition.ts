@@ -43,6 +43,8 @@ import { resolvePath } from '../adapters/tauri/resolve-path';
 import { attachConversations } from '../adapters/tauri/agent-attach';
 import { attachTerminal } from '../adapters/tauri/terminal-attach';
 import { listenTerminalAgents } from '../adapters/tauri/terminal-agents-listen';
+import { listenTerminalSubagents } from '../adapters/tauri/terminal-subagents-listen';
+import { CoreSubagentAdapter } from '../adapters/core/CoreSubagentAdapter';
 import { listenAgentLaunch } from '../adapters/tauri/agent-launch-listen';
 import { TauriTrashAdapter } from '../adapters/tauri/TauriTrashAdapter';
 import { TauriDesktopAdapter } from '../adapters/tauri/TauriDesktopAdapter';
@@ -83,7 +85,8 @@ export function createPorts(): Ports {
     themes: tauri ? new TauriThemeAdapter() : new SampleThemeAdapter(),
     files: worktrees ? new CoreFileTreeAdapter(core, worktrees, new FakeFileTreeAdapter()) : new FakeFileTreeAdapter(),
     scm: worktrees ? new CoreScmAdapter(core, worktrees, new FakeScmAdapter()) : new FakeScmAdapter(),
-    subagents: new FakeSubagentAdapter(),
+    // アプリでは、タスクのターミナルで動く Claude Code のサブエージェント（core がフックで覚えたもの）。ブラウザは見本のまま
+    subagents: tauri ? new CoreSubagentAdapter(core, listenTerminalSubagents) : new FakeSubagentAdapter(),
     taskInfo: worktrees ? new CoreTaskInfoAdapter(worktrees, repoGit) : new FakeTaskInfoAdapter(),
     // アプリでは GitHub から読む（gh。利用者の gh auth login の認証）
     issues: tauri ? new CoreIssueAdapter(core) : new FakeIssueAdapter(),

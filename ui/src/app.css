@@ -76,6 +76,10 @@ body,
   height: 100%;
   margin: 0;
 }
+/* テーマ（data-theme）が当たるまでの間も不透明に塗る（ウィンドウはいつも透明で作るので、塗らないとデスクトップが透ける） */
+:root:not([data-theme]) body {
+  background: Canvas;
+}
 body {
   background: var(--a-bg);
   color: var(--a-fg);

@@ -48,8 +48,10 @@
 
   // 選んだ画像の小さなプレビュー。名前が変わったら読み直し、前の URL は放す
   let thumb = $state<string | null>(null);
+  // 名前は $derived で受ける（設定の読み直しで value が差し替わっても、名前が同じなら読み直さない）
+  const image = $derived(value.image);
   $effect(() => {
-    const name = value.image;
+    const name = image;
     if (!name) return void (thumb = null);
     let url: string | null = null;
     let stale = false;

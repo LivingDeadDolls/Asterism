@@ -297,3 +297,67 @@ fn an_untracked_diff_does_not_read_through_a_linked_folder() {
     .unwrap_err();
     assert!(err.message.contains("リンク"), "{}", err.message);
 }
+
+#[test]
+fn a_japanese_file_replaced_by_a_folder_cannot_unstage_only_its_deletion() {
+    let t = tempfile::tempdir().unwrap();
+    let dir = t.path().join("repo");
+    fs::create_dir_all(&dir).unwrap();
+    sh(&dir, &["init", "-q", "-b", "main"]);
+    fs::write(dir.join("資料"), "file\n").unwrap();
+    sh(&dir, &["add", "."]);
+    sh(&dir, &["commit", "-q", "-m", "first"]);
+    fs::remove_file(dir.join("資料")).unwrap();
+    fs::create_dir_all(dir.join("資料")).unwrap();
+    fs::write(dir.join("資料/中身"), "new\n").unwrap();
+    let path = dir.to_str().unwrap();
+    scm("scm.stage", json!({ "path": path, "files": ["資料", "資料/中身"] }));
+    assert!(run(&git(), "scm.unstage", json!({ "path": path, "files": ["資料"] })).is_err());
+    let staged = sh(&dir, &["-c", "core.quotePath=false", "diff", "--cached", "--name-only"]);
+    assert!(staged.contains("資料/中身"), "中の変更は残る: {staged}");
+}
+
+#[test]
+fn a_failed_commit_of_everything_puts_back_what_was_staged() {
+    let t = tempfile::tempdir().unwrap();
+    let (root, _) = repo_and_worktree(t.path());
+    let path = root.to_str().unwrap();
+    fs::write(root.join("a.txt"), "edited\n").unwrap();
+    fs::write(root.join("new.txt"), "new\n").unwrap();
+    scm("scm.stage", json!({ "path": path, "files": ["a.txt"] }));
+    let hook = root.join(".git/hooks/pre-commit");
+    fs::create_dir_all(hook.parent().unwrap()).unwrap();
+    fs::write(&hook, "#!/bin/sh\nexit 1\n").unwrap();
+    fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    assert!(run(&git(), "scm.commit", json!({ "path": path, "message": "all", "all": true })).is_err());
+    assert_eq!(sh(&root, &["diff", "--cached", "--name-only"]), "a.txt", "選んでいたステージだけが残る");
+}
+
+#[test]
+fn diffs_of_dash_names_and_nested_repositories_open_and_huge_untracked_files_are_refused() {
+    let t = tempfile::tempdir().unwrap();
+    let (root, _) = repo_and_worktree(t.path());
+    let path = root.to_str().unwrap();
+    fs::write(root.join("-n"), "dash\n").unwrap();
+    let dash = scm("scm.diff", json!({ "path": path, "file": "-n", "untracked": true }));
+    assert!(dash.to_string().contains("dash"), "{dash}");
+    fs::create_dir_all(root.join("sub")).unwrap();
+    sh(&root.join("sub"), &["init", "-q"]);
+    fs::write(root.join("sub/f"), "x\n").unwrap();
+    assert!(kinds(&scm("scm.changes", json!({ "path": path }))).contains(&("sub/".into(), "?".into())));
+    scm("scm.diff", json!({ "path": path, "file": "sub/", "untracked": true }));
+    let big = fs::File::create(root.join("big.log")).unwrap();
+    big.set_len(9 * 1024 * 1024).unwrap();
+    let err = run(&git(), "scm.diff", json!({ "path": path, "file": "big.log", "untracked": true })).unwrap_err();
+    assert!(err.message.contains("大きすぎる"), "{}", err.message);
+}
+
+#[test]
+fn capped_output_stops_reading_at_the_limit() {
+    let t = tempfile::tempdir().unwrap();
+    let (root, _) = repo_and_worktree(t.path());
+    let args = ["show", "HEAD:a.txt"];
+    assert_eq!(git().run_capped(&root, &args, &[0], 3).unwrap(), (b"one".to_vec(), true));
+    assert_eq!(git().run_capped(&root, &args, &[0], 100).unwrap(), (b"one\ntwo\nthree \n".to_vec(), false));
+    assert!(git().run_capped(&root, &["show", "HEAD:nope"], &[0], 100).is_err());
+}

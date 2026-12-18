@@ -2,8 +2,9 @@
 
 use std::{
     ffi::OsString,
+    io::Read,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::{Command, ExitStatus, Stdio},
 };
 
 /// `git` を呼ぶもの。`envs` はテストで利用者の git の設定から切り離すために使う。
@@ -39,21 +40,42 @@ impl GitCli {
     /// `ok` の終了コードを成功とみなす（`git diff --no-index` は差があると 1 で終わる）。
     /// 標準入力は閉じ、認証の入力を待たせない（push が固まらずに失敗するように）。
     pub fn run_bytes(&self, dir: &Path, args: &[&str], ok: &[i32]) -> Result<Vec<u8>, String> {
-        let out = Command::new("git")
-            .arg("-C")
+        let out = self.command(dir, args).output().map_err(|e| format!("git を実行できません: {e}"))?;
+        finish(args, ok, out.status, out.stdout, &out.stderr)
+    }
+
+    /// `run_bytes` と同じだが、標準出力は `max` バイトまでしか読まない。超えたら git を止め、読んだ分と true を返す
+    /// （検索で大きなファイルに当たっても、全部をメモリに読まないように）。
+    pub fn run_capped(&self, dir: &Path, args: &[&str], ok: &[i32], max: usize) -> Result<(Vec<u8>, bool), String> {
+        let mut child = self
+            .command(dir, args)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("git を実行できません: {e}"))?;
+        let mut out = Vec::new();
+        if let Some(stdout) = child.stdout.take() {
+            stdout.take(max as u64 + 1).read_to_end(&mut out).map_err(|e| e.to_string())?;
+        }
+        if out.len() > max {
+            let _ = child.kill();
+            let _ = child.wait();
+            out.truncate(max);
+            return Ok((out, true));
+        }
+        let done = child.wait_with_output().map_err(|e| e.to_string())?;
+        finish(args, ok, done.status, out, &done.stderr).map(|out| (out, false))
+    }
+
+    fn command(&self, dir: &Path, args: &[&str]) -> Command {
+        let mut cmd = Command::new("git");
+        cmd.arg("-C")
             .arg(dir)
             .args(args)
             .envs(self.envs.iter().map(|(k, v)| (k, v)))
             .env("GIT_TERMINAL_PROMPT", "0")
-            .stdin(Stdio::null())
-            .output()
-            .map_err(|e| format!("git を実行できません: {e}"))?;
-        if out.status.code().is_some_and(|c| ok.contains(&c)) {
-            Ok(out.stdout)
-        } else {
-            let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
-            Err(if err.is_empty() { format!("git {} が失敗しました", args.join(" ")) } else { err })
-        }
+            .stdin(Stdio::null());
+        cmd
     }
 
     /// `dir` が git の作業ツリーの一番上か。違えば（git は親へ遡るので、別のリポジトリの中でも動いてしまう）エラー。
@@ -69,5 +91,15 @@ impl GitCli {
     /// その ref がコミットを指していれば true。
     pub fn has_commit(&self, root: &Path, rev: &str) -> bool {
         self.run(root, &["rev-parse", "--verify", "-q", &format!("{rev}^{{commit}}")]).is_ok()
+    }
+}
+
+/// `ok` の終了コードなら標準出力を、違えば標準エラー（無ければ何が失敗したか）を返す。
+fn finish(args: &[&str], ok: &[i32], status: ExitStatus, stdout: Vec<u8>, stderr: &[u8]) -> Result<Vec<u8>, String> {
+    if status.code().is_some_and(|c| ok.contains(&c)) {
+        Ok(stdout)
+    } else {
+        let err = String::from_utf8_lossy(stderr).trim().to_string();
+        Err(if err.is_empty() { format!("git {} が失敗しました", args.join(" ")) } else { err })
     }
 }

@@ -8,6 +8,8 @@ use crate::cli::GitCli;
 
 /// 状態とコミットの一覧に出す、ベースからのコミットの上限。
 const LOG_LIMIT: &str = "200";
+/// 検索の出力と、まだ追加していないファイルの差分の大きさの上限（バイト。大きなログなどを丸ごとメモリに読まないように）
+const OUTPUT_MAX: usize = 8 * 1024 * 1024;
 
 impl ScmGit for GitCli {
     fn branch(&self, dir: &Path) -> Result<Option<String>, String> {
@@ -46,7 +48,7 @@ impl ScmGit for GitCli {
         Ok(nul_list(&out).into_iter().filter(|f| dir.join(f).symlink_metadata().is_ok()).collect())
     }
 
-    fn grep(&self, dir: &Path, query: &str) -> Result<Vec<u8>, String> {
+    fn grep(&self, dir: &Path, query: &str) -> Result<(Vec<u8>, bool), String> {
         let dir = self.check_top(dir)?;
         // 見つからないと 1 で終わる。-e で、- で始まる文字列もオプションと取り違えない
         // 利用者の設定（grep.column・color・submodule.recurse）で出力の形が変わらないよう、ここで決める
@@ -63,7 +65,7 @@ impl ScmGit for GitCli {
             "--untracked",
         ];
         let args: Vec<&str> = args.into_iter().chain(["-e", query]).collect();
-        self.run_bytes(&dir, &args, &[0, 1])
+        self.run_capped(&dir, &args, &[0, 1], OUTPUT_MAX)
     }
 
     fn file_diff(
@@ -87,6 +89,14 @@ impl ScmGit for GitCli {
             // 途中のフォルダがリンクなら読まない（リンクをたどって作業ツリーの外のファイルを出さないように）
             if Path::new(file).parent().is_some_and(|p| crate::setup::through_symlink(&dir, p)) {
                 return Err(format!("{file} はリンクのフォルダの下にあるので読みません"));
+            }
+            match dir.join(file).symlink_metadata() {
+                // 入れ子のリポジトリ（`sub/`）はフォルダごと 1 つで出るので、中身の差は出さない
+                Ok(m) if m.is_dir() => return Ok(String::new()),
+                Ok(m) if m.len() > OUTPUT_MAX as u64 => {
+                    return Err(format!("{file} は大きすぎる（{} バイト）ので差分を出しません", m.len()));
+                }
+                _ => {}
             }
             // 空のファイルとの差（差があると 1 で終わる）。インデックスには足さない
             args.extend(["--no-index", "--", "/dev/null", file]);
@@ -134,6 +144,9 @@ impl ScmGit for GitCli {
 
     fn commit(&self, dir: &Path, message: &str, all: bool, amend: bool) -> Result<String, String> {
         let dir = self.check_top(dir)?;
+        // 全部をステージしてからコミットに失敗したら、ステージを前の形に戻す（利用者が選んでいたステージを残す）。
+        // 衝突の途中などで今のステージを木にできないときは、戻さない
+        let before = if all { self.run(&dir, &["write-tree"]).ok() } else { None };
         if all {
             self.run(&dir, &["add", "-A"])?;
         }
@@ -146,7 +159,14 @@ impl ScmGit for GitCli {
         } else {
             args.extend(["-m", message]);
         }
-        self.run(&dir, &args)?;
+        if let Err(e) = self.run(&dir, &args) {
+            if let Some(tree) = before
+                && let Err(r) = self.run(&dir, &["read-tree", &tree])
+            {
+                return Err(format!("{e}（ステージを前の形に戻せませんでした: {r}）"));
+            }
+            return Err(e);
+        }
         self.run(&dir, &["rev-parse", "--short", "HEAD"])
     }
 
@@ -174,21 +194,24 @@ impl ScmGit for GitCli {
         // 消したファイルの場所にできたフォルダの中の変更がステージにあると、ファイルの削除だけは外せない
         // （ファイルとフォルダの中のパスは索引に同時に置けない。reset -- <名前> だとフォルダの中の変更まで外れる）
         for f in files.iter().filter(|f| file_became_folder(&dir, f)) {
-            let inside = self.run(&dir, &["--literal-pathspecs", "ls-files", "--cached", "--", f.as_str()])?;
-            if inside.lines().any(|l| l.starts_with(&format!("{f}/"))) {
+            // -z: 日本語などの名前を引用させない（引用されると前置きが一致せず、断れない）
+            let inside =
+                self.run_bytes(&dir, &["--literal-pathspecs", "ls-files", "-z", "--cached", "--", f.as_str()], &[0])?;
+            if nul_list(&inside).iter().any(|l| l.starts_with(&format!("{f}/"))) {
                 return Err(format!(
                     "{f} の削除は、{f}/ の中のステージ済みの変更と一緒にしか外せません（{f}/ の中も選んでください）"
                 ));
             }
         }
         // ステージを外す。まだコミットが 1 つも無いリポジトリでは HEAD が無いので、索引から外す
-        let reset: Vec<&str> = ["--literal-pathspecs", "reset", "-q", "--"].into_iter().chain(paths.clone()).collect();
-        self.run(&dir, &reset).or_else(|_| {
-            let rm: Vec<&str> =
-                ["--literal-pathspecs", "rm", "-q", "-r", "--cached", "--"].into_iter().chain(paths).collect();
-            self.run(&dir, &rm)
-        })?;
-        Ok(())
+        // （ほかの理由で reset が失敗したときに rm --cached へ逃げると、コミット済みのファイルの削除をステージしてしまう）
+        let args: &[&str] = if self.has_commit(&dir, "HEAD") {
+            &["--literal-pathspecs", "reset", "-q", "--"]
+        } else {
+            &["--literal-pathspecs", "rm", "-q", "-r", "--cached", "--"]
+        };
+        let args: Vec<&str> = args.iter().copied().chain(paths).collect();
+        self.run(&dir, &args).map(drop)
     }
 
     fn push(&self, dir: &Path, remote: &str) -> Result<(), String> {

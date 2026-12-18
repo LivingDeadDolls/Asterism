@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { takeWarning } from './scm.ts';
+import { messageExcludes, takeWarning } from './scm.ts';
 
 test('片方の版を選ぶ確かめの文は、消える側を言い、rebase では ours と theirs の呼び名を入れ替える', () => {
   const both = { path: 'a.ts', ours: true, theirs: true };
@@ -11,4 +11,13 @@ test('片方の版を選ぶ確かめの文は、消える側を言い、rebase �
   );
   // その側で消されたファイルは、選ぶとファイルを消す
   assert.match(takeWarning({ path: 'b.ts', ours: true, theirs: false }, 'theirs', null), /ファイルを消します/);
+});
+
+test('メッセージを作るときに渡さないファイルは、deny のルールの作業フォルダからの相対パスだけ', () => {
+  const rules = [
+    { action: 'deny' as const, paths: ['secret/**', '/etc/**', '~/.ssh/**', 'secret/**'] },
+    { action: 'allow' as const, paths: ['src/**'] },
+    { action: 'deny' as const },
+  ];
+  assert.deepEqual(messageExcludes(rules), ['secret/**']);
 });

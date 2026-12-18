@@ -213,6 +213,11 @@ export class FakeCoreAdapter implements CorePort {
         if (!['ours', 'theirs', 'mark'].includes(String(a.take))) throw new Error('take は ours・theirs・mark のどれか');
         throw new Error(`${String(a.file ?? '')} は衝突していません`);
       }
+      // コミットのメッセージ（Rust の asterism-scm の commit_message と同じ引数の検査）。変更が無いので作れない
+      case 'scm.commitMessage':
+        abs(a.path);
+        if (!String(a.command ?? '').trim()) throw new Error('メッセージを作るコマンドが空です');
+        throw new Error('メッセージを作る変更がありません');
       case 'scm.abort':
       case 'scm.continue':
         abs(a.path);

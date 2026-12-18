@@ -10,6 +10,10 @@
 
 git は port（`git::ScmGit`）越しに呼ぶ。実装は asterism-adapter-git。作業ツリーのパスとベースは呼ぶ側が明示で渡す（タスクやワークツリーの記録は読まない）。
 
+衝突の解決（`conflicts`: `scm.resolve`・`scm.abort`・`scm.continue`）。衝突したファイルは `scm.status` の `conflicts` に出し、`changes` には入れない。衝突していないファイルを片方の版で上書きしない。衝突が残っている間の全部コミット（`add -A`）は断る。
+
+コミットのメッセージを作る（`commit_message`: `scm.commitMessage`）。ステージ済み（無ければ全部）の差分を縮めて（`--stat` とファイルごとの頭の方）、呼ぶ側が渡したコマンドに標準入力で渡す。コマンドは port（`commit_message::CommandRunner`）越しに動かす。秘密を含みやすいファイル（`SECRET_FILES`）と呼ぶ側が渡した `exclude` の中身は渡さない。コミットはしない。
+
 PR と Issue（GitHub）はここに入れない（別の port にする。PLAN P6）。
 
 ## 持ってよい依存

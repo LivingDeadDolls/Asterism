@@ -151,6 +151,7 @@ dependencies = [
  "asterism-scm",
  "asterism-worktree",
  "globset",
+ "libc",
  "serde_json",
  "tempfile",
 ]

@@ -417,6 +417,18 @@
         }
       ]
     },
+    "CommitMessage": {
+      "additionalProperties": false,
+      "description": "コミットのメッセージを作る（ソース管理の「メッセージを作る」）",
+      "properties": {
+        "command": {
+          "default": "claude -p --model haiku --tools \"\" --no-session-persistence",
+          "description": "メッセージを作るコマンド（シェルで、ワークツリーを作業フォルダにして動かす）。指示と差分を標準入力で渡し、標準出力を入力欄に入れる",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
     "CursorStyle": {
       "enum": [
         "block",
@@ -1708,6 +1720,19 @@
       },
       "type": "object"
     },
+    "Scm": {
+      "additionalProperties": false,
+      "description": "ソース管理",
+      "properties": {
+        "commit_message": {
+          "$ref": "#/$defs/CommitMessage",
+          "default": {
+            "command": "claude -p --model haiku --tools \"\" --no-session-persistence"
+          }
+        }
+      },
+      "type": "object"
+    },
     "Setup": {
       "additionalProperties": false,
       "description": "worktree を作った直後の準備",
@@ -2592,6 +2617,14 @@
       "$ref": "#/$defs/Schedules",
       "default": {
         "list": []
+      }
+    },
+    "scm": {
+      "$ref": "#/$defs/Scm",
+      "default": {
+        "commit_message": {
+          "command": "claude -p --model haiku --tools \"\" --no-session-persistence"
+        }
       }
     },
     "terminal": {

@@ -35,6 +35,10 @@ export class FakeScmAdapter implements ScmPort {
     throw new Error('見本のタスクにはワークツリーが無いので、ステージできません');
   }
 
+  async commitMessage(): Promise<string> {
+    throw new Error('見本のタスクにはワークツリーが無いので、メッセージを作れません');
+  }
+
   async resolve(): Promise<void> {
     throw new Error('見本のタスクにはワークツリーが無いので、衝突を解決できません');
   }

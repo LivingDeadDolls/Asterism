@@ -37,6 +37,7 @@ export interface Config {
   notifications?: Notifications;
   project?: Project;
   schedules?: Schedules;
+  scm?: Scm;
   terminal?: Terminal;
   timeline?: Timeline;
   worktree?: Worktree;
@@ -655,6 +656,21 @@ export interface Schedule {
    * 毎日この時刻（`HH:MM`、24 時間）に実行する。`interval_minutes` とどちらか
    */
   time?: string | null;
+}
+/**
+ * ソース管理
+ */
+export interface Scm {
+  commit_message?: CommitMessage;
+}
+/**
+ * コミットのメッセージを作る（ソース管理の「メッセージを作る」）
+ */
+export interface CommitMessage {
+  /**
+   * メッセージを作るコマンド（シェルで、ワークツリーを作業フォルダにして動かす）。指示と差分を標準入力で渡し、標準出力を入力欄に入れる
+   */
+  command?: string;
 }
 /**
  * ターミナル

@@ -3,12 +3,12 @@
   import { useApp } from '../../app/context';
   import { defaultPrBody, PR_STATE_LABEL, type NewPullRequest } from '../../domain/pr';
   import PrDialog from './PrDialog.svelte';
-  import { ciSummary, sideLabels, takeWarning, type ChangeKind, type CiCheck, type Conflict, type ScmStatus } from '../../domain/scm';
+  import { ciSummary, messageExcludes, sideLabels, takeWarning, type ChangeKind, type CiCheck, type Conflict, type ScmStatus } from '../../domain/scm';
   import { shellQuote } from '../../domain/shell-quote';
   import Icon from '../../components/icons/Icon.svelte';
 
   let { taskId }: { taskId: string } = $props();
-  const { ports, tasks, prs, sessions, ui, commands } = useApp();
+  const { ports, tasks, prs, sessions, ui, commands, config } = useApp();
 
   // エージェントのターンが終わったら読み直す（書き換えた分が変更に出るように）
   const finished = $derived(sessions.get(taskId)?.finished ?? null);
@@ -25,7 +25,7 @@
   let message = $state('');
   /** 直前のコミットを直す（amend） */
   let amend = $state(false);
-  let busy = $state<'commit' | 'push' | 'stage' | 'resolve' | null>(null);
+  let busy = $state<'commit' | 'push' | 'stage' | 'resolve' | 'message' | null>(null);
   /** 今のコミットの CI（push していなければ空） */
   let checks = $state<CiCheck[]>([]);
   const ci = $derived(ciSummary(checks));
@@ -132,6 +132,27 @@
   /** 消える操作（片方の版を選ぶ・中止する）の前の確かめ。実行を押すまで何もしない */
   let confirming = $state<{ text: string; label: string; run: () => void } | null>(null);
 
+  /** 設定のコマンドでコミットのメッセージを作り、入力欄に入れる（コミットはしない）。書きかけがあれば、置き換える前に確かめる */
+  function generateMessage() {
+    const task = tasks.byId(taskId);
+    if (!task || busy) return;
+    const command = config.snapshot?.config.scm?.commit_message?.command ?? '';
+    const exclude = messageExcludes(config.snapshot?.config.approval?.rules ?? []);
+    const run = async () => {
+      busy = 'message';
+      error = notice = null;
+      try {
+        message = await ports.scm.commitMessage(task, { command, exclude });
+      } catch (e) {
+        error = e instanceof Error ? e.message : String(e);
+      } finally {
+        busy = null;
+      }
+    };
+    if (!message.trim()) return void run();
+    confirming = { text: '書きかけのメッセージを、作ったメッセージで置き換えます', label: '置き換える', run: () => void run() };
+  }
+
   /** 衝突したファイルを片方の版にする（確かめてから）か、今のファイルを解決済みにする */
   function resolve(c: Conflict, take: 'ours' | 'theirs' | 'mark') {
     const task = tasks.byId(taskId);
@@ -237,8 +258,17 @@
         rows="2"
         placeholder="コミットのメッセージ（⌘Enter でコミット）"
         aria-label="コミットのメッセージ"
-        class="w-full resize-none rounded border border-line bg-bg px-2 py-1 outline-none focus:border-accent"
+        disabled={busy === 'message'}
+        class="w-full resize-none rounded border border-line bg-bg px-2 py-1 outline-none focus:border-accent disabled:opacity-60"
       ></textarea>
+      <div class="flex justify-end">
+        <button
+          class="rounded px-1.5 text-[11px] text-muted hover:bg-raised hover:text-fg disabled:opacity-40"
+          title="ステージ済み（無ければ全部）の変更を、設定 scm.commit_message.command に渡してメッセージを作る（コミットはしない）"
+          disabled={!!busy || !status.changes.length}
+          onclick={generateMessage}
+        >{busy === 'message' ? 'メッセージを作っています…' : '✦ メッセージを作る'}</button>
+      </div>
       <label class="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted" title="直前のコミットに今の変更を足す。メッセージが空なら直前のメッセージのまま（push 済みのコミットを直すと、次の push は force が要る）">
         <input type="checkbox" bind:checked={amend} disabled={!(status.amendable ?? status.commits.length > 0)} />直前のコミットを直す（amend）
       </label>
@@ -251,6 +281,16 @@
       {#if error}<div class="mt-1 whitespace-pre-wrap text-err">{error}</div>{/if}
       {#if loadError}<div class="mt-1 whitespace-pre-wrap text-err">読み直せません: {loadError}</div>{/if}
       {#if notice}<div class="mt-1 text-ok">{notice}</div>{/if}
+      {#if confirming}
+        {@const c = confirming}
+        <div class="mt-1.5 rounded border border-err/50 bg-err/10 px-2 py-1.5" role="alertdialog" aria-label="確かめる">
+          <div class="whitespace-pre-wrap">{c.text}</div>
+          <div class="mt-1 flex justify-end gap-1.5">
+            <button class="rounded border border-line px-2 py-0.5" onclick={() => (confirming = null)}>やめる</button>
+            <button class="rounded bg-err px-2 py-0.5 text-bg" onclick={() => ((confirming = null), c.run())}>{c.label}</button>
+          </div>
+        </div>
+      {/if}
     </div>
     <div class="border-b border-line px-3 py-2">
       {#if pr}
@@ -277,16 +317,6 @@
         {/if}
         {#if status.operation === 'rebase'}
           <div class="mt-0.5 text-[11px] text-muted">rebase では ours が取り込み先、theirs が自分のコミットです</div>
-        {/if}
-        {#if confirming}
-          {@const c = confirming}
-          <div class="mt-1.5 rounded border border-err/50 bg-err/10 px-2 py-1.5" role="alertdialog" aria-label="確かめる">
-            <div class="whitespace-pre-wrap">{c.text}</div>
-            <div class="mt-1 flex justify-end gap-1.5">
-              <button class="rounded border border-line px-2 py-0.5" onclick={() => (confirming = null)}>やめる</button>
-              <button class="rounded bg-err px-2 py-0.5 text-bg" onclick={() => ((confirming = null), c.run())}>{c.label}</button>
-            </div>
-          </div>
         {/if}
         {#if conflicts.length}
           <div class="mt-1.5 mb-1 text-[11px] font-semibold text-err">衝突（{conflicts.length}）</div>

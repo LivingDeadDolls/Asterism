@@ -13,6 +13,11 @@ export interface ScmPort {
   stage(task: Task, files: string[], stage: boolean): Promise<void>;
   /** 今のコミットの CI の結果（ワークフローごとに最後の実行。push していなければ空。GitHub に聞く） */
   checks(task: Task): Promise<CiCheck[]>;
+  /**
+   * ステージ済み（無ければ全部）の変更から、コミットのメッセージを作る（コミットはしない）。command は設定 `scm.commit_message.command`、
+   * exclude は中身を渡さないファイルの glob。数十秒かかることがある
+   */
+  commitMessage(task: Task, opts: { command: string; exclude: string[] }): Promise<string>;
   /** 衝突したファイルを片方の版にする（消える変更があるので、呼ぶ前に確かめる）か、今のファイルを解決済みにする */
   resolve(task: Task, file: string, take: ConflictTake): Promise<void>;
   /** 途中の merge・rebase・cherry-pick・revert を中止する（abort。呼ぶ前に確かめる）か、続ける */

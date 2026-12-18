@@ -131,6 +131,17 @@ pub trait ScmGit: Send + Sync {
     fn take_side(&self, dir: &Path, file: &str, side: Side) -> Result<(), String>;
     /// 途中の操作を中止する（`abort`）か、続ける（`--continue`。コミットのメッセージは git の既定のまま）
     fn finish(&self, dir: &Path, op: Operation, abort: bool) -> Result<(), String>;
+    /// コミットのメッセージを作るための差分（`git diff --stat -p -M`）。`cached` ならステージ済み、でなければ `from` と作業ツリーの差に、
+    /// まだ追加していないファイルの空のファイルとの差を足す。`exclude`（リポジトリの一番上からの git の glob）に当たるファイルは除く。
+    /// `max` バイトを超えたら読むのをやめ、true を返す
+    fn change_text(
+        &self,
+        dir: &Path,
+        from: &str,
+        cached: bool,
+        exclude: &[String],
+        max: usize,
+    ) -> Result<(String, bool), String>;
 }
 
 /// コミットが 1 つも無いブランチの比べる先（空のツリー）。

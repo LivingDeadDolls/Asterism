@@ -472,6 +472,11 @@
   "schedules": {
     "list": []
   },
+  "scm": {
+    "commit_message": {
+      "command": "claude -p --model haiku --tools \"\" --no-session-persistence"
+    }
+  },
   "terminal": {
     "commands": {},
     "copy_on_select": false,

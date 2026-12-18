@@ -12,7 +12,7 @@ use std::{
 
 mod ports;
 pub mod saved_store;
-mod which;
+pub mod which;
 
 use asterism_terminal::pty::{ExitFn, Listening, OutputFn, Pty, PtyProcess, SpawnSpec};
 use portable_pty::{CommandBuilder, MasterPty, PtySize, native_pty_system};

@@ -271,6 +271,42 @@ impl ScmGit for GitCli {
         self.run(&dir, &["--literal-pathspecs", "add", "--", file]).map(drop)
     }
 
+    fn change_text(
+        &self,
+        dir: &Path,
+        from: &str,
+        cached: bool,
+        exclude: &[String],
+        max: usize,
+    ) -> Result<(String, bool), String> {
+        let top = self.check_top(dir)?;
+        // 除くファイルは pathspec の印（top: 一番上から、glob: * は / を越えない・**/ はフォルダをまたぐ）で git に除かせる
+        let excludes: Vec<String> =
+            exclude.iter().filter(|p| !p.is_empty()).map(|p| format!(":(top,exclude,glob){p}")).collect();
+        let mut args = vec!["diff", "--no-ext-diff", "--no-color", "--stat", "-p", "-M"];
+        if cached {
+            args.push("--cached");
+        }
+        args.extend([from, "--", "."]);
+        args.extend(excludes.iter().map(String::as_str));
+        let (mut out, mut capped) = self.run_capped(&top, &args, &[0], max)?;
+        if !cached {
+            let mut list = vec!["ls-files", "--others", "--exclude-standard", "-z", "--", "."];
+            list.extend(excludes.iter().map(String::as_str));
+            for f in nul_list(&self.run_bytes(&top, &list, &[0])?) {
+                if capped || out.len() >= max {
+                    capped = true;
+                    break;
+                }
+                // 読めないもの（リンクのフォルダの下・大きすぎる）は飛ばす。入れ子のリポジトリは空になる
+                if let Ok(d) = self.file_diff(&top, from, &f, true, &DiffOptions::default()) {
+                    out.extend_from_slice(d.as_bytes());
+                }
+            }
+        }
+        Ok((String::from_utf8_lossy(&out).into_owned(), capped))
+    }
+
     fn finish(&self, dir: &Path, op: Operation, abort: bool) -> Result<(), String> {
         let dir = self.check_top(dir)?;
         self.run(&dir, &[op.git_name(), if abort { "--abort" } else { "--continue" }]).map(drop)

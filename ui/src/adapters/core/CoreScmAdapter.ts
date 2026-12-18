@@ -43,6 +43,12 @@ export class CoreScmAdapter implements ScmPort {
     await this.core.run(stage ? 'scm.stage' : 'scm.unstage', { path: tree.path, files });
   }
 
+  async commitMessage(task: Task, opts: { command: string; exclude: string[] }): Promise<string> {
+    const tree = await this.worktrees.tree(task);
+    if (!tree) return this.fallback.commitMessage(task, opts);
+    return ((await this.core.run('scm.commitMessage', { path: tree.path, ...opts })) as { message: string }).message;
+  }
+
   async resolve(task: Task, file: string, take: ConflictTake): Promise<void> {
     const tree = await this.worktrees.tree(task);
     if (!tree) return this.fallback.resolve(task, file, take);

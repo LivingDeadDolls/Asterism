@@ -394,6 +394,52 @@ mod tests {
             self.calls.lock().unwrap().push(format!("finish {op:?} {abort}"));
             Ok(())
         }
+        fn change_text(
+            &self,
+            _: &Path,
+            from: &str,
+            cached: bool,
+            exclude: &[String],
+            _: usize,
+        ) -> Result<(String, bool), String> {
+            let extra = exclude.iter().filter(|e| !e.starts_with("**/")).cloned().collect::<Vec<_>>();
+            self.calls.lock().unwrap().push(format!("change-text {from} {cached} {extra:?}"));
+            assert!(exclude.contains(&"**/.env".to_string()), "秘密を含みやすいファイルはいつも除く");
+            Ok((" a.ts | 1 +\n\ndiff --git a/a.ts b/a.ts\n+x\n".into(), false))
+        }
+    }
+
+    /// 渡された文を覚え、決まった出力を返すコマンド
+    struct FakeRunner(Mutex<String>, &'static str);
+
+    impl crate::commit_message::CommandRunner for FakeRunner {
+        fn run(
+            &self,
+            _: &Path,
+            command: &str,
+            input: &str,
+            _: std::time::Duration,
+            _: usize,
+        ) -> Result<String, String> {
+            *self.0.lock().unwrap() = format!("{command}\n{input}");
+            Ok(self.1.into())
+        }
+    }
+
+    #[test]
+    fn commit_message_passes_the_staged_diff_to_the_command_and_cleans_its_output() {
+        let g = FakeGit { bases: vec![("HEAD", "h1")], ..Default::default() };
+        let r = FakeRunner(Mutex::default(), "```\nfix: a\n```\n");
+        let args = json!({ "path": "/w", "command": "claude -p", "exclude": ["secret/**"] });
+        let out = crate::commit_message::run(&g, &r, args).unwrap();
+        assert_eq!(out, json!({ "message": "fix: a", "staged": true, "truncated": false }));
+        assert_eq!(calls(&g), ["change-text h1 true [\"secret/**\"]", "log None"], "ステージ済みがあればそれだけ");
+        let input = r.0.lock().unwrap().clone();
+        assert!(input.starts_with("claude -p\n次の変更のコミットメッセージ"), "{input}");
+        assert!(input.ends_with("diff --git a/a.ts b/a.ts\n+x\n"));
+        let empty = FakeRunner(Mutex::default(), "  \n");
+        assert!(crate::commit_message::run(&g, &empty, json!({ "path": "/w", "command": "x" })).is_err());
+        assert!(crate::commit_message::run(&g, &r, json!({ "path": "/w", "command": " " })).is_err());
     }
 
     #[test]

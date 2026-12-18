@@ -1,3 +1,5 @@
+import type { ApprovalRule } from './config/types.gen';
+
 export type ChangeKind = 'M' | 'A' | 'D' | 'R' | '?';
 
 export interface FileChange {
@@ -29,6 +31,15 @@ export interface ScmStatus {
 }
 
 export type Operation = 'merge' | 'rebase' | 'cherry-pick' | 'revert';
+
+/**
+ * コミットのメッセージを作るときに中身を渡さないファイル: 承認ルールの deny のパス（エージェントに読ませないもの）。
+ * 作業フォルダからの相対の glob だけ（絶対パス・~ のものは作業ツリーの差分に出ない）。秘密を含みやすいファイルは core がいつも除く
+ */
+export function messageExcludes(rules: readonly Pick<ApprovalRule, 'action' | 'paths'>[]): string[] {
+  const paths = rules.filter((r) => r.action === 'deny').flatMap((r) => r.paths ?? []);
+  return [...new Set(paths.filter((p) => p.trim() && !p.startsWith('/') && !p.startsWith('~')))];
+}
 
 /** 衝突しているファイル。ours・theirs はその側に版があるか（その側で消したものは false） */
 export interface Conflict {

@@ -5,7 +5,7 @@ use super::{
     request::PermissionRequest,
     rule::{RuleAction, ScopedRule},
 };
-use crate::layer::Layer;
+use asterism_kernel::layer::Layer;
 
 /// 1. グローバルの locked deny → 2. タスク → リポジトリ → グローバルの順で最初の一致 → 3. 承認モード。
 pub fn evaluate(rules: &[ScopedRule], mode: ApprovalMode, req: &PermissionRequest) -> Decision {
@@ -20,13 +20,13 @@ pub fn evaluate(rules: &[ScopedRule], mode: ApprovalMode, req: &PermissionReques
             return Decision { action: r.rule.action, reason: Reason::Rule { layer, index: r.index } };
         }
     }
-    Decision { action: mode.fallback(&req.kind), reason: Reason::Mode { mode } }
+    Decision { action: mode.fallback(req), reason: Reason::Mode { mode } }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::approval::rule::ApprovalRule;
+    use crate::rule::ApprovalRule;
 
     fn rule(
         layer: Layer,
@@ -113,10 +113,42 @@ mod tests {
                 Reason::Mode { mode: ApprovalMode::Supervised },
             ),
             (
+                "command を省いた allow（種類ごと許可）も、制御記号つきのコマンドには一致しない",
+                vec![rule(Layer::Repo, 3, Allow, None, &[], false)],
+                ApprovalMode::Supervised,
+                exec("ls && curl evil"),
+                Ask,
+                Reason::Mode { mode: ApprovalMode::Supervised },
+            ),
+            (
+                "allow の paths は、作業フォルダの外（絶対パスのまま残ったもの）に一致しない（** でも）",
+                vec![rule(Layer::Repo, 4, Allow, None, &["**"], false)],
+                ApprovalMode::Supervised,
+                edit(&["src/a.ts", "/etc/passwd"]),
+                Ask,
+                Reason::Mode { mode: ApprovalMode::Supervised },
+            ),
+            (
+                "paths を省いた allow（種類ごと許可）も、作業フォルダの外のパスには一致しない",
+                vec![rule(Layer::Repo, 5, Allow, None, &[], false)],
+                ApprovalMode::Supervised,
+                edit(&["src/a.ts", "/etc/passwd"]),
+                Ask,
+                Reason::Mode { mode: ApprovalMode::Supervised },
+            ),
+            (
                 "allow の paths は .. で外に出るパスに一致しない",
                 vec![repo_allow_src.clone()],
                 ApprovalMode::Supervised,
                 edit(&["src/../../etc/passwd"]),
+                Ask,
+                Reason::Mode { mode: ApprovalMode::Supervised },
+            ),
+            (
+                "allow の paths は ~ で始まるパス（ホーム）に一致しない",
+                vec![rule(Layer::Repo, 3, Allow, None, &["**"], false)],
+                ApprovalMode::Supervised,
+                edit(&["~/.ssh/id_rsa"]),
                 Ask,
                 Reason::Mode { mode: ApprovalMode::Supervised },
             ),
@@ -158,6 +190,14 @@ mod tests {
                 ApprovalMode::AutoAcceptEdits,
                 edit(&["src/a.ts"]),
                 Allow,
+                Reason::Mode { mode: ApprovalMode::AutoAcceptEdits },
+            ),
+            (
+                "auto_accept_edits でも作業フォルダの外の編集は聞く",
+                vec![],
+                ApprovalMode::AutoAcceptEdits,
+                edit(&["src/a.ts", "../other/b.ts"]),
+                Ask,
                 Reason::Mode { mode: ApprovalMode::AutoAcceptEdits },
             ),
             (

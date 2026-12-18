@@ -41,8 +41,14 @@ pub fn start(app: AppHandle, state: &AppState) -> notify::Result<Arc<Mutex<Recom
     let watcher = Arc::new(Mutex::new(watch_config(&dirs, targets.clone(), state.seen.clone(), move |path| {
         let _ = app.emit(CONFIG_CHANGED, path.display().to_string());
     })?));
-    let repos =
-        Arc::new(Repos { watcher: watcher.clone(), core: state.core.clone(), watched: Mutex::default(), targets });
+    let fixed = dirs.into_iter().map(|(d, _)| d).collect();
+    let repos = Arc::new(Repos {
+        watcher: watcher.clone(),
+        core: state.core.clone(),
+        watched: Mutex::default(),
+        targets,
+        fixed,
+    });
     repos.sync();
     state.core.subscribe(Arc::new(move |e| {
         if matches!(e, Event::ProjectsChanged) {
@@ -59,6 +65,8 @@ struct Repos {
     watched: Mutex<BTreeSet<PathBuf>>,
     /// 拡張子にかかわらず見るファイル（リンク先）。watch_config と共有する
     targets: Arc<Mutex<BTreeSet<PathBuf>>>,
+    /// 起動のときから見ているフォルダ（ASTERISM_HOME・設定のリンク先など）。同じフォルダのプロジェクトを外しても見続ける
+    fixed: BTreeSet<PathBuf>,
 }
 
 impl Repos {
@@ -75,8 +83,12 @@ impl Repos {
         // プロジェクトのフォルダと、その .asterism.toml がリンクならリンク先のフォルダ（リンク先のファイルも覚える）
         let linked: Vec<PathBuf> = projects.iter().filter_map(|p| link_target(&p.join(".asterism.toml"))).collect();
         self.targets.lock().unwrap_or_else(|e| e.into_inner()).extend(linked.iter().cloned());
-        let roots: BTreeSet<PathBuf> =
-            projects.iter().cloned().chain(linked.iter().filter_map(|t| t.parent().map(PathBuf::from))).collect();
+        let roots: BTreeSet<PathBuf> = projects
+            .iter()
+            .cloned()
+            .chain(linked.iter().filter_map(|t| t.parent().map(PathBuf::from)))
+            .filter(|r| !self.fixed.contains(r))
+            .collect();
         let mut watched = self.watched.lock().unwrap_or_else(|e| e.into_inner());
         let mut watcher = self.watcher.lock().unwrap_or_else(|e| e.into_inner());
         for gone in watched.difference(&roots).cloned().collect::<Vec<_>>() {
@@ -101,4 +113,27 @@ fn link_target(file: &std::path::Path) -> Option<PathBuf> {
         return None;
     }
     std::fs::canonicalize(file).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_project_in_a_folder_watched_from_the_start_does_not_take_over_its_watch() {
+        let dir = tempfile::tempdir().unwrap();
+        let fixed = dir.path().canonicalize().unwrap();
+        let watcher = notify::recommended_watcher(|_: notify::Result<notify::Event>| {}).unwrap();
+        let repos = Repos {
+            watcher: Arc::new(Mutex::new(watcher)),
+            core: Arc::new(Core::new()),
+            watched: Mutex::default(),
+            targets: Arc::default(),
+            fixed: BTreeSet::from([fixed.clone()]),
+        };
+        repos.core.run("project.add", json!({ "root": fixed.to_string_lossy() })).unwrap();
+        repos.sync();
+        // プロジェクトの足し引きで見るもの（watched）に入れない。入れると、外したときに起動のときからの監視まで外す
+        assert!(repos.watched.lock().unwrap().is_empty());
+    }
 }

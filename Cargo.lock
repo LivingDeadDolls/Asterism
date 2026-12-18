@@ -267,7 +267,9 @@ dependencies = [
  "asterism-config",
  "asterism-kernel",
  "asterism-protocol",
+ "libc",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]

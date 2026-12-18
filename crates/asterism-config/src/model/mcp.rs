@@ -18,7 +18,7 @@ pub struct McpServer {
     /// 起動するコマンド
     pub command: String,
     pub args: Vec<String>,
-    /// 環境変数。値に `keychain:<名前>` と書くとキーチェーンを参照する（まだ読まずに飛ばす）
+    /// 環境変数。値に `keychain:<名前>` と書くと、サーバーを起動するときにキーチェーン（サービス asterism・アカウント <名前>）から読む。書き込みは `asterism secret set <名前>`
     pub env: BTreeMap<String, String>,
     /// 渡すエージェント（`agents.profiles` のキー）。空ならすべてのエージェントに渡す
     pub agents: Vec<String>,

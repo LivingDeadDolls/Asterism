@@ -89,6 +89,64 @@ fn a_real_shell_runs_commands_reports_the_foreground_and_stops_on_close() {
 }
 
 #[test]
+fn a_long_start_command_runs_once_the_line_editor_is_waiting() {
+    // 行の入力のままだと、macOS は 1 行 1023 バイトを超えた分を改行ごと捨てる。zsh の行エディタが待ち始めてから書けば動く
+    let dir = tempfile::tempdir().unwrap();
+    let t = Terminals::new(Arc::new(NativePty));
+    let mut s = spec(dir.path());
+    s.program = "/bin/zsh".into();
+    s.args = vec!["-f".into(), "-i".into()];
+    let long = format!("echo long-{}-done", "x".repeat(1500));
+    let (id, _) = t.open("web/a", "long", &s, Some(&long)).unwrap();
+    eventually("長いコマンドの出力", || t.read(&id, 16384).unwrap().contains("x-done"));
+    t.close(&id).unwrap();
+}
+
+#[test]
+fn a_long_line_waits_for_a_slow_shell_and_drops_the_half_typed_input() {
+    // 起動に時間のかかるシェル（.zshrc で 1 秒待つ）。長い起動のコマンドは行エディタを待って書き、待つ間の打ちかけは Ctrl-U で消す
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join(".zshrc"), "sleep 1\n").unwrap();
+    let t = Terminals::new(Arc::new(NativePty));
+    let mut s = spec(dir.path());
+    s.program = "/bin/zsh".into();
+    s.args = vec!["-i".into()];
+    s.env.push(("ZDOTDIR".into(), dir.path().to_string_lossy().into_owned()));
+    let long = format!("echo long-{}-done", "x".repeat(1500));
+    let (id, _) = t.open("web/a", "slow", &s, Some(&long)).unwrap();
+    // 改行の無い打ちかけ（長いコマンドの前につながると zzzecho … になって動かない）
+    t.write(&id, b"zzz").unwrap();
+    eventually("長いコマンドの出力", || t.read(&id, 32768).unwrap().contains("x-done"));
+    assert!(!t.read(&id, 32768).unwrap().contains("command not found"));
+    // 起動の途中に書いた長い行（動いているシェルへの再開）も欠けない
+    let (id2, _) = t.open("web/a", "slow2", &s, None).unwrap();
+    t.write(&id2, format!("echo again-{}-done\r", "y".repeat(1500)).as_bytes()).unwrap();
+    eventually("起動の途中に書いた長い行の出力", || t.read(&id2, 32768).unwrap().contains("y-done"));
+    t.close(&id).unwrap();
+    t.close(&id2).unwrap();
+}
+
+#[test]
+fn an_answer_to_a_question_in_zshrc_gets_through_while_a_long_line_waits() {
+    // 起動の途中に .zshrc が端末から読む（read・ssh-add など）。待つ間も入力は止めずに届く
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join(".zshrc"), "read x; echo got-$x\n").unwrap();
+    let t = Terminals::new(Arc::new(NativePty));
+    let mut s = spec(dir.path());
+    s.program = "/bin/zsh".into();
+    s.args = vec!["-i".into()];
+    s.env.push(("ZDOTDIR".into(), dir.path().to_string_lossy().into_owned()));
+    let long = format!("echo long-{}-done", "x".repeat(1500));
+    let (id, _) = t.open("web/a", "ask", &s, Some(&long)).unwrap();
+    t.write(&id, b"ok\r").unwrap();
+    eventually("問いへの答えと長いコマンドの出力", || {
+        let out = t.read(&id, 32768).unwrap();
+        out.contains("got-ok") && out.contains("x-done")
+    });
+    t.close(&id).unwrap();
+}
+
+#[test]
 fn a_missing_folder_is_an_error() {
     let t = Terminals::new(Arc::new(NativePty));
     let mut s = spec(std::path::Path::new("/"));

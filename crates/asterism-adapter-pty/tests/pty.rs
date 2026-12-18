@@ -127,6 +127,26 @@ fn input_typed_while_a_long_line_waits_goes_after_it_even_on_a_slow_shell() {
 }
 
 #[test]
+fn an_answer_to_a_question_in_zshrc_gets_through_while_a_long_line_waits() {
+    // 起動の途中に .zshrc が端末から読む（read・ssh-add など）。待つ間も入力は止めずに届く
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join(".zshrc"), "read x; echo got-$x\n").unwrap();
+    let t = Terminals::new(Arc::new(NativePty));
+    let mut s = spec(dir.path());
+    s.program = "/bin/zsh".into();
+    s.args = vec!["-i".into()];
+    s.env.push(("ZDOTDIR".into(), dir.path().to_string_lossy().into_owned()));
+    let long = format!("echo long-{}-done", "x".repeat(1500));
+    let (id, _) = t.open("web/a", "ask", &s, Some(&long)).unwrap();
+    t.write(&id, b"ok\r").unwrap();
+    eventually("問いへの答えと長いコマンドの出力", || {
+        let out = t.read(&id, 32768).unwrap();
+        out.contains("got-ok") && out.contains("x-done")
+    });
+    t.close(&id).unwrap();
+}
+
+#[test]
 fn a_missing_folder_is_an_error() {
     let t = Terminals::new(Arc::new(NativePty));
     let mut s = spec(std::path::Path::new("/"));

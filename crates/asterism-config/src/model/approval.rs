@@ -1,4 +1,6 @@
-use asterism_domain::approval::{mode::ApprovalMode, rule::ApprovalRule};
+//! 承認の設定（`[approval]`）。判定（asterism-approval）とは別に、設定ファイルの形として型を持つ（K3 の案 A）。
+//! 判定の型への詰め替えは組み立て役（asterism-core の `approval`）が行い、形がずれたらコンパイルとテストで分かる。
+
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -18,4 +20,51 @@ impl Default for Approval {
     fn default() -> Self {
         Self { mode: ApprovalMode::Supervised, rules: vec![], notify_on_request: true }
     }
+}
+
+/// ルールに一致しなかったときの既定の振る舞い。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ApprovalMode {
+    /// すべて確認する
+    #[default]
+    Supervised,
+    /// ファイル編集だけ自動で許可する
+    AutoAcceptEdits,
+    /// すべて自動で許可する
+    FullAccess,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum RuleAction {
+    Allow,
+    Deny,
+    Ask,
+}
+
+/// `[[approval.rules]]` の 1 件。省略した条件は「何にでも一致する」。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ApprovalRule {
+    /// エージェント名の glob。例: `"claude"`, `"*"`
+    #[serde(default = "any")]
+    pub agent: String,
+    /// ACP の tool kind（read / edit / delete / move / search / execute / think / fetch / other）。省略で全種類
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    /// コマンドの glob。allow はシェルの制御記号を含むコマンドには一致しない
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
+    /// 対象パスの glob。allow は全パスの一致、deny / ask は 1 つでも一致で成立。allow は省いても、作業フォルダの外のパス（`..` を含むものも）には一致しない
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub paths: Vec<String>,
+    pub action: RuleAction,
+    /// グローバル階層の deny だけに付けられる。下の階層から上書きできなくなる
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub locked: bool,
+}
+
+fn any() -> String {
+    "*".into()
 }

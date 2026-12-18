@@ -1,11 +1,11 @@
 [package]
-name = "asterism-config-fs"
+name = "asterism-adapter-config-fs"
 edition.workspace = true
 license.workspace = true
 version.workspace = true
 
 [dependencies]
-asterism-domain.workspace = true
+asterism-kernel.workspace = true
 asterism-config.workspace = true
 serde.workspace = true
 serde_json.workspace = true

@@ -5,8 +5,9 @@ license.workspace = true
 version.workspace = true
 
 [dependencies]
-asterism-domain.workspace = true
+asterism-kernel.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 schemars.workspace = true
 toml.workspace = true
+globset.workspace = true

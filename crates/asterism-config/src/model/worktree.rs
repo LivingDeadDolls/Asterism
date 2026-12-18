@@ -25,6 +25,14 @@ pub struct Setup {
     pub commands: Vec<String>,
 }
 
+/// ワークツリーを消す前に流すもの
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct Teardown {
+    /// worktree の中で順に実行するコマンド（`sh -c`）。失敗したらそこで止める（ワークツリーは消す）。例: `["docker compose down"]`
+    pub commands: Vec<String>,
+}
+
 /// worktree
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
@@ -38,6 +46,8 @@ pub struct Worktree {
     /// 分岐元の ref
     pub base_ref: String,
     pub setup: Setup,
+    /// ワークツリーを消す前の後片付け（setup の削除時版。例: 動かしているサーバーを止める・一時ファイルを消す）
+    pub teardown: Teardown,
     /// マージ後や対応済みにしたときの、ワークツリーとローカルブランチの片付け
     pub cleanup: CleanupPolicy,
     /// 未 push のコミットがあれば削除しない
@@ -52,6 +62,7 @@ impl Default for Worktree {
             branch_template: "asterism/{slug}".into(),
             base_ref: "origin/HEAD".into(),
             setup: Setup::default(),
+            teardown: Teardown::default(),
             cleanup: CleanupPolicy::Ask,
             block_if_unpushed: true,
         }

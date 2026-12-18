@@ -3,12 +3,16 @@ use std::collections::BTreeMap;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use super::menu::Menus;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PanelKind {
     Chat,
     Diff,
     Terminal,
+    /// 手元の開発サーバーのページ（子 WebView）
+    Preview,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
@@ -44,16 +48,78 @@ impl Default for LayoutPreset {
     }
 }
 
+/// サイドバー（タスクの一覧）
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct Sidebar {
+    /// 幅の既定（px）。境目をつかんで 180〜480 の間で変えられ、ダブルクリックでこの幅に戻る
+    #[schemars(range(min = 180, max = 480))]
+    pub width: u16,
+    /// プロジェクトの「対応済み」の区画を初めは閉じておく
+    pub done_collapsed: bool,
+}
+
+impl Default for Sidebar {
+    fn default() -> Self {
+        Self { width: 260, done_collapsed: true }
+    }
+}
+
+/// 右パネルのビュー
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RightView {
+    Explorer,
+    Scm,
+    Sidechat,
+    Subagents,
+    /// ターミナルで動かしたエージェントの過去のセッション（再開・分岐）
+    Sessions,
+    /// ファイルの中身の検索（全文検索）
+    Search,
+    /// ターミナルで起動したサーバーが待ち受けているポート（押すとブラウザで開く）
+    Ports,
+}
+
+/// 右パネル
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct RightPanel {
+    /// 上に並べるビューと、その順。書かなかったビューは出さない
+    pub views: Vec<RightView>,
+}
+
+impl Default for RightPanel {
+    fn default() -> Self {
+        Self {
+            views: vec![
+                RightView::Explorer,
+                RightView::Scm,
+                RightView::Search,
+                RightView::Sessions,
+                RightView::Ports,
+                RightView::Sidechat,
+                RightView::Subagents,
+            ],
+        }
+    }
+}
+
 /// レイアウト
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Layout {
-    /// 新しいタスクの初期レイアウト
+    /// タスクを初めて開いたときに開くタブ（起動時に開くタブ）。既定は Terminal を 1 つ。
+    /// 空にしても、開いたときにタブが 1 つも無ければ Terminal を 1 つ開く。
+    /// 例: `main = ["chat"]`、`side = ["diff", "terminal"]`
     pub default: LayoutPreset,
-    /// 名前付きのレイアウト。コマンド `layout.apply.<名前>` で適用する
+    /// 名前付きのレイアウト。コマンド `layout.apply`（引数 `{ name = "<名前>" }`）で適用する
     pub presets: BTreeMap<String, LayoutPreset>,
     /// タスクごとに最後のレイアウトを覚える
     pub remember_per_task: bool,
+    pub sidebar: Sidebar,
+    pub right_panel: RightPanel,
+    pub menus: Menus,
 }
 
 impl Default for Layout {
@@ -66,9 +132,12 @@ impl Default for Layout {
             side_ratio: 0.4,
         };
         Self {
-            default: LayoutPreset::default(),
+            default: LayoutPreset { main: vec![PanelKind::Terminal], side: vec![], ..LayoutPreset::default() },
             presets: BTreeMap::from([("focus".into(), focus), ("terminal".into(), terminal)]),
             remember_per_task: true,
+            sidebar: Sidebar::default(),
+            right_panel: RightPanel::default(),
+            menus: Menus::default(),
         }
     }
 }

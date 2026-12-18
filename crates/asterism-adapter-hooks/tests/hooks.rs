@@ -83,7 +83,7 @@ fn a_hook_with_a_lot_of_stderr_finishes_and_keeps_the_end_of_it() {
 #[test]
 fn webhook_posts_the_event_as_json() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let url = format!("http://{}/hook?token=s3cret", listener.local_addr().unwrap());
+    let url = format!("http://{}/hook?token=s3cret[x]", listener.local_addr().unwrap());
     let server = thread::spawn(move || {
         let (mut s, _) = listener.accept().unwrap();
         let mut buf = vec![0u8; 4096];
@@ -103,6 +103,7 @@ fn webhook_posts_the_event_as_json() {
     let r = run_hook(&hook(None, Some(url), 5), r#"{"event":"turn_finished"}"#, t.path());
     assert_eq!(r.webhook, Some(Ok(())));
     let request = server.join().unwrap();
-    assert!(request.starts_with("POST /hook?token=s3cret "), "設定ファイルで渡した URL のとおりに送る: {request}");
+    // [x] も glob にせずそのまま（--globoff が設定ファイルの URL にも効く）
+    assert!(request.starts_with("POST /hook?token=s3cret[x] "), "設定ファイルで渡した URL のとおりに送る: {request}");
     assert!(request.to_ascii_lowercase().contains("content-type: application/json"));
 }

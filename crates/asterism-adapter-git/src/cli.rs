@@ -46,6 +46,8 @@ impl GitCli {
 
     /// `run_bytes` と同じだが、標準出力は `max` バイトまでしか読まない。超えたら git を止め、読んだ分と true を返す
     /// （検索で大きなファイルに当たっても、全部をメモリに読まないように）。
+    // shortcut: 標準エラーは標準出力を読み終えてから読むので、git が標準エラーにパイプの容量（64KB 前後）を超えて書くと固まる。
+    // 長い警告を出す git の使い方をここに通すようになったら、標準エラーを別のスレッドで読む
     pub fn run_capped(&self, dir: &Path, args: &[&str], ok: &[i32], max: usize) -> Result<(Vec<u8>, bool), String> {
         let mut child = self
             .command(dir, args)

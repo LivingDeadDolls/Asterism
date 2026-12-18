@@ -90,17 +90,18 @@ impl ScmGit for GitCli {
             if Path::new(file).parent().is_some_and(|p| crate::setup::through_symlink(&dir, p)) {
                 return Err(format!("{file} はリンクのフォルダの下にあるので読みません"));
             }
-            match dir.join(file).symlink_metadata() {
-                // 入れ子のリポジトリ（`sub/`）はフォルダごと 1 つで出るので、中身の差は出さない
-                Ok(m) if m.is_dir() => return Ok(String::new()),
-                Ok(m) if m.len() > OUTPUT_MAX as u64 => {
-                    return Err(format!("{file} は大きすぎる（{} バイト）ので差分を出しません", m.len()));
-                }
-                _ => {}
+            // 入れ子のリポジトリ（`sub/`）はフォルダごと 1 つで出るので、中身の差は出さない
+            if dir.join(file).symlink_metadata().is_ok_and(|m| m.is_dir()) {
+                return Ok(String::new());
             }
             // 空のファイルとの差（差があると 1 で終わる）。インデックスには足さない
             args.extend(["--no-index", "--", "/dev/null", file]);
-            self.run_bytes(&dir, &args, &[0, 1])?
+            // 大きなログなどは全部を読まない（バイナリは短い 1 行になるので、大きくても開ける）
+            let (out, capped) = self.run_capped(&dir, &args, &[0, 1], OUTPUT_MAX)?;
+            if capped {
+                return Err(format!("{file} の差分は大きすぎるので出しません"));
+            }
+            out
         } else {
             args.extend(["-M", from, "--"]);
             // 名前を変えたものは前の名前も渡す（-M で名前の変更として比べる）

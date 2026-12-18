@@ -84,7 +84,8 @@ pub fn parse_remote(url: &str) -> Option<RepoId> {
     let host = host.split(':').next()?;
     // ~/.ssh/config の別名（git@github-work:o/r）は本当の host ではないので github.com とみなす。
     // shortcut: GHE を別名で指すと github.com の同じ名前のリポジトリを読む。要るようになったら `ssh -G <別名>` の hostname で解く
-    let host = if host.contains('.') || host == "localhost" { host } else { "github.com" };
+    let ssh = !url.starts_with("http://") && !url.starts_with("https://");
+    let host = if ssh && !host.contains('.') && host != "localhost" { "github.com" } else { host };
     let mut parts = path.trim_end_matches('/').trim_end_matches(".git").split('/');
     let (owner, name) = (parts.next()?, parts.next()?);
     (parts.next().is_none() && !host.is_empty() && !owner.is_empty() && !name.is_empty())
@@ -133,6 +134,7 @@ mod tests {
             Some(repo("ghe.example.com", "octo/app"))
         );
         assert_eq!(parse_remote("git@github-work:octo/app.git"), Some(repo("github.com", "octo/app")), "ssh の別名");
+        assert_eq!(parse_remote("https://git/octo/app"), Some(repo("git", "octo/app")), "https の短い host はそのまま");
         assert_eq!(parse_remote("/srv/git/app.git"), None);
         assert_eq!(parse_remote("https://github.com/octo"), None);
     }

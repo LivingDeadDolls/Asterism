@@ -346,10 +346,12 @@ fn diffs_of_dash_names_and_nested_repositories_open_and_huge_untracked_files_are
     fs::write(root.join("sub/f"), "x\n").unwrap();
     assert!(kinds(&scm("scm.changes", json!({ "path": path }))).contains(&("sub/".into(), "?".into())));
     scm("scm.diff", json!({ "path": path, "file": "sub/", "untracked": true }));
-    let big = fs::File::create(root.join("big.log")).unwrap();
-    big.set_len(9 * 1024 * 1024).unwrap();
+    fs::write(root.join("big.log"), "x\n".repeat(5 * 1024 * 1024)).unwrap();
     let err = run(&git(), "scm.diff", json!({ "path": path, "file": "big.log", "untracked": true })).unwrap_err();
     assert!(err.message.contains("大きすぎる"), "{}", err.message);
+    // 大きなバイナリは「違う」の 1 行なので開ける
+    fs::File::create(root.join("big.bin")).unwrap().set_len(9 * 1024 * 1024).unwrap();
+    scm("scm.diff", json!({ "path": path, "file": "big.bin", "untracked": true }));
 }
 
 #[test]

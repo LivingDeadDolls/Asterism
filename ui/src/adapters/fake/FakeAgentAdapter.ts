@@ -8,7 +8,7 @@ const jitter = (min: number, max: number) => min + Math.random() * (max - min);
 
 /** 台本どおりに ACP のイベントを流す偽エージェント。文字はトークン程度の粒度で流す。 */
 export class FakeAgentAdapter implements AgentPort {
-  start(task: Task, emit: (e: AgentEmission) => void): AgentSession {
+  start(task: Task, emit: (e: AgentEmission) => void, opts: { resume?: boolean } = {}): AgentSession {
     let stopped = false;
     let seq = 0;
     const waiting = new Map<string, (allow: boolean) => void>();
@@ -56,7 +56,10 @@ export class FakeAgentAdapter implements AgentPort {
       if (!stopped) emit({ type: 'turn_end' });
     };
 
-    queue = queue.then(() => run(SCRIPTS[task.slug] ?? [{ say: '（このタスクの台本はありません）' }]));
+    // 続きとして始めるときは、台本（最初の指示への返事）を流し直さない
+    const script = SCRIPTS[task.slug] ?? [{ say: '（このタスクの台本はありません）' }];
+    // 台本が空なら（サイドチャット）、送られるまで何もしない
+    if (!opts.resume && script.length) queue = queue.then(() => run(script));
 
     return {
       send(text: string) {

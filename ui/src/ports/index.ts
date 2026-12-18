@@ -1,7 +1,11 @@
 import type { AgentPort } from './AgentPort';
 import type { ApprovalPort } from './ApprovalPort';
 import type { ConfigPort } from './ConfigPort';
+import type { ConversationPort } from './ConversationPort';
+import type { CorePort } from './CorePort';
+import type { DesktopPort } from './DesktopPort';
 import type { DiffPort } from './DiffPort';
+import type { PreviewPort } from './PreviewPort';
 import type { FileTreePort } from './FileTreePort';
 import type { FolderPickerPort } from './FolderPickerPort';
 import type { IssuePort } from './IssuePort';
@@ -15,19 +19,26 @@ import type { TaskInfoPort } from './TaskInfoPort';
 import type { TaskPort } from './TaskPort';
 import type { WorktreePort } from './WorktreePort';
 import type { TerminalPort } from './TerminalPort';
+import type { ThemePort } from './ThemePort';
 import type { TrashPort } from './TrashPort';
 import type { WindowPort } from './WindowPort';
 
 /** アプリが外の世界とやり取りする口の一式。実装は app/composition.ts が選ぶ。 */
 export interface Ports {
   config: ConfigPort;
+  core: CorePort;
   approval: ApprovalPort;
   tasks: TaskPort;
   agent: AgentPort;
+  /** 本物のエージェントとの会話（アプリだけ）。無ければ、どのタスクも偽のエージェント（agent）で動かす */
+  conversations: ConversationPort | null;
   diff: DiffPort;
   terminal: TerminalPort;
+  /** Preview タブ（アプリでは子 WebView） */
+  preview: PreviewPort;
   layoutState: LayoutStatePort;
   repoIcon: RepoIconPort;
+  themes: ThemePort;
   files: FileTreePort;
   scm: ScmPort;
   subagents: SubagentPort;
@@ -39,4 +50,5 @@ export interface Ports {
   repoGit: RepoGitPort;
   worktrees: WorktreePort;
   windows: WindowPort;
+  desktop: DesktopPort;
 }

@@ -4,6 +4,8 @@ import type { LayoutStatePort } from '../../ports/LayoutStatePort';
 const key = (taskId: string) => `asterism.layout.${taskId}`;
 
 export class LocalStorageLayoutAdapter implements LayoutStatePort {
+  async init(): Promise<void> {}
+
   load(taskId: string): unknown | null {
     const raw = localStorage.getItem(key(taskId));
     try {

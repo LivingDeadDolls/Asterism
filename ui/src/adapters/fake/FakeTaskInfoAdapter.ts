@@ -17,7 +17,7 @@ export class FakeTaskInfoAdapter implements TaskInfoPort {
       const git = repo.git !== false;
       return {
         branch: git ? (repo.branch ?? '（不明）') : NO_GIT,
-        worktree: git ? 'main（リポジトリ本体）' : NO_GIT,
+        worktree: git ? 'main' : NO_GIT,
         location: repo.root ?? '（不明）',
         machine,
       };

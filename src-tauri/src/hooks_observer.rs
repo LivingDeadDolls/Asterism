@@ -5,6 +5,7 @@ use std::{path::PathBuf, sync::Arc, thread};
 
 use asterism_adapter_config_fs::{context::ConfigContext, load::load_snapshot, paths::ConfigPaths};
 use asterism_adapter_hooks::run_hook;
+use asterism_adapter_macos::keychain::{self, Keychain, SecretSource};
 use asterism_approval::matcher::text_matches;
 use asterism_config::model::notifications::AgentEvent;
 use asterism_session::conversations::{Happening, Observer};
@@ -42,8 +43,16 @@ pub fn observer(paths: ConfigPaths) -> Observer {
         })
         .to_string();
         thread::spawn(move || {
-            for hook in &hooks {
-                let r = run_hook(hook, &payload, &cwd);
+            for mut hook in hooks {
+                // webhook の URL が keychain:<名前> なら、送る直前に読む（読めなければ webhook だけ飛ばし、名前と理由を出す）
+                if let Some(name) = hook.webhook.as_deref().and_then(|u| u.strip_prefix(keychain::PREFIX)) {
+                    let read = Keychain.read(name);
+                    if let Err(why) = &read {
+                        eprintln!("asterism: webhook の URL をキーチェーンの {name} から読めません: {why}");
+                    }
+                    hook.webhook = read.ok();
+                }
+                let r = run_hook(&hook, &payload, &cwd);
                 for e in [r.run, r.webhook].into_iter().flatten().filter_map(Result::err) {
                     eprintln!("asterism: フックが失敗しました: {e}");
                 }

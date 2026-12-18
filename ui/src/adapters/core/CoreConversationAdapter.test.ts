@@ -14,8 +14,8 @@ test('始めるときは、タスクのワークツリーと承認の文脈を c
   const seen: Record<string, unknown>[] = [];
   const core: CorePort = { ...fake, run: (id, args) => (id === 'agent.start' && seen.push(args as Record<string, unknown>), fake.run(id, args)) } as CorePort;
   const c = new CoreConversationAdapter(core, async () => '/wt/fix', noAttach);
-  assert.deepEqual(await c.start(task, spec), { started: true, skippedEnv: [] });
-  assert.deepEqual(await c.start(task, spec), { started: false, skippedEnv: [] });
+  assert.deepEqual(await c.start(task, spec), { started: true });
+  assert.deepEqual(await c.start(task, spec), { started: false });
   assert.equal(seen[0].cwd, '/wt/fix');
   assert.equal(seen[0].program, '/bin/fake');
   assert.deepEqual(seen[0].mcpServers, [{ name: 'web', command: 'npx', args: [], env: {} }], 'MCP サーバーも渡す');

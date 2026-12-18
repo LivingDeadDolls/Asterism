@@ -265,6 +265,7 @@ name = "asterism-cli"
 version = "0.1.0"
 dependencies = [
  "asterism-adapter-config-fs",
+ "asterism-adapter-macos",
  "asterism-config",
  "asterism-kernel",
  "asterism-protocol",

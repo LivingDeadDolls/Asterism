@@ -295,7 +295,7 @@ export interface Hook {
   run?: string | null;
   timeout_secs?: number;
   /**
-   * イベントを JSON で POST する URL
+   * イベントを JSON で POST する URL。`keychain:<名前>` と書くと、送るときにキーチェーンから読む
    */
   webhook?: string | null;
 }
@@ -544,7 +544,7 @@ export interface McpServer {
    */
   enabled?: boolean;
   /**
-   * 環境変数。値に `keychain:<名前>` と書くとキーチェーンを参照する（まだ読まずに飛ばす）
+   * 環境変数。値に `keychain:<名前>` と書くと、サーバーを起動するときにキーチェーン（サービス asterism・アカウント <名前>）から読む。書き込みは `asterism secret set <名前>`
    */
   env?: {
     [k: string]: string;

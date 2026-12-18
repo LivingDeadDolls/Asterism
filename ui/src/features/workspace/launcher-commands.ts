@@ -39,8 +39,8 @@ export function registerLauncherCommands(app: AppContext, dock: DockviewApi, lau
           if (l.kind === 'command') {
             try {
               // 起動するエージェント（タスクのエージェントと違うことがある）の上書きで読む
-              const mode = await config.approvalModeOf({ ...configContextOf(tasks.byId(taskId)), agent: commandName(l.command!) });
-              command = agentLaunchLine(l.command!, mode, deferred);
+              const { mode, mcp } = await config.terminalLaunchOf({ ...configContextOf(tasks.byId(taskId)), agent: commandName(l.command!) });
+              command = agentLaunchLine(l.command!, mode, deferred, mcp);
             } catch (e) {
               ui.notice = `設定を読めないので ${l.label} を起動しません: ${e instanceof Error ? e.message : String(e)}`;
               return;

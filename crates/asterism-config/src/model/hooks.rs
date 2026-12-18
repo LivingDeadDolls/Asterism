@@ -17,7 +17,7 @@ pub struct Hook {
     /// worktree で実行するシェルコマンド。イベントは環境変数 ASTERISM_EVENT で渡す
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run: Option<String>,
-    /// イベントを JSON で POST する URL
+    /// イベントを JSON で POST する URL。`keychain:<名前>` と書くと、送るときにキーチェーンから読む
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub webhook: Option<String>,
     #[serde(default = "timeout")]

@@ -64,6 +64,15 @@ pub enum Cli {
         cmd: ProfileCmd,
         scope: Scope,
     },
+    /// 環境変数のうち `keychain:<名前>` の値をキーチェーンから読んで入れ替え、プログラムを起動する（MCP サーバーの起動に使う）
+    SecretExec {
+        program: String,
+        args: Vec<String>,
+    },
+    /// 標準入力の 1 行を、キーチェーンの `<名前>` に書く
+    SecretSet {
+        name: String,
+    },
 }
 
 /// 使い方の誤り（終了コード 2）。
@@ -97,6 +106,17 @@ pub fn parse(args: &[String]) -> Result<Cli, UsageError> {
             _ => err("hook の後にエージェントとイベントを書いてください（例: hook claude PermissionRequest）"),
         },
         "config" => parse_config(rest),
+        "secret" => match rest {
+            [sub, rest @ ..] if sub == "exec" => {
+                let rest = rest.strip_prefix(&["--".to_string()]).unwrap_or(rest);
+                match rest.split_first() {
+                    Some((program, args)) => Ok(Cli::SecretExec { program: program.clone(), args: args.to_vec() }),
+                    None => err("secret exec の後に起動するコマンドを書いてください"),
+                }
+            }
+            [sub, name] if sub == "set" => Ok(Cli::SecretSet { name: name.clone() }),
+            _ => err("secret の後は exec -- <コマンド> か set <名前> です"),
+        },
         other => err(&format!("知らないサブコマンドです: {other}")),
     }
 }
@@ -315,5 +335,18 @@ mod tests {
         assert_eq!(p("commands --json").unwrap(), Cli::Commands { json: true });
         assert!(p("commands --yaml").is_err());
         assert!(p("nope").is_err());
+    }
+
+    #[test]
+    fn secret_exec_takes_the_command_after_the_double_dash() {
+        assert_eq!(
+            p("secret exec -- npx -y --x").unwrap(),
+            Cli::SecretExec { program: "npx".into(), args: vec!["-y".into(), "--x".into()] }
+        );
+        assert_eq!(p("secret exec node").unwrap(), Cli::SecretExec { program: "node".into(), args: vec![] });
+        assert!(p("secret exec --").is_err());
+        assert_eq!(p("secret set gh").unwrap(), Cli::SecretSet { name: "gh".into() });
+        assert!(p("secret set").is_err());
+        assert!(p("secret get gh").is_err());
     }
 }

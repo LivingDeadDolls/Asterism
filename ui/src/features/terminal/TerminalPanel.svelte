@@ -164,16 +164,16 @@
     resume = async (fork) => {
       const r = resumable;
       if (!r) return;
-      let mode;
+      let launch;
       try {
         // 再開するエージェント（タスクのエージェントと違うことがある）の上書きで読む
-        mode = await config.approvalModeOf({ ...configContextOf(tasks.byId(taskId)), agent: r.agent.agent });
+        launch = await config.terminalLaunchOf({ ...configContextOf(tasks.byId(taskId)), agent: r.agent.agent });
       } catch (e) {
         error = `設定を読めないので再開しません: ${e instanceof Error ? e.message : String(e)}`;
         return;
       }
       if (resumable !== r) return;
-      const line = resumeLine(r.agent.agent, r.agent.id, fork, mode, !!tasks.byId(taskId)?.launch?.deferred);
+      const line = resumeLine(r.agent.agent, r.agent.id, fork, launch.mode, !!tasks.byId(taskId)?.launch?.deferred, launch.mcp);
       if (!line) return;
       resumable = null;
       if (shell && !exited) {

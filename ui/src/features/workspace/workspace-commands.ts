@@ -95,15 +95,15 @@ export function registerWorkspaceCommands(app: AppContext, dock: DockviewApi): (
         const task = tasks.active;
         const taskId = tasks.activeId;
         if (!taskId) return;
-        let mode;
+        let launch;
         try {
           // 再開するエージェント（タスクのエージェントと違うことがある）の上書きで読む
-          mode = await config.approvalModeOf({ ...configContextOf(task), agent: String(a.agent) });
+          launch = await config.terminalLaunchOf({ ...configContextOf(task), agent: String(a.agent) });
         } catch (e) {
           ui.notice = `設定を読めないので再開しません: ${e instanceof Error ? e.message : String(e)}`;
           return;
         }
-        const line = resumeLine(String(a.agent), String(a.id), a.fork === true, mode, !!task?.launch?.deferred);
+        const line = resumeLine(String(a.agent), String(a.id), a.fork === true, launch.mode, !!task?.launch?.deferred, launch.mcp);
         if (!line) return;
         const terminal = config.snapshot?.config.terminal;
         openAnotherPanel(dock, 'terminal', taskId, {

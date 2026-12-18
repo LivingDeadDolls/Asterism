@@ -11,6 +11,7 @@ mod core_events;
 mod home_lock;
 mod hooks_observer;
 mod notify_observer;
+mod secret_exec;
 mod socket;
 mod socket_handler;
 mod state;
@@ -84,6 +85,10 @@ pub fn run() {
             agent_launch::register(&state.core, app.handle().clone());
             if let Err(e) = claude_settings::write(&paths.home) {
                 eprintln!("asterism: Claude Code のフックの設定を書けません: {e}");
+            }
+            // MCP サーバー・エージェントの環境変数の keychain: を、起動するときに読む入口
+            if let Err(e) = secret_exec::write(&paths.home) {
+                eprintln!("asterism: キーチェーンを読む入口を書けません: {e}");
             }
             // エージェントが Asterism を操作するためのスキル（~/.claude/skills などに。確認用のホームでは書かない）
             if let Some(home) = std::env::var_os("HOME") {

@@ -137,7 +137,7 @@
           "additionalProperties": {
             "type": "string"
           },
-          "description": "エージェントに渡す環境変数（設定 `agents.profiles.<名前>.env`）。`keychain:` で始まる値は読まずに飛ばす",
+          "description": "エージェントに渡す環境変数（設定 `agents.profiles.<名前>.env`）。`keychain:<名前>` の値は、そのまま渡す（`asterism secret exec` で包んだ program が起動するときに読む）",
           "default": {}
         },
         "mcpServers": {
@@ -178,7 +178,7 @@
               "additionalProperties": {
                 "type": "string"
               },
-              "description": "環境変数。`keychain:` で始まる値は読まずに飛ばす",
+              "description": "環境変数。`keychain:<名前>` の値は、そのまま渡す（`asterism secret exec` で包んだ command が起動するときに読む）",
               "default": {}
             }
           },

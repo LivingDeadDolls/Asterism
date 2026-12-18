@@ -31,6 +31,23 @@ test('codex: 端末の通知（OSC 9）を出させ、モデルとエフォー�
   assert.match(line, / -m 'gpt-5' -c 'model_reasoning_effort=high' --dangerously-bypass-approvals-and-sandbox$/);
 });
 
+test('MCP サーバーを、claude は --mcp-config の JSON で（ほかのオプションの前に）、codex は -c で渡す。ほかのコマンドには渡さない', () => {
+  const mcp = [
+    { name: 'gh', command: '/bin/sh', args: ['-c', 'exec "$x" "$@"'], env: { TOKEN: 'keychain:github' } },
+    { name: 'my.web', command: "it's", args: [], env: {} },
+  ];
+  const claude = agentCommandLine('claude --resume a', launch({ prompt: '-x' }), 'supervised', mcp);
+  const json = `{"mcpServers":{"gh":{"command":"/bin/sh","args":["-c","exec \\"$x\\" \\"$@\\""],"env":{"TOKEN":"keychain:github"}},"my.web":{"command":"it'\\''s","args":[],"env":{}}}}`;
+  assert.ok(claude.startsWith(`claude --resume a --mcp-config '${json}' --settings `), claude);
+  assert.ok(claude.endsWith(" -- '-x'"), '最初の指示は --mcp-config に食われない');
+  const codex = agentLaunchLine('codex', 'supervised', false, mcp);
+  assert.ok(codex.startsWith(`codex -c 'mcp_servers.gh={command="/bin/sh", args=["-c", "exec \\"$x\\" \\"$@\\""], env={"TOKEN"="keychain:github"}, env_vars=["ASTERISM_HOME"]}' -c tui.`), codex);
+  assert.ok(!codex.includes('my.web'), 'キーにそのまま書けない名前は Codex には渡さない');
+  assert.equal(agentLaunchLine('gemini', 'supervised', false, mcp), 'gemini');
+  assert.match(resumeLine('codex', 'u-1', false, 'supervised', false, mcp)!, /^codex resume 'u-1' -c 'mcp_servers\.gh=/);
+  assert.doesNotMatch(agentLaunchLine('claude', 'supervised', false, []), /mcp-config/, '無ければ付けない');
+});
+
 test('調査（ワークツリーをあとで作る）は、ファイルを書き換えない形で起動する（全許可より強い）', () => {
   assert.match(agentCommandLine('claude', launch({ deferred: true, permission: 'full' }), 'full_access'), /--permission-mode plan/);
   const codex = agentCommandLine('codex', launch({ deferred: true, permission: 'full' }), 'supervised');

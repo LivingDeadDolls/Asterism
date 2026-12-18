@@ -11,6 +11,7 @@
   import { launchPrompt } from '../../domain/research';
   import { slugify } from '../../domain/slug';
   import { agentCommandLine, canStartReadOnly, terminalCommandOf } from '../../domain/agent-command-line';
+  import { mcpServersFor, type McpServerSpec } from '../../domain/agent-launch';
   import { configContextOf, EFFORTS, type Effort, type RepoRef, type Task, type TaskLaunch } from '../../domain/task';
   import { dateStamp } from '../../domain/template';
   import GithubIssueImport from './GithubIssueImport.svelte';
@@ -175,8 +176,11 @@
     // 「通常（確認あり）」なのに上の階層から全許可を引き継いでいるときは supervised に戻す（調査のあいだは、タスク作成が書いた編集の禁止のほうが先に効く）
     const ctx = configContextOf(task);
     let chosen: Awaited<ReturnType<typeof ports.config.snapshot>>['config']['approval']['mode'];
+    let mcp: McpServerSpec[] = [];
     try {
-      const inherited = (await ports.config.snapshot(ctx)).config.approval.mode ?? 'supervised';
+      const cfg = (await ports.config.snapshot(ctx)).config;
+      mcp = mcpServersFor(cfg, chosenAgent);
+      const inherited = cfg.approval.mode ?? 'supervised';
       chosen = chosenPermission === 'full' ? 'full_access' : inherited === 'full_access' ? 'supervised' : inherited;
       if (chosen !== inherited) {
         await ports.config.set('task', ctx, ['approval', 'mode'], chosen);
@@ -208,7 +212,7 @@
         launchError = 'タスクは作りましたが、エージェントのコマンドが空なので起動していません（agents.profiles の terminal_command を確かめてください）';
         return;
       }
-      ui.pendingTerminal = { taskId: task.id, command: agentCommandLine(command, l, chosen), agent: chosenAgent };
+      ui.pendingTerminal = { taskId: task.id, command: agentCommandLine(command, l, chosen, mcp), agent: chosenAgent };
     }
     dialog.close();
   }

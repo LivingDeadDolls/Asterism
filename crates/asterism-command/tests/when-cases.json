@@ -18,7 +18,8 @@
     "focus": "sidebar",
     "agent": "claude",
     "config.appearance.theme": "dark",
-    "taskDone": false
+    "taskDone": false,
+    "paddedCount": " 3"
   },
   "cases": [
     { "expr": "", "expected": true },
@@ -87,7 +88,22 @@
     { "expr": "missingKey not in supportedFolders", "expected": true },
     { "expr": "focus not in supportedFolders", "expected": true },
     { "expr": "focus in missingContainer", "expected": false },
-    { "expr": "approvalPending && focus not in ext.supportedFolders", "expected": true }
+    { "expr": "approvalPending && focus not in ext.supportedFolders", "expected": true },
+
+    { "expr": "constructor", "expected": false },
+    { "expr": "toString", "expected": false },
+    { "expr": "__proto__", "expected": false },
+    { "expr": "!constructor", "expected": true },
+    { "expr": "constructor != x", "expected": true },
+    { "expr": "workspaceFolderCount == 0x1", "expected": false },
+    { "expr": "workspaceFolderCount == 1.", "expected": true },
+    { "expr": "workspaceFolderCount < inf", "expected": true },
+    { "expr": "workspaceFolderCount < Infinity", "expected": true },
+    { "expr": "workspaceFolderCount > -INF", "expected": true },
+    { "expr": "workspaceFolderCount < 1e1", "expected": true },
+    { "expr": "workspaceFolderCount < 0b10", "expected": false },
+    { "expr": "paddedCount > 2", "expected": false },
+    { "expr": "paddedCount == 3", "expected": false }
   ],
   "objectCases": [
     { "context": { "name": "docs", "ext.supportedFolders": { "src": true, "docs": false } }, "expr": "name in ext.supportedFolders", "expected": true },
@@ -104,6 +120,8 @@
     "editorLangId =~ typescript",
     "editorLangId =~ /unterminated",
     "editorLangId =~ /x/z",
+    "editorLangId =~ /x/uu",
+    "editorLangId =~ /x/ii",
     "focus not supportedFolders",
     "focus in",
     "a b"

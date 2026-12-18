@@ -177,6 +177,7 @@ export interface Appearance {
   theme_overrides?: {
     [k: string]: ThemeOverride;
   };
+  translucency?: Translucency;
   /**
    * メニューバーにアイコン（トレイ）を出す。承認待ちの数と、承認待ちのエージェントの一覧（押すとそのタスクへ）
    */
@@ -196,6 +197,31 @@ export interface ThemeOverride {
   colors?: {
     [k: string]: string;
   };
+}
+/**
+ * ウィンドウの半透明と背景画像
+ */
+export interface Translucency {
+  /**
+   * ウィンドウの背景を半透明にし、後ろのデスクトップやほかのウィンドウをぼかして見せる（macOS）
+   */
+  enabled?: boolean;
+  /**
+   * 背景に敷く画像（Asterism のホームの `backgrounds/` の中のファイル名。設定画面の「画像を選ぶ」でコピーしたもの）。空にすると画像を敷かない。半透明がオンのときだけ使う
+   */
+  image?: string | null;
+  /**
+   * 画像のぼかし（px）
+   */
+  image_blur?: number;
+  /**
+   * 画像の濃さ（0 で見えない、1 でそのまま）
+   */
+  image_opacity?: number;
+  /**
+   * サイドバー・タブの列・右パネル・ターミナルの背景の濃さ（0 で透けきる、1 で不透明）
+   */
+  opacity?: number;
 }
 /**
  * 承認

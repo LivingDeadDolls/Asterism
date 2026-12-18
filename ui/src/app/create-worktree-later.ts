@@ -1,0 +1,111 @@
+import { commandName, terminalCommandOf } from '../domain/agent-command-line';
+import { chatTranscript, handoffPrompt, isReadOnlyRule, READ_ONLY_RULES, withResearchRules } from '../domain/research';
+import { configContextOf, type Task, type TaskLaunch } from '../domain/task';
+import { LAUNCHED_PANEL_PREFIX } from '../domain/terminal-saved';
+import { baseOf } from '../domain/worktree-status';
+import { worktreePath } from '../domain/worktree-target';
+import { launchAgent } from './agent-launch';
+import type { AppContext } from './context';
+
+type App = Pick<AppContext, 'ports' | 'tasks' | 'ui' | 'sessions'>;
+
+/**
+ * 調査から始めたタスク（launch.deferred）に、ブランチとワークツリーを作る。
+ * 作ったら、タスクをそのワークツリーに結び付け、調査のためのファイル編集の禁止を外し、
+ * ワークツリーでエージェントをターミナルで新しく起動して、調査の会話を引き継ぐ:
+ * Claude Code はそのセッションを分岐して続きから（--resume --fork-session。同じリポジトリのワークツリーからなら続きにできる）、
+ * ほか（Codex・チャット）は会話の文字を最初の指示として渡す。
+ * 調査のチャットは止める（リポジトリ本体で動いたまま調査のルールが外れないように。次に送るとワークツリーで動き直す）。
+ * ターミナルの調査のエージェントは止めない（plan・read-only で起動しているので、ルールが外れても書き換えない。利用者が閉じる）。
+ */
+export async function createWorktreeLater(app: App, task: Task, where: Pick<TaskLaunch, 'branch' | 'worktreeName' | 'location'>): Promise<void> {
+  const { ports, tasks } = app;
+  const before = task.launch;
+  if (!before?.deferred) throw new Error(`タスク ${task.title} は、ブランチとワークツリーをあとで作るタスクではありません`);
+  // 会話は先に取る（ワークツリーに移すと、タスクの作業フォルダが変わるため）
+  const research = await researchOf(app, task);
+  const launch: TaskLaunch = { ...before, ...where, deferred: false };
+  // ワークツリーを持つ形のタスク
+  const moved: Task = { ...task, launch };
+  const cfg = (await ports.config.snapshot({ repoRoot: task.repo.root, repoName: task.repo.name })).config.worktree;
+  // やり直しのとき: このタスクに結び付けたワークツリーが前の試みで残っていれば、それを使う
+  // （その場所にあるだけのワークツリーは使わない。別のタスクのものかもしれないので、作ろうとして断られる）
+  const record = (await ports.core.run('worktree.get', { task: task.id })) as { path: string; branch: string } | null;
+  let path = record?.path ?? worktreePath(launch.location, launch.worktreeName);
+  // 前の試みと違う名前・場所を選んだら、使い回さずに止める（覚える場所と実際の場所が食い違わないように）
+  // 記録の場所は解いた絶対パスなので、入力（`~/…` のこともある）も同じく解いてから比べる
+  if (record && (record.path !== (await ports.worktrees.pathOf(task.repo, launch)) || record.branch !== launch.branch)) {
+    throw new Error(`前の試みで ${record.path}（ブランチ ${record.branch}）にワークツリーを作っています。同じブランチ名と場所でやり直してください`);
+  }
+  if (!record) {
+    const made = await ports.worktrees.create(task.repo, launch, { base: cfg.base_ref, setup: cfg.setup });
+    if (made.setup.error) console.error(`ワークツリーの準備が失敗しました（${made.path}）: ${made.setup.error}`, made.setup.ran);
+    path = made.path;
+    try {
+      await ports.worktrees.attach(moved, baseOf(made.base));
+    } catch (e) {
+      // 結び付けを覚えられないと、やり直しで使い回せない（作り直そうとして名前がぶつかる）。手で片付けられるよう、作ったものを伝える
+      throw new Error(`ワークツリー ${made.path}（ブランチ ${launch.branch}）は作りましたが、タスクに結び付けられませんでした。git worktree remove と git branch -D で消してからやり直してください: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  // 調査のチャットはリポジトリ本体で動いていて、書き込みを止めているのは調査のルールだけ。ルールを外す前に止める
+  // （止めずに外すと、同じチャットから送った指示がリポジトリ本体を書き換えられる）。次に送ると、ワークツリーで動き直す
+  await ports.conversations?.stop(task.id);
+  // 調査中の印を外してから、調査のために足したルールを外す（逆だと、外す途中で失敗したときに、調査中なのに編集を止めるルールだけが無くなる）
+  await tasks.setLaunch(task.id, launch);
+  // 止めたチャットを次に起こすときは、ワークツリーで起こす
+  app.sessions.retarget(moved);
+  const ctx = configContextOf(moved);
+  // 調査のために足したルールだけを外す（調査中に利用者が足したルールは残す）。
+  // 外せなければ調査中に戻す（調査中の印が無いと、やり直しの口が閉じ、編集を止めるルールだけが残るため）
+  try {
+    // 1 つずつ番号で消す（配列ごと書き戻すと、読めずに無視されている利用者のルールの原文まで消えるため）。
+    // 後ろから消し、毎回読み直した版を添える（その間にほかの窓・CLI がルールを書いていたら、断られる）
+    // 回数に上限を付ける（消したはずのルールが残り続けるときに回り続けないように）
+    for (let i = 0; i <= READ_ONLY_RULES.length * 2; i++) {
+      const snap = await ports.config.snapshot(ctx);
+      const last = snap.rules.filter((r) => r.layer === 'task' && isReadOnlyRule(r.rule)).at(-1);
+      if (!last) break;
+      await ports.config.set('task', ctx, ['approval', 'rules', String(last.index)], null, snap.versions?.task);
+    }
+  } catch (e) {
+    const why = e instanceof Error ? e.message : String(e);
+    try {
+      const snap = await ports.config.snapshot(ctx);
+      const own = snap.rules.filter((r) => r.layer === 'task').map((r) => r.rule);
+      await ports.config.set('task', ctx, ['approval', 'rules'], withResearchRules(own), snap.versions?.task);
+    } catch {
+      throw new Error(`調査のためのルールを外す途中で止まりました。ワークツリーには移っています（タスクの設定に残った調査のルール agent = "**" を消してください）: ${why}`);
+    }
+    await tasks.setLaunch(task.id, before).catch(() => {});
+    app.sessions.retarget({ ...task, launch: before });
+    throw new Error(`調査のためのルールを外せなかったので、調査中に戻しました（もう一度作ってください）: ${why}`);
+  }
+  const forkFrom = research.claudeSession;
+  const prompt = handoffPrompt({ transcript: forkFrom ? null : research.transcript, resumed: !!forkFrom, branch: launch.branch, path });
+  // 調査と同じモデル・エフォートで起動する。起動に失敗しても、ワークツリーへの移行は済んでいる（タブの ⌄ から起動できる）
+  try {
+    await launchAgent(app, { task: task.id, panel: `${LAUNCHED_PANEL_PREFIX}${Date.now()}-w`, agent: task.agent, prompt, model: launch.model, effort: launch.effort, forkFrom }, moved);
+  } catch (e) {
+    throw new Error(`ワークツリーは作りましたが、エージェントを起動できませんでした（タブの ⌄ から起動してください）: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
+/**
+ * 調査の会話。ターミナルの Claude Code ならそのセッション ID（分岐して続きから始める）、
+ * チャットならその会話の文字、ほかのターミナルのエージェント（Codex）はセッションの記録の文字
+ */
+async function researchOf(app: App, task: Task): Promise<{ claudeSession?: string; transcript: string | null }> {
+  if (task.launch?.mode === 'chat') {
+    const events = app.sessions.get(task.id)?.events ?? [];
+    return { transcript: events.length ? chatTranscript(events) : null };
+  }
+  const terminals = (await app.ports.core.run('terminal.list', {})) as { task: string; agentSession?: { agent?: string; id?: string } }[];
+  const profile = (await app.ports.config.snapshot(configContextOf(task))).config.agents.profiles[task.agent];
+  const agent = commandName(terminalCommandOf(profile, task.agent));
+  // shortcut: 調査のエージェントを閉じていたら会話は取れない。タスクの付帯情報にセッションを残すようにすれば閉じた後でも取れる
+  const s = terminals.filter((t) => t.task === task.id && t.agentSession?.agent === agent && t.agentSession.id).at(-1)?.agentSession;
+  if (!s?.id || !task.repo.root) return { transcript: null };
+  if (s.agent === 'claude') return { claudeSession: s.id, transcript: null };
+  return { transcript: (await app.ports.core.run('agentHistory.transcript', { cwd: task.repo.root, agent: s.agent, id: s.id })) as string | null };
+}

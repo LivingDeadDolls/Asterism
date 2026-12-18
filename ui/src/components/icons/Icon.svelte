@@ -1,33 +1,45 @@
 <script lang="ts" module>
-  export type IconName =
-    | 'chat'
-    | 'diff'
-    | 'terminal'
-    | 'files'
-    | 'git'
-    | 'agents'
-    | 'gear'
-    | 'sidebar-left'
-    | 'sidebar-right'
-    | 'plus'
-    | 'chevron-down'
-    | 'more'
-    | 'warning'
-    | 'bot'
-    | 'split-right'
-    | 'split-down'
-    | 'issue'
-    | 'folder'
-    | 'folder-plus'
-    | 'trash'
-    | 'check'
-    | 'undo'
-    | 'close'
-    | 'eye'
-    | 'tree'
-    | 'computer'
-    | 'chevron-right'
-    | 'new-window';
+  export const ICON_NAMES = [
+    'chat',
+    'diff',
+    'terminal',
+    'files',
+    'git',
+    'agents',
+    'gear',
+    'sidebar-left',
+    'sidebar-right',
+    'plus',
+    'chevron-down',
+    'more',
+    'warning',
+    'bot',
+    'split-right',
+    'split-down',
+    'issue',
+    'folder',
+    'folder-plus',
+    'trash',
+    'check',
+    'undo',
+    'close',
+    'eye',
+    'tree',
+    'computer',
+    'chevron-right',
+    'new-window',
+    'edit',
+    'eye-off',
+    'grip',
+    'history',
+    'bell',
+    'search',
+    'plug',
+    'import',
+  ] as const;
+  export type IconName = (typeof ICON_NAMES)[number];
+  /** 設定に書いた名前（文字列）が知っているアイコンなら、その名前 */
+  export const iconName = (name: string | undefined): IconName | undefined => (ICON_NAMES as readonly string[]).includes(name ?? "") ? (name as IconName) : undefined;
 </script>
 
 <script lang="ts">
@@ -71,6 +83,22 @@
     <circle cx="12" cy="12" r="8.5" /><circle cx="12" cy="12" r="1.5" fill="currentColor" />
   {:else if name === 'eye'}
     <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" /><circle cx="12" cy="12" r="2.8" />
+  {:else if name === 'eye-off'}
+    <path d="M3 3l18 18M10.6 5.6A9.7 9.7 0 0 1 12 5.5C18 5.5 21.5 12 21.5 12a17 17 0 0 1-3 3.8M6.6 6.6C4 8.3 2.5 12 2.5 12S6 18.5 12 18.5c1.6 0 3-.4 4.2-1M9.9 9.9a2.8 2.8 0 0 0 4.2 4.2" />
+  {:else if name === 'edit'}
+    <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z" /><path d="M13.5 6.5l4 4" />
+  {:else if name === 'import'}
+    <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" /><path d="M10 17l5-5-5-5" /><path d="M15 12H3" />
+  {:else if name === 'search'}
+    <circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" />
+  {:else if name === 'plug'}
+    <path d="M9 3v5M15 3v5" /><path d="M6.5 8h11v3a5.5 5.5 0 0 1-11 0z" /><path d="M12 16.5V21" />
+  {:else if name === 'bell'}
+    <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" />
+  {:else if name === 'history'}
+    <path d="M3.5 12a8.5 8.5 0 1 0 2.5-6" /><path d="M3 4v4h4" /><path d="M12 7.5V12l3 2" />
+  {:else if name === 'grip'}
+    <circle cx="9" cy="6" r=".9" /><circle cx="15" cy="6" r=".9" /><circle cx="9" cy="12" r=".9" /><circle cx="15" cy="12" r=".9" /><circle cx="9" cy="18" r=".9" /><circle cx="15" cy="18" r=".9" />
   {:else if name === 'tree'}
     <path d="M12 21v-5M12 16l-4-3.5M12 16l4-3.5M12 12.5V9" /><path d="M12 3a4.5 4.5 0 0 1 4.3 3.2A4 4 0 0 1 16 14H8a4 4 0 0 1-.3-7.8A4.5 4.5 0 0 1 12 3z" />
   {:else if name === 'computer'}

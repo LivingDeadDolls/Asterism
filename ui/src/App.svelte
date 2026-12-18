@@ -1,74 +1,160 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import { CommandRegistry } from './app/commands';
+  import { FileOpeners } from './app/file-openers';
   import { createPorts } from './app/composition';
   import { provideApp } from './app/context';
+  import { registerAppCommands } from './app/app-commands';
+  import { registerCoreCommands } from './app/core-commands';
   import { installKeybindings } from './app/keyboard';
+  import { whenContext } from './app/when-context';
   import { ConfigStore } from './app/stores/config.svelte';
+  import { PrStore } from './app/stores/prs.svelte';
   import { SessionStore } from './app/stores/sessions.svelte';
+  import { TerminalAgentStore } from './app/stores/terminal-agents.svelte';
+  import { InstalledCliStore } from './app/stores/installed-cli.svelte';
+  import { InboxStore } from './app/stores/inbox.svelte';
+  import { inboxFromAgent } from './domain/inbox';
+  import { launchAgent } from './app/agent-launch';
+  import { startScheduler } from './app/scheduler';
+  import { ReviewNotesStore } from './app/stores/review-notes.svelte';
+  import { programOf } from './domain/launcher-form';
   import { TaskStore } from './app/stores/tasks.svelte';
   import { UiStore } from './app/stores/ui.svelte';
   import { WindowStore } from './app/stores/windows.svelte';
-  import { applyAppearance } from './app/theme';
+  import { applyAppearance, applyCustomCss } from './app/theme';
+  import { agentLaunchSpec } from './domain/agent-launch';
   import { configContextOf } from './domain/task';
   import Shell from './features/shell/Shell.svelte';
 
   // 組み立て: ports（adapter の選択）→ store → 画面
   const ports = createPorts();
   const config = new ConfigStore(ports.config);
-  const tasks = new TaskStore(ports.tasks, ports.projects, ports.repoGit);
-  const sessions = new SessionStore(ports, () => config.snapshot?.config.timeline.max_events_in_memory ?? 500);
+  const tasks = new TaskStore(ports.tasks, ports.projects, ports.repoGit, ports.core, () => config.snapshot?.config.agents.default ?? 'claude');
+  const sessions = new SessionStore(
+    ports,
+    () => config.snapshot?.config.timeline.max_events_in_memory ?? 500,
+    // 起こすタスクの文脈（リポジトリ・タスク・エージェントの階層と上書き）で設定を読む（開いているタスクの設定ではなく）
+    (t) => ports.config.snapshot(configContextOf(t)).then((s) => agentLaunchSpec(s.config, t.agent)),
+  );
   const commands = new CommandRegistry();
+  const files = new FileOpeners();
   const ui = new UiStore();
   const windows = new WindowStore(ports.windows, tasks);
-  provideApp({ ports, config, tasks, sessions, commands, ui, windows });
+  // PR はタスクの付帯情報にも保存する（起動し直してもカードに出す。K63）
+  const prs = new PrStore((task, pr) => void ports.core.run('task.setMeta', { task, key: 'pr', value: pr }).catch((e) => console.error('PR を保存できません', e)));
+  const agents = new TerminalAgentStore(ports.terminal);
+  const installed = new InstalledCliStore(ports.core);
+  const reviewNotes = new ReviewNotesStore(ports.core, (id) => tasks.byId(id));
+  const inbox = new InboxStore(localStorage);
+  const app = { ports, config, tasks, sessions, commands, files, ui, windows, prs, agents, installed, reviewNotes, inbox };
+  provideApp(app);
 
   // タスク専用の別ウィンドウなら、サイドバーを出さずにそのタスクだけを開く
   const windowTask = ports.windows.currentTask();
   ui.taskWindow = windowTask !== null;
   if (windowTask) ui.leftOpen = false;
+  // 受信箱: ターミナルのエージェントの承認待ち・作業の完了を入れる（書くのはメインのウィンドウだけ）。
+  // 開いて見ているタスクのもの（窓が前にあるとき）は入れない。タスクを開いたら、そのタスクの分は既読にする
+  if (!windowTask)
+    agents.onChange = (a, before) => {
+      const item = inboxFromAgent(before, a.state);
+      if (item && !(a.task === tasks.activeId && document.hasFocus())) inbox.add(item.kind, a.task, item.detail);
+    };
+  $effect(() => {
+    const id = tasks.activeId;
+    if (id) untrack(() => inbox.markTaskRead(id));
+  });
 
   let ready = $state(false);
 
   onMount(() => {
+    let unregisterCore = () => {};
     void (async () => {
-      await Promise.all([config.init(), tasks.init()]);
+      const [, , off] = await Promise.all([
+        config.init(),
+        tasks.init(),
+        registerCoreCommands(commands, ports.core, () => tasks.activeId),
+        ports.layoutState.init(),
+      ]);
+      unregisterCore = off;
       if (windowTask) tasks.activeId = tasks.byId(windowTask)?.id ?? null;
-      tasks.list.filter((t) => !windowTask || t.id === windowTask).forEach((t) => sessions.start(t));
       ready = true;
     })();
-    // 別ウィンドウはタスクを切り替えない
-    if (!windowTask)
-      commands.registerPrefix('task.focus.', (n) => {
-        const t = tasks.openTasks[Number(n) - 1];
-        if (t) void windows.select(t.id);
-      });
     const unwatch = windows.watch();
-    commands.register('settings.open', () => ui.openSettings());
-    commands.register('approval.allow', () => tasks.activeId && sessions.resolveOldest(tasks.activeId, true));
-    commands.register('approval.deny', () => tasks.activeId && sessions.resolveOldest(tasks.activeId, false));
-    const uninstall = installKeybindings(
-      () => config.snapshot?.config.keybindings.bindings ?? [],
-      () => ({
-        approvalPending: !!(tasks.activeId && sessions.get(tasks.activeId)?.pending),
-        terminalFocus: !!document.activeElement?.closest('.xterm'),
-      }),
-      commands,
-    );
+    const unwatchAgents = agents.init();
+    // CLI の agent.launch（メインのウィンドウだけが受ける。別ウィンドウも受けると 2 回起動する）
+    const unwatchLaunch = windowTask ? () => {} : ports.terminal.onLaunchRequest((r) => void launchAgent(app, r).catch((e) => console.error('エージェントを起動できません', e)));
+    // 定期実行（メインのウィンドウで 1 つだけ。アプリを開いている間だけ）
+    const stopScheduler = windowTask ? () => {} : startScheduler(app, localStorage);
+    commands.setContext(() => whenContext(app));
+    const unregister = registerAppCommands(app);
+    const uninstall = installKeybindings(() => config.snapshot?.config.keybindings.bindings ?? [], commands);
     return () => {
       uninstall();
+      unregister();
+      unregisterCore();
+      tasks.dispose();
       unwatch();
+      unwatchAgents();
+      unwatchLaunch();
+      stopScheduler();
     };
   });
 
-  // 開いているタスクが変わったら、その文脈（リポジトリ・タスク階層）で設定を読み直す
+  // 開いているタスクが変わったら、その文脈（リポジトリ・タスク階層）で設定を読み直す。
+  // タスクのオブジェクトは core のイベントのたびに作り直されるので、文脈を文字列にして、変わったときだけ読み直す
+  const configContextKey = $derived(JSON.stringify(configContextOf(tasks.active)));
   $effect(() => {
-    const ctx = configContextOf(tasks.active);
+    const ctx = JSON.parse(configContextKey);
     untrack(() => void config.useContext(ctx)); // useContext は ctx を書き換えるので追跡しない
   });
 
+  // 外観と配色テーマ。設定が変わるたびにテーマの一覧も読み直す（themes/ のファイルの変更も設定の変更として届く）
   $effect(() => {
-    if (config.snapshot) applyAppearance(config.snapshot.config.appearance);
+    const appearance = config.snapshot?.config.appearance;
+    if (!appearance) return;
+    applyAppearance(appearance, untrack(() => ui.themes));
+    let stale = false;
+    void ports.themes.list().then((themes) => {
+      if (stale) return;
+      ui.themes = themes;
+      applyAppearance(appearance, themes);
+    });
+    const css = appearance.custom_css;
+    void (css ? ports.themes.customCss(css) : Promise.resolve(null)).then((text) => !stale && applyCustomCss(text));
+    return () => (stale = true);
+  });
+
+  // 起動項目のコマンドが、この PC のターミナルから起動できるかを調べる（カスタマイズの画面で「この PC にありません」と出す）
+  $effect(() => {
+    const defs = config.snapshot?.config.layout.menus.launchers;
+    if (defs) installed.check(defs.filter((d) => d.kind === 'command').map((d) => programOf(d.command ?? '')));
+  });
+
+  // サイドバーの既定（設定 layout.sidebar）。ドラッグで変えた幅と、開け閉めした「対応済み」はそのまま
+  $effect(() => {
+    const sidebar = config.snapshot?.config.layout.sidebar;
+    if (!sidebar) return;
+    ui.defaultLeftWidth = sidebar.width;
+    ui.doneCollapsedByDefault = sidebar.done_collapsed;
+  });
+
+  // 一覧にあるタスクのチャットを始める（起動時のものも、CLI や別ウィンドウで後から足されたものも）。
+  // 「ターミナルで起動」で作ったタスクはチャットを始めない。1 つが壊れていても、ほかは始める
+  $effect(() => {
+    if (!ready) return;
+    // 作成の途中（権限をまだ書いていない）のタスクは始めない
+    const targets = tasks.list.filter((t) => (!windowTask || t.id === windowTask) && t.launch?.mode !== 'terminal' && !t.launch?.preparing);
+    untrack(() => {
+      for (const t of targets) {
+        try {
+          sessions.start(t);
+        } catch (e) {
+          console.error(`タスク ${t.id} のチャットを始められない`, e);
+        }
+      }
+    });
   });
 </script>
 

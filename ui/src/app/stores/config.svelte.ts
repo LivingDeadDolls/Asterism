@@ -1,4 +1,4 @@
-import type { ConfigContext, ConfigSnapshot, EditableLayer } from '../../domain/config/snapshot';
+import type { ConfigContext, ConfigSnapshot, EditableLayer, ProfileInfo } from '../../domain/config/snapshot';
 import type { ConfigPort } from '../../ports/ConfigPort';
 
 /** いま開いているタスクの文脈で有効な設定。ファイルが変わったら読み直す。 */
@@ -7,6 +7,8 @@ export class ConfigStore {
   schema = $state<Record<string, unknown> | null>(null);
   ctx = $state<ConfigContext>({});
   error = $state<string | null>(null);
+  /** 設定プロファイルの一覧と、この文脈で使っているもの */
+  profiles = $state<ProfileInfo | null>(null);
 
   constructor(private readonly port: ConfigPort) {
     port.onChange(() => void this.reload());
@@ -21,23 +23,64 @@ export class ConfigStore {
     await this.reload();
   }
 
+  /**
+   * 起動するタスクの承認モード。表示中の snapshot は使わない（タスクを切り替えた直後の読み直し中や、読み直しに失敗したときは、
+   * 前のタスクのもののまま。全許可のタスクの設定で、通常のタスクのエージェントを起動しないように）。読めなければ例外
+   */
+  async approvalModeOf(ctx: ConfigContext): Promise<NonNullable<ConfigSnapshot['config']['approval']['mode']>> {
+    return (await this.port.snapshot(ctx)).config.approval.mode ?? 'supervised';
+  }
+
   async useContext(ctx: ConfigContext) {
     this.ctx = ctx;
     await this.reload();
   }
 
+  /** 読み直しの番号。重なった読み直しは、最後に頼んだものの結果だけを使う（タスクを素早く切り替えたとき、前のタスクの設定で上書きしない） */
+  private seq = 0;
+
   async reload() {
+    const mine = ++this.seq;
     try {
-      this.snapshot = await this.port.snapshot(this.ctx);
+      const [snapshot, profiles] = await Promise.all([this.port.snapshot(this.ctx), this.port.profiles(this.ctx)]);
+      if (mine !== this.seq) return;
+      this.snapshot = snapshot;
+      this.profiles = profiles;
       this.error = null;
     } catch (e) {
-      this.error = String(e);
+      if (mine === this.seq) this.error = String(e);
     }
   }
 
   async set(layer: EditableLayer, key: string[], value: unknown) {
+    // 番号で配列の要素を書くとき・配列ごと書き戻すときは、読んだときの版を添える（ほかの窓・CLI が先に足した要素を消さないように断られる）
+    const version = /^\d+$/.test(key.at(-1) ?? '') || Array.isArray(value) ? this.snapshot?.versions?.[layer] : undefined;
     try {
-      await this.port.set(layer, this.ctx, key, value);
+      await this.port.set(layer, this.ctx, key, value, version);
+      await this.reload();
+    } catch (e) {
+      // 断られたら、今のファイルを読み直して見せる（読み直しは error を消すので、理由はその後に出す）
+      await this.reload();
+      this.error = String(e);
+    }
+  }
+
+  /** 設定プロファイルを切り替える・リポジトリに結び付ける（null で外す）。終わったら読み直す */
+  async useProfile(name: string) {
+    await this.guard(() => this.port.useProfile(name));
+  }
+
+  async bindProfile(name: string | null) {
+    await this.guard(() => this.port.bindProfile(this.ctx, name));
+  }
+
+  exportProfile(name: string) {
+    return this.port.exportProfile(name);
+  }
+
+  private async guard(op: () => Promise<void>) {
+    try {
+      await op();
       await this.reload();
     } catch (e) {
       this.error = String(e);

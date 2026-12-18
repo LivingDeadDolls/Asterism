@@ -1,22 +1,38 @@
 <script lang="ts" module>
   import type { IconName } from './icons/Icon.svelte';
 
-  /** メニューの 1 行。submenu があればカーソルを乗せると横に開く。'separator' は区切り線 */
+  /** 横 1 列に並べるアイコンのボタン（row の 1 つ）。provider があればプロバイダーのロゴ、無ければ icon */
+  export interface MenuRowButton {
+    label: string;
+    icon?: IconName;
+    provider?: string;
+    /** ツールチップに添えるキー（例: ⌘⇧C） */
+    hint?: string;
+    run: () => void;
+  }
+
+  /** メニューの 1 行。submenu があればカーソルを乗せると横に開く。'separator' は区切り線。row はアイコンを横に並べた行 */
   export type MenuItem =
     | 'separator'
-    | {
-        label: string;
-        icon?: IconName;
-        run?: () => void;
-        disabled?: boolean;
-        submenu?: MenuItem[];
-        /** 今選ばれているもの。右端にチェックマークを出し、行を少し明るくする */
-        checked?: boolean;
-        /** 選ばれているときに右端に出すアイコン（既定はチェックマーク） */
-        checkedIcon?: IconName;
-        /** 行の右端の操作（マウスを乗せた行だけに出る）。押してもメニューは閉じない。refresh で項目を作り直す */
-        trailing?: { label: string; icon: IconName; run: (refresh: () => void) => void };
-      };
+    | { row: MenuRowButton[] }
+    | MenuAction;
+
+  /** 名前で並ぶふつうの行 */
+  export interface MenuAction {
+    label: string;
+    icon?: IconName;
+    run?: () => void;
+    disabled?: boolean;
+    /** マウスを乗せたときの説明（押せないときは理由。行の下にも小さく出す） */
+    title?: string;
+    submenu?: MenuItem[];
+    /** 今選ばれているもの。右端にチェックマークを出し、行を少し明るくする */
+    checked?: boolean;
+    /** 選ばれているときに右端に出すアイコン（既定はチェックマーク） */
+    checkedIcon?: IconName;
+    /** 行の右端の操作（マウスを乗せた行だけに出る）。押してもメニューは閉じない。refresh で項目を作り直す */
+    trailing?: { label: string; icon: IconName; run: (refresh: () => void) => void };
+  }
 </script>
 
 <script lang="ts">
@@ -71,15 +87,18 @@
     const close = () => (open = false);
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close();
     window.addEventListener('click', close);
+    // 別の場所での右クリック（タブのメニューなど）でも閉じる
+    window.addEventListener('contextmenu', close);
     window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('click', close);
+      window.removeEventListener('contextmenu', close);
       window.removeEventListener('keydown', onKey);
     };
   });
 </script>
 
-<button bind:this={trigger} class={cls} aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} onclick={toggle}>
+<button type="button" bind:this={trigger} class={cls} aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} onclick={toggle}>
   {@render button()}
 </button>
 {#if open}

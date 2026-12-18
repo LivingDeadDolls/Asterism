@@ -1,5 +1,25 @@
 @import 'tailwindcss';
 
+/*
+ * ターミナル用のフォント（xterm.js は全角の文字を 2 マスに置く）。
+ * - Asterism CJK: 日本語（ヒラギノ角ゴ。幅 1.0em）を、Menlo の 2 マス分（1.204em）に大きくする。1 文字ずつすき間が空かないように
+ * （ブロック文字の行のすき間は、xterm.js の WebGL の描画が自分で描くことで消える。TerminalPanel）
+ * 値は WebKit で測った Menlo とヒラギノの寸法から（docs/overnight-log.md）。'SF Mono' は WebKit から名前で選べない（Menlo になる）
+ */
+@font-face {
+  font-family: 'Asterism CJK';
+  src: local('HiraginoSans-W3'), local('Hiragino Sans');
+  size-adjust: 120.4%;
+  unicode-range: U+3000-30FF, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00-FFEF;
+}
+@font-face {
+  font-family: 'Asterism CJK';
+  font-weight: bold;
+  src: local('HiraginoSans-W6');
+  size-adjust: 120.4%;
+  unicode-range: U+3000-30FF, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00-FFEF;
+}
+
 /* 色は CSS 変数で持ち、appearance.colors で上書きできる */
 :root {
   --a-accent: #5eead4;
@@ -66,6 +86,17 @@ body {
 :root[data-density='compact'] body {
   font-size: calc(var(--a-font-size) - 1px);
 }
+/* ファイルアイコンのテーマ（appearance.file_icons）。色付きの線と塗りを文字の色にする／出さない */
+:root[data-file-icons='monochrome'] .file-icon,
+:root[data-file-icons='monochrome'] .file-icon * {
+  stroke: currentColor;
+}
+:root[data-file-icons='monochrome'] .file-icon [fill-opacity] {
+  fill: currentColor;
+}
+:root[data-file-icons='none'] .file-icon {
+  display: none;
+}
 
 /* dockview のテーマを Asterism の色に合わせる */
 /* タブが増えても、右端の + と ⌄ は縮めず常に右端に置く（あふれたタブは横スクロール） */
@@ -76,6 +107,8 @@ body {
 .dockview-theme-asterism .dv-tabs-container .dv-tab {
   flex-grow: 0;
   min-width: 0;
+  /* 余白はタブの中身（PanelTab）が持つ。dockview の既定の左右 8px を足すと横に間延びする */
+  padding: 0;
 }
 .dockview-theme-asterism .dv-right-actions-container {
   flex-shrink: 0;
@@ -85,8 +118,8 @@ body {
 }
 
 .dockview-theme-asterism {
-  /* タブ列をサイドバー・右パネルの上段（h-10）と同じ高さにそろえる */
-  --dv-tabs-and-actions-container-height: 40px;
+  /* タブ列は VS Code のタブと同じ 35px。サイドバー・右パネルの上段（h-[35px]）と同じ高さにそろえる */
+  --dv-tabs-and-actions-container-height: 35px;
   --dv-background-color: var(--a-bg);
   --dv-group-view-background-color: var(--a-panel);
   --dv-tabs-and-actions-container-background-color: var(--a-bg);

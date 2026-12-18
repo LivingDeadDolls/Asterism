@@ -94,10 +94,17 @@ export function readTaskMeta(raw: unknown): TaskMeta {
   return {
     agent: str(m.agent) ? (m.agent as string) : undefined,
     launch: launchOk ? (l as unknown as TaskLaunch) : undefined,
-    issues: Array.isArray(m.issues) ? (m.issues as Issue[]) : undefined,
+    // 要素も確かめる（null などが混ざると、一覧の行を描くところで例外になる）
+    issues: Array.isArray(m.issues) ? (m.issues as unknown[]).filter(isIssue) : undefined,
     pr: readPr(m.pr),
     reviewNotes: Array.isArray(m.reviewNotes) ? (m.reviewNotes as unknown[]).filter(isReviewNote) : undefined,
   };
+}
+
+/** 画面が読む項目（番号・題名・ブランチ）が読める Issue か */
+function isIssue(v: unknown): v is Issue {
+  const i = v as Record<string, unknown> | null;
+  return !!i && typeof i === 'object' && typeof i.number === 'number' && typeof i.title === 'string' && (i.branches === undefined || Array.isArray(i.branches));
 }
 
 function isReviewNote(v: unknown): v is ReviewNote {

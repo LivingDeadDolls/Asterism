@@ -214,6 +214,10 @@ impl Parser {
         if let Some(bad) = flags.chars().find(|c| !"imsugy".contains(*c)) {
             return Err(self.err(&format!("正規表現のフラグ `{bad}` は使えない（i・m・s・u）")));
         }
+        // 同じフラグを 2 回書いたものは断る（TypeScript の RegExp と同じ）
+        if let Some((_, dup)) = flags.char_indices().find(|&(i, c)| flags[..i].contains(c)) {
+            return Err(self.err(&format!("正規表現のフラグ `{dup}` が重なっている")));
+        }
         Ok((pattern, flags))
     }
 }

@@ -28,3 +28,9 @@ test('@modified は既定から変えた項目、@layer: はその階層で決�
   assert.ok(categoryHasMatch(root, 'layout', parseSettingsQuery('@modified'), provenance));
   assert.ok(!categoryHasMatch(root, 'diff', parseSettingsQuery('@modified'), provenance));
 });
+
+test('プロジェクトの分類は、一緒に出す worktree の項目でも当たる', () => {
+  assert.ok(categoryHasMatch(root, 'project', parseSettingsQuery('branch_template'), provenance));
+  assert.ok(categoryHasMatch(root, 'project', parseSettingsQuery('@layer:repo'), { 'worktree.root': 'repo' }));
+  assert.ok(!categoryHasMatch(root, 'project', parseSettingsQuery('@layer:repo'), { 'worktree.copy': 'repo' }), '並べていない worktree の項目では当たらない');
+});

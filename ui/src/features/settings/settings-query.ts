@@ -53,8 +53,12 @@ export function fieldFilter(root: Schema, category: string, q: SettingsQuery, pr
   return (key) => fieldMatches(root, category, key, rest, provenance);
 }
 
+/** プロジェクトの分類に一緒に出す worktree の項目（タスク作成の初期値。値の置き場所は worktree のまま） */
+export const PROJECT_WORKTREE_KEYS = ['root', 'name_template', 'branch_template', 'base_ref', 'setup', 'teardown'];
+
 /** 分類に出す項目が 1 つでもあるか。 */
 export function categoryHasMatch(root: Schema, category: string, q: SettingsQuery, provenance: Record<string, Layer>): boolean {
   const keys = Object.keys(deref(root.properties?.[category], root).properties ?? {});
+  if (category === 'project' && PROJECT_WORKTREE_KEYS.some(fieldFilter(root, 'worktree', q, provenance))) return true;
   return keys.some(fieldFilter(root, category, q, provenance));
 }

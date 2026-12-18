@@ -155,6 +155,9 @@ body {
 :root[data-translucent] .a-glass {
   background-color: var(--a-glass-bg);
 }
+:root[data-translucent] .a-glass-panel {
+  background-color: var(--a-glass-panel);
+}
 :root[data-translucent] .a-see-through {
   background-color: transparent;
 }

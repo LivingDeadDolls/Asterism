@@ -13,12 +13,12 @@
 </script>
 
 <div class="flex h-full flex-col">
-  <div data-tauri-drag-region class="flex h-[35px] shrink-0 items-center bg-bg pr-1 {ui.leftOpen ? 'pl-2' : 'pl-[84px]'}">
+  <div data-tauri-drag-region class="a-glass flex h-[35px] shrink-0 items-center bg-bg pr-1 {ui.leftOpen ? 'pl-2' : 'pl-[84px]'}">
     <div data-tauri-drag-region class="flex-1 self-stretch"></div>
     <TabActionButtons {dock} />
     {#if !ui.rightOpen}<div class="ml-1 border-l border-line pl-1"><PanelToggles /></div>{/if}
   </div>
-  <div class="grid flex-1 place-items-center bg-panel text-xs text-muted">
+  <div class="a-glass-panel grid flex-1 place-items-center bg-panel text-xs text-muted">
     <p>タブがありません。+ で Terminal を、⌄ で種類を選んで開けます</p>
   </div>
 </div>

@@ -76,12 +76,17 @@
   const slider = 'w-full accent-accent disabled:opacity-40';
 </script>
 
-{#snippet range(key: 'opacity' | 'image_opacity', label: string, isOff: boolean)}
+<!-- invert: 「透明度」は設定の opacity（濃さ）の逆を見せる（右へ動かすほど透ける）。書く値は小数 2 桁に丸める -->
+{#snippet range(key: 'opacity' | 'image_opacity', label: string, isOff: boolean, invert = false)}
+  {@const shown = invert ? 1 - value[key] : value[key]}
   <div class="flex items-center gap-2 text-xs {isOff ? 'opacity-50' : ''}">
     <span class="w-16 shrink-0 text-muted">{label}</span>
-    <input type="range" class={slider} min="0" max="1" step="0.05" aria-label={label} disabled={isOff} value={value[key]}
-      onchange={(e) => commit([key], Number(e.currentTarget.value))} />
-    <span class="w-10 shrink-0 text-right tabular-nums">{Math.round(value[key] * 100)}%</span>
+    <input type="range" class={slider} min="0" max="1" step="0.05" aria-label={label} disabled={isOff} value={shown}
+      onchange={(e) => {
+        const v = Number(e.currentTarget.value);
+        commit([key], Math.round((invert ? 1 - v : v) * 100) / 100);
+      }} />
+    <span class="w-10 shrink-0 text-right tabular-nums">{Math.round(shown * 100)}%</span>
   </div>
 {/snippet}
 
@@ -93,7 +98,7 @@
       ウィンドウを半透明にする{#if !ports.translucency.available}<span class="text-muted">（ブラウザ版では色だけが変わります）</span>{/if}
     </label>
   </FieldRow>
-  <FieldRow {...row('opacity')}>{@render range('opacity', '透明度', off)}</FieldRow>
+  <FieldRow {...row('opacity')}>{@render range('opacity', '透明度', off, true)}</FieldRow>
   <FieldRow {...row('image')}>
     <div class="flex items-center gap-2 text-xs {off ? 'opacity-50' : ''}">
       <span class="w-16 shrink-0 text-muted">背景画像</span>

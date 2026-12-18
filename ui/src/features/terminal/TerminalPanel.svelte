@@ -82,7 +82,8 @@
     const offPaste = installImagePaste(host, { save: (b, m) => ports.desktop.saveImage(b, m), type: (t) => shell?.write(t) });
     // WebGL で描く（ブロック文字・罫線は xterm.js が自分で描くので、行の高さに関係なくすき間なくつながる）。
     // 使えない・途中で失われたときは DOM の描画に戻す。
-    // 半透明のときは DOM で描く（@xterm/addon-webgl 0.19 は allowTransparency のとき、薄い文字（SGR 2）の後ろを不透明な背景色で塗ってしまう）
+    // shortcut: 半透明のときは DOM で描く（@xterm/addon-webgl 0.19 は allowTransparency のとき、薄い文字（SGR 2）の後ろを不透明な背景色で塗る）。
+    // WebKit ではブロック文字の行にすき間が出るかもしれず、重い出力では遅い。addon-webgl がこれを直したら WebGL に戻す
     if (!cfg.appearance.translucency.enabled) try {
       const webgl = new WebglAddon();
       webgl.onContextLoss(() => webgl.dispose());

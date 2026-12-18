@@ -198,7 +198,7 @@
 
 {#if ready && windowTask && !tasks.active}
   <!-- shortcut: タスクはウィンドウごとにメモリで持つので、起動した後に作ったタスクは別ウィンドウで見つからない。SQLite に保存するようになったら直る -->
-  <div class="grid h-full place-items-center text-muted" data-tauri-drag-region>このタスクはこのウィンドウでは開けません</div>
+  <div class="a-glass grid h-full place-items-center bg-bg text-muted" data-tauri-drag-region>このタスクはこのウィンドウでは開けません</div>
 {:else if ready}
   <Shell />
 {:else}

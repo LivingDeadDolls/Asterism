@@ -19,7 +19,7 @@
   let dragging = $state<string | null>(null);
 </script>
 
-<nav class="relative flex shrink-0 flex-col border-r border-line bg-bg" style:width="{ui.leftWidth}px" aria-label="タスク">
+<nav class="a-glass relative flex shrink-0 flex-col border-r border-line bg-bg" style:width="{ui.leftWidth}px" aria-label="タスク">
   <!-- 一番上の行。macOS の信号機ボタンがこの行の左に重なるので、その分だけ空ける。窓のドラッグ領域 -->
   <!--
     左 74px は信号機ボタン（右端が約 74px）。名前は信号機ボタンの右端と設定アイコンの左端（ボタンの余白 4px の内側）のちょうど真ん中に置く。

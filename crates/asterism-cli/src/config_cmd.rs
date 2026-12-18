@@ -62,11 +62,12 @@ pub fn set(paths: &ConfigPaths, key: &str, value: Option<&Value>, layer: Layer, 
     match set_value(&file, &parts, value, None) {
         Ok(_) => {
             println!("{}", file.display());
-            // 書けても、型違い・知らないキーで読み込みに捨てられる値なら失敗にする（書いた値は残る。validate と同じ文を出す）
+            // 書けても、型違い・知らないキーで読み込みに捨てられる値なら失敗にする（書いた値は残る。validate と同じ文を出す）。
+            // 置き換える配列の要素の警告には階層が付かないので、階層の無い警告も数える
             let ignored: Vec<_> = load_snapshot(paths, &context(scope))
                 .warnings
                 .into_iter()
-                .filter(|w| w.layer == Some(layer) && (is_under(&w.path, key) || is_under(key, &w.path)))
+                .filter(|w| w.layer.is_none_or(|l| l == layer) && (is_under(&w.path, key) || is_under(key, &w.path)))
                 .collect();
             for w in &ignored {
                 eprintln!("asterism: {} は読み込みで無視されます: {}", w.path, w.message);

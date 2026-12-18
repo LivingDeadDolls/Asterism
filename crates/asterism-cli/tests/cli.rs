@@ -109,6 +109,8 @@ fn config_works_without_the_app() {
     let (code, _, err) = asterism(&h, &["config", "set", "terminal.no_such_key", "1"]);
     assert_eq!(code, 1, "{err}");
     assert!(err.contains("terminal.no_such_key"), "{err}");
+    let (code, _, err) = asterism(&h, &["config", "set", "approval.rules", r#"[{"action":"maybe"}]"#]);
+    assert_eq!(code, 1, "{err}");
     assert_eq!(asterism(&h, &["config", "set", "terminal.cursor_blink", "true"]).0, 0);
     // 無いプロファイルを書いたら、default に書かずに止める（打ち間違い）
     let before = std::fs::read_to_string(h.join("config.toml")).unwrap();

@@ -31,3 +31,20 @@ test('MCP サーバーは全部のエージェントに渡す（エージェン�
     ['codex-only', 'web'],
   );
 });
+
+test('keychain: の値があるエージェント・MCP サーバーだけ、secret-exec で包んで起動する（値は読まずに env のまま渡す）', () => {
+  const c = config(
+    { claude: { command: 'claude-acp', args: ['--x'], env: { KEY: 'keychain:anthropic' } } },
+    { gh: { command: 'npx', args: ['-y', 'gh-mcp'], env: { TOKEN: 'keychain:github', PLAIN: '1' } }, web: { command: 'npx', env: { K: 'v' } } },
+  );
+  const wrap = ['-c', 'exec "${ASTERISM_HOME:-$HOME/.asterism}/agent-hooks/secret-exec" "$@"', 'secret-exec'];
+  assert.deepEqual(agentLaunchSpec(c, 'claude'), {
+    program: '/bin/sh',
+    args: [...wrap, 'claude-acp', '--x'],
+    env: { KEY: 'keychain:anthropic' },
+    mcpServers: [
+      { name: 'gh', command: '/bin/sh', args: [...wrap, 'npx', '-y', 'gh-mcp'], env: { TOKEN: 'keychain:github', PLAIN: '1' } },
+      { name: 'web', command: 'npx', args: [], env: { K: 'v' } },
+    ],
+  });
+});

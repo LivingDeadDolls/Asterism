@@ -159,7 +159,7 @@
     if (!task) return;
     const run = () => void act('resolve', async () => (await ports.scm.resolve(task, c.path, take), `${c.path} を解決済みにしました`));
     if (take === 'mark') return run();
-    confirming = { text: takeWarning(c, take, status?.operation), label: take === 'ours' ? sides.ours : sides.theirs, run };
+    confirming = { text: takeWarning(c, take, status?.operation), label: `${take === 'ours' ? sides.ours : sides.theirs}を使う`, run };
   }
 
   /** 途中の操作を続ける・中止する（中止は確かめてから）。続けた結果の次の衝突は、読み直した状態に出る */

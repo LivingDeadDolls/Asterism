@@ -3,7 +3,6 @@
   import Icon, { type IconName } from '../../components/icons/Icon.svelte';
   import type { TaskInfo } from '../../domain/task-info';
   import type { WorktreeStatus } from '../../domain/worktree-status';
-  import CleanupDialog from './CleanupDialog.svelte';
 
   /**
    * VS Code のアウトラインのような、折りたためる「情報」の区画。開いている作業場所がどこで動いているかを出す。
@@ -11,12 +10,11 @@
    * プロジェクト本体（main）ではゴミ箱を押せない状態にする。
    */
   let { taskId }: { taskId: string } = $props();
-  const { ports, tasks } = useApp();
+  const { ports, tasks, ui, commands } = useApp();
 
   let open = $state(true);
   let info = $state<TaskInfo | null>(null);
   let status = $state<WorktreeStatus | null>(null);
-  let confirming = $state<'worktree' | 'branch' | null>(null);
 
   const task = $derived(tasks.byId(taskId));
   const isRepo = $derived(task?.kind === 'repo');
@@ -29,6 +27,7 @@
     status = cleanable ? await ports.worktrees.status(task) : null;
   }
   $effect(() => {
+    void ui.worktreeEpoch; // 削除したら読み直す
     void load();
   });
 
@@ -58,6 +57,14 @@
     <span class="transition-transform {open ? 'rotate-90' : ''}"><Icon name="chevron-right" size={12} /></span>
     情報
   </button>
+  {#if open && task?.launch?.deferred}
+    <!-- 調査から始めたタスク: リポジトリ本体で動いている。調査が終わったらここから作る -->
+    <div class="px-3 pb-1.5">
+      <button class="flex w-full items-center justify-center gap-1.5 rounded-md border border-line px-2 py-1 text-xs hover:bg-raised" onclick={() => commands.run('task.createWorktree', { task: taskId })}>
+        <Icon name="tree" size={13} />ブランチとワークツリーを作る
+      </button>
+    </div>
+  {/if}
   {#if open && info}
     <dl class="flex flex-col gap-1 px-3 pb-2.5 text-xs">
       {#each rows as row (row.name)}
@@ -74,7 +81,7 @@
                 class="grid size-5 place-items-center rounded text-muted hover:text-err disabled:pointer-events-none disabled:opacity-35"
                 aria-label={t.label}
                 disabled={t.disabled}
-                onclick={() => row.target && (confirming = row.target)}
+                onclick={() => row.target && commands.run(row.target === 'worktree' ? 'worktree.confirmRemove' : 'branch.confirmDelete', { task: taskId })}
               >
                 <Icon name="trash" size={13} />
               </button>
@@ -85,6 +92,3 @@
     </dl>
   {/if}
 </section>
-{#if confirming && task && info && status}
-  <CleanupDialog {task} target={confirming} {info} {status} onDone={() => void load()} onClose={() => (confirming = null)} />
-{/if}

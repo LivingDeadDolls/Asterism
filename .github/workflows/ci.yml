@@ -17,11 +17,12 @@ jobs:
           cargo fmt --all --check
           cargo clippy --workspace --all-targets -- -D warnings
           cargo test --workspace
-      - name: スキーマと TS 型が最新か
+      - name: スキーマ・TS 型・core のコマンド一覧が最新か
         run: |
           cargo run -q -p asterism-config --bin export-schema -- ui/src/domain/config
+          cargo run -q -p asterism-core --bin export-commands -- ui/src/domain
           cd ui && pnpm install --frozen-lockfile && pnpm gen:config-types
-          git diff --exit-code -- src/domain/config
+          git diff --exit-code -- src/domain/config src/domain/core-commands.json
       - name: フロント
         working-directory: ui
         run: |

@@ -19,16 +19,16 @@
 |---|---|
 | 対象 | macOS のみ、自分専用（public リポジトリ、MIT） |
 | 土台 | Tauri v2（WKWebView）+ Svelte 5 + Tailwind |
-| エージェントとの接続 | ACP（Agent Client Protocol）v1 に一本化する。Rust の公式 SDK を使う。v2 で廃止される API には頼らない |
-| アダプタ | 設定ファイルに書いた起動コマンドで起動する（例: `npx @agentclientprotocol/claude-agent-acp`）。Node は手元にあるものを使う |
+| エージェントとの接続 | **既定は TUI。** エージェントの CLI（`claude`・`codex` など）を、そのタスクのターミナルのタブでそのまま動かす。Asterism は、起動時にエージェントのフック（Claude Code の `--settings` で渡す `PermissionRequest`・`PreToolUse`（Asterism の deny だけを返す）・`Stop`・`Notification` など。利用者の設定ファイルは書き換えない）と、端末に出る合図（OSC 9 / OSC 777 / ベル）で、承認待ち・ターンの終わりを知る。チャット（ACP v1、Rust の公式 SDK）の実装は残すが、表示は後でプラグインにする（2026-12-16、利用者の決定で変更。前は「ACP に一本化」） |
+| アダプタ（チャット） | 設定ファイルに書いた起動コマンドで起動する（例: `npx @agentclientprotocol/claude-agent-acp`）。Node は手元にあるものを使う |
 | ACP の client capability | `fs/*` と `terminal/*` は宣言しない。ファイル操作とコマンド実行はエージェント自身に任せる |
-| PTY | worktree ごとのシェル専用。エージェントの TUI は表示しない |
-| アプリを閉じたとき | エージェントも一緒に止める。次回は `session/load` で会話を再開する。常駐プロセスは作らない |
-| 承認 | タイムライン内の承認カード、サイドバーのバッジ、macOS の通知で知らせる。既定のモードは Supervised。`allow_always` を覚えるのはエージェント側 |
+| PTY | worktree ごとのシェルと、エージェントの TUI（2026-12-16 変更。前は「シェル専用。エージェントの TUI は表示しない」） |
+| アプリを閉じたとき | エージェントも一緒に止める。チャットは次回 `session/load` で会話を再開する。TUI は、ターミナルの出力の末尾とエージェントのセッションを残し、次に開いたときにタブと出力を戻して「再開」（続きから・分岐して）を出す。押すまでエージェントは動かさない（2026-12-16、利用者の決定。§9-8）。入力待ちのまま使われていない TUI のエージェントも同じ形で止める（休止。設定 `terminal.hibernate_after_minutes`）。常駐プロセスは作らない |
+| 承認 | サイドバーのバッジと macOS の通知で知らせる（チャットではタイムライン内の承認カードも）。既定のモードは Supervised。TUI では、起動時に差し込んだフックが Asterism の承認ルール（§5）で allow / deny を返し、決まらないものはエージェント自身の確認に任せる。エージェントの権限のモードは、Asterism の承認モードに合わせて起動時に渡す。`allow_always` を覚えるのはエージェント側 |
 | Diff | レビュー画面は worktree のベースに対する `git diff`。ツールカードは ACP の `diff` を使う。ターン単位の差分は作らない |
 | 永続化 | SQLite に、プロジェクト・worktree・セッション・`session/update` イベント（追記のみ）・承認履歴を保存する |
 | worktree | 置き場所は `~/.asterism/worktrees/<repo>/<task>`、ブランチ名は `asterism/<slug>`。セットアップは `.asterism.toml` に書く。削除は確認を取ってから行い、未 push のコミットがあれば止める |
-| 画面 | タブと分割で組む型（Orca 寄り）。タブの種類は Chat / Diff / Terminal（と Preview）。左にタスクのサイドバー、右にエクスプローラー・ソース管理・サイドチャット・サブエージェントを切り替えるパネル。設定はポップアップ（後ろをぼかして暗くする） |
+| 画面 | タブと分割で組む型（Orca 寄り）。タブの種類は Terminal（エージェントの TUI もここ）/ Diff / Preview（Chat は後でプラグイン）。左にタスクのサイドバー、右にエクスプローラー・ソース管理・サイドチャット・サブエージェントを切り替えるパネル。設定はポップアップ（後ろをぼかして暗くする） |
 | ブラウザ（エージェント用） | Asterism には入れない。Playwright / Chrome DevTools / Cua などの MCP サーバーを、ACP のセッションを作るときにエージェントへ渡す。Asterism は MCP サーバーの設定（起動コマンド・引数・環境変数、エージェントごとの有効化）を持つだけ。設定の項目はまだない |
 | ブラウザ（人が見るプレビュー） | v0.1 に入れる。「Preview」タブとして、Tauri の子 WebView（OS 標準の WKWebView）で開発中のアプリ（localhost）を表示する。ブラウザは同梱しない。子 WebView の API（`Window::add_child`）は Tauri の `unstable` feature が必要。まだ作っていない |
 | 別ウィンドウ | タスクのカードを右クリックして「新しいウィンドウで開く」を選ぶと、そのタスクの作業画面（タブ一式と右パネル）だけを、サイドバーのない別ウィンドウに出す（VS Code の「エディターを新しいウィンドウに移動」に近い）。ウィンドウはタスクごとに 1 つ。別ウィンドウにあるタスクはメインでは開かず、カードを押しても ⌘1〜⌘9 でも、そのウィンドウを前に出す。カードには別ウィンドウの印を出し、ウィンドウを閉じたら消す |
@@ -58,19 +58,31 @@ asterism-kernel        共通の最小限: ID・イベント・エラーの型�
 責務の crate（互いに依存しない。I/O なし。自分の port を trait として持つ）
   asterism-task        タスク・プロジェクト・並び順・対応済み
   asterism-worktree    ワークツリーとブランチの作成・状態・片付け
+  asterism-scm         ワークツリーのベースに対する差分・状態・コミット・push
+  asterism-forge       リポジトリのホスト（GitHub）: PR の作成と状態・Issue の一覧
   asterism-session     エージェントとの会話（ACP のセッション）
+  asterism-terminal    ターミナル（PTY）のセッション: タスクとパネルごと、付け直し、前面のコマンド
   asterism-approval    承認の判定
-  asterism-config      設定のモデル・階層の合成・検証・JSON Schema
+  asterism-config      設定のモデル・階層の合成・検証・JSON Schema（承認ルールの型は approval と同じ形を別に持つ）
   asterism-command     コマンドの登録・引数・when 式
   ↑
 adapter の crate（責務の crate の port を実装する。外の世界と話すのはここだけ）
-  asterism-adapter-git / -sqlite / -pty / -acp / -config-fs / -repo-fs …
+  asterism-adapter-git       git（worktree と scm の port）
+  asterism-adapter-sqlite    状態の DB（task・session・worktree の記録）
+  asterism-adapter-pty       PTY（portable-pty）
+  asterism-adapter-acp       ACP の公式 SDK でエージェントを起動・会話
+  asterism-adapter-gh        gh コマンド（forge の port。トークンは持たない）
+  asterism-adapter-hooks     フックの run（sh）と webhook（curl）
+  asterism-adapter-config-fs 設定ファイルの読み書き・監視・テーマ・プロファイル
+  asterism-adapter-repo-fs   リポジトリのファイル
   ↑
 asterism-core          組み立て役。責務の crate と adapter をつなぎ、イベントを配る。自分ではロジックを持たない
   ↑
 asterism-protocol      CLI と ADE の間の約束（ソケットでやり取りする要求と応答の型）。core の中身は見せない
   ↑
 asterism-ade（GUI。Tauri。core を中で動かし、ソケットを開く）   asterism-cli（`asterism` コマンド）
+
+検査だけの crate: asterism-boundaries（依存の表と cargo metadata を突き合わせる。cargo test で動く）
 ```
 
 ### 3.2 結合させないための規則
@@ -135,11 +147,11 @@ ui/src/
   | 階層 | 場所 |
   |---|---|
   | 既定値 | Rust のコード |
-  | グローバル | `~/.asterism/config.toml` |
+  | グローバル | `~/.asterism/config.toml`（設定プロファイルを選んでいれば `~/.asterism/profiles/<名前>.toml`。選択は `~/.asterism/profiles.toml`） |
   | リポジトリ | `<repo>/.asterism.toml` |
   | タスク | `~/.asterism/tasks/<repo>/<task>.toml` |
 
-  タスク階層の置き場所は仮決め（§9 の未決事項 1）。
+  タスク階層の置き場所は仮決め（§9 の未決事項 1）。配色テーマは `~/.asterism/themes/<名前>.toml`。
 - 合成は TOML のテーブルのまま行い、キーごとに「どの階層の値か」を記録する。設定画面ではその記録を表示する。
 - 配列は後の階層が丸ごと置き換える。例外は `approval.rules` と `keybindings.bindings` で、全階層の分を連結する。
 - 検証では、壊れた値と不明なキーだけを捨てて警告に出し、残りは使う。
@@ -160,7 +172,7 @@ action  = "allow"      # allow / deny / ask
 locked  = false        # true にできるのはグローバルの deny だけ
 ```
 
-評価は次の順で行う。実装は `asterism-domain/src/approval/evaluate.rs` の純粋関数。
+評価は次の順で行う。実装は `crates/asterism-approval/src/evaluate.rs` の純粋関数（設定の型からの詰め替えは `asterism-core` の `approval`）。
 
 1. グローバル階層の `locked = true` の deny に一致したら拒否する。下の階層のルールでは外せない。
 2. タスク → リポジトリ → グローバルの順に見て、最初に一致したルールの action を採用する。
@@ -169,7 +181,7 @@ locked  = false        # true にできるのはグローバルの deny だけ
    | モード | 判定 |
    |---|---|
    | supervised | ask |
-   | auto_accept_edits | edit なら allow、それ以外は ask |
+   | auto_accept_edits | edit なら allow（作業フォルダの外のパスを含むときは ask）、それ以外は ask |
    | full_access | allow |
 
 一致の判定には次の規則がある。
@@ -186,16 +198,19 @@ locked  = false        # true にできるのはグローバルの deny だけ
 |---|---|---|---|
 | 1 | 承認がプリセットしかない | `approval.rules`（§5） | 評価まで実装済み |
 | 2 | タスク単位で上書きできない | 4 つ目の階層（タスク） | 実装済み |
-| 3 | イベントにユーザーのフックを付けられない | `hooks` | スキーマと画面のみ |
-| 4 | 通知を条件で分けられない | `notifications.rules` | スキーマと画面のみ |
+| 3 | イベントにユーザーのフックを付けられない | `hooks` | 実装済み（チャットの会話のイベント） |
+| 4 | 通知を条件で分けられない | `notifications.rules` | 実装済み（チャットの会話のイベント） |
 | 5 | worktree の命名にテンプレートがない | `worktree.root` / `name_template` / `branch_template` | タスク作成の初期値に使う |
 | 6 | ホットリロードとスキーマ公開が揃っていない | ファイル監視 + JSON Schema | 実装済み |
-| 7 | 外部の diff ツールを使えない | `diff.external_tool` | スキーマと画面のみ |
+| 7 | 外部の diff ツールを使えない | `diff.external_tool` | 実装済み |
 | 8 | ACP の mode / model の既定値を宣言できない | `agents.profiles.<名前>.default_mode` など | スキーマと画面のみ |
 | 9 | レイアウトを宣言できない | `layout.default` / `layout.presets` | 実装済み |
 | 10 | 設定と状態が混ざっている | 設定は TOML だけ。状態は SQLite（モックでは localStorage） | 実装済み |
 | — | キーバインド | `keybindings.bindings`（`when` 式あり、階層ごとに連結） | 実装済み |
-| — | テーマ | `appearance`（CSS 変数とユーザー CSS） | CSS 変数は実装済み。`custom_css` はスキーマのみ |
+| — | テーマ | `appearance`（CSS 変数とユーザー CSS）、`appearance.color_theme`・`theme_overrides`・`file_icons`（`themes/<名前>.toml`） | 実装済み |
+| — | 画面の部品 | `layout.menus`（`tab_new`・`task_context`・`project_context`・`toolbar`）、`layout.sidebar`（`width`・`done_collapsed`）、`layout.right_panel.views`、`appearance.task_card_meta`、`terminal.tab_title` | 実装済み |
+| — | ユーザーコマンド | `terminal.commands`（新しいターミナルのタブで流す） | 実装済み |
+| — | エージェント別の上書き | `agents.profiles.<名前>.overrides`（4 階層の後ろに同じ順で重ねる） | 実装済み |
 
 カテゴリは appearance / keybindings / layout / project / agents / approval / worktree / notifications / terminal / diff / hooks / timeline。
 
@@ -203,22 +218,22 @@ locked  = false        # true にできるのはグローバルの deny だけ
 
 - 計測の対象は Asterism 本体（Rust と WebView のプロセス群）だけ。ACP のアダプタとエージェントの CLI は含めない。
 - 目標は次の 3 つ。
-  - アイドル時の RSS 合計が 150MB 以下
+  - アイドル時の phys_footprint の合計が 150MB 以下（macOS がアプリの使用量として数える値。RSS の合計は共有ライブラリを重ねて数えるので使わない。2026-12-16、利用者の決定で RSS 合計から変更）
   - 起動から操作できるまで 1 秒以内
   - 5 体が並列でストリームを流しても描画が詰まらない
 - フロントに保持するイベントはセッションごとに最新 N 件まで（`timeline.max_events_in_memory`）。それより古いものは SQLite から必要なときに読む。
 - Diff は、表示しているファイルの分だけ計算する。
-- xterm.js は DOM で描画する。WKWebView では WebGL の描画が壊れる既知の問題（xterm.js #5816）があるため。
+- xterm.js は WebGL で描画する（2026-12-16 変更。前は DOM）。ブロック文字・罫線を xterm.js が自分で描くので、行の間にすき間が出ない（DOM ではフォントの字形を使うため、Claude Code のキャラクターなどが崩れた）。Orca も同じ形。WKWebView で WebGL の描画が壊れる問題（xterm.js #5816、macOS 26.5 beta の Safari で報告）は、この変更のときの Mac では起きなかった。WebGL が使えない・途中で失われたときは DOM に戻す。
 
 ## 8. モック（現状）
 
-- Tauri の殻の上で動き、設定だけは本物を使う。エージェント・タスク・Diff・ターミナルはフロントの fake adapter が返す。
-- 承認の判定は本物。偽エージェントの権限要求は、Rust の `approval_decide` で設定のルールを使って評価する。
+- 2026-12-16 時点。状態の持ち主は Rust の core（タスク・プロジェクト・並び順・対応済み・配置・会話の記録・ワークツリーの記録は SQLite）。CLI（`asterism`）からソケットで操作できる。
+- 本物: 設定、承認の判定、ワークツリー（git）、ターミナル（PTY）、ワークツリーを持つタスクの Diff・ソース管理・ファイル一覧（git）、PR と Issue（`gh`）、チャットの会話（ACP）、フック、通知、Preview タブ。
+- 見本（fake adapter）のまま: 最初から入っている見本のタスクの会話・Diff・ソース管理、サブエージェント、ワークツリーを持たないタスクの Diff・ソース管理・ファイル一覧。
 - 本番の構成から簡略化しているところ:
   - Diff は自前の簡易描画（`@pierre/diffs` への差し替えはシンタックスハイライトが必要になったとき）
-  - レイアウトの保存先は localStorage（SQLite の adapter ができたら差し替え）
-  - タスクとリポジトリは固定のデモデータ（`~/.asterism/demo/`）
-- 同じフロントはブラウザでも開ける。その場合、設定は既定値を読むだけで、保存はできない。
+  - 見本のリポジトリ（`~/.asterism/demo/`）
+- 同じフロントはブラウザでも開ける。その場合、設定は既定値を読むだけで、保存はできない。core は偽物（`FakeCoreAdapter`）。
 - 確認したいことは次の 2 つ。
   - ターミナルのタブで日本語 IME が使えるか。韓国語 IME では入力が落ちる不具合がある（xterm.js #6284）
   - 5 タスクを並列でストリーミングしたときに描画が滑らかか
@@ -232,3 +247,5 @@ locked  = false        # true にできるのはグローバルの deny だけ
 5. **`tauri-specta` を採用するかどうか。**（§3.6、PLAN の P1 で決める）
 6. **承認ルールの `paths` を照合する前に、パスをどう正規化するか。** ACP の `locations` が絶対パスで届くと、相対パスで書いた glob（`src/**`）には一致しない。worktree からの相対パスに直してから照合する必要がある。なお `..` を含むパスには、すでに allow を一致させないようにしている。
 7. **作文ツール（Writing Tools）を切る手段。** 入力欄ごとに切る HTML 属性は見つからない（`writingsuggestions` は入力候補の機能で、作文ツールとは別）。WebView 全体なら `WKWebViewConfiguration.writingToolsBehavior = .none` で切れるが、これは WebView を作る前に設定する必要がある。Tauri 2 / wry 0.58 にはその設定項目がない。wry に設定項目が入るのを待つか、パッチを当てるかを決める。
+8. ~~TUI のエージェントの再開の仕方。~~ 決定: 出力を戻して「再開」ボタンを出す。押したら `claude --resume <id>`・`codex resume <id>` で続きから（分岐は `--fork-session`・`codex fork`）。セッション ID は Claude Code はフックの `session_id`、Codex はセッションのファイル（`~/.codex/sessions`）から（§2「アプリを閉じたとき」、2026-12-16）。
+9. **端末の合図 OSC 7501 の使い方。** Codex は `state=working|idle|blocked:kind=permission|clear` を自分から送る（2026-12-16 に実物で確かめた）。Claude Code は端末に問い合わせ（`7501;?`）、答えがあるときだけ送る。問い合わせへの答え方は未確認。

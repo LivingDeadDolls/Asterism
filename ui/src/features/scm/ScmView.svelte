@@ -1,27 +1,170 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { useApp } from '../../app/context';
-  import type { ChangeKind, ScmStatus } from '../../domain/scm';
+  import { defaultPrBody, PR_STATE_LABEL, type NewPullRequest } from '../../domain/pr';
+  import PrDialog from './PrDialog.svelte';
+  import { ciSummary, type ChangeKind, type CiCheck, type ScmStatus } from '../../domain/scm';
+  import Icon from '../../components/icons/Icon.svelte';
 
   let { taskId }: { taskId: string } = $props();
-  const { ports, tasks } = useApp();
+  const { ports, tasks, prs, sessions, ui } = useApp();
+
+  // エージェントのターンが終わったら読み直す（書き換えた分が変更に出るように）
+  const finished = $derived(sessions.get(taskId)?.finished ?? null);
+  let lastFinished = untrack(() => finished);
+  $effect(() => {
+    const f = finished;
+    if (f === 'done' && lastFinished !== 'done') untrack(() => round++);
+    lastFinished = f;
+  });
 
   let status = $state<ScmStatus | null>(null);
+  /** 読み直すたびに増やす */
+  let round = $state(0);
+  let message = $state('');
+  /** 直前のコミットを直す（amend） */
+  let amend = $state(false);
+  let busy = $state<'commit' | 'push' | 'stage' | null>(null);
+  /** 今のコミットの CI（push していなければ空） */
+  let checks = $state<CiCheck[]>([]);
+  const ci = $derived(ciSummary(checks));
+  let error = $state<string | null>(null);
+  let notice = $state<string | null>(null);
+  /** PR を GitHub から読めなかった理由（gh が無い・GitHub のリモートが無いなど） */
+  let prError = $state<string | null>(null);
+  const pr = $derived(prs.get(taskId, tasks.byId(taskId)?.pr ?? null));
+  // 作業場所が変わったときだけ読み直す（付帯情報（PR・メモ）を書くたびに一覧が取り直されても、GitHub に聞き直さない）
+  const place = $derived.by(() => {
+    const t = tasks.byId(taskId);
+    return t ? JSON.stringify([t.repo.root, t.launch ?? null]) : null;
+  });
   $effect(() => {
-    const task = tasks.byId(taskId);
-    if (task) void ports.scm.status(task).then((s) => (status = s));
+    void place;
+    void round;
+    const task = untrack(() => tasks.byId(taskId));
+    if (!task) return;
+    ports.scm.status(task).then(
+      (s) => (status = s),
+      (e) => (error = e instanceof Error ? e.message : String(e)),
+    );
+    // PR は GitHub に聞く（カードにも出すので、覚えておく）
+    prError = null;
+    ports.scm.pr(task).then(
+      (p) => prs.set(taskId, p),
+      (e) => (prError = e instanceof Error ? e.message : String(e)),
+    );
+    // CI は GitHub に聞く（読めなくても、ほかの表示は止めない）。実行中なら 30 秒ごとに読み直す
+    let stale = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const poll = () =>
+      ports.scm.checks(task).then(
+        (c) => {
+          if (stale) return;
+          checks = c;
+          if (ciSummary(c) === 'pending') timer = setTimeout(poll, 30_000);
+        },
+        () => !stale && (checks = []),
+      );
+    void poll();
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
   });
 
   const tone: Record<ChangeKind, string> = { M: 'text-warn', A: 'text-ok', D: 'text-err', R: 'text-info', '?': 'text-muted' };
   const staged = $derived(status?.changes.filter((c) => c.staged) ?? []);
   const unstaged = $derived(status?.changes.filter((c) => !c.staged) ?? []);
+  // ステージ済みがあればそれだけをコミットし、無ければ全部（まだ追加していないファイルも）
+  const commitAll = $derived(staged.length === 0);
+  const canCommit = $derived(!busy && (amend || (!!message.trim() && (status?.changes.length ?? 0) > 0)));
+
+  /** コミット・push・PR の共通部分: 二度押しを防ぎ、失敗は理由をそのまま出し、終わったら読み直す */
+  async function act(kind: 'commit' | 'push' | 'stage', run: () => Promise<string>) {
+    busy = kind;
+    error = notice = null;
+    try {
+      notice = await run();
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      busy = null;
+      round++;
+      ui.scmChanged++;
+    }
+  }
+
+  function commit() {
+    const task = tasks.byId(taskId);
+    if (!task || !canCommit) return;
+    void act('commit', async () => {
+      const hash = await ports.scm.commit(task, message.trim(), { all: commitAll, amend });
+      message = '';
+      const done = amend ? `直前のコミットを直しました（${hash}）` : `${hash} をコミットしました`;
+      amend = false;
+      return done;
+    });
+  }
+
+  /** ファイルをステージする・外す（files が空なら何もしない） */
+  function stage(files: string[], on: boolean) {
+    const task = tasks.byId(taskId);
+    if (task && files.length) void act('stage', async () => (await ports.scm.stage(task, files, on), ''));
+  }
+
+  function push() {
+    const task = tasks.byId(taskId);
+    if (task) void act('push', async () => (await ports.scm.push(task), `${status?.branch ?? ''} を push しました`));
+  }
+
+  /** PR を作る前の確認（GitHub に公開されるので、タイトルと本文を見せて直せるようにする） */
+  let prDraft = $state<NewPullRequest | null>(null);
+
+  /** 確認を開く。既定はタイトルがタスク名、本文が最初の指示と紐付いた Issue。先に push しておくこと */
+  function openPr() {
+    const task = tasks.byId(taskId);
+    if (!task) return;
+    prDraft = { title: task.title, body: defaultPrBody(task.launch?.prompt ?? '', (task.issues ?? []).map((i) => i.number)), draft: false };
+  }
+
+  async function createPr(pr: NewPullRequest) {
+    const task = tasks.byId(taskId);
+    if (!task) throw new Error(`タスク ${taskId} がありません`);
+    const made = await ports.scm.createPr(task, pr);
+    prs.set(taskId, made);
+    notice = `PR #${made.number} を作りました`;
+  }
+
+  function onKey(e: KeyboardEvent) {
+    if (e.key === 'Enter' && e.metaKey && !e.isComposing) {
+      e.preventDefault();
+      commit();
+    }
+  }
 </script>
 
-{#snippet changes(title: string, list: ScmStatus['changes'])}
-  <div class="mt-3 mb-1 px-3 text-[11px] font-semibold text-muted">{title}（{list.length}）</div>
+{#snippet changes(title: string, list: ScmStatus['changes'], on: boolean)}
+  <div class="mt-3 mb-1 flex items-center px-3 text-[11px] font-semibold text-muted">
+    <span class="flex-1">{title}（{list.length}）</span>
+    {#if list.length}
+      <button class="rounded px-1 font-normal hover:bg-raised hover:text-fg disabled:opacity-40" disabled={!!busy} onclick={() => stage(list.map((c) => c.path), on)}>
+        {on ? 'すべてステージ' : 'すべて外す'}
+      </button>
+    {/if}
+  </div>
   {#each list as c (c.path)}
-    <div class="flex items-center gap-2 px-3 py-0.5">
+    <div class="group flex items-center gap-2 px-3 py-0.5 hover:bg-raised/60">
       <span class="min-w-0 flex-1 truncate">{c.path}</span>
-      <span class="font-mono {tone[c.kind]}">{c.kind}</span>
+      <button
+        class="grid size-5 place-items-center rounded text-muted opacity-0 group-hover:opacity-100 hover:bg-panel hover:text-fg focus-visible:opacity-100 disabled:opacity-40"
+        aria-label={on ? `${c.path} をステージ` : `${c.path} のステージを外す`}
+        title={on ? 'ステージ' : 'ステージを外す'}
+        disabled={!!busy}
+        onclick={() => stage([c.path], on)}
+      >
+        {#if on}<Icon name="plus" size={12} />{:else}<span class="text-sm leading-none">−</span>{/if}
+      </button>
+      <span class="w-3 font-mono {tone[c.kind]}">{c.kind}</span>
     </div>
   {:else}
     <div class="px-3 text-muted">なし</div>
@@ -30,12 +173,62 @@
 
 {#if status}
   <div class="text-xs">
-    <div class="border-b border-line px-3 py-2">
-      <div class="font-mono">⎇ {status.branch}</div>
-      <div class="mt-0.5 text-[11px] text-muted">{status.base} より ↑{status.ahead} ↓{status.behind}</div>
+    <div class="flex items-start gap-2 border-b border-line px-3 py-2">
+      <div class="min-w-0 flex-1">
+        <div class="flex items-center gap-1.5">
+          <span class="truncate font-mono">⎇ {status.branch}</span>
+          {#if ci}
+            {@const first = checks.find((c) => c.state === ci) ?? checks[0]}
+            <button
+              class="shrink-0 rounded-full px-1.5 text-[10px] {ci === 'success' ? 'bg-ok/15 text-ok' : ci === 'failure' ? 'bg-err/15 text-err' : 'bg-info/15 text-info'}"
+              title={checks.map((c) => `${c.name}: ${{ pending: '実行中', success: '成功', failure: '失敗', neutral: '結果なし' }[c.state]}`).join('\n')}
+              onclick={() => first && void ports.desktop.openUrl(first.url)}
+            >
+              CI {ci === 'success' ? '成功' : ci === 'failure' ? '失敗' : '実行中'}
+            </button>
+          {/if}
+        </div>
+        <div class="mt-0.5 text-[11px] text-muted">{status.base ? `${status.base.slice(0, 12)} より ↑${status.ahead} ↓${status.behind}` : 'ベースなし'}</div>
+      </div>
+      <button class="rounded px-1.5 text-muted hover:bg-raised" onclick={() => round++}>読み直す</button>
     </div>
-    {@render changes('ステージ済み', staged)}
-    {@render changes('変更', unstaged)}
+    <div class="border-b border-line px-3 py-2">
+      <textarea
+        bind:value={message}
+        onkeydown={onKey}
+        rows="2"
+        placeholder="コミットのメッセージ（⌘Enter でコミット）"
+        aria-label="コミットのメッセージ"
+        class="w-full resize-none rounded border border-line bg-bg px-2 py-1 outline-none focus:border-accent"
+      ></textarea>
+      <label class="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted" title="直前のコミットに今の変更を足す。メッセージが空なら直前のメッセージのまま（push 済みのコミットを直すと、次の push は force が要る）">
+        <input type="checkbox" bind:checked={amend} disabled={!(status.amendable ?? status.commits.length > 0)} />直前のコミットを直す（amend）
+      </label>
+      <div class="mt-1 flex gap-1.5">
+        <button class="flex-1 rounded bg-accent px-2 py-1 text-bg disabled:opacity-40" disabled={!canCommit} onclick={commit}>
+          {busy === 'commit' ? 'コミット中…' : amend ? '直前のコミットを直す' : commitAll ? '全部コミット' : 'ステージ済みをコミット'}
+        </button>
+        <button class="rounded border border-line px-2 py-1 disabled:opacity-40" disabled={!!busy} onclick={push}>{busy === 'push' ? 'push 中…' : 'push'}</button>
+      </div>
+      {#if error}<div class="mt-1 whitespace-pre-wrap text-err">{error}</div>{/if}
+      {#if notice}<div class="mt-1 text-ok">{notice}</div>{/if}
+    </div>
+    <div class="border-b border-line px-3 py-2">
+      {#if pr}
+        <div class="flex items-center gap-2">
+          <span class="font-semibold">PR #{pr.number}</span>
+          <span class="rounded-full bg-raised px-1.5 text-[10px]">{PR_STATE_LABEL[pr.state]}</span>
+        </div>
+        <div class="mt-0.5 truncate font-mono text-[11px] text-muted select-text" title={pr.url}>{pr.url}</div>
+      {:else}
+        <button class="w-full rounded border border-line px-2 py-1 disabled:opacity-40" disabled={!!busy || !!prError} onclick={openPr}>
+          PR を作る…
+        </button>
+        {#if prError}<div class="mt-1 whitespace-pre-wrap text-[11px] text-muted">PR を読めません: {prError}</div>{/if}
+      {/if}
+    </div>
+    {@render changes('ステージ済み', staged, false)}
+    {@render changes('変更', unstaged, true)}
     <div class="mt-3 mb-1 px-3 text-[11px] font-semibold text-muted">コミット</div>
     {#each status.commits as c (c.hash)}
       <div class="flex gap-2 px-3 py-0.5"><span class="font-mono text-muted">{c.hash}</span><span class="truncate">{c.subject}</span></div>
@@ -43,4 +236,10 @@
       <div class="px-3 text-muted">まだありません</div>
     {/each}
   </div>
+{:else if error}
+  <div class="px-3 py-2 text-xs text-err">{error}</div>
+{/if}
+
+{#if prDraft && status}
+  <PrDialog branch={status.branch} initial={prDraft} onCreate={createPr} onClose={() => (prDraft = null)} />
 {/if}

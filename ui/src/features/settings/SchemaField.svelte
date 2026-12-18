@@ -3,7 +3,7 @@
   import FieldRow from './FieldRow.svelte';
   import LeafInput from './LeafInput.svelte';
   import { layerOf } from './provenance';
-  import { deref, kindOf, type Schema } from './schema';
+  import { blankValue, deref, enumOptions, kindOf, type Schema } from './schema';
   import SchemaField from './SchemaField.svelte';
 
   /**
@@ -44,6 +44,17 @@
 
   let newKey = $state('');
 
+  const plain = () => structuredClone($state.snapshot(list));
+  /** i 番目を to 番目へ動かした配列 */
+  function moved(i: number, to: number) {
+    const next = plain();
+    const [item] = next.splice(i, 1);
+    next.splice(to, 0, item);
+    return next;
+  }
+  /** 足す行: 必ず要る項目だけを、型に合う空の値で入れる（例: メニューの行の command、フックの event） */
+  const blankItem = () => blankValue(schema.items ?? {}, root) as Record<string, unknown>;
+
   function setInItem(i: number, rel: string[], v: unknown) {
     const next = structuredClone($state.snapshot(list));
     let target: Record<string, unknown> = next[i];
@@ -69,7 +80,7 @@
       <SchemaField label={key} schema={schema.additionalProperties as Schema} {root} path={child(key)} value={entry} {provenance} {layer} {disabled}
         commit={(rel, v) => commit([key, ...rel], v)} />
     {/each}
-    <form class="mt-2 flex gap-2" onsubmit={(e) => { e.preventDefault(); if (newKey) commit([newKey], {}); newKey = ''; }}>
+    <form class="mt-2 flex gap-2" onsubmit={(e) => { e.preventDefault(); if (newKey && !(newKey in obj)) commit([newKey], blankValue(schema.additionalProperties as Schema, root)); newKey = ''; }}>
       <input class="rounded border border-line bg-bg px-2 py-1 text-xs" placeholder="追加するキー" bind:value={newKey} {disabled} />
       <button class="rounded border border-line px-2 text-xs" {disabled}>追加</button>
     </form>
@@ -82,13 +93,19 @@
           <SchemaField label={key} schema={sub} {root} path={null} value={item[key]} {provenance} {layer} {disabled}
             commit={(rel, v) => setInItem(i, [key, ...rel], v)} />
         {/each}
-        <button class="mb-1 text-[11px] text-err" {disabled} onclick={() => commit([], list.filter((_, j) => j !== i))}>この項目を削除</button>
+        <div class="mb-1 flex gap-3 text-[11px]">
+          <button class="text-muted hover:text-fg disabled:opacity-40" disabled={disabled || i === 0} onclick={() => commit([], moved(i, i - 1))}>↑ 上へ</button>
+          <button class="text-muted hover:text-fg disabled:opacity-40" disabled={disabled || i === list.length - 1} onclick={() => commit([], moved(i, i + 1))}>↓ 下へ</button>
+          <button class="text-err" {disabled} onclick={() => commit([], list.filter((_, j) => j !== i))}>この項目を削除</button>
+        </div>
       </div>
     {/each}
-    <p class="text-[11px] text-muted">追加は TOML ファイルで行えます（「ファイルを開く」）。</p>
+    <button class="rounded border border-line px-2 py-1 text-xs" {disabled} onclick={() => commit([], [...plain(), blankItem()])}>＋ 項目を足す</button>
+    <p class="mt-1 text-[11px] text-muted">並びを変える・足すと、この配列を書き込む階層にまとめて書きます（配列は後の階層が丸ごと置き換える）。</p>
   </FieldRow>
 {:else}
   <FieldRow {label} description={schema.description} {from} {info} canReset={!!path && from === layer} onReset={() => commit([], null)}>
-    <LeafInput {kind} {schema} {value} {disabled} commit={(v) => commit([], v)} />
+    <LeafInput {kind} {schema} {value} {disabled} commit={(v) => commit([], v)}
+      choices={kind === 'string-list' ? enumOptions(deref(schema.items, root))?.map((o) => o.value) : undefined} />
   </FieldRow>
 {/if}

@@ -10,7 +10,7 @@ use std::{
 static SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// 同じディレクトリに一時ファイルを書いてから rename する。途中で落ちても元のファイルは壊れない。
-pub fn atomic_write(path: &Path, content: &str) -> io::Result<()> {
+pub fn atomic_write(path: &Path, content: impl AsRef<[u8]>) -> io::Result<()> {
     let target = resolved(path)?;
     let path = target.as_path();
     let dir = path.parent().ok_or_else(|| io::Error::other("親ディレクトリがない"))?;
@@ -28,7 +28,7 @@ pub fn atomic_write(path: &Path, content: &str) -> io::Result<()> {
         .create_new(true)
         .mode(0o600)
         .open(&tmp)
-        .and_then(|mut f| f.write_all(content.as_bytes()))
+        .and_then(|mut f| f.write_all(content.as_ref()))
         .and_then(|()| match fs::metadata(path) {
             Ok(old) => fs::set_permissions(&tmp, old.permissions()),
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
@@ -122,7 +122,7 @@ mod tests {
                 thread::spawn(move || {
                     with_lock(&file, || {
                         let text = fs::read_to_string(&*file)?;
-                        atomic_write(&file, &format!("{text}{i}\n"))
+                        atomic_write(&file, format!("{text}{i}\n"))
                     })
                     .unwrap()
                 })

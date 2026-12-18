@@ -19,8 +19,11 @@ asterism — Asterism の CLI
   asterism config profile export <名前>   設定プロファイルのファイルを標準出力に出す
   asterism config profile bind <名前> --repo <パス>   リポジトリに結び付ける（--unset で外す）
   get・set・validate に --profile <名前> を付けると、その設定プロファイルで読み書きする
+  asterism secret set <名前>               標準入力の 1 行を、キーチェーンに書く（設定では keychain:<名前> と書く）
+                                          項目はサービス asterism・アカウント <名前>。端末から打つと画面に出ない
+  asterism secret exec -- <コマンド> [引数]  環境変数の keychain:<名前> をキーチェーンの値にして起動する（MCP サーバー用）
 
-status・commands・run は起動中のアプリにつなぐ。config はアプリなしで動く。
+status・commands・run は起動中のアプリにつなぐ。config・secret はアプリなしで動く。
 設定の場所は ASTERISM_HOME（なければ ~/.asterism）。
 
 終了コード: 0 成功 / 1 コマンドの失敗・設定の警告 / 2 使い方の誤り / 3 アプリが起動していない

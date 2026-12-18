@@ -19,6 +19,8 @@ pub struct SpawnSpec {
 pub type OutputFn = Arc<dyn Fn(&[u8]) + Send + Sync>;
 /// 子が終わったら呼ばれる。
 pub type ExitFn = Arc<dyn Fn() + Send + Sync>;
+/// 端末が行の入力を外したか（true なら長い行も欠けずに書ける）
+pub type ReadyFn = Arc<dyn Fn() -> bool + Send + Sync>;
 /// 入力を書く口（ターミナルの一覧のロックの外で呼べるもの）
 pub type InputFn = Arc<dyn Fn(&[u8]) -> Result<(), String> + Send + Sync>;
 
@@ -40,6 +42,10 @@ pub trait PtyProcess: Send {
     /// 入力を書く口。あれば、ターミナルの一覧のロックを放してから書く（読まないプロセスに大量に貼って書き込みが詰まっても、
     /// ほかのターミナルの操作と閉じる操作を止めない）。無ければ `write` をロックの中で呼ぶ
     fn input(&self) -> Option<InputFn> {
+        None
+    }
+    /// 端末が行の入力（ICANON）を外したか（シェルの行エディタが入力を待ち始めた）を調べる口。分からなければ None
+    fn line_editor_ready(&self) -> Option<ReadyFn> {
         None
     }
     fn resize(&mut self, cols: u16, rows: u16) -> Result<(), String>;

@@ -19,6 +19,14 @@ pub trait SecretSource {
     fn read(&self, name: &str) -> Result<String, String>;
 }
 
+/// 値が `keychain:<名前>` なら読んだ値、ほかはそのまま。読めなければ名前と理由（値は入れない）。
+pub fn resolve(value: &str, source: &dyn SecretSource) -> Result<String, String> {
+    match value.strip_prefix(PREFIX) {
+        Some(name) => source.read(name).map_err(|why| format!("キーチェーンの {name} を読めません: {why}")),
+        None => Ok(value.to_string()),
+    }
+}
+
 /// macOS のログインキーチェーン（の検索リスト）。
 pub struct Keychain;
 
@@ -94,6 +102,23 @@ mod tests {
         for bad in ["", "a b", "a\"b", "a;b", "名前", "-s", ".x"] {
             assert!(!valid_name(bad), "{bad}");
         }
+    }
+
+    #[test]
+    fn only_keychain_values_are_read() {
+        struct Fake;
+        impl SecretSource for Fake {
+            fn read(&self, name: &str) -> Result<String, String> {
+                if name == "hook" {
+                    Ok("https://example.com/s3cret".into())
+                } else {
+                    Err("項目がありません".into())
+                }
+            }
+        }
+        assert_eq!(resolve("https://example.com/a", &Fake).unwrap(), "https://example.com/a");
+        assert_eq!(resolve("keychain:hook", &Fake).unwrap(), "https://example.com/s3cret");
+        assert_eq!(resolve("keychain:nope", &Fake).unwrap_err(), "キーチェーンの nope を読めません: 項目がありません");
     }
 
     #[test]

@@ -36,7 +36,7 @@
 >
   <div class="flex flex-col gap-4 p-5 text-xs">
     <h2 id="trash-file-title" class="text-sm font-semibold">ゴミ箱に移しますか？</h2>
-    <p class="leading-relaxed">次のファイル・フォルダをゴミ箱に移します（フォルダは .gitignore のものも含めて中身ごと。Finder のゴミ箱から戻せます）。</p>
+    <p class="leading-relaxed">次のファイル・フォルダをゴミ箱に移します（フォルダは .gitignore のものも含めて中身ごと。Finder のゴミ箱から戻せます。リンクはリンクだけを外し、先には触りません）。</p>
     <code class="rounded-md border border-err/40 bg-err/10 px-2.5 py-1.5 font-mono break-all text-err">{path}</code>
     {#if error}<p class="text-err" role="alert">{error}</p>{/if}
     <div class="flex justify-end gap-2">

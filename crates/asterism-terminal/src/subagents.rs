@@ -118,7 +118,8 @@ impl Subagents {
                     .position(|p| p.kind == kind)
                     .map(|i| self.pending.remove(i))
                     .map(|p| (p.description, p.background))
-                    .unwrap_or_default();
+                    // 呼び出しが分からないもの（Workflow の子など）は、親のターンの終わりで止まったとはみなさない
+                    .unwrap_or((String::new(), true));
                 self.list.retain(|s| s.id != id);
                 self.list.push(Subagent {
                     id,
@@ -148,12 +149,16 @@ impl Subagents {
                 let call = input["tool_use_id"].as_str().unwrap_or_default();
                 self.pending.retain(|p| p.tool_use_id != call);
                 let description = input["tool_input"]["description"].as_str().unwrap_or_default().to_string();
+                // run_in_background を省いても裏で動くことがある（起動した直後に async_launched で返る）
+                let launched = input["tool_response"]["status"] == "async_launched";
                 match self.find(&input["tool_response"]["agentId"]) {
-                    Some(s) if s.description != description => {
+                    Some(s) => {
+                        s.background |= launched;
+                        let changed = s.description != description;
                         s.description = description;
-                        true
+                        changed
                     }
-                    _ => false,
+                    None => false,
                 }
             }
             "SessionEnd" => {
@@ -219,9 +224,20 @@ mod tests {
         s.hook("SubagentStart", &json!({ "agent_id": "bg", "agent_type": "general-purpose" }), 2);
         s.hook("PreToolUse", &call("PreToolUse", "t2", "fix"), 3);
         s.hook("SubagentStart", &json!({ "agent_id": "fg", "agent_type": "general-purpose" }), 4);
+        // run_in_background を省いても、起動した直後の async_launched で裏と分かる
+        s.hook("PreToolUse", &call("PreToolUse", "t3", "async"), 3);
+        s.hook("SubagentStart", &json!({ "agent_id": "as", "agent_type": "general-purpose" }), 4);
+        let post = json!({ "tool_name": "Agent", "tool_use_id": "t3", "tool_input": { "description": "async" },
+            "tool_response": { "status": "async_launched", "agentId": "as" } });
+        s.hook("PostToolUse", &post, 4);
+        // 呼び出しの分からないもの（Workflow の子）
+        s.hook("SubagentStart", &json!({ "agent_id": "wf", "agent_type": "general-purpose" }), 4);
         assert!(s.hook("UserPromptSubmit", &json!({}), 5), "Esc で止めた後の次の指示");
         let status = |id: &str| s.list().into_iter().find(|a| a.id == id).unwrap().status;
-        assert_eq!((status("bg"), status("fg")), (SubagentStatus::Running, SubagentStatus::Failed));
+        assert_eq!(
+            (status("bg"), status("fg"), status("as"), status("wf")),
+            (SubagentStatus::Running, SubagentStatus::Failed, SubagentStatus::Running, SubagentStatus::Running)
+        );
     }
 
     #[test]

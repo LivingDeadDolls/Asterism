@@ -5,7 +5,7 @@
   import { Terminal } from '@xterm/xterm';
   import { onMount } from 'svelte';
   import { useApp } from '../../app/context';
-  import { resumeLine } from '../../domain/agent-command-line';
+  import { commandName, resumeLine, terminalCommandOf } from '../../domain/agent-command-line';
   import { profileKeyOfCommand } from '../../domain/terminal-provider';
   import { terminalTitle, type PanelParams } from '../../domain/panel';
   import { configContextOf } from '../../domain/task';
@@ -168,7 +168,10 @@
       let launch;
       try {
         // 再開するエージェント（タスクのエージェントと違うことがある）の上書きで読む
-        launch = await config.terminalLaunchOf({ ...configContextOf(tasks.byId(taskId)), agent: agentKey ?? profileKeyOfCommand(r.agent.agent, config.snapshot?.config.agents.profiles) });
+        // パネルのキーは、そのプロファイルのコマンドが再開するエージェントと同じときだけ使う（タブで別のエージェントを手で動かしたこともある）
+        const profiles = config.snapshot?.config.agents.profiles;
+        const own = agentKey && commandName(terminalCommandOf(profiles?.[agentKey], agentKey)) === r.agent.agent;
+        launch = await config.terminalLaunchOf({ ...configContextOf(tasks.byId(taskId)), agent: own ? agentKey : profileKeyOfCommand(r.agent.agent, profiles) });
       } catch (e) {
         error = `設定を読めないので再開しません: ${e instanceof Error ? e.message : String(e)}`;
         return;

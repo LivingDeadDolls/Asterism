@@ -19,9 +19,9 @@ pub struct SpawnSpec {
 pub type OutputFn = Arc<dyn Fn(&[u8]) + Send + Sync>;
 /// 子が終わったら呼ばれる。
 pub type ExitFn = Arc<dyn Fn() + Send + Sync>;
-/// 入力を書く口（ターミナルの一覧のロックの外で呼べるもの）
 /// 端末が行の入力を外したか（true なら長い行も欠けずに書ける）
 pub type ReadyFn = Arc<dyn Fn() -> bool + Send + Sync>;
+/// 入力を書く口（ターミナルの一覧のロックの外で呼べるもの）
 pub type InputFn = Arc<dyn Fn(&[u8]) -> Result<(), String> + Send + Sync>;
 
 /// 待ち受けている TCP のポート 1 つ（`Pty::listening`）。

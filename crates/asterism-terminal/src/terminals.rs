@@ -444,12 +444,19 @@ impl Terminals {
         drop(sessions);
         // 起動のコマンドは一覧のロックを放してから書く（読まないプログラムに長いコマンドを渡して詰まっても、ほかのターミナルを止めない）。
         // 書けなければ、起動したものを止めて一覧から外す
-        if let (Some(cmd), Some(ready)) = (&cmd, ready)
+        // 長いコマンドは、シェルの行エディタが待ち始めるまで別のスレッドで待ってから書く（遅いシェルでも欠けず、待つ間も
+        // terminal.* の列を止めない）。書けなければ、そのターミナルのシェルは起動のコマンドなしで残る
+        if let (Some(cmd), Some(ready), Some(input)) = (&cmd, &ready, &input)
             && cmd.len() >= LONG_LINE
         {
-            wait_for_line_editor(ready.as_ref());
-        }
-        if let (Some(cmd), Some(input)) = (cmd, input)
+            let (cmd, ready, input) = (cmd.clone(), ready.clone(), input.clone());
+            std::thread::spawn(move || {
+                wait_for_line_editor(ready.as_ref());
+                if let Err(e) = input(cmd.as_bytes()) {
+                    eprintln!("asterism: 起動のコマンドを書けません: {e}");
+                }
+            });
+        } else if let (Some(cmd), Some(input)) = (cmd, input)
             && let Err(e) = input(cmd.as_bytes())
         {
             if let Some(mut s) = self.sessions().remove(&id) {
@@ -823,9 +830,9 @@ pub fn decode_tail(bytes: &[u8]) -> String {
 /// 超えた分を改行ごと捨て、コマンドが動かない）
 const LONG_LINE: usize = 1000;
 
-/// シェルが行の入力を外すまで待つ（最大 3 秒。行エディタの無いシェルでも止まらないように）
+/// シェルが行の入力を外すまで待つ（最大 30 秒。重い .zshrc でも待ち、行エディタの無いシェルでも止まり続けないように）
 fn wait_for_line_editor(ready: &(dyn Fn() -> bool + Send + Sync)) {
-    let until = Instant::now() + Duration::from_secs(3);
+    let until = Instant::now() + Duration::from_secs(30);
     while !ready() && Instant::now() < until {
         std::thread::sleep(Duration::from_millis(20));
     }

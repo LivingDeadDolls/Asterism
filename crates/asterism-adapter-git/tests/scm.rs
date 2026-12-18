@@ -338,7 +338,8 @@ fn a_failed_commit_of_everything_puts_back_what_was_staged() {
     scm("scm.stage", json!({ "path": path, "files": ["a.txt"] }));
     let hook = root.join(".git/hooks/pre-commit");
     fs::create_dir_all(hook.parent().unwrap()).unwrap();
-    fs::write(&hook, "#!/bin/sh\nexit 1\n").unwrap();
+    // 整形して失敗するフック（ステージの後にファイルを書き換える）でも戻す
+    fs::write(&hook, "#!/bin/sh\necho fixed > new.txt\nexit 1\n").unwrap();
     fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
     assert!(run(&git(), "scm.commit", json!({ "path": path, "message": "all", "all": true })).is_err());
     assert_eq!(sh(&root, &["diff", "--cached", "--name-only"]), "a.txt", "選んでいたステージだけが残る");

@@ -162,8 +162,9 @@ impl ScmGit for GitCli {
         }
         if let Err(e) = self.run(&dir, &args) {
             if let Some(tree) = before
-                // -m: 索引の印（skip-worktree・assume-unchanged）と stat を残す（-m 無しは索引を木から作り直して印を落とす）
-                && let Err(r) = self.run(&dir, &["read-tree", "-m", &tree])
+                // -m: 索引の印（skip-worktree・assume-unchanged）を残す（-m 無しは索引を木から作り直して印を落とす）。
+                // -i: 作業ツリーと照らさない（フックがファイルを書き換えて失敗したときも戻す）
+                && let Err(r) = self.run(&dir, &["read-tree", "-m", "-i", &tree])
             {
                 return Err(format!("{e}（ステージを前の形に戻せませんでした: {r}）"));
             }

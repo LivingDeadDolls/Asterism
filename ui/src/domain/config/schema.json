@@ -1,13 +1,28 @@
 {
   "$defs": {
     "AgentEvent": {
-      "enum": [
-        "approval_requested",
-        "turn_finished",
-        "error",
-        "any"
-      ],
-      "type": "string"
+      "oneOf": [
+        {
+          "const": "approval_requested",
+          "description": "承認待ちになった",
+          "type": "string"
+        },
+        {
+          "const": "turn_finished",
+          "description": "応答が終わった",
+          "type": "string"
+        },
+        {
+          "const": "error",
+          "description": "エラー",
+          "type": "string"
+        },
+        {
+          "const": "any",
+          "description": "すべて",
+          "type": "string"
+        }
+      ]
     },
     "AgentProfile": {
       "additionalProperties": false,
@@ -18,11 +33,13 @@
           "items": {
             "type": "string"
           },
+          "title": "引数",
           "type": "array"
         },
         "command": {
           "default": "",
           "description": "ACP サーバとして起動するコマンド",
+          "title": "チャットの起動コマンド",
           "type": "string"
         },
         "config_options": {
@@ -31,10 +48,12 @@
           },
           "default": {},
           "description": "その他の ACP config option の既定値",
+          "title": "その他の初期値",
           "type": "object"
         },
         "default_mode": {
           "description": "既定のセッションモード（ACP の mode id）",
+          "title": "既定のモード",
           "type": [
             "string",
             "null"
@@ -42,6 +61,7 @@
         },
         "default_model": {
           "description": "既定のモデル。省略するとエージェント側の既定",
+          "title": "既定のモデル",
           "type": [
             "string",
             "null"
@@ -49,6 +69,7 @@
         },
         "enabled": {
           "default": true,
+          "title": "使う",
           "type": "boolean"
         },
         "env": {
@@ -57,11 +78,13 @@
           },
           "default": {},
           "description": "環境変数。値に `keychain:<名前>` と書くとキーチェーンから読む",
+          "title": "環境変数",
           "type": "object"
         },
         "label": {
           "default": "",
           "description": "表示名",
+          "title": "表示名",
           "type": "string"
         },
         "models": {
@@ -70,16 +93,19 @@
           "items": {
             "type": "string"
           },
+          "title": "選べるモデル",
           "type": "array"
         },
         "overrides": {
           "additionalProperties": true,
           "default": {},
           "description": "このエージェントのタスクでだけ効かせる設定（VS Code の言語別の設定に当たる）。書き方は設定ファイルと同じ。\n例: `[agents.profiles.codex.overrides.approval] mode = \"supervised\"`。\n各階層の分を、4 つの階層を合成した後に同じ順で重ねる。中の `agents` と `approval.rules` は使えない（ルールは `agent` で絞る）",
+          "title": "このエージェントだけの設定",
           "type": "object"
         },
         "provider": {
           "description": "ロゴの表示に使うプロバイダー（anthropic / openai / google など）",
+          "title": "プロバイダー",
           "type": [
             "string",
             "null"
@@ -88,6 +114,7 @@
         "terminal_command": {
           "default": "",
           "description": "ターミナルで起動するときのコマンド（エージェントの CLI をそのまま動かす）",
+          "title": "ターミナルの起動コマンド",
           "type": "string"
         }
       },
@@ -100,12 +127,15 @@
         "default": {
           "default": "claude",
           "description": "新しいタスクで使うエージェント（profiles のキー）",
-          "type": "string"
+          "title": "既定のエージェント",
+          "type": "string",
+          "x-project": true
         },
         "default_effort": {
           "$ref": "#/$defs/Effort",
           "default": "medium",
-          "description": "タスク作成で最初に選ばれているエフォート"
+          "description": "タスク作成で最初に選ばれているエフォート",
+          "title": "既定のエフォート"
         },
         "profiles": {
           "additionalProperties": {
@@ -168,6 +198,7 @@
             }
           },
           "description": "エージェントの定義。キーがエージェント名",
+          "title": "エージェントの定義",
           "type": "object"
         }
       },
@@ -180,10 +211,12 @@
         "accent": {
           "default": "#5eead4",
           "description": "アクセント色（CSS の色）",
+          "title": "アクセント色",
           "type": "string"
         },
         "color_theme": {
           "description": "配色テーマ（`~/.asterism/themes/<名前>.toml` の名前）。省略すると組み込みの配色",
+          "title": "配色テーマ",
           "type": [
             "string",
             "null"
@@ -195,10 +228,12 @@
           },
           "default": {},
           "description": "CSS 変数の上書き（どのテーマにも効く。テーマとテーマごとの上書きより強い）。例: `{ \"--a-bg\" = \"#101418\" }`。\n変数: `--a-bg`・`--a-panel`・`--a-raised`・`--a-fg`・`--a-muted`・`--a-border`・`--a-warn`・`--a-ok`・`--a-err`・`--a-info`",
+          "title": "色の上書き",
           "type": "object"
         },
         "custom_css": {
           "description": "追加で読み込むユーザー CSS のパス（拡張子は .css。`~/` で始めるとホームから、相対パスは ASTERISM_HOME から）",
+          "title": "ユーザー CSS",
           "type": [
             "string",
             "null"
@@ -207,16 +242,19 @@
         "density": {
           "$ref": "#/$defs/Density",
           "default": "comfortable",
-          "description": "表示密度"
+          "description": "表示密度",
+          "title": "表示密度"
         },
         "file_icons": {
           "$ref": "#/$defs/FileIcons",
           "default": "colored",
-          "description": "エクスプローラーのファイルアイコン"
+          "description": "エクスプローラーのファイルアイコン",
+          "title": "ファイルアイコン"
         },
         "font_mono": {
           "default": "'SF Mono', Menlo, monospace",
           "description": "等幅フォント",
+          "title": "等幅フォント",
           "type": "string"
         },
         "font_size": {
@@ -225,11 +263,13 @@
           "format": "uint8",
           "maximum": 255,
           "minimum": 0,
+          "title": "文字サイズ",
           "type": "integer"
         },
         "font_ui": {
           "default": "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', sans-serif",
           "description": "UI のフォント",
+          "title": "UI のフォント",
           "type": "string"
         },
         "task_card_meta": {
@@ -243,17 +283,20 @@
           "items": {
             "$ref": "#/$defs/CardMeta"
           },
+          "title": "タスクのカードの 2 行目",
           "type": "array"
         },
         "task_title_overflow": {
           "$ref": "#/$defs/TitleOverflow",
           "default": "ellipsis",
-          "description": "長いタスク名の見せ方（サイドバー）"
+          "description": "長いタスク名の見せ方（サイドバー）",
+          "title": "長いタスク名"
         },
         "theme": {
           "$ref": "#/$defs/ThemeMode",
           "default": "system",
-          "description": "テーマ"
+          "description": "テーマ",
+          "title": "テーマ"
         },
         "theme_overrides": {
           "additionalProperties": {
@@ -261,6 +304,7 @@
           },
           "default": {},
           "description": "テーマごとの上書き。キーはテーマの名前。例: `[appearance.theme_overrides.solarized.colors]`",
+          "title": "テーマごとの上書き",
           "type": "object"
         },
         "translucency": {
@@ -271,17 +315,20 @@
             "image_opacity": 0.5,
             "opacity": 0.7
           },
-          "description": "ウィンドウの半透明と背景画像"
+          "description": "ウィンドウの半透明と背景画像",
+          "title": "半透明と背景画像"
         },
         "tray": {
           "default": true,
           "description": "メニューバーにアイコン（トレイ）を出す。承認待ちの数と、承認待ちのエージェントの一覧（押すとそのタスクへ）",
+          "title": "メニューバーのアイコン",
           "type": "boolean"
         },
         "ui_zoom": {
           "default": 1.0,
           "description": "UI 全体の拡大率",
           "format": "double",
+          "title": "拡大率",
           "type": "number"
         }
       },
@@ -294,11 +341,14 @@
         "mode": {
           "$ref": "#/$defs/ApprovalMode",
           "default": "supervised",
-          "description": "ルールに一致しなかったときの既定の振る舞い"
+          "description": "ルールに一致しなかったときの既定の振る舞い",
+          "title": "承認の方法",
+          "x-project": true
         },
         "notify_on_request": {
           "default": true,
           "description": "承認待ちになったら通知する",
+          "title": "承認待ちを通知する",
           "type": "boolean"
         },
         "rules": {
@@ -307,7 +357,9 @@
           "items": {
             "$ref": "#/$defs/ApprovalRule"
           },
-          "type": "array"
+          "title": "ルール",
+          "type": "array",
+          "x-project": true
         }
       },
       "type": "object"
@@ -337,15 +389,18 @@
       "description": "`[[approval.rules]]` の 1 件。省略した条件は「何にでも一致する」。",
       "properties": {
         "action": {
-          "$ref": "#/$defs/RuleAction"
+          "$ref": "#/$defs/RuleAction",
+          "title": "動作"
         },
         "agent": {
           "default": "*",
           "description": "エージェント名の glob。例: `\"claude\"`, `\"*\"`",
+          "title": "エージェント",
           "type": "string"
         },
         "command": {
           "description": "コマンドの glob。allow はシェルの制御記号を含むコマンドには一致しない",
+          "title": "コマンド",
           "type": [
             "string",
             "null"
@@ -353,6 +408,7 @@
         },
         "kind": {
           "description": "ACP の tool kind（read / edit / delete / move / search / execute / think / fetch / other）。省略で全種類",
+          "title": "種類",
           "type": [
             "string",
             "null"
@@ -360,6 +416,7 @@
         },
         "locked": {
           "description": "グローバル階層の deny だけに付けられる。下の階層から上書きできなくなる",
+          "title": "固定",
           "type": "boolean"
         },
         "paths": {
@@ -367,6 +424,7 @@
           "items": {
             "type": "string"
           },
+          "title": "パス",
           "type": "array"
         }
       },
@@ -401,12 +459,23 @@
       ]
     },
     "Channel": {
-      "enum": [
-        "system",
-        "sound",
-        "badge"
-      ],
-      "type": "string"
+      "oneOf": [
+        {
+          "const": "system",
+          "description": "システムの通知",
+          "type": "string"
+        },
+        {
+          "const": "sound",
+          "description": "音",
+          "type": "string"
+        },
+        {
+          "const": "badge",
+          "description": "バッジ",
+          "type": "string"
+        }
+      ]
     },
     "CleanupPolicy": {
       "oneOf": [
@@ -434,25 +503,44 @@
         "command": {
           "default": "claude -p --model haiku --tools \"\" --strict-mcp-config --no-session-persistence",
           "description": "メッセージを作るコマンド（シェルで、ワークツリーを作業フォルダにして動かす）。指示と差分を標準入力で渡し、標準出力を入力欄に入れる",
+          "title": "コマンド",
           "type": "string"
         }
       },
       "type": "object"
     },
     "CursorStyle": {
-      "enum": [
-        "block",
-        "bar",
-        "underline"
-      ],
-      "type": "string"
+      "oneOf": [
+        {
+          "const": "block",
+          "description": "ブロック",
+          "type": "string"
+        },
+        {
+          "const": "bar",
+          "description": "縦線",
+          "type": "string"
+        },
+        {
+          "const": "underline",
+          "description": "下線",
+          "type": "string"
+        }
+      ]
     },
     "Density": {
-      "enum": [
-        "compact",
-        "comfortable"
-      ],
-      "type": "string"
+      "oneOf": [
+        {
+          "const": "compact",
+          "description": "詰める",
+          "type": "string"
+        },
+        {
+          "const": "comfortable",
+          "description": "ゆったり",
+          "type": "string"
+        }
+      ]
     },
     "Diff": {
       "additionalProperties": false,
@@ -461,6 +549,7 @@
         "collapse_unchanged": {
           "default": true,
           "description": "変更のない範囲を折りたたむ",
+          "title": "変更のない範囲を折りたたむ",
           "type": "boolean"
         },
         "context_lines": {
@@ -469,10 +558,12 @@
           "format": "uint8",
           "maximum": 255,
           "minimum": 0,
+          "title": "前後の行数",
           "type": "integer"
         },
         "external_tool": {
           "description": "外部の diff ツールで開くコマンド。例: `\"difft {left} {right}\"`",
+          "title": "外部の diff ツール",
           "type": [
             "string",
             "null"
@@ -480,25 +571,35 @@
         },
         "ignore_whitespace": {
           "default": false,
+          "title": "空白の違いを無視する",
           "type": "boolean"
         },
         "style": {
           "$ref": "#/$defs/DiffStyle",
-          "default": "unified"
+          "default": "unified",
+          "title": "表示の形"
         },
         "wrap": {
           "default": false,
+          "title": "折り返す",
           "type": "boolean"
         }
       },
       "type": "object"
     },
     "DiffStyle": {
-      "enum": [
-        "unified",
-        "split"
-      ],
-      "type": "string"
+      "oneOf": [
+        {
+          "const": "unified",
+          "description": "1 列（unified）",
+          "type": "string"
+        },
+        {
+          "const": "split",
+          "description": "左右に並べる（split）",
+          "type": "string"
+        }
+      ]
     },
     "Editor": {
       "additionalProperties": false,
@@ -506,6 +607,7 @@
       "properties": {
         "command": {
           "description": "開くコマンド。`{path}` はファイルの絶対パスに置き換わる（書かなければ末尾に足す）。\nタスクのターミナルの新しいタブで動かす（`nvim` などターミナルのエディタも使える）。例: `\"code {path}\"`・`\"cursor\"`・`\"zed\"`。\n省略すると macOS の既定のアプリで開く（`open`。ターミナルは開かない）",
+          "title": "エディタのコマンド",
           "type": [
             "string",
             "null"
@@ -516,14 +618,33 @@
     },
     "Effort": {
       "description": "エフォート（考える量）",
-      "enum": [
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max"
-      ],
-      "type": "string"
+      "oneOf": [
+        {
+          "const": "low",
+          "description": "低い",
+          "type": "string"
+        },
+        {
+          "const": "medium",
+          "description": "ふつう",
+          "type": "string"
+        },
+        {
+          "const": "high",
+          "description": "高い",
+          "type": "string"
+        },
+        {
+          "const": "xhigh",
+          "description": "とても高い",
+          "type": "string"
+        },
+        {
+          "const": "max",
+          "description": "最大",
+          "type": "string"
+        }
+      ]
     },
     "FileIcons": {
       "description": "ファイルアイコンのテーマ（組み込みのものから選ぶ）",
@@ -552,18 +673,22 @@
         "agent": {
           "default": "*",
           "description": "エージェント名の glob",
+          "title": "エージェント",
           "type": "string"
         },
         "event": {
-          "$ref": "#/$defs/AgentEvent"
+          "$ref": "#/$defs/AgentEvent",
+          "title": "イベント"
         },
         "repo": {
           "default": "*",
           "description": "リポジトリ名の glob",
+          "title": "リポジトリ",
           "type": "string"
         },
         "run": {
           "description": "worktree で実行するシェルコマンド。イベントは環境変数 ASTERISM_EVENT で渡す",
+          "title": "コマンド",
           "type": [
             "string",
             "null"
@@ -573,10 +698,12 @@
           "default": 30,
           "format": "uint32",
           "minimum": 0,
+          "title": "タイムアウト（秒）",
           "type": "integer"
         },
         "webhook": {
           "description": "イベントを JSON で POST する URL。`keychain:<名前>` と書くと、送るときにキーチェーンから読む",
+          "title": "Webhook",
           "type": [
             "string",
             "null"
@@ -597,6 +724,7 @@
           "items": {
             "$ref": "#/$defs/Hook"
           },
+          "title": "フック",
           "type": "array"
         }
       },
@@ -607,18 +735,22 @@
       "description": "キーの割り当て。`command = \"-\"` でその key の割り当てを外す",
       "properties": {
         "args": {
-          "description": "コマンドに渡す引数。例: `{ index = 1 }`"
+          "description": "コマンドに渡す引数。例: `{ index = 1 }`",
+          "title": "引数"
         },
         "command": {
           "description": "実行するコマンド ID。例: `\"panel.openTerminal\"`",
+          "title": "コマンド",
           "type": "string"
         },
         "key": {
           "description": "例: `\"cmd+shift+t\"`。空白で区切ると 2 段のキー（例: `\"cmd+k cmd+s\"`）",
+          "title": "キー",
           "type": "string"
         },
         "when": {
           "description": "有効になる条件。VS Code と同じ when 式。例: `\"approvalPending && !terminalFocus\"`",
+          "title": "条件",
           "type": [
             "string",
             "null"
@@ -760,6 +892,7 @@
           "items": {
             "$ref": "#/$defs/Keybinding"
           },
+          "title": "キー割り当て",
           "type": "array"
         }
       },
@@ -771,6 +904,7 @@
       "properties": {
         "command": {
           "description": "kind = command: 実行するコマンドと引数。例: `\"claude\"`",
+          "title": "コマンド",
           "type": "string"
         },
         "env": {
@@ -778,14 +912,17 @@
             "type": "string"
           },
           "description": "kind = command: 足す環境変数。`ASTERISM_` で始まるものは Asterism が決めるので足せない",
+          "title": "環境変数",
           "type": "object"
         },
         "hidden": {
           "description": "列に出さない（キー割り当てとパレットからは呼べる）",
+          "title": "隠す",
           "type": "boolean"
         },
         "icon": {
           "description": "kind = command: ロゴ（プロバイダーの名前: `anthropic`・`openai`・`google`）。省略するとターミナルのアイコン",
+          "title": "ロゴ",
           "type": [
             "string",
             "null"
@@ -794,13 +931,16 @@
         "id": {
           "description": "コマンド ID `launch.<id>` の後半（キー割り当てに使う）。英数字・`-`・`_`",
           "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "ID",
           "type": "string"
         },
         "kind": {
-          "$ref": "#/$defs/LauncherKind"
+          "$ref": "#/$defs/LauncherKind",
+          "title": "種類"
         },
         "label": {
           "description": "表示名（ツールチップとタブの名前）",
+          "title": "表示名",
           "type": "string"
         }
       },
@@ -845,7 +985,8 @@
             "side": [],
             "side_ratio": 0.4
           },
-          "description": "タスクを初めて開いたときに開くタブ（起動時に開くタブ）。既定は Terminal を 1 つ。\n空にしても、開いたときにタブが 1 つも無ければ Terminal を 1 つ開く。\n例: `main = [\"chat\"]`、`side = [\"diff\", \"terminal\"]`"
+          "description": "タスクを初めて開いたときに開くタブ（起動時に開くタブ）。既定は Terminal を 1 つ。\n空にしても、開いたときにタブが 1 つも無ければ Terminal を 1 つ開く。\n例: `main = [\"chat\"]`、`side = [\"diff\", \"terminal\"]`",
+          "title": "最初に開くタブ"
         },
         "menus": {
           "$ref": "#/$defs/Menus",
@@ -1033,7 +1174,8 @@
               }
             ],
             "toolbar": []
-          }
+          },
+          "title": "メニュー"
         },
         "presets": {
           "additionalProperties": {
@@ -1060,11 +1202,13 @@
             }
           },
           "description": "名前付きのレイアウト。コマンド `layout.apply`（引数 `{ name = \"<名前>\" }`）で適用する",
+          "title": "名前付きのレイアウト",
           "type": "object"
         },
         "remember_per_task": {
           "default": true,
           "description": "タスクごとに最後のレイアウトを覚える",
+          "title": "タスクごとにレイアウトを覚える",
           "type": "boolean"
         },
         "right_panel": {
@@ -1079,14 +1223,16 @@
               "sidechat",
               "subagents"
             ]
-          }
+          },
+          "title": "右パネル"
         },
         "sidebar": {
           "$ref": "#/$defs/Sidebar",
           "default": {
             "done_collapsed": true,
             "width": 260
-          }
+          },
+          "title": "サイドバー"
         }
       },
       "type": "object"
@@ -1098,7 +1244,8 @@
         "direction": {
           "$ref": "#/$defs/SplitDirection",
           "default": "right",
-          "description": "分割する向き"
+          "description": "分割する向き",
+          "title": "分割の向き"
         },
         "main": {
           "default": [
@@ -1108,6 +1255,7 @@
           "items": {
             "$ref": "#/$defs/PanelKind"
           },
+          "title": "主グループのタブ",
           "type": "array"
         },
         "side": {
@@ -1119,12 +1267,14 @@
           "items": {
             "$ref": "#/$defs/PanelKind"
           },
+          "title": "分割した側のタブ",
           "type": "array"
         },
         "side_ratio": {
           "default": 0.4,
           "description": "分割した側の大きさ（全体に対する割合）",
           "format": "double",
+          "title": "分割した側の大きさ",
           "type": "number"
         }
       },
@@ -1140,7 +1290,9 @@
           },
           "default": {},
           "description": "サーバーの名前 → 起動のしかた。例: `[mcp.servers.playwright] command = \"npx\"`",
-          "type": "object"
+          "title": "MCP サーバー",
+          "type": "object",
+          "x-project": true
         }
       },
       "type": "object"
@@ -1155,6 +1307,7 @@
           "items": {
             "type": "string"
           },
+          "title": "渡すエージェント",
           "type": "array"
         },
         "args": {
@@ -1162,16 +1315,19 @@
           "items": {
             "type": "string"
           },
+          "title": "引数",
           "type": "array"
         },
         "command": {
           "default": "",
           "description": "起動するコマンド",
+          "title": "コマンド",
           "type": "string"
         },
         "enabled": {
           "default": true,
           "description": "false にすると、どのエージェントにも渡さない",
+          "title": "使う",
           "type": "boolean"
         },
         "env": {
@@ -1180,6 +1336,7 @@
           },
           "default": {},
           "description": "環境変数。値に `keychain:<名前>` と書くと、サーバーを起動するときにキーチェーン（サービス asterism・アカウント <名前>）から読む。書き込みは `asterism secret set <名前>`",
+          "title": "環境変数",
           "type": "object"
         }
       },
@@ -1190,14 +1347,17 @@
       "description": "メニューの 1 行。`command = \"-\"` は区切り線",
       "properties": {
         "args": {
-          "description": "コマンドに渡す引数。例: `{ direction = \"right\" }`"
+          "description": "コマンドに渡す引数。例: `{ direction = \"right\" }`",
+          "title": "引数"
         },
         "command": {
           "description": "実行するコマンド ID（例: `\"terminal.new\"`）。`\"-\"` は区切り線",
+          "title": "コマンド",
           "type": "string"
         },
         "expand": {
           "description": "この引数の選べる値ごとの行を、横に開くメニューにする（例: `\"profile\"`）",
+          "title": "横に開く引数",
           "type": [
             "string",
             "null"
@@ -1205,6 +1365,7 @@
         },
         "icon": {
           "description": "アイコンの名前（例: `\"terminal\"`）。知らない名前なら出さない",
+          "title": "アイコン",
           "type": [
             "string",
             "null"
@@ -1212,6 +1373,7 @@
         },
         "label": {
           "description": "出す名前。省略するとコマンドの名前",
+          "title": "名前",
           "type": [
             "string",
             "null"
@@ -1219,6 +1381,7 @@
         },
         "when": {
           "description": "出す条件（when 式）。成り立たないときは行を出さない",
+          "title": "条件",
           "type": [
             "string",
             "null"
@@ -1288,6 +1451,7 @@
           "items": {
             "$ref": "#/$defs/MenuEntry"
           },
+          "title": "エクスプローラーの右クリック",
           "type": "array"
         },
         "launchers": {
@@ -1296,6 +1460,7 @@
           "items": {
             "$ref": "#/$defs/Launcher"
           },
+          "title": "起動項目",
           "type": "array"
         },
         "project_context": {
@@ -1346,6 +1511,7 @@
           "items": {
             "$ref": "#/$defs/MenuEntry"
           },
+          "title": "プロジェクトの ⋯",
           "type": "array"
         },
         "tab_context": {
@@ -1382,6 +1548,7 @@
           "items": {
             "$ref": "#/$defs/MenuEntry"
           },
+          "title": "タブの右クリック",
           "type": "array"
         },
         "tab_new": {
@@ -1421,6 +1588,7 @@
           "items": {
             "$ref": "#/$defs/MenuEntry"
           },
+          "title": "タブの新規作成",
           "type": "array"
         },
         "task_context": {
@@ -1456,6 +1624,7 @@
           "items": {
             "$ref": "#/$defs/MenuEntry"
           },
+          "title": "タスクの右クリック",
           "type": "array"
         },
         "toolbar": {
@@ -1464,6 +1633,7 @@
           "items": {
             "$ref": "#/$defs/MenuEntry"
           },
+          "title": "ツールバー",
           "type": "array"
         }
       },
@@ -1475,11 +1645,13 @@
       "properties": {
         "enabled": {
           "default": true,
+          "title": "通知する",
           "type": "boolean"
         },
         "mute_when_focused": {
           "default": true,
           "description": "アプリが前面にあるときは system 通知を出さない",
+          "title": "前面のときは通知しない",
           "type": "boolean"
         },
         "rules": {
@@ -1498,6 +1670,7 @@
           "items": {
             "$ref": "#/$defs/NotifyRule"
           },
+          "title": "通知のルール",
           "type": "array"
         }
       },
@@ -1510,24 +1683,29 @@
         "agent": {
           "default": "*",
           "description": "エージェント名の glob",
+          "title": "エージェント",
           "type": "string"
         },
         "channels": {
           "items": {
             "$ref": "#/$defs/Channel"
           },
+          "title": "通知のしかた",
           "type": "array"
         },
         "event": {
-          "$ref": "#/$defs/AgentEvent"
+          "$ref": "#/$defs/AgentEvent",
+          "title": "イベント"
         },
         "repo": {
           "default": "*",
           "description": "リポジトリ名の glob",
+          "title": "リポジトリ",
           "type": "string"
         },
         "sound": {
           "description": "鳴らす音（ファイルパスか macOS のサウンド名）",
+          "title": "音",
           "type": [
             "string",
             "null"
@@ -1543,11 +1721,18 @@
     "PanelKind": {
       "oneOf": [
         {
-          "enum": [
-            "chat",
-            "diff",
-            "terminal"
-          ],
+          "const": "chat",
+          "description": "チャット",
+          "type": "string"
+        },
+        {
+          "const": "diff",
+          "description": "Diff",
+          "type": "string"
+        },
+        {
+          "const": "terminal",
+          "description": "ターミナル",
           "type": "string"
         },
         {
@@ -1563,30 +1748,38 @@
       "properties": {
         "icon": {
           "description": "サイドバーに出すアイコン画像。リポジトリからの相対パスか絶対パス。省略する（か読めない）と、GitHub の持ち主のアバター（git の origin、フォークなら upstream）、リポジトリの favicon・icon・logo の順に探す",
+          "title": "アイコン",
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "x-project": true
         },
         "initial_commit": {
           "default": true,
           "description": "Asterism から git init したとき、続けて空の最初のコミットを作る（コミットが無いとワークツリーもブランチも作れないため）",
-          "type": "boolean"
+          "title": "最初のコミットを作る",
+          "type": "boolean",
+          "x-project": true
         },
         "issue_repo": {
           "description": "Issue のあるリポジトリ（`owner/name`。GitHub Enterprise なら `host/owner/name`）。タスク作成で Issue を番号だけで取り込むときはここから読み、\nほかのリポジトリの Issue を取り込んだときに知らせる。省略すると git の origin のリポジトリ",
           "pattern": "^([A-Za-z0-9.-]+/)?[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+          "title": "Issue のリポジトリ",
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "x-project": true
         },
         "name": {
           "description": "サイドバーに出す名前。省略するとフォルダ名（タスクの ID などに使う名前は変わらない）",
+          "title": "表示名",
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "x-project": true
         }
       },
       "type": "object"
@@ -1609,6 +1802,7 @@
           "items": {
             "$ref": "#/$defs/RightView"
           },
+          "title": "ビュー",
           "type": "array"
         }
       },
@@ -1618,12 +1812,23 @@
       "description": "右パネルのビュー",
       "oneOf": [
         {
-          "enum": [
-            "explorer",
-            "scm",
-            "sidechat",
-            "subagents"
-          ],
+          "const": "explorer",
+          "description": "エクスプローラー",
+          "type": "string"
+        },
+        {
+          "const": "scm",
+          "description": "ソース管理",
+          "type": "string"
+        },
+        {
+          "const": "sidechat",
+          "description": "サイドチャット",
+          "type": "string"
+        },
+        {
+          "const": "subagents",
+          "description": "サブエージェント",
           "type": "string"
         },
         {
@@ -1657,6 +1862,7 @@
       "properties": {
         "agent": {
           "description": "エージェント（agents.profiles のキー）",
+          "title": "エージェント",
           "type": "string"
         },
         "days": {
@@ -1664,22 +1870,26 @@
           "items": {
             "$ref": "#/$defs/Weekday"
           },
+          "title": "曜日",
           "type": "array"
         },
         "enabled": {
           "default": true,
           "description": "止めているときは false",
+          "title": "使う",
           "type": "boolean"
         },
         "id": {
           "description": "前回いつ実行したかを覚えるための ID（英数字・`-`・`_`）",
           "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "ID",
           "type": "string"
         },
         "interval_minutes": {
           "description": "この分数ごとに実行する（5 分以上）。`time` とどちらか",
           "format": "uint32",
           "minimum": 5,
+          "title": "間隔（分）",
           "type": [
             "integer",
             "null"
@@ -1687,19 +1897,23 @@
         },
         "name": {
           "description": "名前（作るタスクの名前の頭）",
+          "title": "名前",
           "type": "string"
         },
         "project": {
           "description": "プロジェクト（リポジトリのフォルダの名前。サイドバーの表示名 `project.name` ではない）",
+          "title": "プロジェクト",
           "type": "string"
         },
         "prompt": {
           "description": "エージェントへの指示",
+          "title": "指示",
           "type": "string"
         },
         "time": {
           "description": "毎日この時刻（`HH:MM`、24 時間）に実行する。`interval_minutes` とどちらか",
           "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+          "title": "時刻",
           "type": [
             "string",
             "null"
@@ -1725,6 +1939,7 @@
           "items": {
             "$ref": "#/$defs/Schedule"
           },
+          "title": "定期実行",
           "type": "array"
         }
       },
@@ -1738,7 +1953,8 @@
           "$ref": "#/$defs/CommitMessage",
           "default": {
             "command": "claude -p --model haiku --tools \"\" --strict-mcp-config --no-session-persistence"
-          }
+          },
+          "title": "コミットメッセージの生成"
         }
       },
       "type": "object"
@@ -1753,6 +1969,7 @@
           "items": {
             "type": "string"
           },
+          "title": "コマンド",
           "type": "array"
         },
         "copy": {
@@ -1761,6 +1978,7 @@
           "items": {
             "type": "string"
           },
+          "title": "コピーするファイル",
           "type": "array"
         },
         "symlink": {
@@ -1769,6 +1987,7 @@
           "items": {
             "type": "string"
           },
+          "title": "共有するディレクトリ",
           "type": "array"
         }
       },
@@ -1781,6 +2000,7 @@
         "done_collapsed": {
           "default": true,
           "description": "プロジェクトの「対応済み」の区画を初めは閉じておく",
+          "title": "対応済みを閉じておく",
           "type": "boolean"
         },
         "width": {
@@ -1789,17 +2009,25 @@
           "format": "uint16",
           "maximum": 480,
           "minimum": 180,
+          "title": "幅",
           "type": "integer"
         }
       },
       "type": "object"
     },
     "SplitDirection": {
-      "enum": [
-        "right",
-        "below"
-      ],
-      "type": "string"
+      "oneOf": [
+        {
+          "const": "right",
+          "description": "右",
+          "type": "string"
+        },
+        {
+          "const": "below",
+          "description": "下",
+          "type": "string"
+        }
+      ]
     },
     "Teardown": {
       "additionalProperties": false,
@@ -1811,6 +2039,7 @@
           "items": {
             "type": "string"
           },
+          "title": "コマンド",
           "type": "array"
         }
       },
@@ -1826,27 +2055,34 @@
           },
           "default": {},
           "description": "ユーザーコマンド。キーが名前（コマンド ID は `user.<名前>`）。例: `[terminal.commands.test] command = \"pnpm test\"`",
-          "type": "object"
+          "title": "ユーザーコマンド",
+          "type": "object",
+          "x-project": true
         },
         "copy_on_select": {
           "default": false,
+          "title": "選択したらコピーする",
           "type": "boolean"
         },
         "cursor_blink": {
           "default": true,
+          "title": "カーソルを点滅させる",
           "type": "boolean"
         },
         "cursor_style": {
           "$ref": "#/$defs/CursorStyle",
-          "default": "block"
+          "default": "block",
+          "title": "カーソルの形"
         },
         "default_profile": {
           "default": "zsh",
           "description": "+ で開くターミナル（profiles のキー）",
+          "title": "既定のプロファイル",
           "type": "string"
         },
         "font_family": {
           "description": "省略すると appearance.font_mono",
+          "title": "フォント",
           "type": [
             "string",
             "null"
@@ -1857,6 +2093,7 @@
           "format": "uint8",
           "maximum": 255,
           "minimum": 0,
+          "title": "文字サイズ",
           "type": "integer"
         },
         "hibernate_after_minutes": {
@@ -1864,6 +2101,7 @@
           "description": "エージェントの TUI（claude・codex）が入力待ちのまま、この分数だけ使われなければ止める（休止）。出力とセッションは残し、タブの「再開」で続きから始める。0 で止めない",
           "format": "uint32",
           "minimum": 0,
+          "title": "休止までの時間（分）",
           "type": "integer"
         },
         "profiles": {
@@ -1894,6 +2132,7 @@
             }
           },
           "description": "起動するものの一覧。キーが表示名",
+          "title": "プロファイル",
           "type": "object"
         },
         "scrollback": {
@@ -1901,11 +2140,13 @@
           "description": "保持する行数",
           "format": "uint32",
           "minimum": 0,
+          "title": "スクロールバック",
           "type": "integer"
         },
         "tab_title": {
           "default": "{command}",
           "description": "新しく開くタブの名前。`{command}` は起動するコマンド名（無ければプロファイル名）、`{profile}` はプロファイル名",
+          "title": "タブの名前",
           "type": "string"
         }
       },
@@ -1920,9 +2161,11 @@
           "items": {
             "type": "string"
           },
+          "title": "引数",
           "type": "array"
         },
         "command": {
+          "title": "コマンド",
           "type": "string"
         }
       },
@@ -1932,12 +2175,23 @@
       "type": "object"
     },
     "ThemeMode": {
-      "enum": [
-        "system",
-        "dark",
-        "light"
-      ],
-      "type": "string"
+      "oneOf": [
+        {
+          "const": "system",
+          "description": "システムに合わせる",
+          "type": "string"
+        },
+        {
+          "const": "dark",
+          "description": "ダーク",
+          "type": "string"
+        },
+        {
+          "const": "light",
+          "description": "ライト",
+          "type": "string"
+        }
+      ]
     },
     "ThemeOverride": {
       "additionalProperties": false,
@@ -1949,18 +2203,30 @@
           },
           "default": {},
           "description": "そのテーマの CSS 変数の上書き",
+          "title": "色の上書き",
           "type": "object"
         }
       },
       "type": "object"
     },
     "ThoughtDisplay": {
-      "enum": [
-        "collapsed",
-        "expanded",
-        "hidden"
-      ],
-      "type": "string"
+      "oneOf": [
+        {
+          "const": "collapsed",
+          "description": "畳んで出す",
+          "type": "string"
+        },
+        {
+          "const": "expanded",
+          "description": "開いて出す",
+          "type": "string"
+        },
+        {
+          "const": "hidden",
+          "description": "出さない",
+          "type": "string"
+        }
+      ]
     },
     "Timeline": {
       "additionalProperties": false,
@@ -1971,6 +2237,7 @@
           "description": "画面に保持するイベントの上限（セッションごと）。古いものは保存先から読み直す",
           "format": "uint32",
           "minimum": 0,
+          "title": "保持するイベントの数",
           "type": "integer"
         },
         "max_width": {
@@ -1978,17 +2245,20 @@
           "description": "タイムラインの最大幅（px、0 で制限なし）",
           "format": "uint32",
           "minimum": 0,
+          "title": "最大幅",
           "type": "integer"
         },
         "thoughts": {
           "$ref": "#/$defs/ThoughtDisplay",
           "default": "collapsed",
-          "description": "思考の表示"
+          "description": "思考の表示",
+          "title": "思考の表示"
         },
         "tool_calls": {
           "$ref": "#/$defs/ToolCallDisplay",
           "default": "compact",
-          "description": "ツール呼び出しの表示"
+          "description": "ツール呼び出しの表示",
+          "title": "ツール呼び出しの表示"
         }
       },
       "type": "object"
@@ -2009,11 +2279,18 @@
       ]
     },
     "ToolCallDisplay": {
-      "enum": [
-        "compact",
-        "detailed"
-      ],
-      "type": "string"
+      "oneOf": [
+        {
+          "const": "compact",
+          "description": "短く",
+          "type": "string"
+        },
+        {
+          "const": "detailed",
+          "description": "詳しく",
+          "type": "string"
+        }
+      ]
     },
     "Translucency": {
       "additionalProperties": false,
@@ -2022,10 +2299,12 @@
         "enabled": {
           "default": false,
           "description": "ウィンドウの背景を半透明にし、後ろのデスクトップやほかのウィンドウをぼかして見せる（macOS）",
+          "title": "半透明にする",
           "type": "boolean"
         },
         "image": {
           "description": "背景に敷く画像（Asterism のホームの `backgrounds/` の中のファイル名。設定画面の「画像を選ぶ」でコピーしたもの）。空にすると画像を敷かない。半透明がオンのときだけ使う",
+          "title": "背景画像",
           "type": [
             "string",
             "null"
@@ -2037,6 +2316,7 @@
           "format": "uint8",
           "maximum": 40,
           "minimum": 0,
+          "title": "ぼかし",
           "type": "integer"
         },
         "image_opacity": {
@@ -2045,14 +2325,16 @@
           "format": "double",
           "maximum": 1.0,
           "minimum": 0.0,
+          "title": "画像の濃さ",
           "type": "number"
         },
         "opacity": {
           "default": 0.7,
-          "description": "サイドバー・タブの列・右パネル・ターミナルの背景の濃さ（0 で透けきる、1 で不透明）",
+          "description": "サイドバー・タブの列・右パネル・ターミナルの背景の濃さ（0 で透けきる、1 で不透明）。設定画面では逆の「透明度」（右ほど透ける）で見せる",
           "format": "double",
           "maximum": 1.0,
           "minimum": 0.0,
+          "title": "透明度",
           "type": "number"
         }
       },
@@ -2064,10 +2346,12 @@
       "properties": {
         "command": {
           "description": "ターミナルで流すコマンド行。例: `\"pnpm test\"`",
+          "title": "コマンド",
           "type": "string"
         },
         "profile": {
           "description": "使うプロファイル（profiles のキー）。省略すると default_profile",
+          "title": "プロファイル",
           "type": [
             "string",
             "null"
@@ -2075,6 +2359,7 @@
         },
         "title": {
           "description": "パレットに出す名前。省略するとキーの名前",
+          "title": "名前",
           "type": [
             "string",
             "null"
@@ -2082,6 +2367,7 @@
         },
         "when": {
           "description": "実行できる条件（when 式。キー割り当てとパレットで見る）",
+          "title": "条件",
           "type": [
             "string",
             "null"
@@ -2095,16 +2381,43 @@
     },
     "Weekday": {
       "description": "曜日",
-      "enum": [
-        "mon",
-        "tue",
-        "wed",
-        "thu",
-        "fri",
-        "sat",
-        "sun"
-      ],
-      "type": "string"
+      "oneOf": [
+        {
+          "const": "mon",
+          "description": "月",
+          "type": "string"
+        },
+        {
+          "const": "tue",
+          "description": "火",
+          "type": "string"
+        },
+        {
+          "const": "wed",
+          "description": "水",
+          "type": "string"
+        },
+        {
+          "const": "thu",
+          "description": "木",
+          "type": "string"
+        },
+        {
+          "const": "fri",
+          "description": "金",
+          "type": "string"
+        },
+        {
+          "const": "sat",
+          "description": "土",
+          "type": "string"
+        },
+        {
+          "const": "sun",
+          "description": "日",
+          "type": "string"
+        }
+      ]
     },
     "Worktree": {
       "additionalProperties": false,
@@ -2113,32 +2426,42 @@
         "base_ref": {
           "default": "origin/HEAD",
           "description": "分岐元の ref",
-          "type": "string"
+          "title": "分岐元",
+          "type": "string",
+          "x-project": true
         },
         "block_if_unpushed": {
           "default": true,
           "description": "未 push のコミットがあれば削除しない",
+          "title": "未 push なら消さない",
           "type": "boolean"
         },
         "branch_template": {
           "default": "asterism/{slug}",
           "description": "ブランチ名のテンプレート。変数は root と同じ",
-          "type": "string"
+          "title": "ブランチ名",
+          "type": "string",
+          "x-project": true
         },
         "cleanup": {
           "$ref": "#/$defs/CleanupPolicy",
           "default": "ask",
-          "description": "マージ後や対応済みにしたときの、ワークツリーとローカルブランチの片付け"
+          "description": "マージ後や対応済みにしたときの、ワークツリーとローカルブランチの片付け",
+          "title": "片付け"
         },
         "name_template": {
           "default": "{slug}",
           "description": "ワークツリー名（置き場所の下のディレクトリ名）のテンプレート。変数は root と同じ",
-          "type": "string"
+          "title": "ワークツリー名",
+          "type": "string",
+          "x-project": true
         },
         "root": {
           "default": "~/.asterism/worktrees/{repo}",
           "description": "置き場所（タスク作成の「場所」の初期値）。変数: {repo} {slug} {agent} {date} {issue}",
-          "type": "string"
+          "title": "置き場所",
+          "type": "string",
+          "x-project": true
         },
         "setup": {
           "$ref": "#/$defs/Setup",
@@ -2146,14 +2469,18 @@
             "commands": [],
             "copy": [],
             "symlink": []
-          }
+          },
+          "title": "作った直後の準備",
+          "x-project": true
         },
         "teardown": {
           "$ref": "#/$defs/Teardown",
           "default": {
             "commands": []
           },
-          "description": "ワークツリーを消す前の後片付け（setup の削除時版。例: 動かしているサーバーを止める・一時ファイルを消す）"
+          "description": "ワークツリーを消す前の後片付け（setup の削除時版。例: 動かしているサーバーを止める・一時ファイルを消す）",
+          "title": "消す前の後片付け",
+          "x-project": true
         }
       },
       "type": "object"
@@ -2224,7 +2551,8 @@
             "terminal_command": "gemini"
           }
         }
-      }
+      },
+      "title": "エージェント"
     },
     "appearance": {
       "$ref": "#/$defs/Appearance",
@@ -2253,7 +2581,8 @@
         },
         "tray": true,
         "ui_zoom": 1.0
-      }
+      },
+      "title": "外観"
     },
     "approval": {
       "$ref": "#/$defs/Approval",
@@ -2261,7 +2590,8 @@
         "mode": "supervised",
         "notify_on_request": true,
         "rules": []
-      }
+      },
+      "title": "承認"
     },
     "diff": {
       "$ref": "#/$defs/Diff",
@@ -2271,17 +2601,20 @@
         "ignore_whitespace": false,
         "style": "unified",
         "wrap": false
-      }
+      },
+      "title": "Diff"
     },
     "editor": {
       "$ref": "#/$defs/Editor",
-      "default": {}
+      "default": {},
+      "title": "エディタ"
     },
     "hooks": {
       "$ref": "#/$defs/Hooks",
       "default": {
         "on": []
-      }
+      },
+      "title": "フック"
     },
     "keybindings": {
       "$ref": "#/$defs/Keybindings",
@@ -2406,7 +2739,8 @@
             "when": "!taskWindow"
           }
         ]
-      }
+      },
+      "title": "キー割り当て"
     },
     "layout": {
       "$ref": "#/$defs/Layout",
@@ -2640,13 +2974,15 @@
           "done_collapsed": true,
           "width": 260
         }
-      }
+      },
+      "title": "レイアウト"
     },
     "mcp": {
       "$ref": "#/$defs/Mcp",
       "default": {
         "servers": {}
-      }
+      },
+      "title": "MCP"
     },
     "notifications": {
       "$ref": "#/$defs/Notifications",
@@ -2664,19 +3000,22 @@
             "repo": "*"
           }
         ]
-      }
+      },
+      "title": "通知"
     },
     "project": {
       "$ref": "#/$defs/Project",
       "default": {
         "initial_commit": true
-      }
+      },
+      "title": "プロジェクト"
     },
     "schedules": {
       "$ref": "#/$defs/Schedules",
       "default": {
         "list": []
-      }
+      },
+      "title": "定期実行"
     },
     "scm": {
       "$ref": "#/$defs/Scm",
@@ -2684,7 +3023,8 @@
         "commit_message": {
           "command": "claude -p --model haiku --tools \"\" --strict-mcp-config --no-session-persistence"
         }
-      }
+      },
+      "title": "ソース管理"
     },
     "terminal": {
       "$ref": "#/$defs/Terminal",
@@ -2721,7 +3061,8 @@
         },
         "scrollback": 5000,
         "tab_title": "{command}"
-      }
+      },
+      "title": "ターミナル"
     },
     "timeline": {
       "$ref": "#/$defs/Timeline",
@@ -2730,7 +3071,8 @@
         "max_width": 860,
         "thoughts": "collapsed",
         "tool_calls": "compact"
-      }
+      },
+      "title": "タイムライン"
     },
     "worktree": {
       "$ref": "#/$defs/Worktree",
@@ -2749,7 +3091,8 @@
         "teardown": {
           "commands": []
         }
-      }
+      },
+      "title": "ワークツリー"
     }
   },
   "title": "Config",

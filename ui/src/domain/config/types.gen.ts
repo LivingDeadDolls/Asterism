@@ -6,7 +6,7 @@
 export type CardMeta = 'issue' | 'branch' | 'pr' | 'approval';
 export type RuleAction = 'allow' | 'deny' | 'ask';
 export type AgentEvent = 'approval_requested' | 'turn_finished' | 'error' | 'any';
-export type PanelKind = ('chat' | 'diff' | 'terminal') | 'preview';
+export type PanelKind = 'chat' | 'diff' | 'terminal' | 'preview';
 /**
  * 起動項目の種類
  */
@@ -14,7 +14,7 @@ export type LauncherKind = 'command' | 'terminal' | 'diff';
 /**
  * 右パネルのビュー
  */
-export type RightView = ('explorer' | 'scm' | 'sidechat' | 'subagents') | 'sessions' | 'search' | 'ports';
+export type RightView = 'explorer' | 'scm' | 'sidechat' | 'subagents' | 'sessions' | 'search' | 'ports';
 export type Channel = 'system' | 'sound' | 'badge';
 /**
  * 曜日
@@ -219,7 +219,7 @@ export interface Translucency {
    */
   image_opacity?: number;
   /**
-   * サイドバー・タブの列・右パネル・ターミナルの背景の濃さ（0 で透けきる、1 で不透明）
+   * サイドバー・タブの列・右パネル・ターミナルの背景の濃さ（0 で透けきる、1 で不透明）。設定画面では逆の「透明度」（右ほど透ける）で見せる
    */
   opacity?: number;
 }

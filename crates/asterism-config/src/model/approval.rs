@@ -9,10 +9,13 @@ use serde::{Deserialize, Serialize};
 #[serde(default, deny_unknown_fields)]
 pub struct Approval {
     /// ルールに一致しなかったときの既定の振る舞い
+    #[schemars(title = "承認の方法", extend("x-project" = true))]
     pub mode: ApprovalMode,
     /// 承認ルール。全階層を連結し、locked deny → タスク → リポジトリ → グローバルの順に評価する
+    #[schemars(title = "ルール", extend("x-project" = true))]
     pub rules: Vec<ApprovalRule>,
     /// 承認待ちになったら通知する
+    #[schemars(title = "承認待ちを通知する")]
     pub notify_on_request: bool,
 }
 
@@ -49,19 +52,25 @@ pub enum RuleAction {
 pub struct ApprovalRule {
     /// エージェント名の glob。例: `"claude"`, `"*"`
     #[serde(default = "any")]
+    #[schemars(title = "エージェント")]
     pub agent: String,
     /// ACP の tool kind（read / edit / delete / move / search / execute / think / fetch / other）。省略で全種類
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(title = "種類")]
     pub kind: Option<String>,
     /// コマンドの glob。allow はシェルの制御記号を含むコマンドには一致しない
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(title = "コマンド")]
     pub command: Option<String>,
     /// 対象パスの glob。allow は全パスの一致、deny / ask は 1 つでも一致で成立。allow は省いても、作業フォルダの外のパス（`..` を含むものも）には一致しない
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(title = "パス")]
     pub paths: Vec<String>,
+    #[schemars(title = "動作")]
     pub action: RuleAction,
     /// グローバル階層の deny だけに付けられる。下の階層から上書きできなくなる
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[schemars(title = "固定")]
     pub locked: bool,
 }
 

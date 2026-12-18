@@ -30,8 +30,8 @@
   ];
   const list = $derived(launchers(app));
   const set = (key: string[], value: unknown) => config.set(LAYER, key, value);
-  /** 無視されている項目（不正な値）があるか。丸ごと書き直すとその原文が消えるので、そのあいだは書かない */
-  const dropped = $derived(config.snapshot?.warnings.some((w) => w.layer === LAYER && w.path.startsWith('layout.menus.launchers')) ?? false);
+  /** 無視されている項目（不正な値）があるか。丸ごと書き直すとその原文が消えるので、そのあいだは書かない（置き換える配列の要素の警告には階層が付かない） */
+  const dropped = $derived(config.snapshot?.warnings.some((w) => (w.layer === null || w.layer === LAYER) && w.path.startsWith('layout.menus.launchers')) ?? false);
   const save = (next: Launcher[]) => !dropped && void set(['layout', 'menus', 'launchers'], next);
 
   // 並び順
@@ -71,7 +71,7 @@
   type Form = { id: string | null; kind: LauncherKind; label: string; command: string; icon: string; envText: string };
   let form = $state<Form | null>(null);
   const envCheck = $derived(form ? parseEnv(form.envText) : null);
-  const canSave = $derived(!!form && !!form.label.trim() && (form.kind !== 'command' || !!form.command.trim()) && !envCheck?.errors.length);
+  const canSave = $derived(!dropped && !!form && !!form.label.trim() && (form.kind !== 'command' || !!form.command.trim()) && !envCheck?.errors.length);
   function pickKind(kind: LauncherKind) {
     if (!form) return;
     // 表示名が種類の名前のままなら、選んだ種類の名前に変える

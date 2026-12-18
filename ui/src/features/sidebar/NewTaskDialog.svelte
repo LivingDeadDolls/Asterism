@@ -130,11 +130,11 @@
   let launchError = $state<string | null>(null);
   /** 作っている途中（ワークツリーの作成と準備は時間がかかる）。二度押しで 2 つ作らないように */
   let busy = $state(false);
-  /** このダイアログで作ったタスク */
-  let created: Task | null = null;
+  /** 作ったか。作った後の手順（権限・起動）で失敗しても押し直させない（2 つ目を作らないように。続きはエラーの文のとおりタスクから） */
+  let created = $state(false);
 
   async function launch(mode: 'chat' | 'terminal') {
-    if (!ready || busy || (mode === 'terminal' && terminalUnsafe)) return;
+    if (!ready || busy || created || (mode === 'terminal' && terminalUnsafe)) return;
     busy = true;
     try {
       await create(mode);
@@ -164,8 +164,8 @@
     let task: Task;
     try {
       launchError = null;
-      // 作った後の手順（権限・起動）で失敗して押し直したときは、作ったタスクで続ける（2 つ目を作らない）
-      task = created ?? (created = await createTask(app, repo, title.trim(), chosenAgent, l, slug, issue ? [issueMeta(issue)] : undefined));
+      task = await createTask(app, repo, title.trim(), chosenAgent, l, slug, issue ? [issueMeta(issue)] : undefined);
+      created = true;
     } catch (e) {
       // 作れなかったらダイアログを閉じずに理由を出す
       launchError = e instanceof Error ? e.message : String(e);
@@ -319,10 +319,10 @@
     {#if launchError}<p class="text-xs text-err" role="alert">タスクを作れませんでした: {launchError}</p>{/if}
     <div class="flex items-center justify-end gap-2">
       <button type="button" class="rounded-md border border-line px-3 py-1.5 text-xs" onclick={() => dialog.close()}>キャンセル</button>
-      <button type="button" class="rounded-md border border-line px-3 py-1.5 text-xs hover:bg-raised disabled:opacity-50" disabled={!ready || busy} onclick={() => launch('chat')}>
+      <button type="button" class="rounded-md border border-line px-3 py-1.5 text-xs hover:bg-raised disabled:opacity-50" disabled={!ready || busy || created} onclick={() => launch('chat')}>
         チャットで起動 <kbd class="ml-1 text-muted">⌘↩</kbd>
       </button>
-      <button type="submit" class="rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-bg disabled:opacity-50" disabled={!ready || busy || terminalUnsafe}>
+      <button type="submit" class="rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-bg disabled:opacity-50" disabled={!ready || busy || created || terminalUnsafe}>
         ターミナルで起動 <kbd class="ml-1 opacity-70">↩</kbd>
       </button>
     </div>

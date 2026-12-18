@@ -50,6 +50,9 @@ fn yes() -> bool {
     true
 }
 
+// id の文字種と interval_minutes の下限は、読み込みでは確かめない（捨てると、設定画面で足した書きかけの行が消えて直せない）。
+// 画面と見張りが「動きません」として扱う（ui/src/domain/schedule-due.ts の scheduleProblem）
+
 /// 定期実行
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]

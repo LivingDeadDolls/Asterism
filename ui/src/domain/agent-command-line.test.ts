@@ -88,6 +88,7 @@ test('読み取りだけで起動できるのは claude・codex の 1 つのコ�
 });
 
 test('タブ・改行を含む指示は ANSI-C の引用で、文字として渡す（打ち込むとタブが補完として消えるため）', () => {
-  assert.equal(agentCommandLine('gemini', launch({ prompt: "a\tb\nc'd" }), 'supervised'), "gemini $'a\\tb\\nc\\'d'");
+  // ' は \x27 で書く（\' の後ろの ! を bash 3.2 が履歴展開して失敗するため）
+  assert.equal(agentCommandLine('gemini', launch({ prompt: "a\tb\nc'd!e" }), 'supervised'), "gemini $'a\\tb\\nc\\x27d!e'");
   assert.equal(agentCommandLine('gemini', launch({ prompt: 'plain' }), 'supervised'), "gemini 'plain'");
 });

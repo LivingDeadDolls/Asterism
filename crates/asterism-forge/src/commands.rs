@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 use crate::{
     forge::{Forge, NewPr},
-    issue_ref::{IssueRef, parse_issue_ref, parse_remote, parse_repo_name},
+    issue_ref::{IssueRef, RepoId, parse_issue_ref, parse_remote, parse_repo_name},
 };
 
 #[derive(Deserialize, JsonSchema)]
@@ -136,21 +136,28 @@ pub fn run(forge: &dyn Forge, id: &str, args: Value) -> Result<Value, CommandErr
                 ),
             };
             let issue = forge.issue(&repo.gh_arg(), number).map_err(failed)?;
-            // 番号が Pull Request のものだったとき（GitHub では Issue と番号を共有する）
-            if issue.url.contains("/pull/") {
+            // 番号が Pull Request のものだったとき（GitHub では Issue と番号を共有する）。リポジトリ名が pull のこともあるので、番号の前の要素で見る
+            if issue.url.trim_end_matches('/').rsplit('/').nth(1) == Some("pull") {
                 return Err(CommandError::new(
                     ErrorCode::InvalidArgs,
                     format!("#{number} は Pull Request です。Issue の URL か番号を入れてください"),
                 ));
             }
+            // 画面は repo と projectRepo の文字列の一致で「別のリポジトリの Issue」を見分けるので、ここで綴りを揃える
+            // （GitHub は大文字小文字を区別しない。host が違えば同じ owner/name でも別のリポジトリなので host を付ける）
+            let same_host = project.as_ref().is_none_or(|p| p.host.eq_ignore_ascii_case(&repo.host));
+            let show = |r: &RepoId| if same_host { r.name.clone() } else { r.gh_arg() };
+            let project_repo = project.as_ref().map(|p| {
+                if same_host && p.name.eq_ignore_ascii_case(&repo.name) { repo.name.clone() } else { show(p) }
+            });
             Ok(json!({
                 "number": issue.number,
                 "title": issue.title,
                 "body": issue.body,
                 "state": issue.state,
                 "url": issue.url,
-                "repo": repo.name,
-                "projectRepo": project.map(|p| p.name),
+                "repo": show(&repo),
+                "projectRepo": project_repo,
             }))
         }
         "forge.authStatus" => {
@@ -271,6 +278,25 @@ mod tests {
         assert_eq!(
             run(&f, "forge.issue", json!({ "path": "/w", "ref": "https://github.com/o/r/pull/1" })).unwrap_err().code,
             ErrorCode::InvalidArgs
+        );
+        // リポジトリ名が pull でも、Issue の URL は Issue として読む
+        let named_pull =
+            run(&f, "forge.issue", json!({ "path": "/w", "ref": "https://github.com/example/pull/issues/123" }))
+                .unwrap();
+        assert_eq!(named_pull["repo"], "example/pull");
+    }
+
+    #[test]
+    fn the_same_repository_is_spelled_the_same_and_another_host_is_named() {
+        let f = FakeForge::default();
+        let upper =
+            run(&f, "forge.issue", json!({ "path": "/w", "ref": "https://github.com/Octo/App/issues/3" })).unwrap();
+        assert_eq!((upper["repo"].clone(), upper["projectRepo"].clone()), (json!("Octo/App"), json!("Octo/App")));
+        let ghe = run(&f, "forge.issue", json!({ "path": "/w", "ref": "https://ghe.example.com/octo/app/issues/3" }))
+            .unwrap();
+        assert_eq!(
+            (ghe["repo"].clone(), ghe["projectRepo"].clone()),
+            (json!("ghe.example.com/octo/app"), json!("github.com/octo/app"))
         );
     }
 

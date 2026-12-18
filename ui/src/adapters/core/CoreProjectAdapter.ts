@@ -44,7 +44,11 @@ export class CoreProjectAdapter implements ProjectPort {
         if (p) await this.core.run('project.remove', { project: p.name });
       }
       this.storage.setItem(IMPORTED, '1');
-    })();
+    })().catch((e) => {
+      // 失敗を覚えない（覚えると、読み込み直すまで一覧・追加・削除が全部失敗する）。seed と取り込みは何度流しても同じ
+      this.ready = null;
+      throw e;
+    });
     return this.ready;
   }
 

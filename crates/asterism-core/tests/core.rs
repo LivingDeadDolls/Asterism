@@ -18,12 +18,14 @@ fn task_commands_reach_subscribers_as_events() {
     let s = seen.clone();
     core.subscribe(Arc::new(move |e: &Event| s.lock().unwrap().push(e.clone())));
 
+    core.run("project.add", json!({"root": "/w/web-app"})).unwrap();
     core.run("task.add", json!({"project": "web-app", "title": "Fix login"})).unwrap();
     core.run("task.markDone", json!({"task": "web-app/fix-login"})).unwrap();
 
     let seen = seen.lock().unwrap();
-    assert_eq!(seen.len(), 2);
-    assert_eq!(seen[1], Event::TaskMarkedDone { task: TaskId("web-app/fix-login".into()), cleanup: Cleanup::None });
+    assert_eq!(seen.len(), 3);
+    assert_eq!(seen[0], Event::ProjectsChanged);
+    assert_eq!(seen[2], Event::TaskMarkedDone { task: TaskId("web-app/fix-login".into()), cleanup: Cleanup::None });
 }
 
 #[test]
@@ -102,6 +104,21 @@ fn the_session_log_survives_restarts_next_to_the_task_state() {
     assert_eq!(events.as_array().map(Vec::len), Some(2));
     assert_eq!(events[1]["entry"]["allow"], false);
     assert_eq!(core.run("task.list", json!({})).unwrap()[0]["id"], "web-app/a", "タスクの状態も同じ DB に残る");
+}
+
+#[test]
+fn an_id_with_only_a_side_chat_left_is_not_reused() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("state.db");
+    {
+        let core = Core::open(&path).unwrap();
+        let rows = json!({"session": "side:web-app/a", "rows": [{"kind": "user", "entry": {"text": "やあ"}}]});
+        core.run("session.append", rows).unwrap();
+    }
+    let core = Core::open(&path).unwrap();
+    core.run("project.add", json!({"root": "/w/web-app"})).unwrap();
+    let task = core.run("task.add", json!({"project": "web-app", "title": "x", "slug": "a"})).unwrap();
+    assert_eq!(task["id"], "web-app/a-2", "前のタスクの脇の会話を引き継がない");
 }
 
 #[test]

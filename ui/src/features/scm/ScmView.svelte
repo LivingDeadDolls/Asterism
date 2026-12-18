@@ -29,6 +29,8 @@
   let checks = $state<CiCheck[]>([]);
   const ci = $derived(ciSummary(checks));
   let error = $state<string | null>(null);
+  /** 状態を読めなかった理由（読み直して読めたら消す。コミット・push の失敗の error とは分ける） */
+  let loadError = $state<string | null>(null);
   let notice = $state<string | null>(null);
   /** PR を GitHub から読めなかった理由（gh が無い・GitHub のリモートが無いなど） */
   let prError = $state<string | null>(null);
@@ -43,9 +45,14 @@
     void round;
     const task = untrack(() => tasks.byId(taskId));
     if (!task) return;
+    let stale = false;
     ports.scm.status(task).then(
-      (s) => (status = s),
-      (e) => (error = e instanceof Error ? e.message : String(e)),
+      (s) => {
+        if (stale) return;
+        status = s;
+        loadError = null;
+      },
+      (e) => !stale && (loadError = e instanceof Error ? e.message : String(e)),
     );
     // PR は GitHub に聞く（カードにも出すので、覚えておく）
     prError = null;
@@ -54,7 +61,6 @@
       (e) => (prError = e instanceof Error ? e.message : String(e)),
     );
     // CI は GitHub に聞く（読めなくても、ほかの表示は止めない）。実行中なら 30 秒ごとに読み直す
-    let stale = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const poll = () =>
       ports.scm.checks(task).then(
@@ -211,6 +217,7 @@
         <button class="rounded border border-line px-2 py-1 disabled:opacity-40" disabled={!!busy} onclick={push}>{busy === 'push' ? 'push 中…' : 'push'}</button>
       </div>
       {#if error}<div class="mt-1 whitespace-pre-wrap text-err">{error}</div>{/if}
+      {#if loadError}<div class="mt-1 whitespace-pre-wrap text-err">読み直せません: {loadError}</div>{/if}
       {#if notice}<div class="mt-1 text-ok">{notice}</div>{/if}
     </div>
     <div class="border-b border-line px-3 py-2">
@@ -236,8 +243,11 @@
       <div class="px-3 text-muted">まだありません</div>
     {/each}
   </div>
-{:else if error}
-  <div class="px-3 py-2 text-xs text-err">{error}</div>
+{:else if loadError}
+  <div class="flex items-start gap-2 px-3 py-2 text-xs">
+    <span class="min-w-0 flex-1 whitespace-pre-wrap text-err">{loadError}</span>
+    <button class="rounded px-1.5 text-muted hover:bg-raised" onclick={() => round++}>読み直す</button>
+  </div>
 {/if}
 
 {#if prDraft && status}

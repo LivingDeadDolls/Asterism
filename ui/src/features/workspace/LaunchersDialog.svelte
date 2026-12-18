@@ -30,7 +30,9 @@
   ];
   const list = $derived(launchers(app));
   const set = (key: string[], value: unknown) => config.set(LAYER, key, value);
-  const save = (next: Launcher[]) => void set(['layout', 'menus', 'launchers'], next);
+  /** 無視されている項目（不正な値）があるか。丸ごと書き直すとその原文が消えるので、そのあいだは書かない */
+  const dropped = $derived(config.snapshot?.warnings.some((w) => w.layer === LAYER && w.path.startsWith('layout.menus.launchers')) ?? false);
+  const save = (next: Launcher[]) => !dropped && void set(['layout', 'menus', 'launchers'], next);
 
   // 並び順
   let dragging = $state<string | null>(null);
@@ -96,6 +98,7 @@
     form = null;
   }
   async function remove(l: Launcher) {
+    if (dropped) return;
     await clearKey(l.id);
     save(list.filter((x) => x.id !== l.id));
   }
@@ -117,6 +120,7 @@
   <div class="flex flex-col gap-3 p-5 text-xs">
     <h2 id="launchers-title" class="text-sm font-semibold">起動項目のカスタマイズ</h2>
     {#if !config.writable}<p class="text-warn">ブラウザ版では設定を書き込めません。</p>{/if}
+    {#if dropped}<p class="text-warn">グローバルの設定の layout.menus.launchers に無視されている項目があるため、並べ替え・表示の切り替え・追加・編集・削除はできません（書き直すとその項目が消えるため）。設定ファイルで直してください。</p>{/if}
 
     {#if list.length}
       <ul class="flex flex-col rounded-md border border-line" aria-label="起動項目（ドラッグか Alt+↑↓ で並べ替え）">

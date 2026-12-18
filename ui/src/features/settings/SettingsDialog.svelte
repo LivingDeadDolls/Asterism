@@ -15,7 +15,7 @@
   import WarningList from './WarningList.svelte';
   import { toTomlText } from '../../domain/toml-text';
   import { configContextOf } from '../../domain/task';
-  import { fieldFilter, parseSettingsQuery } from './settings-query';
+  import { fieldFilter, parseSettingsQuery, PROJECT_WORKTREE_KEYS } from './settings-query';
   import { scheduleLabel, scheduleProblem } from '../../domain/schedule-due';
 
   /**
@@ -32,11 +32,14 @@
   let layer = $state<EditableLayer>(project ? 'repo' : 'global');
   onMount(() => {
     if (!project) return;
-    void config.useContext({ repoRoot: project.root, repoName: project.name });
     return () => void config.useContext(configContextOf(tasks.active));
   });
-  /** プロジェクトの分類に一緒に出す worktree の項目（タスク作成の初期値） */
-  const PROJECT_WORKTREE_KEYS = ['root', 'name_template', 'branch_template', 'base_ref', 'setup', 'teardown'];
+  // 開いている間に開いているタスクが変わると、App が設定をそのタスクの文脈に読み直す。その後でプロジェクトの文脈に戻す（別のリポジトリに書かないように）
+  const activeContext = $derived(JSON.stringify(configContextOf(tasks.active)));
+  $effect(() => {
+    void activeContext;
+    if (project) queueMicrotask(() => void config.useContext({ repoRoot: project.root, repoName: project.name }));
+  });
   let openedPath = $state<string | null>(null);
   let query = $state('');
   /** 「TOML でコピー」「既定に戻す」の結果の一言 */
@@ -44,7 +47,11 @@
   /** 「この階層で既定に戻す」は 2 回押して消す（1 回目で確認に変わる） */
   let resetArmed = $state(false);
   /** 消すと一緒に消える、配列で持つもの（階層ごとに連結するので、項目ごとの ↺ が無い） */
-  const RESET_ALSO: Record<string, string> = { approval: '（この階層の承認ルールもすべて）', keybindings: '（この階層のキー割り当てもすべて）' };
+  const RESET_ALSO: Record<string, string> = {
+    approval: '（この階層の承認ルールもすべて）',
+    keybindings: '（この階層のキー割り当てもすべて）',
+    project: '（ここに並べた worktree の項目も）',
+  };
   let dialog: HTMLDialogElement;
 
   const inspector = new SettingsInspector();
@@ -56,6 +63,7 @@
   const disabled = $derived(!config.writable);
   const catSchema = $derived(root ? deref(root.properties?.[category], root) : null);
   const show = $derived(root && snap ? fieldFilter(root, category, parseSettingsQuery(query), snap.provenance) : () => true);
+  const showWorktree = $derived(root && snap ? fieldFilter(root, 'worktree', parseSettingsQuery(query), snap.provenance) : () => true);
   const labels = $derived({
     global: `グローバル（設定プロファイル: ${config.profiles?.current ?? 'default'}）`,
     repo: `リポジトリ（${project?.name ?? task?.repo.name ?? '-'}）`,
@@ -87,7 +95,12 @@
   async function resetCategory() {
     if (!resetArmed) return void (resetArmed = true);
     resetArmed = false;
-    await config.set(layer, [category], null);
+    const keys = [[category], ...(category === 'project' ? PROJECT_WORKTREE_KEYS.map((k) => ['worktree', k]) : [])];
+    for (const key of keys) {
+      await config.set(layer, key, null);
+      // config.set は失敗を config.error に出して戻る（そのときは「消しました」と出さない）
+      if (config.error) return;
+    }
     notice = `${labels[layer]} の ${category} を消しました`;
   }
 </script>
@@ -166,7 +179,7 @@
               {#if category === 'project'}
                 {@const wt = deref(root.properties?.worktree, root)}
                 <div class="mt-4 mb-1 text-[11px] font-semibold text-muted">ワークツリーとブランチ（worktree）</div>
-                {#each PROJECT_WORKTREE_KEYS.filter((k) => wt.properties?.[k] && show(k)) as key (key)}
+                {#each PROJECT_WORKTREE_KEYS.filter((k) => wt.properties?.[k] && showWorktree(k)) as key (key)}
                   <SchemaField label={key} schema={wt.properties![key]} {root} path={`worktree.${key}`}
                     value={(snap.config.worktree as unknown as Record<string, unknown>)[key]}
                     provenance={snap.provenance} {layer} {disabled} commit={(rel, v) => void config.set(layer, ['worktree', key, ...rel], v)} />

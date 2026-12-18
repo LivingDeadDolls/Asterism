@@ -130,6 +130,8 @@
   let launchError = $state<string | null>(null);
   /** 作っている途中（ワークツリーの作成と準備は時間がかかる）。二度押しで 2 つ作らないように */
   let busy = $state(false);
+  /** このダイアログで作ったタスク */
+  let created: Task | null = null;
 
   async function launch(mode: 'chat' | 'terminal') {
     if (!ready || busy || (mode === 'terminal' && terminalUnsafe)) return;
@@ -162,7 +164,8 @@
     let task: Task;
     try {
       launchError = null;
-      task = await createTask(app, repo, title.trim(), chosenAgent, l, slug, issue ? [issueMeta(issue)] : undefined);
+      // 作った後の手順（権限・起動）で失敗して押し直したときは、作ったタスクで続ける（2 つ目を作らない）
+      task = created ?? (created = await createTask(app, repo, title.trim(), chosenAgent, l, slug, issue ? [issueMeta(issue)] : undefined));
     } catch (e) {
       // 作れなかったらダイアログを閉じずに理由を出す
       launchError = e instanceof Error ? e.message : String(e);

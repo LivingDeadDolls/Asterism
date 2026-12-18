@@ -1,7 +1,7 @@
 import type { AppContext } from '../../app/context';
-import { objectArgs } from '../../domain/command';
-import { bracketed } from '../../domain/bracketed-paste';
-import { formatNotes } from '../../domain/review-notes';
+import { objectArgs } from '../../domain/command.ts';
+import { bracketed } from '../../domain/bracketed-paste.ts';
+import { formatNotes } from '../../domain/review-notes.ts';
 
 /** 送り先を探すターミナルの一覧の形（core の terminal.list） */
 interface TerminalRow {
@@ -31,6 +31,11 @@ export function registerReviewCommands(app: AppContext): () => void {
       const text = formatNotes(notes);
       const terminals = (await ports.core.run('terminal.list', {})) as TerminalRow[];
       const agent = terminals.find((t) => t.task === taskId && (t.agent || ['claude', 'codex'].includes(t.foreground ?? '')));
+      if (agent?.agent?.state === 'waiting') {
+        // 承認を待っている画面に貼り付けと Enter を送ると、選んでいる答え（許可など）で答えてしまう
+        ui.notice = 'ターミナルのエージェントが承認を待っているので送りませんでした（メモは残しています）';
+        return;
+      }
       if (agent) {
         await ports.core.run('terminal.write', { id: agent.id, data: bracketed(text) });
         // 貼り付けを受け取ってから送る（同じ書き込みに Enter を含めると、貼り付けの途中として扱うエージェントがある）

@@ -15,3 +15,5 @@
 
 - この crate の中。スキーマを変えたら `cargo run -p asterism-config --bin export-schema -- ui/src/domain/config` と `pnpm gen:config-types` を回す
 - `bin/export-schema` は CI が使うので名前を変えない
+- 設定の項目を足したら `#[schemars(title = "…")]` で日本語の名前を付ける（設定画面はキーの代わりにこれを出す。無いと `ui` の `schema.test.ts` が落ちる）。説明は doc コメントに書く。列挙の値の doc コメントは選択肢の名前になる
+- プロジェクトの設定（リポジトリの階層）に並べる項目には `extend("x-project" = true)` を付ける（例: `#[schemars(title = "承認の方法", extend("x-project" = true))]`）

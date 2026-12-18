@@ -12,6 +12,7 @@
   import { deref, type Schema } from './schema';
   import SchemaField from './SchemaField.svelte';
   import SettingsHelp from './SettingsHelp.svelte';
+  import TranslucencySettings from './TranslucencySettings.svelte';
   import WarningList from './WarningList.svelte';
   import { toTomlText } from '../../domain/toml-text';
   import { configContextOf } from '../../domain/task';
@@ -156,7 +157,12 @@
                 setBinding={(i, b) => void config.set(layer, ['keybindings', 'bindings', String(i)], b)} />
             {:else}
               {#each Object.entries(catSchema.properties ?? {}) as [key, sub] (key)}
-                {#if !(category === 'approval' && key === 'rules') && show(key)}
+                {#if category === 'appearance' && key === 'translucency'}
+                  {#if show(key)}
+                    <TranslucencySettings schema={deref(sub, root)} value={snap.config.appearance.translucency} provenance={snap.provenance} {layer} {disabled}
+                      commit={(rel, v) => commit([key, ...rel], v)} />
+                  {/if}
+                {:else if !(category === 'approval' && key === 'rules') && show(key)}
                   <SchemaField label={key} schema={sub} {root} path={`${category}.${key}`}
                     value={(snap.config as unknown as Record<string, Record<string, unknown>>)[category][key]}
                     provenance={snap.provenance} {layer} {disabled} commit={(rel, v) => commit([key, ...rel], v)} />

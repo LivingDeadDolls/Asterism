@@ -74,7 +74,7 @@ fn read_choice_for_update(paths: &ConfigPaths) -> io::Result<ProfileChoice> {
 
 pub fn write_choice(paths: &ConfigPaths, choice: &ProfileChoice) -> io::Result<()> {
     let text = toml::to_string(choice).map_err(io::Error::other)?;
-    atomic_write(&paths.profile_choice(), &format!("# 設定プロファイルの選択（Asterism が書きます）\n{text}"))
+    atomic_write(&paths.profile_choice(), format!("# 設定プロファイルの選択（Asterism が書きます）\n{text}"))
 }
 
 /// 文脈で使うプロファイル。強い順に「指定（CLI の --profile）→ リポジトリの結び付け → 今のプロファイル → default」。

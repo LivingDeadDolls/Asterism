@@ -22,6 +22,7 @@ import type { WorktreePort } from './WorktreePort';
 import type { TerminalPort } from './TerminalPort';
 import type { ThemePort } from './ThemePort';
 import type { TrashPort } from './TrashPort';
+import type { TranslucencyPort } from './TranslucencyPort';
 import type { WindowPort } from './WindowPort';
 
 /** アプリが外の世界とやり取りする口の一式。実装は app/composition.ts が選ぶ。 */
@@ -40,6 +41,8 @@ export interface Ports {
   layoutState: LayoutStatePort;
   repoIcon: RepoIconPort;
   themes: ThemePort;
+  /** ウィンドウの半透明と背景画像（appearance.translucency） */
+  translucency: TranslucencyPort;
   files: FileTreePort;
   scm: ScmPort;
   subagents: SubagentPort;

@@ -263,6 +263,16 @@
           "description": "テーマごとの上書き。キーはテーマの名前。例: `[appearance.theme_overrides.solarized.colors]`",
           "type": "object"
         },
+        "translucency": {
+          "$ref": "#/$defs/Translucency",
+          "default": {
+            "enabled": false,
+            "image_blur": 0,
+            "image_opacity": 0.5,
+            "opacity": 0.7
+          },
+          "description": "ウィンドウの半透明と背景画像"
+        },
         "tray": {
           "default": true,
           "description": "メニューバーにアイコン（トレイ）を出す。承認待ちの数と、承認待ちのエージェントの一覧（押すとそのタスクへ）",
@@ -2005,6 +2015,49 @@
       ],
       "type": "string"
     },
+    "Translucency": {
+      "additionalProperties": false,
+      "description": "ウィンドウの半透明（すりガラス）と、その後ろに敷く画像",
+      "properties": {
+        "enabled": {
+          "default": false,
+          "description": "ウィンドウの背景を半透明にし、後ろのデスクトップやほかのウィンドウをぼかして見せる（macOS）",
+          "type": "boolean"
+        },
+        "image": {
+          "description": "背景に敷く画像（Asterism のホームの `backgrounds/` の中のファイル名。設定画面の「画像を選ぶ」でコピーしたもの）。空にすると画像を敷かない。半透明がオンのときだけ使う",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "image_blur": {
+          "default": 0,
+          "description": "画像のぼかし（px）",
+          "format": "uint8",
+          "maximum": 40,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "image_opacity": {
+          "default": 0.5,
+          "description": "画像の濃さ（0 で見えない、1 でそのまま）",
+          "format": "double",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "opacity": {
+          "default": 0.7,
+          "description": "サイドバー・タブの列・右パネル・ターミナルの背景の濃さ（0 で透けきる、1 で不透明）",
+          "format": "double",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
     "UserCommand": {
       "additionalProperties": false,
       "description": "ユーザーコマンド（VS Code の tasks に当たる）。コマンド `user.<名前>` になり、パレット・キー割り当て・メニューから呼べる。\n実行すると、開いているタスクのワークツリーで新しいターミナルのタブを開き、`command` を流す",
@@ -2192,6 +2245,12 @@
         "task_title_overflow": "ellipsis",
         "theme": "system",
         "theme_overrides": {},
+        "translucency": {
+          "enabled": false,
+          "image_blur": 0,
+          "image_opacity": 0.5,
+          "opacity": 0.7
+        },
         "tray": true,
         "ui_zoom": 1.0
       }

@@ -26,7 +26,8 @@
   import { TaskStore } from './app/stores/tasks.svelte';
   import { UiStore } from './app/stores/ui.svelte';
   import { WindowStore } from './app/stores/windows.svelte';
-  import { applyAppearance, applyCustomCss } from './app/theme';
+  import { applyAppearance, applyBackdrop, applyCustomCss } from './app/theme';
+  import { backdropImage } from './domain/translucency';
   import { agentLaunchSpec } from './domain/agent-launch';
   import { configContextOf } from './domain/task';
   import Shell from './features/shell/Shell.svelte';
@@ -138,6 +139,29 @@
     const css = appearance.custom_css;
     void (css ? ports.themes.customCss(css) : Promise.resolve(null)).then((text) => !stale && applyCustomCss(text));
     return () => (stale = true);
+  });
+
+  // ウィンドウの後ろのすりガラス。オン・オフが変わったときだけ付け直す（付けるたびに OS の部品を入れ直すため）
+  const translucent = $derived(config.snapshot ? config.snapshot.config.appearance.translucency.enabled : null);
+  $effect(() => {
+    if (translucent !== null) void ports.translucency.setWindowEffect(translucent).catch((e) => console.error('ウィンドウを半透明にできません', e));
+  });
+  // 半透明の後ろに敷く画像。名前が変わったときだけ読み直し、前の URL は放す
+  const backdrop = $derived(config.snapshot ? backdropImage(config.snapshot.config.appearance.translucency) : null);
+  $effect(() => {
+    const name = backdrop;
+    if (!name) return applyBackdrop(null);
+    let url: string | null = null;
+    let stale = false;
+    void ports.translucency.imageUrl(name).then((u) => {
+      if (stale) return u && URL.revokeObjectURL(u);
+      url = u;
+      applyBackdrop(u);
+    });
+    return () => {
+      stale = true;
+      if (url) URL.revokeObjectURL(url);
+    };
   });
 
   // 起動項目のコマンドが、この PC のターミナルから起動できるかを調べる（カスタマイズの画面で「この PC にありません」と出す）

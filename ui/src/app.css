@@ -140,6 +140,46 @@ body {
   --dv-active-sash-color: var(--a-accent);
 }
 
+/*
+ * 半透明（appearance.translucency。data-translucent と --a-glass は app/theme.ts が当てる）。
+ * --a-bg などの変数そのものは変えない（メニュー・ダイアログ・ポップアップも同じ変数で塗るので、それらは不透明のまま）。
+ * 透けさせる面（サイドバー・タブの列・右パネル・ターミナル）だけを半透明の色で塗り、重なる面は透明にして濃さを二重にしない
+ */
+:root[data-translucent] {
+  --a-glass-bg: color-mix(in srgb, var(--a-bg) var(--a-glass), transparent);
+  --a-glass-panel: color-mix(in srgb, var(--a-panel) var(--a-glass), transparent);
+}
+:root[data-translucent] body {
+  background: transparent;
+}
+:root[data-translucent] .a-glass {
+  background-color: var(--a-glass-bg);
+}
+:root[data-translucent] .a-see-through {
+  background-color: transparent;
+}
+:root[data-translucent] .dockview-theme-asterism {
+  --dv-background-color: transparent;
+  --dv-group-view-background-color: var(--a-glass-panel);
+  --dv-tabs-and-actions-container-background-color: var(--a-glass-bg);
+  --dv-activegroup-visiblepanel-tab-background-color: color-mix(in srgb, var(--a-raised) var(--a-glass), transparent);
+  --dv-inactivegroup-visiblepanel-tab-background-color: color-mix(in srgb, var(--a-raised) var(--a-glass), transparent);
+  --dv-activegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-inactivegroup-hiddenpanel-tab-background-color: transparent;
+}
+/* 背景画像。ぼかした縁が透けないよう、ぼかしの分だけ外へ広げる */
+#asterism-backdrop {
+  position: fixed;
+  inset: calc(var(--a-backdrop-blur, 0px) * -2);
+  z-index: -1;
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  opacity: var(--a-backdrop-opacity, 0.5);
+  filter: blur(var(--a-backdrop-blur, 0px));
+  pointer-events: none;
+}
+
 /* Diff のシンタックスハイライト（highlight.js のクラス）。色はテーマの色から作る（ライト・ダークと appearance.colors に従う） */
 .hljs-comment,
 .hljs-quote {

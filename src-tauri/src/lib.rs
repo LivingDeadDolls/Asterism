@@ -115,6 +115,8 @@ pub fn run() {
             commands::open_path::open_path,
             commands::paste_image_save::paste_image_save,
             commands::custom_css_read::custom_css_read,
+            commands::background_import::background_import,
+            commands::background_read::background_read,
             commands::themes_list::themes_list,
             commands::config_set::config_set,
             commands::config_open::config_open,

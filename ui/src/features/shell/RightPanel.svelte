@@ -31,7 +31,7 @@
   const btn = 'rounded p-1 hover:bg-raised hover:text-fg';
 </script>
 
-<aside class="flex w-72 shrink-0 flex-col border-l border-line bg-bg" aria-label="右パネル">
+<aside class="a-glass flex w-72 shrink-0 flex-col border-l border-line bg-bg" aria-label="右パネル">
   <!-- 一番上の行。窓のドラッグ領域。右端に開閉アイコン -->
   <div data-tauri-drag-region class="flex h-[35px] shrink-0 items-center gap-0.5 border-b border-line px-2">
     <div role="tablist" aria-label="右パネルの表示" class="flex gap-0.5">

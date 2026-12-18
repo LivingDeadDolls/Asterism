@@ -48,7 +48,13 @@
       cursorStyle: cfg.terminal.cursor_style,
       cursorBlink: cfg.terminal.cursor_blink,
       scrollback: cfg.terminal.scrollback,
-      theme: { background: getComputedStyle(document.documentElement).getPropertyValue('--a-panel').trim() || undefined },
+      // 半透明のときは背景を塗らず、外枠の半透明の面を見せる（オフのときは遅くしないよう不透明のまま）。切り替えは TerminalPanelHost が作り直す
+      allowTransparency: cfg.appearance.translucency.enabled,
+      theme: {
+        background: cfg.appearance.translucency.enabled
+          ? 'rgba(0, 0, 0, 0)'
+          : getComputedStyle(document.documentElement).getPropertyValue('--a-panel').trim() || undefined,
+      },
       // 検索で一致したところに色を付ける（decorations）のに要る
       allowProposedApi: true,
     });
@@ -224,7 +230,7 @@
   });
 </script>
 
-<div class="relative flex h-full flex-col bg-panel p-2">
+<div class="a-see-through relative flex h-full flex-col bg-panel p-2">
   <!-- 前回動いていたエージェントの「再開」（アプリを閉じる前・休止する前。押すまでエージェントは動かさない） -->
   {#if resumable}
     <div class="mb-1.5 flex shrink-0 items-center gap-2 rounded-md border border-line bg-raised px-2.5 py-1.5 text-xs" role="status">

@@ -50,6 +50,8 @@ pub async fn task_window_open(app: AppHandle, task_id: String, title: String) ->
         .hidden_title(true)
         .traffic_light_position(LogicalPosition::new(14.0, 22.0))
         .disable_drag_drop_handler()
+        // 半透明（appearance.translucency）をウィンドウを開き直さずに切り替えるため、いつも透明で作る。オフのときは画面が不透明に塗る
+        .transparent(true)
         .initialization_script(init)
         .build()
         .map_err(|e| format!("ウィンドウを開けません: {e}"))?;

@@ -48,7 +48,7 @@
   label={titleOf(raw, root, name)}
   description={schema.description}
   {path}
-  canReset={!!path && !!ctx && from === ctx.layer}
+  canReset={!nested && !!path && !!ctx && from === ctx.layer}
   onReset={() => commit([], null)}
   {wide}
   open={nested ? open : undefined}

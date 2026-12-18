@@ -10,7 +10,7 @@
 
 {#if collapsible}
   <details class="group mb-6">
-    <summary class="{heading} mb-2 flex cursor-pointer list-none items-center gap-1 hover:text-fg">
+    <summary class="{heading} mb-2 flex cursor-pointer list-none items-center gap-1 hover:text-fg [&::-webkit-details-marker]:hidden">
       <span class="transition-transform group-open:rotate-90"><Icon name="chevron-right" size={12} /></span>{title}
     </summary>
     <div class={box}>{@render children()}</div>

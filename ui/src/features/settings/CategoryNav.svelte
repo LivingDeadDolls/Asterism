@@ -18,6 +18,7 @@
     query = $bindable(''),
     root,
     provenance,
+    ready,
     project,
     projects,
     onPickProject,
@@ -26,6 +27,8 @@
     query?: string;
     root: Schema | null;
     provenance: Record<string, Layer>;
+    /** provenance が今の画面（グローバル・プロジェクト）のものか。違う間は分類を付け替えない */
+    ready: boolean;
     /** 開いているプロジェクトの設定（グローバルの画面なら null） */
     project: RepoRef | null;
     /** 設定を開けるプロジェクト */
@@ -48,7 +51,7 @@
 
   // 検索で今の分類が一覧から消えたら、残った先頭を開く
   $effect(() => {
-    if (visible.length && !visible.includes(category)) category = visible[0];
+    if (ready && visible.length && !visible.includes(category)) category = visible[0];
   });
 
   const toggle = (title: string) => (closed.has(title) ? closed.delete(title) : closed.add(title));

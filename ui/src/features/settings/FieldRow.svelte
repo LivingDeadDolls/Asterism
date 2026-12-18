@@ -60,7 +60,7 @@
           </Menu>
         {/if}
       </div>
-      {#if description && description !== label}<p class="mt-0.5 line-clamp-2 text-xs leading-snug text-muted">{description}</p>{/if}
+      {#if description && description !== label}<p class="mt-0.5 line-clamp-2 text-xs leading-snug text-muted" title={description}>{description}</p>{/if}
     </div>
     {#if open}
       <button class="flex max-w-[45%] shrink-0 items-center gap-1 rounded px-1 py-0.5 text-xs text-muted hover:bg-raised hover:text-fg" aria-label="{label} を開く" onclick={open}>

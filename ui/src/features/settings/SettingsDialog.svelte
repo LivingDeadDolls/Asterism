@@ -45,11 +45,18 @@
   onMount(() => () => void config.useContext(configContextOf(tasks.active)));
   // 開いている間に開いているタスクが変わると、App が設定をそのタスクの文脈に読み直す。その後でこの画面の文脈に戻す（別のリポジトリに書かないように）
   const activeContext = $derived(JSON.stringify(configContextOf(tasks.active)));
+  /** 読み終えたこの画面の文脈。読み終えるまでは前の文脈の値を出さない（タスクの値をグローバルとして見せたり、札を押した先の分類を前の来歴で付け替えたりしないように） */
+  let loaded = $state<string | null>(null);
   $effect(() => {
     void activeContext;
     const ctx = viewContext;
-    queueMicrotask(() => void config.useContext(ctx));
+    queueMicrotask(async () => {
+      loaded = null;
+      await config.useContext(ctx);
+      loaded = JSON.stringify(ctx);
+    });
   });
+  const ready = $derived(loaded !== null && loaded === JSON.stringify(viewContext) && loaded === JSON.stringify(config.ctx));
 
   let query = $state('');
   /** 「TOML でコピー」「ファイルを開く」「既定に戻す」の結果の一言 */
@@ -99,7 +106,7 @@
   });
   // 下の画面の要素が消えたら（ほかの窓で消したなど）、分類のいちばん上へ戻る
   $effect(() => {
-    if (root && snap && !node && sub.length) sub = [];
+    if (ready && root && snap && !node && sub.length) sub = [];
   });
   $effect(() => {
     void category;
@@ -186,7 +193,7 @@
 >
   <div class="grid h-full grid-cols-[232px_minmax(0,1fr)]">
     <div class="min-h-0 border-r border-line">
-      <CategoryNav bind:category bind:query {root} provenance={snap?.provenance ?? {}} {project} projects={tasks.repos.filter((r) => r.root)} onPickProject={openProject} />
+      <CategoryNav bind:category bind:query {root} provenance={snap?.provenance ?? {}} {ready} {project} projects={tasks.repos.filter((r) => r.root)} onPickProject={openProject} />
     </div>
     <div class="flex min-h-0 min-w-0 flex-col">
       <header class="flex items-center gap-2 border-b border-line px-4 py-2">
@@ -231,7 +238,7 @@
             <GithubSettings close={() => dialog.close()} />
           {:else}
             {#if config.error}<div class="mb-3 text-xs text-err">{config.error}</div>{/if}
-            {#if snap && root && node}
+            {#if snap && root && node && ready}
               <WarningList warnings={snap.warnings} />
               {#if category === 'keybindings' && !sub.length}
                 <KeybindingsEditor bindings={snap.config.keybindings.bindings} provenance={snap.provenance} warnings={snap.warnings} {layer} {disabled}

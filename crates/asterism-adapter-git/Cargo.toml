@@ -1,0 +1,15 @@
+[package]
+name = "asterism-adapter-git"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+asterism-kernel.workspace = true
+asterism-worktree.workspace = true
+asterism-scm.workspace = true
+globset.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+serde_json.workspace = true

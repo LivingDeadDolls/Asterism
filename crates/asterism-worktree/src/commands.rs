@@ -1,0 +1,312 @@
+use std::path::{Path, PathBuf};
+
+use asterism_kernel::{
+    command::CommandSpec,
+    error::{CommandError, ErrorCode},
+};
+use schemars::{JsonSchema, schema_for};
+use serde::{Deserialize, de::DeserializeOwned};
+use serde_json::{Value, json};
+
+use crate::git::{Git, Setup};
+
+/// `worktree.create` の引数。パスはどれも絶対パス。
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct CreateArgs {
+    /// リポジトリの一番上のフォルダ
+    repo_root: String,
+    /// 作るワークツリーのフォルダ（まだ無いこと）
+    path: String,
+    /// 作るブランチ（まだ無いこと）
+    branch: String,
+    /// 分岐元の ref。無ければ今の HEAD、コミットが 1 つも無ければ空のブランチ（設定 `worktree.base_ref`）
+    #[serde(default = "default_base")]
+    base: String,
+    /// 作った直後の準備（設定 `worktree.setup`）
+    #[serde(default)]
+    setup: Setup,
+}
+
+fn default_base() -> String {
+    "origin/HEAD".into()
+}
+
+/// `worktree.status` の引数。
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct StatusArgs {
+    repo_root: String,
+    /// ワークツリーのフォルダ（省略するとブランチだけを見る）
+    #[serde(default)]
+    path: Option<String>,
+    branch: String,
+}
+
+/// `worktree.remove` の引数。
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct RemoveArgs {
+    repo_root: String,
+    path: String,
+    /// このタスクのブランチ。渡すと、その場所が別のブランチのワークツリー（同じ場所を使い直した別のタスク）なら消さない
+    #[serde(default)]
+    branch: Option<String>,
+    /// コミットしていない変更があっても消す
+    #[serde(default)]
+    force: bool,
+}
+
+/// `worktree.teardown` の引数。
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct TeardownArgs {
+    repo_root: String,
+    path: String,
+    /// このタスクのブランチ。渡すと、その場所が別のブランチのワークツリーなら流さない
+    #[serde(default)]
+    branch: Option<String>,
+    /// ワークツリーの中で順に実行するコマンド（設定 `worktree.teardown.commands`）。失敗したらそこで止める
+    commands: Vec<String>,
+}
+
+/// `worktree.deleteBranch` の引数。
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct DeleteBranchArgs {
+    repo_root: String,
+    branch: String,
+    /// マージしていなくても消す（`git branch -D`）
+    #[serde(default)]
+    force: bool,
+    /// このブランチにしかないコミットがあれば、force でも消さない（設定 `worktree.block_if_unpushed`）
+    #[serde(default = "yes")]
+    block_if_unpushed: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+fn spec<A: JsonSchema>(id: &str, title: &str) -> CommandSpec {
+    CommandSpec { id: id.into(), title: title.into(), args: schema_for!(A).to_value(), when: None, hidden: true }
+}
+
+/// この crate のコマンド（画面と CLI が使う。パレットには出さない）。
+pub fn specs() -> Vec<CommandSpec> {
+    vec![
+        spec::<CreateArgs>("worktree.create", "ワークツリーとブランチを作り、準備（worktree.setup）を流す"),
+        spec::<StatusArgs>("worktree.status", "ワークツリーとブランチの、失われるかもしれない変更を数える"),
+        spec::<RemoveArgs>("worktree.remove", "ワークツリーを消す（git worktree remove）"),
+        spec::<TeardownArgs>(
+            "worktree.teardown",
+            "ワークツリーを消す前の後片付け（worktree.teardown）を、ワークツリーの中で流す",
+        ),
+        spec::<DeleteBranchArgs>("worktree.deleteBranch", "ローカルブランチを消す（git branch -d）"),
+        spec::<crate::service::AttachArgs>(
+            "worktree.attach",
+            "タスクにワークツリーを結び付けて覚える（対応済みにしたときの片付けに使う）",
+        ),
+        spec::<crate::service::GetArgs>("worktree.get", "タスクに結び付けたワークツリー（無ければ null）"),
+    ]
+}
+
+pub fn run(git: &dyn Git, id: &str, args: Value) -> Result<Value, CommandError> {
+    match id {
+        "worktree.create" => {
+            let a: CreateArgs = parse(args)?;
+            let (root, path) = (absolute(&a.repo_root)?, absolute(&a.path)?);
+            let branch = branch(&a.branch)?;
+            let base = git.add_worktree(&root, &path, branch, &a.base).map_err(failed)?;
+            let setup = git.setup(&root, &path, &a.setup);
+            Ok(json!({ "base": base, "setup": setup }))
+        }
+        "worktree.status" => {
+            let a: StatusArgs = parse(args)?;
+            let path = a.path.as_deref().map(absolute).transpose()?;
+            let status = git.status(&absolute(&a.repo_root)?, path.as_deref(), branch(&a.branch)?).map_err(failed)?;
+            Ok(json!(status))
+        }
+        "worktree.remove" => {
+            let a: RemoveArgs = parse(args)?;
+            let (root, path) = (absolute(&a.repo_root)?, absolute(&a.path)?);
+            ensure_own(git, &root, &path, a.branch.as_deref())?;
+            git.remove_worktree(&root, &path, a.force).map_err(failed)?;
+            Ok(Value::Null)
+        }
+        "worktree.teardown" => {
+            let a: TeardownArgs = parse(args)?;
+            let (root, path) = (absolute(&a.repo_root)?, absolute(&a.path)?);
+            if !path.is_dir() {
+                return Ok(json!(crate::git::SetupReport::default()));
+            }
+            ensure_own(git, &root, &path, a.branch.as_deref())?;
+            // 準備（setup）と同じ流し方で、コマンドだけを流す
+            let only = Setup { copy: vec![], symlink: vec![], commands: a.commands };
+            Ok(json!(git.setup(&root, &path, &only)))
+        }
+        "worktree.deleteBranch" => {
+            let a: DeleteBranchArgs = parse(args)?;
+            let (root, branch) = (absolute(&a.repo_root)?, branch(&a.branch)?);
+            if a.block_if_unpushed {
+                let unpushed = git.status(&root, None, branch).map_err(failed)?.unpushed;
+                if unpushed > 0 {
+                    return Err(failed(format!(
+                        "{branch} にしかないコミットが {unpushed} 件あるので消しません（push するか、設定 worktree.block_if_unpushed を false にする）"
+                    )));
+                }
+            }
+            git.delete_branch(&root, branch, a.force).map_err(failed)?;
+            Ok(Value::Null)
+        }
+        _ => Err(CommandError::new(ErrorCode::NotFound, format!("{id} は asterism-worktree のコマンドではありません"))),
+    }
+}
+
+/// その場所が、このタスク（`branch`）のワークツリーか。別のブランチのワークツリーなら断る（同じ場所を使い直した別のタスクのものを消さない）
+fn ensure_own(git: &dyn Git, root: &Path, path: &Path, branch: Option<&str>) -> Result<(), CommandError> {
+    let Some(b) = branch else { return Ok(()) };
+    let status = git.status(root, Some(path), self::branch(b)?).map_err(failed)?;
+    if path.exists() && !status.worktree_exists {
+        return Err(failed(format!(
+            "{} はこのタスク（ブランチ {b}）のワークツリーではないので触りません",
+            path.display()
+        )));
+    }
+    Ok(())
+}
+
+fn parse<A: DeserializeOwned>(args: Value) -> Result<A, CommandError> {
+    serde_json::from_value(args).map_err(|e| CommandError::new(ErrorCode::InvalidArgs, e.to_string()))
+}
+
+fn failed(message: impl Into<String>) -> CommandError {
+    CommandError::new(ErrorCode::Failed, message)
+}
+
+/// 絶対パスだけを受け付ける（相対パスは、どこから見るかで別の場所になるため）。
+fn absolute(s: &str) -> Result<PathBuf, CommandError> {
+    let p = Path::new(s);
+    if p.is_absolute() {
+        Ok(p.to_path_buf())
+    } else {
+        Err(CommandError::new(ErrorCode::InvalidArgs, format!("{s} は絶対パスで書いてください")))
+    }
+}
+
+/// ブランチ名の最低限の検査（`-` で始まると git のオプションになる）。細かい規則は git に任せる。
+fn branch(s: &str) -> Result<&str, CommandError> {
+    // git の ref の名前の決まり（git check-ref-format）のうち、省略表記（`@{-1}`・`@`）と範囲の記法を断るのに要るもの
+    let bad = s.is_empty()
+        || s.starts_with('-')
+        || s == "@"
+        || s.contains("@{")
+        || s.contains("..")
+        || s.ends_with('.')
+        || s.ends_with('/')
+        || s.ends_with(".lock")
+        || s.split('/').any(|part| part.is_empty() || part.starts_with('.'))
+        || s.chars().any(|c| c.is_whitespace() || c.is_control() || "~^:?*[\\".contains(c));
+    if bad {
+        Err(CommandError::new(ErrorCode::InvalidArgs, format!("ブランチ名にできません: {s:?}")))
+    } else {
+        Ok(s)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    use super::*;
+
+    #[test]
+    fn branch_names_reject_git_shorthands() {
+        for bad in
+            ["@{-1}", "@", "main@{1}", "a..b", "-d", "x y", "a/", "a.lock", ".hidden", "a//b", "a~1", "a^", "a:b"]
+        {
+            assert!(branch(bad).is_err(), "{bad}");
+        }
+        for ok in ["asterism/fix-login", "feature/日本語", "v1.2"] {
+            assert!(branch(ok).is_ok(), "{ok}");
+        }
+    }
+    use crate::git::{Base, SetupReport, WorktreeStatus};
+
+    /// 呼ばれた操作を覚えるだけの git。
+    #[derive(Default)]
+    struct FakeGit {
+        calls: Mutex<Vec<String>>,
+        unpushed: usize,
+    }
+
+    impl Git for FakeGit {
+        fn add_worktree(&self, _: &Path, path: &Path, branch: &str, base: &str) -> Result<Base, String> {
+            self.calls.lock().unwrap().push(format!("add {} {branch} {base}", path.display()));
+            Ok(Base::Head { commit: "c0ffee".into() })
+        }
+        fn status(&self, _: &Path, _: Option<&Path>, _: &str) -> Result<WorktreeStatus, String> {
+            Ok(WorktreeStatus { unpushed: self.unpushed, ..Default::default() })
+        }
+        fn remove_worktree(&self, _: &Path, path: &Path, force: bool) -> Result<(), String> {
+            self.calls.lock().unwrap().push(format!("remove {} {force}", path.display()));
+            Ok(())
+        }
+        fn delete_branch(&self, _: &Path, branch: &str, force: bool) -> Result<(), String> {
+            self.calls.lock().unwrap().push(format!("branch -d {branch} {force}"));
+            Ok(())
+        }
+        fn setup(&self, _: &Path, _: &Path, s: &Setup) -> SetupReport {
+            self.calls.lock().unwrap().push(format!("setup {:?}", s.commands));
+            SetupReport::default()
+        }
+    }
+
+    #[test]
+    fn teardown_runs_only_commands_and_skips_missing_worktrees() {
+        let git = FakeGit::default();
+        let dir = std::env::temp_dir();
+        let args = |path: &str| json!({ "repoRoot": "/r", "path": path, "commands": ["make stop"] });
+        run(&git, "worktree.teardown", args(dir.to_str().unwrap())).unwrap();
+        run(&git, "worktree.teardown", args("/no/such/worktree")).unwrap();
+        assert_eq!(*git.calls.lock().unwrap(), ["setup [\"make stop\"]"], "無いワークツリーでは流さない");
+    }
+
+    #[test]
+    fn create_checks_args_then_adds_and_sets_up() {
+        let git = FakeGit::default();
+        let out = run(
+            &git,
+            "worktree.create",
+            json!({ "repoRoot": "/r", "path": "/w/x", "branch": "asterism/x", "setup": { "commands": ["true"] } }),
+        )
+        .unwrap();
+        assert_eq!(out["base"], json!({ "kind": "head", "commit": "c0ffee" }));
+        assert_eq!(*git.calls.lock().unwrap(), ["add /w/x asterism/x origin/HEAD", "setup [\"true\"]"]);
+
+        let bad = |args: Value| run(&git, "worktree.create", args).unwrap_err().code;
+        assert_eq!(bad(json!({ "repoRoot": "r", "path": "/w/y", "branch": "b" })), ErrorCode::InvalidArgs, "相対パス");
+        assert_eq!(
+            bad(json!({ "repoRoot": "/r", "path": "/w/y", "branch": "-D" })),
+            ErrorCode::InvalidArgs,
+            "オプションになる名前"
+        );
+    }
+
+    #[test]
+    fn delete_branch_is_blocked_by_unpushed_commits_even_with_force() {
+        let git = FakeGit { unpushed: 2, ..Default::default() };
+        let err =
+            run(&git, "worktree.deleteBranch", json!({ "repoRoot": "/r", "branch": "b", "force": true })).unwrap_err();
+        assert!(err.message.contains("2 件"), "{}", err.message);
+        assert!(git.calls.lock().unwrap().is_empty(), "止めたら git を呼ばない");
+
+        run(
+            &git,
+            "worktree.deleteBranch",
+            json!({ "repoRoot": "/r", "branch": "b", "force": true, "blockIfUnpushed": false }),
+        )
+        .unwrap();
+        assert_eq!(*git.calls.lock().unwrap(), ["branch -d b true"]);
+    }
+}

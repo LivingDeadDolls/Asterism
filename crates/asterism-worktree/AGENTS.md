@@ -1,0 +1,21 @@
+# asterism-worktree
+
+役割: responsibility（責務の crate）。
+
+## 責務
+
+ワークツリーとブランチの作成・状態・片付け（DESIGN §3.1）。コマンドは `worktree.create`（作って準備を流す）・`worktree.status`（消すと失われる変更を数える）・`worktree.teardown`（消す前の後片付け。準備と同じ流し方でコマンドだけを流す。無いワークツリーでは流さない）・`worktree.remove`・`worktree.deleteBranch`（このブランチにしかないコミットがあれば、`blockIfUnpushed` のとき force でも消さない）。
+
+タスクとワークツリーの対応（`records`。`worktree.attach` で覚え、`worktree.get` で読む）を持ち、保存は port（`records::RecordStore`、実装は asterism-adapter-sqlite）越し。core から `TaskMarkedDone` を受けて片付ける（`service::Worktrees::cleanup`。失われる変更があるものは消さない）。
+
+git は port（`git::Git`）越しに呼ぶ。実装は asterism-adapter-git。引数のパス（リポジトリ・ワークツリー）とブランチは呼ぶ側が明示で渡す（タスクの付帯情報は読まない）。
+
+## 持ってよい依存
+
+- workspace の crate: `asterism-kernel` だけ
+- 外部: `serde`、`serde_json`、`schemars`。I/O は入れない（git・ファイル・プロセスは adapter）
+
+## 触ってよい範囲
+
+- この crate の中。消す操作（`--force`・`-D`）は、引数で明示されたときだけ使う
+- コマンドを足したら `specs` と `run` の両方に足し、`cargo run -p asterism-core --bin export-commands -- ui/src/domain` と偽の core（`ui/src/adapters/fake/FakeCoreAdapter.ts`）も合わせる

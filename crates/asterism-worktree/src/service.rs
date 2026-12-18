@@ -1,0 +1,282 @@
+//! ワークツリーの責務の入口: git の port・記録の保存先・記録をまとめ、コマンドと「対応済みにしたときの片付け」を受ける。
+
+use std::{
+    path::Path,
+    sync::{Arc, Mutex},
+};
+
+use asterism_kernel::{
+    error::{CommandError, ErrorCode},
+    event::Cleanup,
+};
+use schemars::JsonSchema;
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use crate::{
+    commands,
+    git::Git,
+    git::WorktreeStatus,
+    records::{RecordStore, Records, WorktreeRecord},
+};
+
+/// `worktree.attach` の引数: タスクにワークツリーを結び付けて覚える（タスクを足した後に画面が呼ぶ）。
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(crate) struct AttachArgs {
+    task: String,
+    repo_root: String,
+    path: String,
+    branch: String,
+    /// 分岐元（`worktree.create` が返した ref の名前か HEAD のコミット）。差分を取るときのベース
+    #[serde(default)]
+    base: Option<String>,
+}
+
+/// `worktree.get` の引数。
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct GetArgs {
+    task: String,
+}
+
+pub struct Worktrees {
+    git: Arc<dyn Git>,
+    store: Mutex<Box<dyn RecordStore>>,
+    records: Mutex<Records>,
+}
+
+impl Worktrees {
+    /// 保存先から記録を読む。読めなければエラー（消さない）。
+    pub fn open(git: Arc<dyn Git>, store: Box<dyn RecordStore>) -> Result<Self, String> {
+        let records = store.load()?;
+        Ok(Self { git, store: Mutex::new(store), records: Mutex::new(records) })
+    }
+
+    pub fn run(&self, id: &str, args: Value) -> Result<Value, CommandError> {
+        match id {
+            "worktree.attach" => {
+                let a: AttachArgs = serde_json::from_value(args).map_err(|e| invalid(e.to_string()))?;
+                for p in [&a.repo_root, &a.path] {
+                    if !Path::new(p).is_absolute() {
+                        return Err(invalid(format!("{p} は絶対パスで書いてください")));
+                    }
+                }
+                let record = WorktreeRecord { repo_root: a.repo_root, path: a.path, branch: a.branch, base: a.base };
+                // 同じ場所を前に使っていたタスクの記録は外す（その場所の持ち主は、最後に結び付けたこのタスク。
+                // 前のタスクから、使い直したこのタスクのワークツリーを消したり片付けたりさせない）
+                let old: Vec<String> = self
+                    .records
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .iter()
+                    .filter(|(t, r)| r.path == record.path && **t != a.task)
+                    .map(|(t, _)| t.clone())
+                    .collect();
+                for t in &old {
+                    self.store.lock().unwrap_or_else(|e| e.into_inner()).put(t, None).map_err(failed)?;
+                    self.records.lock().unwrap_or_else(|e| e.into_inner()).remove(t);
+                }
+                // 保存してからメモリを変える（保存に失敗したら覚えない）
+                self.store.lock().unwrap_or_else(|e| e.into_inner()).put(&a.task, Some(&record)).map_err(failed)?;
+                self.records.lock().unwrap_or_else(|e| e.into_inner()).insert(a.task, record);
+                Ok(Value::Null)
+            }
+            "worktree.get" => {
+                let a: GetArgs = serde_json::from_value(args).map_err(|e| invalid(e.to_string()))?;
+                Ok(json!(self.records.lock().unwrap_or_else(|e| e.into_inner()).get(&a.task)))
+            }
+            "worktree.status" => {
+                let (path, branch) =
+                    (args["path"].as_str().map(String::from), args["branch"].as_str().map(String::from));
+                let mut status: WorktreeStatus = serde_json::from_value(commands::run(self.git.as_ref(), id, args)?)
+                    .map_err(|e| failed(e.to_string()))?;
+                if let (Some(path), Some(branch)) = (path, branch)
+                    && self.taken_by_other(&path, &branch)
+                {
+                    status = WorktreeStatus {
+                        branch_exists: status.branch_exists,
+                        unpushed: status.unpushed,
+                        taken: true,
+                        ..Default::default()
+                    };
+                }
+                Ok(json!(status))
+            }
+            "worktree.remove" | "worktree.teardown" => {
+                // 同じ場所を別のタスクが使い直していたら、そちらのワークツリーを消さない・そこで流さない
+                if let (Some(path), Some(branch)) = (args["path"].as_str(), args["branch"].as_str())
+                    && self.taken_by_other(path, branch)
+                {
+                    return Err(failed(format!("{path} は別のタスクのワークツリーになっているので触りません")));
+                }
+                commands::run(self.git.as_ref(), id, args)
+            }
+            _ => commands::run(self.git.as_ref(), id, args),
+        }
+    }
+
+    /// その場所のワークツリーが、このタスク（`branch`）ではなく別のタスクのものか: 同じ場所を別のブランチで結び付けた記録がある
+    /// （場所の持ち主は最後に結び付けたタスク。今いるブランチでは決めない: 中でブランチを切り替えても持ち主は変わらない）
+    fn taken_by_other(&self, path: &str, branch: &str) -> bool {
+        self.records.lock().unwrap_or_else(|e| e.into_inner()).values().any(|r| r.path == path && r.branch != branch)
+    }
+
+    /// タスクを消したとき（`TaskRemoved` の受け手）、そのタスクとワークツリーの結び付きを忘れる。ワークツリーとブランチは消さない
+    /// （同じ名前のタスクを作り直すと同じ ID になるので、古い結び付きを引き継がせない）。
+    pub fn forget(&self, task: &str) -> Result<(), String> {
+        self.store.lock().unwrap_or_else(|e| e.into_inner()).put(task, None)?;
+        self.records.lock().unwrap_or_else(|e| e.into_inner()).remove(task);
+        Ok(())
+    }
+
+    /// タスクを対応済みにしたときの片付け（`TaskMarkedDone` の受け手）。記録が無い・もう消えているものは何もしない
+    /// （画面は確認を取ってから自分で消し、その後で対応済みにするので、そのときはここでは何も残っていない）。
+    /// 失われる変更があるものは消さない: コミットしていない変更のあるワークツリー、このブランチにしかないコミットのあるブランチ。
+    pub fn cleanup(&self, task: &str, cleanup: Cleanup) -> Result<(), String> {
+        if cleanup == Cleanup::None {
+            return Ok(());
+        }
+        let Some(rec) = self.records.lock().unwrap_or_else(|e| e.into_inner()).get(task).cloned() else {
+            return Ok(());
+        };
+        let (root, path) = (Path::new(&rec.repo_root), Path::new(&rec.path));
+        let status = self.git.status(root, Some(path), &rec.branch)?;
+        // 同じ場所を別のタスクが使い直していたら、そちらは片付けない
+        if self.taken_by_other(&rec.path, &rec.branch) {
+            return Ok(());
+        }
+        if status.worktree_exists {
+            self.git.remove_worktree(root, path, false)?;
+        }
+        if cleanup == Cleanup::WorktreeAndBranch && status.branch_exists {
+            if status.unpushed > 0 {
+                return Err(format!(
+                    "{} にしかないコミットが {} 件あるので、ブランチは消しません",
+                    rec.branch, status.unpushed
+                ));
+            }
+            // 失われるコミットは無いので、マージの判定（-d）に任せず消す
+            self.git.delete_branch(root, &rec.branch, true)?;
+        }
+        Ok(())
+    }
+}
+
+fn invalid(message: String) -> CommandError {
+    CommandError::new(ErrorCode::InvalidArgs, message)
+}
+
+fn failed(message: String) -> CommandError {
+    CommandError::new(ErrorCode::Failed, message)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::*;
+    use crate::{
+        git::{Base, Setup, SetupReport, WorktreeStatus},
+        records::MemoryRecordStore,
+    };
+
+    struct FakeGit {
+        status: WorktreeStatus,
+        calls: Mutex<Vec<String>>,
+    }
+
+    impl Git for FakeGit {
+        fn add_worktree(&self, _: &Path, _: &Path, _: &str, _: &str) -> Result<Base, String> {
+            Ok(Base::Head { commit: "c0ffee".into() })
+        }
+        fn status(&self, _: &Path, _: Option<&Path>, _: &str) -> Result<WorktreeStatus, String> {
+            Ok(self.status.clone())
+        }
+        fn remove_worktree(&self, _: &Path, p: &Path, force: bool) -> Result<(), String> {
+            self.calls.lock().unwrap().push(format!("remove {} {force}", p.display()));
+            Ok(())
+        }
+        fn delete_branch(&self, _: &Path, b: &str, force: bool) -> Result<(), String> {
+            self.calls.lock().unwrap().push(format!("branch {b} {force}"));
+            Ok(())
+        }
+        fn setup(&self, _: &Path, _: &Path, _: &Setup) -> SetupReport {
+            SetupReport::default()
+        }
+    }
+
+    fn service(status: WorktreeStatus) -> (Worktrees, Arc<FakeGit>) {
+        let git = Arc::new(FakeGit { status, calls: Mutex::default() });
+        let w = Worktrees::open(git.clone(), Box::new(MemoryRecordStore)).unwrap();
+        w.run("worktree.attach", json!({ "task": "web/a", "repoRoot": "/r", "path": "/w/a", "branch": "asterism/a" }))
+            .unwrap();
+        (w, git)
+    }
+
+    fn live() -> WorktreeStatus {
+        WorktreeStatus { worktree_exists: true, branch_exists: true, ..Default::default() }
+    }
+
+    #[test]
+    fn cleanup_follows_the_choice_and_skips_what_is_gone() {
+        let (w, git) = service(live());
+        w.cleanup("web/a", Cleanup::None).unwrap();
+        w.cleanup("web/unknown", Cleanup::WorktreeAndBranch).unwrap();
+        assert!(git.calls.lock().unwrap().is_empty());
+        w.cleanup("web/a", Cleanup::WorktreeAndBranch).unwrap();
+        assert_eq!(*git.calls.lock().unwrap(), ["remove /w/a false", "branch asterism/a true"]);
+
+        let (w, git) = service(WorktreeStatus::default());
+        w.cleanup("web/a", Cleanup::WorktreeAndBranch).unwrap();
+        assert!(git.calls.lock().unwrap().is_empty(), "画面が先に消したものは触らない");
+    }
+
+    #[test]
+    fn forgetting_a_task_drops_its_worktree_without_touching_git() {
+        let (w, git) = service(live());
+        w.forget("web/a").unwrap();
+        assert_eq!(w.run("worktree.get", json!({ "task": "web/a" })).unwrap(), Value::Null);
+        w.cleanup("web/a", Cleanup::WorktreeAndBranch).unwrap();
+        assert!(git.calls.lock().unwrap().is_empty(), "忘れたワークツリーは片付けの対象にならない");
+    }
+
+    #[test]
+    fn a_place_taken_over_by_another_task_is_not_this_tasks_worktree() {
+        // 同じ場所を、別のタスク（web/b、ブランチ asterism/b）が使い直していて、中で別のブランチに切り替えている
+        let (w, git) = service(WorktreeStatus { head: Some("feature/y".into()), ..live() });
+        w.run("worktree.attach", json!({ "task": "web/b", "repoRoot": "/r", "path": "/w/a", "branch": "asterism/b" }))
+            .unwrap();
+        let s = w.run("worktree.status", json!({ "repoRoot": "/r", "path": "/w/a", "branch": "asterism/a" })).unwrap();
+        assert_eq!(s["worktreeExists"], false, "前のタスクからは無いものとして見える");
+        assert_eq!(s["taken"], true, "別のタスクが持っていると分かる");
+        let s = w.run("worktree.status", json!({ "repoRoot": "/r", "path": "/w/a", "branch": "asterism/b" })).unwrap();
+        assert_eq!(s["worktreeExists"], true);
+        let remove = json!({ "repoRoot": "/r", "path": "/w/a", "branch": "asterism/a", "force": true });
+        assert!(w.run("worktree.remove", remove).is_err(), "前のタスクからは消さない");
+        w.cleanup("web/a", Cleanup::WorktreeAndBranch).unwrap();
+        assert!(git.calls.lock().unwrap().is_empty(), "前のタスクの片付けでも消さない（前のタスクの記録は外れている）");
+        assert_eq!(w.run("worktree.get", json!({ "task": "web/a" })).unwrap(), Value::Null);
+
+        // 自分のワークツリーの中でブランチを切り替えただけ（その名前の記録は無い）なら、自分のもの
+        let (w, _) = service(WorktreeStatus { head: Some("feature/x".into()), ..live() });
+        let s = w.run("worktree.status", json!({ "repoRoot": "/r", "path": "/w/a", "branch": "asterism/a" })).unwrap();
+        assert_eq!(s["worktreeExists"], true);
+    }
+
+    #[test]
+    fn cleanup_keeps_a_branch_with_commits_only_on_it() {
+        let (w, git) = service(WorktreeStatus { unpushed: 2, ..live() });
+        let err = w.cleanup("web/a", Cleanup::WorktreeAndBranch).unwrap_err();
+        assert!(err.contains("2 件"), "{err}");
+        assert_eq!(*git.calls.lock().unwrap(), ["remove /w/a false"], "ワークツリーは消し、ブランチは残す");
+        assert_eq!(w.run("worktree.get", json!({ "task": "web/a" })).unwrap()["branch"], "asterism/a");
+        assert_eq!(w.run("worktree.get", json!({ "task": "web/x" })).unwrap(), Value::Null);
+        assert_eq!(
+            w.run("worktree.attach", json!({ "task": "t", "repoRoot": "r", "path": "/p", "branch": "b" }))
+                .unwrap_err()
+                .code,
+            ErrorCode::InvalidArgs
+        );
+    }
+}

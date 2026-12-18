@@ -1,0 +1,761 @@
+//! ターミナルのセッションの持ち主。画面の部品が消えても止めない（止めるのは close だけ）。
+//! キーはタスクとパネル。同じキーで開き直すと、動いているものに付け直すだけで、コマンドは流さない。
+
+use std::{
+    collections::{BTreeMap, VecDeque},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+    },
+};
+
+use serde::Serialize;
+
+use crate::{
+    agent::{AgentChange, AgentObserver, AgentState, Report, after_report, after_signal},
+    pty::{Pty, PtyProcess, SpawnSpec},
+    saved::{AgentSession, RESUMABLE_AGENTS, Resumable, Saved, SavedStore, restored_prelude},
+    signals::{Signal, SignalReader},
+};
+use std::time::{Duration, Instant};
+
+/// 待つ口が様子を見る間隔。
+const WAIT_POLL: Duration = Duration::from_millis(100);
+
+/// 出力を待った結果。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Waited {
+    pub reason: WaitReason,
+    /// 待ち始めた後の出力（末尾の上限まで）
+    pub output: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum WaitReason {
+    Pattern,
+    Idle,
+    Exited,
+    Timeout,
+}
+
+/// エージェントを待った結果。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct AgentWaited {
+    #[serde(flatten)]
+    pub outcome: AgentOutcome,
+    /// 今のターンの数（続けて送って待つときに渡す）
+    pub turn: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "outcome", rename_all = "camelCase")]
+pub enum AgentOutcome {
+    /// ターンが終わって入力待ち
+    Done,
+    /// 承認待ち（中身があれば message）
+    Waiting {
+        message: Option<String>,
+    },
+    /// エージェントが終わった・ターミナルが閉じた
+    Ended,
+    Timeout,
+}
+
+/// 付け直したときに渡す出力の末尾の上限（バイト）。
+// shortcut: これより前の出力は付け直すと見えない。スクロールを遡って読むようにするときに、保存か上限の設定を足す
+pub const TAIL_BYTES: usize = 256 * 1024;
+
+/// 付けた受け口に届くもの。
+pub enum Output<'a> {
+    /// 出力（読んだ塊のまま。UTF-8 の文字の途中で切れていることがある）
+    Data(&'a [u8]),
+    /// 前面のコマンドが変わった（None はシェル自身）
+    Status { foreground: Option<String> },
+    /// 子が終わった
+    Exit,
+}
+
+/// 受け口。false を返したら（送り先のウィンドウが閉じた・読み込み直したなど）外す。
+pub type Listener = Arc<dyn Fn(&Output) -> bool + Send + Sync>;
+
+/// 受け口を付けた結果。
+pub struct Attached {
+    /// 外すときの番号
+    pub listener: u64,
+    /// 付ける前までの出力の末尾（受け口にはもう最初に渡してある）
+    pub tail: Vec<u8>,
+    /// 今の前面のコマンド（付け直したとき、画面の busy の写しの初期値にする）
+    pub foreground: Option<String>,
+}
+
+/// タスクのターミナルから起動したプロセスが待ち受けているポート（`terminal.ports`）。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PortInfo {
+    pub port: u16,
+    pub pid: u32,
+    pub command: String,
+    /// 起動したターミナルの ID とパネル
+    pub terminal: String,
+    pub panel: String,
+}
+
+/// 一覧の 1 行（CLI の `terminal.list`）。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct TerminalInfo {
+    pub id: String,
+    pub task: String,
+    pub panel: String,
+    pub pid: Option<u32>,
+    pub foreground: Option<String>,
+    /// シェルの中で何かが動いている途中か（前面がシェル自身でない）
+    pub busy: bool,
+    pub exited: bool,
+    /// 中で動いているエージェントの TUI の状態（分からなければ無し）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent: Option<AgentState>,
+    /// 中で動いているエージェントのセッション（フックで分かったもの）
+    #[serde(rename = "agentSession", skip_serializing_if = "Option::is_none")]
+    pub agent_session: Option<AgentSession>,
+}
+
+type Observers = Arc<Mutex<Vec<AgentObserver>>>;
+
+#[derive(Default)]
+struct Shared {
+    id: String,
+    task: String,
+    panel: String,
+    tail: Mutex<VecDeque<u8>>,
+    listeners: Mutex<Vec<(u64, Listener)>>,
+    exited: AtomicBool,
+    status: Mutex<Option<String>>,
+    signals: Mutex<SignalReader>,
+    agent: Mutex<Option<AgentState>>,
+    /// 中で動いているエージェントのセッション（フックで分かったもの）
+    agent_session: Mutex<Option<AgentSession>>,
+    /// エージェントが入力待ち（Idle）になった時刻（休止の判定に使う）
+    idle_since: Mutex<Option<Instant>>,
+    /// 前に動いていたエージェント（新しく起動したときに残した出力から）。画面が「再開」を出す
+    resumable: Mutex<Option<Resumable>>,
+    /// 今までに出力したバイト数（待つ口が、待ち始めた後の出力だけを見るため）
+    written: AtomicU64,
+    /// 最後に出力した時刻（出力が止まるまで待つため。無ければまだ何も出していない）
+    last_output: Mutex<Option<Instant>>,
+    /// エージェントが入力待ち（Idle）になった回数（ターンの数。送った直後の Idle を「終わった」と取り違えないため）
+    turns: AtomicU64,
+    /// エージェントがいて、終わった（次にエージェントが現れるまで）
+    agent_ended: AtomicBool,
+    context: Mutex<serde_json::Value>,
+    observers: Observers,
+    /// 一覧から外した（閉じた・休止した）。後から届く出力の合図で状態を生き返らせない
+    closed: AtomicBool,
+}
+
+/// 待つ口が付けた受け口を、待ち終わったら外す
+struct Unwatch {
+    shared: Arc<Shared>,
+    listener: u64,
+}
+
+impl Drop for Unwatch {
+    fn drop(&mut self) {
+        self.shared.listeners.lock().unwrap_or_else(|e| e.into_inner()).retain(|(n, _)| *n != self.listener);
+    }
+}
+
+impl Shared {
+    fn push(&self, data: &[u8]) {
+        // 付け直し（attach）と取り違えないよう、受け口の一覧のロックを持ったまま末尾に足して配る
+        let mut listeners = self.listeners.lock().unwrap_or_else(|e| e.into_inner());
+        {
+            let mut tail = self.tail.lock().unwrap_or_else(|e| e.into_inner());
+            tail.extend(data);
+            let over = tail.len().saturating_sub(TAIL_BYTES);
+            tail.drain(..over);
+        }
+        self.written.fetch_add(data.len() as u64, Ordering::SeqCst);
+        *self.last_output.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
+        listeners.retain(|(_, l)| l(&Output::Data(data)));
+        drop(listeners);
+        if self.closed.load(Ordering::SeqCst) {
+            return;
+        }
+        let signals = self.signals.lock().unwrap_or_else(|e| e.into_inner()).feed(data);
+        // 同じ塊の中の通知の文（OSC 9）は、続く「待ち」の文として使う（Codex は 7501 の blocked と OSC 9 を並べて出す）
+        let notice = signals.iter().find_map(|s| if let Signal::Notice(n) = s { Some(n.clone()) } else { None });
+        for signal in &signals {
+            let next = after_signal(self.agent().as_ref(), signal, notice.as_deref());
+            if let Some(next) = next {
+                self.set_agent(Some(next));
+            }
+        }
+    }
+
+    fn agent(&self) -> Option<AgentState> {
+        self.agent.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// 状態を変え、見ている口に知らせる。
+    fn set_agent(&self, state: Option<AgentState>) {
+        let before = std::mem::replace(&mut *self.agent.lock().unwrap_or_else(|e| e.into_inner()), state.clone());
+        if before == state {
+            return;
+        }
+        *self.idle_since.lock().unwrap_or_else(|e| e.into_inner()) =
+            (state == Some(AgentState::Idle)).then(Instant::now);
+        if state == Some(AgentState::Idle) {
+            self.turns.fetch_add(1, Ordering::SeqCst);
+        }
+        self.agent_ended.store(state.is_none() && before.is_some(), Ordering::SeqCst);
+        if state.is_none() {
+            *self.agent_session.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        }
+        let change = AgentChange {
+            terminal: self.id.clone(),
+            task: self.task.clone(),
+            panel: self.panel.clone(),
+            state,
+            before,
+            context: self.context.lock().unwrap_or_else(|e| e.into_inner()).clone(),
+        };
+        let observers = self.observers.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        observers.iter().for_each(|o| o(&change));
+    }
+
+    /// 一覧から外すときに呼ぶ。エージェントはいなくなったものとし、この後の合図は読まない
+    fn close(&self) {
+        self.closed.store(true, Ordering::SeqCst);
+        self.set_agent(None);
+    }
+
+    fn notify(&self, out: &Output) {
+        self.listeners.lock().unwrap_or_else(|e| e.into_inner()).retain(|(_, l)| l(out));
+    }
+}
+
+struct Session {
+    task: String,
+    panel: String,
+    proc: Box<dyn PtyProcess>,
+    shared: Arc<Shared>,
+}
+
+pub struct Terminals {
+    pty: Arc<dyn Pty>,
+    sessions: Mutex<BTreeMap<String, Session>>,
+    next: AtomicU64,
+    observers: Observers,
+    /// アプリを閉じたとき・休止したときに出力を残す先（無ければ残さない）
+    store: Mutex<Option<Arc<dyn SavedStore>>>,
+}
+
+impl Terminals {
+    pub fn new(pty: Arc<dyn Pty>) -> Self {
+        Self {
+            pty,
+            sessions: Mutex::default(),
+            next: AtomicU64::new(1),
+            observers: Observers::default(),
+            store: Mutex::default(),
+        }
+    }
+
+    /// 出力を残す先を付ける（ADE が起動時に。テストと CLI の core では付けない）
+    pub fn set_store(&self, store: Arc<dyn SavedStore>) {
+        *self.store.lock().unwrap_or_else(|e| e.into_inner()) = Some(store);
+    }
+
+    fn store(&self) -> Option<Arc<dyn SavedStore>> {
+        self.store.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// 残すもの: 出力の末尾と、中で動いているエージェント（フックで分かったセッションか、前面のコマンド名）
+    fn saved_of(s: &Session, hibernated: bool) -> Saved {
+        let tail: Vec<u8> = s.shared.tail.lock().unwrap_or_else(|e| e.into_inner()).iter().copied().collect();
+        let foreground = if s.shared.exited.load(Ordering::SeqCst) { None } else { s.proc.foreground() };
+        let agent = s
+            .shared
+            .agent_session
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+            .or_else(|| {
+                foreground
+                    .filter(|f| RESUMABLE_AGENTS.contains(&f.as_str()))
+                    .map(|agent| AgentSession { agent, id: None })
+            })
+            // 戻したが「再開」を押さずにまた閉じたときも、前のセッションを残す（押すか × で消すまで）
+            .or_else(|| s.shared.resumable.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|r| r.agent.clone()));
+        Saved { text: decode_tail(&tail), agent, hibernated }
+    }
+
+    /// 残した出力（あれば）。読んでも消さない
+    pub fn saved(&self, task: &str, panel: &str) -> Option<Saved> {
+        self.store()?.get(task, panel)
+    }
+
+    /// エージェントのセッションを覚える（フックの `session_id`）。再開と休止に使う
+    pub fn set_agent_session(&self, id: &str, session: AgentSession) -> Result<(), String> {
+        let shared = self.sessions().get(id).ok_or_else(|| unknown(id))?.shared.clone();
+        *shared.agent_session.lock().unwrap_or_else(|e| e.into_inner()) = Some(session);
+        Ok(())
+    }
+
+    /// 入力待ちのまま `after` より長く使っていないエージェントを止める（休止）。止めたものの ID を返す。
+    /// 止めるのは、セッション ID が分かっていて（再開できる）、前面がそのエージェント自身のときだけ（ほかの作業を止めない）。
+    /// 出力とセッションは残し、画面は「再開」を出す。
+    pub fn hibernate_idle(&self, after: Duration) -> Vec<String> {
+        let mut sessions = self.sessions();
+        let idle: Vec<String> = sessions
+            .iter()
+            .filter(|(_, s)| {
+                let since = *s.shared.idle_since.lock().unwrap_or_else(|e| e.into_inner());
+                let session = s.shared.agent_session.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                !s.shared.exited.load(Ordering::SeqCst)
+                    && s.shared.agent() == Some(AgentState::Idle)
+                    && since.is_some_and(|t| t.elapsed() >= after)
+                    && session
+                        .is_some_and(|a| a.id.is_some() && s.proc.foreground().as_deref() == Some(a.agent.as_str()))
+            })
+            .map(|(id, _)| id.clone())
+            .collect();
+        // 残す先が無い・書けないものは止めない（止めると出力と再開の手がかりを失う）
+        let Some(store) = self.store() else { return vec![] };
+        let mut stopped = vec![];
+        for id in idle {
+            let Some(s) = sessions.get(&id) else { continue };
+            if let Err(e) = store.save(&s.task, &s.panel, &Self::saved_of(s, true)) {
+                eprintln!("asterism: 休止しません: {e}");
+                continue;
+            }
+            if let Some(mut s) = sessions.remove(&id) {
+                s.proc.hangup();
+                s.shared.close();
+            }
+            stopped.push(id);
+        }
+        stopped
+    }
+
+    /// 残した出力を消す（タブを明示で閉じたとき）
+    fn forget(&self, task: &str, panel: &str) {
+        if let Some(store) = self.store() {
+            store.remove(task, panel);
+        }
+    }
+
+    /// パネルを指定すればそのパネルの、無ければそのタスクの全部の残した出力を消す（タスクを片付けたとき）
+    fn forget_task(&self, task: &str, panel: Option<&str>) {
+        match (self.store(), panel) {
+            (Some(store), Some(panel)) => store.remove(task, panel),
+            (Some(store), None) => store.remove_task(task),
+            _ => {}
+        }
+    }
+
+    fn sessions(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, Session>> {
+        self.sessions.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// そのタスクとパネルのターミナルを開く。動いているものがあれば、その ID を返すだけ（`run` は流さない）。
+    /// 新しく起動したときだけ `run`（エージェントの CLI・ユーザーコマンド）を流す。戻り値は（ID、新しく起動したか）。
+    pub fn open(&self, task: &str, panel: &str, spec: &SpawnSpec, run: Option<&str>) -> Result<(String, bool), String> {
+        let mut sessions = self.sessions();
+        let live = sessions
+            .iter()
+            .find(|(_, s)| s.task == task && s.panel == panel && !s.shared.exited.load(Ordering::SeqCst));
+        if let Some((id, _)) = live {
+            return Ok((id.clone(), false));
+        }
+        // 終わったものが同じキーで残っていれば、新しく起動する前に一覧から外す
+        sessions.retain(|_, s| !(s.task == task && s.panel == panel));
+        let id = format!("t{}", self.next.fetch_add(1, Ordering::SeqCst));
+        let shared = Arc::new(Shared {
+            id: id.clone(),
+            task: task.into(),
+            panel: panel.into(),
+            observers: self.observers.clone(),
+            ..Shared::default()
+        });
+        // 前に残した出力（アプリを閉じた・休止した）を、出力の先頭に写しておく（タブを付け直しても見えるように）。2 回は戻さない
+        let restored = self.saved(task, panel);
+        if let Some(saved) = restored.clone() {
+            shared.tail.lock().unwrap_or_else(|e| e.into_inner()).extend(restored_prelude(&saved.text).into_bytes());
+            *shared.resumable.lock().unwrap_or_else(|e| e.into_inner()) =
+                saved.agent.map(|agent| Resumable { agent, hibernated: saved.hibernated });
+        }
+        let (out, exit) = (shared.clone(), shared.clone());
+        // エージェントのフックが、どのターミナルからの報告かを書けるように
+        let mut spec = spec.clone();
+        spec.env.push(("ASTERISM".into(), "1".into()));
+        spec.env.push(("ASTERISM_TERMINAL".into(), id.clone()));
+        let mut proc = self.pty.spawn(
+            &spec,
+            Arc::new(move |data| out.push(data)),
+            Arc::new(move || {
+                exit.exited.store(true, Ordering::SeqCst);
+                // エージェントが前面のままシェルごと終わっても、状態を残さない
+                exit.set_agent(None);
+                exit.notify(&Output::Exit);
+            }),
+        )?;
+        let cmd = run.filter(|c| !c.trim().is_empty()).map(|c| format!("{c}\r"));
+        let input = proc.input();
+        // 書く口が無ければ、今までどおり一覧のロックの中で書く
+        if let (Some(cmd), None) = (&cmd, &input) {
+            proc.write(cmd.as_bytes())?;
+        }
+        sessions.insert(id.clone(), Session { task: task.into(), panel: panel.into(), proc, shared });
+        drop(sessions);
+        // 起動のコマンドは一覧のロックを放してから書く（読まないプログラムに長いコマンドを渡して詰まっても、ほかのターミナルを止めない）。
+        // 書けなければ、起動したものを止めて一覧から外す
+        if let (Some(cmd), Some(input)) = (cmd, input)
+            && let Err(e) = input(cmd.as_bytes())
+        {
+            if let Some(mut s) = self.sessions().remove(&id) {
+                s.proc.hangup();
+            }
+            return Err(e);
+        }
+        // 残した出力を消すのは、再開のコマンドを書けて一覧に入れてから（途中で失敗したら、次に開き直したときにまた戻せるように）
+        if restored.is_some() {
+            self.forget(task, panel);
+        }
+        Ok((id, true))
+    }
+
+    /// 受け口を付け、今までの出力の末尾を最初に渡す。今の前面のコマンドも返す。戻り値の番号で外す。
+    pub fn attach(&self, id: &str, listener: Listener) -> Option<Attached> {
+        let (shared, foreground) = {
+            let sessions = self.sessions();
+            let s = sessions.get(id)?;
+            let exited = s.shared.exited.load(Ordering::SeqCst);
+            (s.shared.clone(), if exited { None } else { s.proc.foreground() })
+        };
+        // 受け口の一覧のロックを持ったまま、末尾をこの受け口に最初に渡してから登録する（新しい出力が末尾より先に届かないように）
+        let mut listeners = shared.listeners.lock().unwrap_or_else(|e| e.into_inner());
+        let tail: Vec<u8> = shared.tail.lock().unwrap_or_else(|e| e.into_inner()).iter().copied().collect();
+        // 空でも渡す（画面は最初に届いたものを「今までの出力」として扱うので、空のときに次の新しい出力と取り違えないように）
+        if !listener(&Output::Data(&tail)) {
+            return Some(Attached { listener: 0, tail, foreground });
+        }
+        let n = self.next.fetch_add(1, Ordering::SeqCst);
+        listeners.push((n, listener));
+        Some(Attached { listener: n, tail, foreground })
+    }
+
+    /// 受け口を外す（ターミナルは止めない）。
+    pub fn detach(&self, id: &str, listener: u64) {
+        if let Some(s) = self.sessions().get(id) {
+            s.shared.listeners.lock().unwrap_or_else(|e| e.into_inner()).retain(|(n, _)| *n != listener);
+        }
+    }
+
+    fn shared(&self, id: &str) -> Result<Arc<Shared>, String> {
+        Ok(self.sessions().get(id).ok_or_else(|| unknown(id))?.shared.clone())
+    }
+
+    /// 前面で動いているコマンド。シェル自身が前面のとき・シェルが終わったときは None
+    pub fn foreground(&self, id: &str) -> Result<Option<String>, String> {
+        let sessions = self.sessions();
+        let s = sessions.get(id).ok_or_else(|| unknown(id))?;
+        Ok(if s.shared.exited.load(Ordering::SeqCst) { None } else { s.proc.foreground() })
+    }
+
+    /// エージェントのターンの数（入力待ちになった回数）。送る前に読み、待つときに渡す
+    pub fn turns(&self, id: &str) -> Result<u64, String> {
+        Ok(self.shared(id)?.turns.load(Ordering::SeqCst))
+    }
+
+    /// 出力を待つ（呼んだ後の出力だけを見る。一覧のロックは持たずに待つ）。
+    /// `pattern` が出た・`idle` の間なにも出なくなった・シェルが終わった・`timeout` を過ぎた、のどれか早いもので返る
+    pub fn wait_output(
+        &self,
+        id: &str,
+        pattern: Option<&str>,
+        idle: Option<Duration>,
+        timeout: Duration,
+    ) -> Result<Waited, String> {
+        let shared = self.shared(id)?;
+        let (start, began) = (shared.written.load(Ordering::SeqCst), Instant::now());
+        // 届いた出力を、その場で文字と照らす（見に行く間に大量の出力が来ると、末尾から文字が押し出されて見逃すため）
+        let seen = Arc::new(AtomicBool::new(false));
+        let watch = pattern.filter(|p| !p.is_empty()).map(|p| {
+            let (needle, seen) = (p.as_bytes().to_vec(), seen.clone());
+            // 塊の境目をまたぐ文字のために、前の塊の終わりを残す
+            let carry = Mutex::new(Vec::<u8>::new());
+            let n = self.next.fetch_add(1, Ordering::SeqCst);
+            let listener: Listener = Arc::new(move |o: &Output| {
+                let Output::Data(data) = o else { return true };
+                let mut c = carry.lock().unwrap_or_else(|e| e.into_inner());
+                c.extend_from_slice(data);
+                if c.windows(needle.len()).any(|w| w == needle.as_slice()) {
+                    seen.store(true, Ordering::SeqCst);
+                    return false;
+                }
+                let over = c.len().saturating_sub(needle.len() - 1);
+                c.drain(..over);
+                true
+            });
+            shared.listeners.lock().unwrap_or_else(|e| e.into_inner()).push((n, listener));
+            Unwatch { shared: shared.clone(), listener: n }
+        });
+        loop {
+            let since = shared.written.load(Ordering::SeqCst) - start;
+            let output = || {
+                let tail = shared.tail.lock().unwrap_or_else(|e| e.into_inner());
+                let bytes: Vec<u8> = tail.iter().skip(tail.len().saturating_sub(since as usize)).copied().collect();
+                decode_tail(&bytes)
+            };
+            if let Some(p) = pattern.filter(|p| !p.is_empty()) {
+                let text = output();
+                if seen.load(Ordering::SeqCst) || text.contains(p) {
+                    drop(watch);
+                    return Ok(Waited { reason: WaitReason::Pattern, output: text });
+                }
+            }
+            if shared.exited.load(Ordering::SeqCst) {
+                return Ok(Waited { reason: WaitReason::Exited, output: output() });
+            }
+            if let Some(idle) = idle {
+                let last = shared.last_output.lock().unwrap_or_else(|e| e.into_inner()).unwrap_or(began).max(began);
+                if last.elapsed() >= idle {
+                    return Ok(Waited { reason: WaitReason::Idle, output: output() });
+                }
+            }
+            if began.elapsed() >= timeout {
+                return Ok(Waited { reason: WaitReason::Timeout, output: output() });
+            }
+            std::thread::sleep(WAIT_POLL);
+        }
+    }
+
+    /// エージェントを待つ: `after_turn` より後のターンが終わった（入力待ち）・承認待ちになった・終わった・`timeout` を過ぎた。
+    /// 起動した直後は状態がまだ無いので、一度エージェントの状態を見るまでは「終わった」としない
+    pub fn wait_agent(&self, id: &str, after_turn: u64, timeout: Duration) -> Result<AgentWaited, String> {
+        let shared = self.shared(id)?;
+        let began = Instant::now();
+        let mut seen = shared.agent().is_some();
+        loop {
+            let turn = shared.turns.load(Ordering::SeqCst);
+            let state = shared.agent();
+            let outcome = match &state {
+                // シェルごと終わったら、エージェントの状態が作業中のまま残っていても終わり
+                _ if shared.exited.load(Ordering::SeqCst) => Some(AgentOutcome::Ended),
+                Some(AgentState::Waiting { message }) => Some(AgentOutcome::Waiting { message: message.clone() }),
+                Some(AgentState::Idle) if turn > after_turn => Some(AgentOutcome::Done),
+                None if seen || shared.exited.load(Ordering::SeqCst) || shared.agent_ended.load(Ordering::SeqCst) => {
+                    Some(AgentOutcome::Ended)
+                }
+                _ if began.elapsed() >= timeout => Some(AgentOutcome::Timeout),
+                _ => None,
+            };
+            seen |= state.is_some();
+            if let Some(outcome) = outcome {
+                return Ok(AgentWaited { outcome, turn });
+            }
+            std::thread::sleep(WAIT_POLL);
+        }
+    }
+
+    pub fn write(&self, id: &str, data: &[u8]) -> Result<(), String> {
+        let input = {
+            let mut sessions = self.sessions();
+            let s = sessions.get_mut(id).ok_or_else(|| unknown(id))?;
+            // 入力待ちのエージェントに打ち始めたら、使っていない時間を数え直す（書きかけの指示ごと休止しないように）
+            if let Some(since) = s.shared.idle_since.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+                *since = Instant::now();
+            }
+            match s.proc.input() {
+                Some(input) => input,
+                None => return s.proc.write(data),
+            }
+        };
+        // 一覧のロックを放してから書く（書き込みが詰まっても、ほかのターミナルの操作と閉じる操作を止めない）
+        input(data)
+    }
+
+    pub fn resize(&self, id: &str, cols: u16, rows: u16) -> Result<(), String> {
+        self.sessions().get_mut(id).ok_or_else(|| unknown(id))?.proc.resize(cols, rows)
+    }
+
+    /// 出力の末尾（最大 `max` バイト）を文字列で。先頭が UTF-8 の文字の途中なら、その端数は落とす。
+    pub fn read(&self, id: &str, max: usize) -> Result<String, String> {
+        let sessions = self.sessions();
+        let tail =
+            sessions.get(id).ok_or_else(|| unknown(id))?.shared.tail.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let bytes: Vec<u8> = tail.iter().skip(tail.len().saturating_sub(max)).copied().collect();
+        Ok(decode_tail(&bytes))
+    }
+
+    /// 名前のうち、ターミナルから起動できるコマンド（調べ方は PTY の adapter が持つ）
+    pub fn which(&self, names: &[String]) -> Vec<String> {
+        self.pty.which(names)
+    }
+
+    pub fn list(&self) -> Vec<TerminalInfo> {
+        self.sessions()
+            .iter()
+            .map(|(id, s)| {
+                let exited = s.shared.exited.load(Ordering::SeqCst);
+                let foreground = if exited { None } else { s.proc.foreground() };
+                TerminalInfo {
+                    id: id.clone(),
+                    task: s.task.clone(),
+                    panel: s.panel.clone(),
+                    pid: s.proc.pid(),
+                    busy: foreground.is_some(),
+                    foreground,
+                    exited,
+                    agent: s.shared.agent(),
+                    agent_session: s.shared.agent_session.lock().unwrap_or_else(|e| e.into_inner()).clone(),
+                }
+            })
+            .collect()
+    }
+
+    /// そのタスクのターミナル（のシェルとその子孫）が待ち受けている TCP のポート（番号順。同じポートの IPv4・IPv6 は 1 つ）。
+    pub fn ports(&self, task: &str) -> Vec<PortInfo> {
+        let roots: Vec<(u32, String, String)> = self
+            .sessions()
+            .iter()
+            .filter(|(_, s)| s.task == task && !s.shared.exited.load(Ordering::SeqCst))
+            .filter_map(|(id, s)| Some((s.proc.pid()?, id.clone(), s.panel.clone())))
+            .collect();
+        if roots.is_empty() {
+            return vec![];
+        }
+        let pids: Vec<u32> = roots.iter().map(|r| r.0).collect();
+        let mut out: Vec<PortInfo> = self
+            .pty
+            .listening(&pids)
+            .into_iter()
+            .filter_map(|l| {
+                let (_, terminal, panel) = roots.iter().find(|r| r.0 == l.root)?;
+                Some(PortInfo {
+                    port: l.port,
+                    pid: l.pid,
+                    command: l.command,
+                    terminal: terminal.clone(),
+                    panel: panel.clone(),
+                })
+            })
+            .collect();
+        out.sort_by_key(|p| (p.port, p.pid));
+        out.dedup_by_key(|p| (p.port, p.pid));
+        out
+    }
+
+    /// 前面のコマンドを見て、変わったものだけ付けた受け口に知らせる（ADE が低い頻度で呼ぶ）。
+    pub fn poll_status(&self) {
+        for s in self.sessions().values().filter(|s| !s.shared.exited.load(Ordering::SeqCst)) {
+            let now = s.proc.foreground();
+            let mut last = s.shared.status.lock().unwrap_or_else(|e| e.into_inner());
+            if *last != now {
+                last.clone_from(&now);
+                drop(last);
+                // 前面がシェルに戻った = エージェントの TUI は終わった
+                if now.is_none() {
+                    s.shared.set_agent(None);
+                }
+                s.shared.notify(&Output::Status { foreground: now });
+            }
+        }
+    }
+
+    /// エージェントの状態が変わったときに呼ぶ口を付ける。
+    pub fn observe(&self, observer: AgentObserver) {
+        self.observers.lock().unwrap_or_else(|e| e.into_inner()).push(observer);
+    }
+
+    /// 設定の文脈（中身は見ない）を覚える。エージェントの状態を知らせるときに一緒に渡す。
+    pub fn set_context(&self, id: &str, context: serde_json::Value) -> Result<(), String> {
+        let shared = self.sessions().get(id).ok_or_else(|| unknown(id))?.shared.clone();
+        *shared.context.lock().unwrap_or_else(|e| e.into_inner()) = context;
+        Ok(())
+    }
+
+    /// エージェントのフックからの報告で状態を変える。
+    pub fn report(&self, id: &str, report: &Report, message: Option<String>) -> Result<(), String> {
+        let shared = self.sessions().get(id).ok_or_else(|| unknown(id))?.shared.clone();
+        if let Some(next) = after_report(shared.agent().as_ref(), report, message) {
+            shared.set_agent(next);
+        }
+        Ok(())
+    }
+
+    /// 止めて一覧から外す（タブを明示で閉じたとき）。
+    pub fn close(&self, id: &str) -> Result<(), String> {
+        let mut s = self.sessions().remove(id).ok_or_else(|| unknown(id))?;
+        s.proc.hangup();
+        s.shared.close();
+        self.forget(&s.task, &s.panel);
+        Ok(())
+    }
+
+    /// そのタスクとパネルのターミナルを止める（画面が開き終わる前にタブを閉じたときなど、ID を知らないとき）。無ければ何もしない。
+    pub fn close_panel(&self, task: &str, panel: &str) {
+        let mut sessions = self.sessions();
+        let ids: Vec<String> =
+            sessions.iter().filter(|(_, s)| s.task == task && s.panel == panel).map(|(id, _)| id.clone()).collect();
+        for id in ids {
+            if let Some(mut s) = sessions.remove(&id) {
+                s.proc.hangup();
+                s.shared.close();
+            }
+        }
+        drop(sessions);
+        self.forget_task(task, Some(panel));
+    }
+
+    /// そのタスクのターミナルを全部止める（タスクの片付け）。
+    pub fn close_task(&self, task: &str) {
+        let mut sessions = self.sessions();
+        let ids: Vec<String> = sessions.iter().filter(|(_, s)| s.task == task).map(|(id, _)| id.clone()).collect();
+        for id in ids {
+            if let Some(mut s) = sessions.remove(&id) {
+                s.proc.hangup();
+                s.shared.close();
+            }
+        }
+        drop(sessions);
+        self.forget_task(task, None);
+    }
+
+    /// 全部止める（アプリの終了）。止める前に、出力の末尾と中のエージェントを残す（次に開いたときに戻す）。
+    pub fn close_all(&self) {
+        let mut sessions = std::mem::take(&mut *self.sessions());
+        let store = self.store();
+        for s in sessions.values_mut() {
+            if let Some(store) = &store
+                && let Err(e) = store.save(&s.task, &s.panel, &Self::saved_of(s, false))
+            {
+                eprintln!("asterism: {e}");
+            }
+            s.proc.hangup();
+        }
+    }
+
+    /// 前に動いていたエージェント（「再開」を出すもの）
+    pub fn resumable(&self, id: &str) -> Option<Resumable> {
+        self.sessions().get(id)?.shared.resumable.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// 「再開」を出さなくする（再開した・要らないと閉じた）
+    pub fn clear_resumable(&self, id: &str) -> Result<(), String> {
+        let shared = self.sessions().get(id).ok_or_else(|| unknown(id))?.shared.clone();
+        *shared.resumable.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        Ok(())
+    }
+}
+
+fn unknown(id: &str) -> String {
+    format!("ターミナル {id} はありません")
+}
+
+/// 末尾のバイト列を文字列にする。先頭の UTF-8 の続きのバイト（文字の途中から切れたもの）は落とす。
+pub fn decode_tail(bytes: &[u8]) -> String {
+    let start = bytes.iter().take(3).take_while(|b| (**b & 0b1100_0000) == 0b1000_0000).count();
+    String::from_utf8_lossy(&bytes[start..]).into_owned()
+}

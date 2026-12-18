@@ -16,7 +16,8 @@ pub fn claude_request(
     let text = |key: &str| tool_input.get(key).and_then(Value::as_str).filter(|s| !s.trim().is_empty());
     let path = |key: &str| text(key).map(&paths_of).unwrap_or_default();
     let (kind, command, paths) = match tool_name {
-        "Bash" => ("execute", Some(text("command")?.to_string()), vec![]),
+        // Monitor もシェルのコマンドを動かす（`ws` の形は command が無いので読まない）
+        "Bash" | "Monitor" => ("execute", Some(text("command")?.to_string()), vec![]),
         "Edit" | "Write" | "MultiEdit" => ("edit", None, nonempty(path("file_path"))?),
         "NotebookEdit" => ("edit", None, nonempty(path("notebook_path"))?),
         "Read" => ("read", None, nonempty(path("file_path"))?),
@@ -58,6 +59,10 @@ mod tests {
         let r = claude_request("claude", "Write", &json!({ "file_path": "/etc/hosts" }), rel(cwd)).unwrap();
         assert_eq!(r.paths, ["/etc/hosts"], "作業フォルダの外は絶対パスのまま（相対の glob の allow に一致しない）");
         assert_eq!(claude_request("claude", "Grep", &json!({ "pattern": "x" }), rel(cwd)).unwrap().kind, "search");
+        let r =
+            claude_request("claude", "Monitor", &json!({ "command": "tail -f a.log", "timeout_ms": 1000 }), rel(cwd))
+                .unwrap();
+        assert_eq!((r.kind.as_str(), r.command.as_deref()), ("execute", Some("tail -f a.log")));
     }
 
     #[test]

@@ -8,6 +8,7 @@ use crate::{
     merge::merge,
     model::Config,
     provenance::Provenance,
+    prune::{drop_non_tables, remove_rejected},
     resolve::resolve,
     rules::{ScopedRule, collect_rules},
     source::LayerSource,
@@ -36,16 +37,26 @@ impl ConfigSnapshot {
 
     /// `agent` があれば、各階層のそのエージェントの上書き（`agents.profiles.<名前>.overrides`）を、4 つの階層の後ろに同じ順で重ねる。
     pub fn build_for(layers: Vec<LayerSource>, agent: Option<&str>) -> Self {
+        let defaults = serde_json::to_value(Config::default()).expect("既定値は JSON にできる");
         let mut all: Vec<LayerSource> = std::iter::once(LayerSource::defaults()).chain(layers).collect();
+        let mut warnings = vec![];
+        all.iter_mut().for_each(|s| drop_non_tables(s, &defaults, &mut warnings));
         let (rules, rule_warnings) = collect_rules(&all);
         let mut override_warnings = vec![];
         if let Some(agent) = agent {
-            let (extra, w) = agent_layers(&all, agent);
+            let (mut extra, w) = agent_layers(&all, agent);
+            extra.iter_mut().for_each(|s| drop_non_tables(s, &defaults, &mut warnings));
             all.extend(extra);
             override_warnings = w;
         }
-        let resolved = resolve(&merge(&all));
-        let mut warnings = resolved.warnings;
+        let mut resolved = resolve(&merge(&all));
+        warnings.extend(resolved.warnings.clone());
+        // 捨てた値は、書いた階層から外して合成し直す（壊れた値で、下の階層の正しい値まで既定値に戻さないように）
+        while remove_rejected(&mut all, &resolved.rejected) {
+            resolved = resolve(&merge(&all));
+            let new: Vec<_> = resolved.warnings.iter().filter(|w| !warnings.contains(w)).cloned().collect();
+            warnings.extend(new);
+        }
         warnings.extend(rule_warnings);
         warnings.extend(override_warnings);
         Self { config: resolved.config, provenance: resolved.provenance, rules, warnings, versions: BTreeMap::new() }

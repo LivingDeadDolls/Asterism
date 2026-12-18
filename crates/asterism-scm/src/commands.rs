@@ -123,7 +123,10 @@ pub fn specs() -> Vec<CommandSpec> {
             "scm.search",
             "作業ツリーのファイルの中身から文字列を探す（全文検索。.gitignore のものとバイナリは除く）",
         ),
-        spec::<PathArgs>("scm.files", "作業ツリーのファイル（.gitignore のものを除く。名前順）"),
+        spec::<PathArgs>(
+            "scm.files",
+            "作業ツリーのファイル（.gitignore のものを除く。名前順。中にファイルの無いフォルダは末尾に / を付ける）",
+        ),
     ]
 }
 
@@ -262,16 +265,16 @@ fn changes(git: &dyn ScmGit, dir: &Path, from: &str) -> Result<Vec<Change>, Comm
     Ok(out)
 }
 
-fn parse_args<A: DeserializeOwned>(args: Value) -> Result<A, CommandError> {
+pub(crate) fn parse_args<A: DeserializeOwned>(args: Value) -> Result<A, CommandError> {
     serde_json::from_value(args).map_err(|e| CommandError::new(ErrorCode::InvalidArgs, e.to_string()))
 }
 
-fn failed(message: impl Into<String>) -> CommandError {
+pub(crate) fn failed(message: impl Into<String>) -> CommandError {
     CommandError::new(ErrorCode::Failed, message)
 }
 
 /// 絶対パスだけを受け付ける（相対パスは、どこから見るかで別の場所になるため）。
-fn absolute(s: &str) -> Result<PathBuf, CommandError> {
+pub(crate) fn absolute(s: &str) -> Result<PathBuf, CommandError> {
     let p = Path::new(s);
     if p.is_absolute() {
         Ok(p.to_path_buf())
@@ -282,7 +285,7 @@ fn absolute(s: &str) -> Result<PathBuf, CommandError> {
 
 /// 作業ツリーの中の相対パスだけを受け付ける（`..` で外に出ない）。`-n` などは adapter が `--` の後ろに渡すのでオプションにならない。
 /// `-` だけは `git diff --no-index` が標準入力と読むので断る
-fn relative(s: &str) -> Result<&str, CommandError> {
+pub(crate) fn relative(s: &str) -> Result<&str, CommandError> {
     let p = Path::new(s);
     let inside = !s.is_empty() && s != "-" && p.components().all(|c| matches!(c, Component::Normal(_)));
     if inside {

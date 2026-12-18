@@ -29,6 +29,7 @@ export interface Config {
   appearance?: Appearance;
   approval?: Approval;
   diff?: Diff;
+  editor?: Editor;
   hooks?: Hooks;
   keybindings?: Keybindings;
   layout?: Layout;
@@ -255,6 +256,17 @@ export interface Diff {
   wrap?: boolean;
 }
 /**
+ * 外部のエディタ（エクスプローラーの右クリックの「外部のエディタで開く」）
+ */
+export interface Editor {
+  /**
+   * 開くコマンド。`{path}` はファイルの絶対パスに置き換わる（書かなければ末尾に足す）。
+   * タスクのターミナルの新しいタブで動かす（`nvim` などターミナルのエディタも使える）。例: `"code {path}"`・`"cursor"`・`"zed"`。
+   * 省略すると macOS の既定のアプリで開く（`open`。ターミナルは開かない）
+   */
+  command?: string | null;
+}
+/**
  * フック
  */
 export interface Hooks {
@@ -362,6 +374,11 @@ export interface LayoutPreset {
  */
 export interface Menus {
   /**
+   * エクスプローラーの行の右クリック。引数 `path` はその行（作業ツリーからの相対パス）になり、when 式の文脈に
+   * `explorerFolder`（フォルダの行）・`explorerWritable`（本物の作業ツリー。見本のタスクとブラウザ版では false）が入る
+   */
+  explorer_context?: MenuEntry[];
+  /**
    * 起動項目: タブ列の ⌄ の一番上に、この順でアイコンを横 1 列に並べる（「起動項目のカスタマイズ」で変える）。
    * それぞれコマンド `launch.<id>` になり、パレットとキー割り当てから呼べる。初めは空
    */
@@ -387,6 +404,37 @@ export interface Menus {
    * 窓の右上の開閉アイコンの左に並べるボタン（アイコンがあればアイコン、なければ名前を出す）。`expand` の行は押すとメニューを開く
    */
   toolbar?: MenuEntry[];
+}
+/**
+ * メニューの 1 行。`command = "-"` は区切り線
+ */
+export interface MenuEntry {
+  /**
+   * コマンドに渡す引数。例: `{ direction = "right" }`
+   */
+  args?: {
+    [k: string]: unknown;
+  };
+  /**
+   * 実行するコマンド ID（例: `"terminal.new"`）。`"-"` は区切り線
+   */
+  command: string;
+  /**
+   * この引数の選べる値ごとの行を、横に開くメニューにする（例: `"profile"`）
+   */
+  expand?: string | null;
+  /**
+   * アイコンの名前（例: `"terminal"`）。知らない名前なら出さない
+   */
+  icon?: string | null;
+  /**
+   * 出す名前。省略するとコマンドの名前
+   */
+  label?: string | null;
+  /**
+   * 出す条件（when 式）。成り立たないときは行を出さない
+   */
+  when?: string | null;
 }
 /**
  * 起動項目（⌄ の一番上の列の 1 つ）
@@ -419,37 +467,6 @@ export interface Launcher {
    * 表示名（ツールチップとタブの名前）
    */
   label: string;
-}
-/**
- * メニューの 1 行。`command = "-"` は区切り線
- */
-export interface MenuEntry {
-  /**
-   * コマンドに渡す引数。例: `{ direction = "right" }`
-   */
-  args?: {
-    [k: string]: unknown;
-  };
-  /**
-   * 実行するコマンド ID（例: `"terminal.new"`）。`"-"` は区切り線
-   */
-  command: string;
-  /**
-   * この引数の選べる値ごとの行を、横に開くメニューにする（例: `"profile"`）
-   */
-  expand?: string | null;
-  /**
-   * アイコンの名前（例: `"terminal"`）。知らない名前なら出さない
-   */
-  icon?: string | null;
-  /**
-   * 出す名前。省略するとコマンドの名前
-   */
-  label?: string | null;
-  /**
-   * 出す条件（when 式）。成り立たないときは行を出さない
-   */
-  when?: string | null;
 }
 /**
  * タスクを開いたときの初期レイアウト

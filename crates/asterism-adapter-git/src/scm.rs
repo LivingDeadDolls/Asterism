@@ -45,7 +45,17 @@ impl ScmGit for GitCli {
         let dir = self.check_top(dir)?;
         let out = self.run_bytes(&dir, &["ls-files", "--cached", "--others", "--exclude-standard", "-z"], &[0])?;
         // 消したがまだコミットしていないファイルも --cached に出るので、今あるものだけ
-        Ok(nul_list(&out).into_iter().filter(|f| dir.join(f).symlink_metadata().is_ok()).collect())
+        let mut files: Vec<String> =
+            nul_list(&out).into_iter().filter(|f| dir.join(f).symlink_metadata().is_ok()).collect();
+        // 中にファイルの無いフォルダ（エクスプローラーで作った直後など）は上の一覧に出ないので、末尾に / を付けて足す。
+        // shortcut: まだ追加していないフォルダの中の空のフォルダは出ない（git がフォルダごと 1 行にまとめる）。要るなら自分でたどる
+        let dirs = self.run_bytes(&dir, &["ls-files", "--others", "--exclude-standard", "--directory", "-z"], &[0])?;
+        let empty: Vec<String> = nul_list(&dirs)
+            .into_iter()
+            .filter(|d| d.ends_with('/') && !files.iter().any(|f| f.starts_with(d.as_str())))
+            .collect();
+        files.extend(empty);
+        Ok(files)
     }
 
     fn grep(&self, dir: &Path, query: &str) -> Result<(Vec<u8>, bool), String> {

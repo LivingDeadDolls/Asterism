@@ -2,5 +2,6 @@
 //! git は port（`git::ScmGit`）越しに呼ぶ。実装は asterism-adapter-git。
 
 pub mod commands;
+pub mod files;
 pub mod git;
 pub mod parse;

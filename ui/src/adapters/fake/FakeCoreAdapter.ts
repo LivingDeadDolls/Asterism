@@ -238,6 +238,17 @@ export class FakeCoreAdapter implements CorePort {
       case 'scm.files':
         abs(a.path);
         return [];
+      // 偽の core はファイルを持たないので、Rust と同じ検査（作業ツリーの外・.git を断る）だけをする
+      case 'scm.create':
+      case 'scm.rename': {
+        abs(a.path);
+        for (const f of id === 'scm.create' ? [a.file] : [a.from, a.to]) {
+          const s = String(f ?? '');
+          if (!s || s === '-' || s.startsWith('/') || s.split('/').some((p) => p === '..' || p === '.' || p === '' || p.toLowerCase() === '.git'))
+            throw new Error(`作業ツリーの中の相対パスで書いてください: ${s}`);
+        }
+        return null;
+      }
       // PR と Issue（Rust の asterism-forge と同じ引数の検査。GitHub には触らず、PR も Issue も無いものとして答える）
       case 'forge.prStatus':
         abs(a.path);

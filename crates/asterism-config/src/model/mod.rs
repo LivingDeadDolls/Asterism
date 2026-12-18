@@ -4,6 +4,7 @@ pub mod agents;
 pub mod appearance;
 pub mod approval;
 pub mod diff;
+pub mod editor;
 pub mod hooks;
 pub mod keybindings;
 pub mod layout;
@@ -34,6 +35,7 @@ pub struct Config {
     pub notifications: notifications::Notifications,
     pub terminal: terminal::Terminal,
     pub diff: diff::Diff,
+    pub editor: editor::Editor,
     pub hooks: hooks::Hooks,
     pub timeline: timeline::Timeline,
     pub schedules: schedules::Schedules,

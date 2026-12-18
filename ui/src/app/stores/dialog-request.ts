@@ -13,4 +13,8 @@ export type DialogRequest =
   | { kind: 'cleanup'; task: string; target: 'worktree' | 'branch'; info: TaskInfo; status: WorktreeStatus }
   | { kind: 'closeTab'; title: string; reason: string; confirm: () => void }
   | { kind: 'launchers' }
-  | { kind: 'createWorktree'; task: string };
+  | { kind: 'createWorktree'; task: string }
+  /** エクスプローラーの名前の入力。path は newFile・newFolder なら作るフォルダ（空なら一番上）、rename なら変えるもの */
+  | { kind: 'explorerName'; task: string; mode: 'newFile' | 'newFolder' | 'rename'; path: string }
+  /** エクスプローラーのファイル・フォルダをゴミ箱に移す確認（path は絶対パス） */
+  | { kind: 'explorerTrash'; path: string };

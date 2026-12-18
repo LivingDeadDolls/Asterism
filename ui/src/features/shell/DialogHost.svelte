@@ -1,5 +1,7 @@
 <script lang="ts">
   import { useApp } from '../../app/context';
+  import FileNameDialog from '../explorer/FileNameDialog.svelte';
+  import TrashFileDialog from '../explorer/TrashFileDialog.svelte';
   import CreateWorktreeDialog from '../sidebar/CreateWorktreeDialog.svelte';
   import MarkDoneDialog from '../sidebar/MarkDoneDialog.svelte';
   import NewTaskDialog from '../sidebar/NewTaskDialog.svelte';
@@ -41,5 +43,9 @@
     <LaunchersDialog onClose={close} />
   {:else if d.kind === 'createWorktree' && tasks.byId(d.task)}
     <CreateWorktreeDialog task={tasks.byId(d.task)!} onClose={close} />
+  {:else if d.kind === 'explorerName' && tasks.byId(d.task)}
+    <FileNameDialog task={tasks.byId(d.task)!} mode={d.mode} path={d.path} onClose={close} />
+  {:else if d.kind === 'explorerTrash'}
+    <TrashFileDialog path={d.path} onClose={close} />
   {/if}
 {/if}

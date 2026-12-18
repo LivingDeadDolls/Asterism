@@ -90,6 +90,7 @@
     "style": "unified",
     "wrap": false
   },
+  "editor": {},
   "hooks": {
     "on": []
   },
@@ -225,6 +226,55 @@
       "side_ratio": 0.4
     },
     "menus": {
+      "explorer_context": [
+        {
+          "command": "file.open",
+          "icon": "diff",
+          "label": "Diff で開く",
+          "when": "!explorerFolder"
+        },
+        {
+          "command": "explorer.openInEditor",
+          "label": "外部のエディタで開く"
+        },
+        {
+          "command": "explorer.reveal",
+          "label": "Finder で表示"
+        },
+        {
+          "command": "-"
+        },
+        {
+          "command": "explorer.newFile",
+          "label": "新しいファイル..."
+        },
+        {
+          "command": "explorer.newFolder",
+          "icon": "folder-plus",
+          "label": "新しいフォルダ..."
+        },
+        {
+          "command": "explorer.rename",
+          "icon": "edit",
+          "label": "名前の変更..."
+        },
+        {
+          "command": "explorer.confirmTrash",
+          "icon": "trash",
+          "label": "削除..."
+        },
+        {
+          "command": "-"
+        },
+        {
+          "command": "explorer.copyPath",
+          "label": "パスをコピー"
+        },
+        {
+          "command": "explorer.copyRelativePath",
+          "label": "相対パスをコピー"
+        }
+      ],
       "launchers": [],
       "project_context": [
         {

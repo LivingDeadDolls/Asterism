@@ -91,6 +91,7 @@ pub fn run() {
             commands::config_schema::config_schema,
             commands::path_resolve::path_resolve,
             commands::open_url::open_url,
+            commands::open_path::open_path,
             commands::paste_image_save::paste_image_save,
             commands::custom_css_read::custom_css_read,
             commands::themes_list::themes_list,

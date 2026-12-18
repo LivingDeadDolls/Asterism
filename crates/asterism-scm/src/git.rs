@@ -68,7 +68,7 @@ pub trait ScmGit: Send + Sync {
     fn name_status(&self, dir: &Path, from: &str) -> Result<Vec<u8>, String>;
     /// まだ git に追加していないファイル（.gitignore のものは除く）
     fn untracked(&self, dir: &Path) -> Result<Vec<String>, String>;
-    /// 作業ツリーのファイル: 追跡しているものと、まだ追加していないもの（.gitignore のものは除く）
+    /// 作業ツリーのファイル: 追跡しているものと、まだ追加していないもの（.gitignore のものは除く）。中にファイルの無いフォルダは末尾に `/` を付けて入れる
     fn files(&self, dir: &Path) -> Result<Vec<String>, String>;
     /// 1 ファイルの差分（unified diff の生のテキスト）。`untracked` なら空のファイルとの差
     fn file_diff(

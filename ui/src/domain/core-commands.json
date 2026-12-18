@@ -719,6 +719,36 @@
     "hidden": true
   },
   {
+    "id": "scm.create",
+    "title": "作業ツリーに空のファイル・フォルダを作る（あれば断る）",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "作業ツリーの一番上の絶対パス"
+        },
+        "file": {
+          "type": "string",
+          "description": "作業ツリーからの相対パス"
+        },
+        "folder": {
+          "type": "boolean",
+          "description": "フォルダを作る",
+          "default": false
+        }
+      },
+      "required": [
+        "path",
+        "file"
+      ],
+      "title": "CreateArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
     "id": "scm.diff",
     "title": "1 ファイルのベースからの差分",
     "args": {
@@ -779,7 +809,7 @@
   },
   {
     "id": "scm.files",
-    "title": "作業ツリーのファイル（.gitignore のものを除く。名前順）",
+    "title": "作業ツリーのファイル（.gitignore のものを除く。名前順。中にファイルの無いフォルダは末尾に / を付ける）",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -816,6 +846,35 @@
         "path"
       ],
       "title": "PushArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
+    "id": "scm.rename",
+    "title": "作業ツリーのファイル・フォルダの名前を変える（移す先にあれば断る）",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "from": {
+          "type": "string",
+          "description": "作業ツリーからの相対パス（今の名前）"
+        },
+        "to": {
+          "type": "string",
+          "description": "作業ツリーからの相対パス（新しい名前）"
+        }
+      },
+      "required": [
+        "path",
+        "from",
+        "to"
+      ],
+      "title": "RenameArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
     "hidden": true

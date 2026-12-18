@@ -14,6 +14,7 @@ pub mod core_commands;
 pub mod core_run;
 pub mod custom_css_read;
 pub mod git_available;
+pub mod open_path;
 pub mod open_url;
 pub mod paste_image_save;
 pub mod path_resolve;

@@ -48,6 +48,8 @@ test('Rust が書き出した core のコマンドを、偽の core がすべて
     'agentHistory.transcript': { cwd: '/w/a', agent: 'claude', id: 's' },
     'agentHistory.subagentTranscript': { path: '/w/a/subagents/agent-a1.jsonl' },
     'scm.stage': { path: '/w/a', files: ['a.ts'] },
+    'scm.create': { path: '/w/a', file: 'src/new.ts' },
+    'scm.rename': { path: '/w/a', from: 'a.ts', to: 'b.ts' },
     'scm.unstage': { path: '/w/a', files: ['a.ts'] },
     'forge.checks': { path: '/w/a' },
     'forge.authStatus': {},
@@ -156,4 +158,13 @@ test('Rust と同じ動き: プロジェクトの一覧が変わったときだ�
   await core.run('project.list', {});
   await core.run('project.remove', { project: 'web-app' });
   assert.deepEqual(seen, ['projectsChanged', 'projectsChanged']);
+});
+
+test('Rust と同じ動き: ファイルの作成・名前の変更は、作業ツリーの外と .git を断る', async () => {
+  const core = new FakeCoreAdapter();
+  for (const file of ['../x', '/etc/x', 'a/../../x', '', '.git/hooks/pre-commit', 'sub/.GIT']) {
+    await assert.rejects(core.run('scm.create', { path: '/w', file }), /相対パス/);
+    await assert.rejects(core.run('scm.rename', { path: '/w', from: 'a.ts', to: file }), /相対パス/);
+  }
+  assert.equal(await core.run('scm.create', { path: '/w', file: 'src/.gitignore' }), null);
 });

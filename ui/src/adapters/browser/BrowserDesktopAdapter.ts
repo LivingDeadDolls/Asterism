@@ -1,6 +1,6 @@
 import type { DesktopPort } from '../../ports/DesktopPort';
 
-/** ブラウザ版: URL は新しいタブで開き、画像は保存できない。 */
+/** ブラウザ版: URL は新しいタブで開き、画像は保存できず、ファイルは外のアプリで開けない。 */
 export class BrowserDesktopAdapter implements DesktopPort {
   async openUrl(url: string): Promise<void> {
     // アプリ（Tauri）と同じく、ほかのスキームは断る
@@ -10,5 +10,9 @@ export class BrowserDesktopAdapter implements DesktopPort {
 
   async saveImage(): Promise<string | null> {
     return null;
+  }
+
+  async openPath(): Promise<void> {
+    throw new Error('ブラウザ版ではファイルを外のアプリで開けません');
   }
 }

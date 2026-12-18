@@ -1,6 +1,6 @@
 //! `asterism hook <エージェント> <イベント>`: ターミナルで動くエージェントの TUI のフックから呼ばれる（P9）。
 //! stdin（フックの JSON）と、環境変数 `ASTERISM_TERMINAL`・`ASTERISM_CONTEXT`・`ASTERISM_AGENT` を、起動中のアプリ（core のコマンド `agent.hook`）へ渡し、
-//! 返ってきた答え（`stdout`）をそのまま出す。アプリが動いていない・失敗した・時間がかかったときは何も出さずに 0 で終える
+//! 返ってきた答え（`stdout`）をそのまま出す。アプリが動いていない・失敗したときは何も出さずに 0 で終える（時間がかかったときは Claude Code の timeout で打ち切られる）
 //! （エージェントを止めない。答えが無ければ、エージェント自身が人に聞く）。
 
 use std::{io::Read, path::Path};

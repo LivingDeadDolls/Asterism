@@ -9,7 +9,7 @@
 use std::{path::Path, sync::Arc};
 
 use asterism_adapter_config_fs::{context::ConfigContext, load::load_snapshot, paths::ConfigPaths};
-use asterism_approval::{claude::claude_request, rule::RuleAction};
+use asterism_approval::{claude::claude_request, request::PermissionRequest, rule::RuleAction};
 
 use crate::approval_paths::request_paths;
 use asterism_core::core::Core;
@@ -81,7 +81,7 @@ pub fn register(core: &Arc<Core>, paths: ConfigPaths) {
 
 /// 承認ルールで決まれば、Claude Code の PermissionRequest のフックの出力（JSON の文字列）。決まらなければ None。
 fn permission(paths: &ConfigPaths, ctx: &ConfigContext, input: &Value) -> Option<String> {
-    let (_, action, message) = decide(paths, ctx, input)?;
+    let (_, action, message) = decide(paths, ctx, input, false)?;
     let behavior = match action {
         RuleAction::Allow => json!({ "behavior": "allow" }),
         RuleAction::Deny => json!({ "behavior": "deny", "message": message }),
@@ -93,23 +93,48 @@ fn permission(paths: &ConfigPaths, ctx: &ConfigContext, input: &Value) -> Option
 /// ツールを使う前（確認が出ない操作も含む）: deny のときだけ止める。allow・ask は何も返さず、Claude Code の権限の設定と
 /// PermissionRequest に任せる（ここで allow を返すと、利用者の Claude Code の deny を飛ばすため）。
 /// TUI を全許可（bypassPermissions）や acceptEdits で動かしても、Asterism の deny（locked を含む）を効かせる。
-/// plan モードの編集は止めない（Claude Code が計画ファイル ~/.claude/plans/… を Write で書き、ほかの編集は Claude Code 自身が止める。
-/// 調査の「edit は deny」で計画を書けなくなるため）
+/// 知らないツール（MCP など）は種類 other として判定する（全許可では誰も聞かないので、other の deny をここで効かせる）。
+/// plan モードの計画ファイル（Claude Code が ~/.claude/plans/… に Write で書く）の編集だけは止めない（調査の「edit は deny」で計画を書けなくなるため）
 fn pre_tool_use(paths: &ConfigPaths, ctx: &ConfigContext, input: &Value) -> Option<String> {
-    let (kind, action, message) = decide(paths, ctx, input)?;
-    let planning = input["permission_mode"] == "plan" && kind == "edit";
+    let (kind, action, message) = decide(paths, ctx, input, true)?;
+    let planning = input["permission_mode"] == "plan" && kind == "edit" && plan_file(&input["tool_input"]);
     (action == RuleAction::Deny && !planning).then(|| {
         json!({ "hookSpecificOutput": { "hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": message } })
             .to_string()
     })
 }
 
-/// フックの入力（tool_name・tool_input・cwd）を承認ルールで判定する。読めないツールは None。要求の種類と拒否の文も返す
-fn decide(paths: &ConfigPaths, ctx: &ConfigContext, input: &Value) -> Option<(String, RuleAction, String)> {
+/// Claude Code の計画ファイル（<設定のフォルダ>/plans/<名前>.md。設定のフォルダは既定で ~/.claude）への書き込みか
+fn plan_file(tool_input: &Value) -> bool {
+    let path = Path::new(tool_input["file_path"].as_str().unwrap_or_default());
+    let dir = path.parent().filter(|d| d.file_name().is_some_and(|n| n == "plans"));
+    // shortcut: CLAUDE_CONFIG_DIR で設定のフォルダを変えた人の計画ファイルは見分けない。困る人が出たらフックの環境変数から読む
+    path.is_absolute()
+        && path.extension().is_some_and(|e| e == "md")
+        && !path.components().any(|c| c == std::path::Component::ParentDir)
+        && dir.and_then(Path::parent).and_then(Path::file_name).is_some_and(|n| n == ".claude")
+}
+
+/// フックの入力（tool_name・tool_input・cwd）を承認ルールで判定する。読めないツールは None（unknown_as_other なら種類 other として判定）。
+/// 要求の種類と拒否の文も返す
+fn decide(
+    paths: &ConfigPaths,
+    ctx: &ConfigContext,
+    input: &Value,
+    unknown_as_other: bool,
+) -> Option<(String, RuleAction, String)> {
     let cwd = Path::new(input["cwd"].as_str()?);
     let agent = ctx.agent.clone().unwrap_or_else(|| "claude".into());
     // リンクの実体と書かれたままの名前の両方で比べる（approval_paths）
-    let req = claude_request(&agent, input["tool_name"].as_str()?, &input["tool_input"], |p| request_paths(&[p], cwd))?;
+    let req = claude_request(&agent, input["tool_name"].as_str()?, &input["tool_input"], |p| request_paths(&[p], cwd))
+        .or_else(|| {
+            unknown_as_other.then(|| PermissionRequest {
+                agent: agent.clone(),
+                kind: "other".into(),
+                command: None,
+                paths: vec![],
+            })
+        })?;
     let decision = asterism_core::approval::decide(&load_snapshot(paths, ctx), &req);
     let reason = serde_json::to_string(&decision.reason).unwrap_or_default();
     Some((req.kind, decision.action, format!("Asterism の承認ルールで拒否されました（{reason}）")))
@@ -151,10 +176,18 @@ mod tests {
         let edit = |file: &str| json!({ "cwd": cwd, "tool_name": "Edit", "tool_input": { "file_path": cwd.join(file), "old_string": "a", "new_string": "b" } });
         let out: Value = serde_json::from_str(&pre_tool_use(&paths, &ctx, &edit(".env")).unwrap()).unwrap();
         assert_eq!(out["hookSpecificOutput"]["permissionDecision"], "deny");
-        // plan モードでは編集を止めない（計画ファイルを書けるように）
+        // plan モードでは計画ファイルの編集だけを止めない
         let mut planning = edit(".env");
         planning["permission_mode"] = json!("plan");
+        assert!(pre_tool_use(&paths, &ctx, &planning).is_some(), "plan モードでも計画ファイルの外は止める");
+        planning["tool_input"]["file_path"] = json!(home.path().join(".claude/plans/a-plan.md"));
         assert_eq!(pre_tool_use(&paths, &ctx, &planning), None);
+        // 知らないツール（MCP）は種類 other の deny に一致する
+        let rules = "[approval]\nmode = 'full_access'\n[[approval.rules]]\nkind = 'other'\naction = 'deny'\n";
+        std::fs::write(home.path().join("config.toml"), rules).unwrap();
+        let mcp = json!({ "cwd": cwd, "tool_name": "mcp__x__write", "tool_input": {} });
+        assert!(pre_tool_use(&paths, &ctx, &mcp).is_some());
+        assert_eq!(permission(&paths, &ctx, &mcp), None);
         // allow は答えない（Claude Code の権限の設定に任せる）。PermissionRequest では allow を返す
         assert_eq!(pre_tool_use(&paths, &ctx, &edit("src/a.ts")), None);
         assert!(permission(&paths, &ctx, &edit("src/a.ts")).unwrap().contains("\"allow\""));

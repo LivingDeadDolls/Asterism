@@ -19,7 +19,7 @@
 |---|---|
 | 対象 | macOS のみ、自分専用（public リポジトリ、MIT） |
 | 土台 | Tauri v2（WKWebView）+ Svelte 5 + Tailwind |
-| エージェントとの接続 | **既定は TUI。** エージェントの CLI（`claude`・`codex` など）を、そのタスクのターミナルのタブでそのまま動かす。Asterism は、起動時にエージェントのフック（Claude Code の `--settings` で渡す `PermissionRequest`・`Stop`・`Notification` など。利用者の設定ファイルは書き換えない）と、端末に出る合図（OSC 9 / OSC 777 / ベル）で、承認待ち・ターンの終わりを知る。チャット（ACP v1、Rust の公式 SDK）の実装は残すが、表示は後でプラグインにする（2026-12-16、利用者の決定で変更。前は「ACP に一本化」） |
+| エージェントとの接続 | **既定は TUI。** エージェントの CLI（`claude`・`codex` など）を、そのタスクのターミナルのタブでそのまま動かす。Asterism は、起動時にエージェントのフック（Claude Code の `--settings` で渡す `PermissionRequest`・`PreToolUse`（Asterism の deny だけを返す）・`Stop`・`Notification` など。利用者の設定ファイルは書き換えない）と、端末に出る合図（OSC 9 / OSC 777 / ベル）で、承認待ち・ターンの終わりを知る。チャット（ACP v1、Rust の公式 SDK）の実装は残すが、表示は後でプラグインにする（2026-12-16、利用者の決定で変更。前は「ACP に一本化」） |
 | アダプタ（チャット） | 設定ファイルに書いた起動コマンドで起動する（例: `npx @agentclientprotocol/claude-agent-acp`）。Node は手元にあるものを使う |
 | ACP の client capability | `fs/*` と `terminal/*` は宣言しない。ファイル操作とコマンド実行はエージェント自身に任せる |
 | PTY | worktree ごとのシェルと、エージェントの TUI（2026-12-16 変更。前は「シェル専用。エージェントの TUI は表示しない」） |
@@ -181,7 +181,7 @@ locked  = false        # true にできるのはグローバルの deny だけ
    | モード | 判定 |
    |---|---|
    | supervised | ask |
-   | auto_accept_edits | edit なら allow、それ以外は ask |
+   | auto_accept_edits | edit なら allow（作業フォルダの外のパスを含むときは ask）、それ以外は ask |
    | full_access | allow |
 
 一致の判定には次の規則がある。

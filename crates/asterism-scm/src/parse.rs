@@ -99,10 +99,27 @@ pub fn name_status(raw: &[u8]) -> Vec<Change> {
     out
 }
 
+/// 衝突しているファイル（merge・rebase などの途中）。`ours`・`theirs` はその側に版があるか（消した側は false）
+#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+pub struct Conflict {
+    pub path: String,
+    pub ours: bool,
+    pub theirs: bool,
+}
+
 /// `git status --porcelain=v1 -z` を読む。1 つのファイルがステージ済みと未ステージの両方に出ることがある。
-/// 名前を変えたものは `XY 後\0前\0` の形（前の名前は old_path に残す）。
+/// 名前を変えたものは `XY 後\0前\0` の形（前の名前は old_path に残す）。衝突しているファイルは入れない（`conflicts`）
 pub fn status(raw: &[u8]) -> Vec<StatusEntry> {
-    let mut out = vec![];
+    read_status(raw).0
+}
+
+/// `git status --porcelain=v1 -z` のうち、衝突しているファイル（DD・AU・UD・UA・DU・AA・UU）
+pub fn conflicts(raw: &[u8]) -> Vec<Conflict> {
+    read_status(raw).1
+}
+
+fn read_status(raw: &[u8]) -> (Vec<StatusEntry>, Vec<Conflict>) {
+    let (mut out, mut conflicts) = (vec![], vec![]);
     let mut parts = raw.split(|b| *b == 0).filter(|f| !f.is_empty());
     while let Some(entry) = parts.next() {
         let entry = String::from_utf8_lossy(entry);
@@ -123,6 +140,10 @@ pub fn status(raw: &[u8]) -> Vec<StatusEntry> {
             out.push(StatusEntry { path, kind: ChangeKind::Untracked, staged: false, old_path: None });
             continue;
         }
+        if matches!((x, y), ('D', 'D') | ('A', 'A') | ('U', _) | (_, 'U')) {
+            conflicts.push(Conflict { path, ours: x != 'D', theirs: y != 'D' });
+            continue;
+        }
         if x != ' ' {
             out.push(StatusEntry { path: path.clone(), kind: kind_of(x), staged: true, old_path });
         }
@@ -130,7 +151,7 @@ pub fn status(raw: &[u8]) -> Vec<StatusEntry> {
             out.push(StatusEntry { path, kind: kind_of(y), staged: false, old_path: unstaged_old });
         }
     }
-    out
+    (out, conflicts)
 }
 
 /// unified diff（1 ファイル分）を読む。`@@` より前の見出しは飛ばす。
@@ -221,6 +242,24 @@ mod tests {
             ("dest.txt", false, Some("source.txt"))
         );
         assert_eq!(status(raw)[4].old_path.as_deref(), Some("old.ts"), "名前を変えた前の名前を残す");
+    }
+
+    #[test]
+    fn conflicts_are_kept_out_of_the_changes_with_the_sides_that_still_exist() {
+        let raw = b"UU both.ts\0UD theirs-gone.ts\0DU ours-gone.ts\0AA added.ts\0DD gone.ts\0M  ok.ts\0";
+        assert_eq!(status(raw).len(), 1, "衝突はステージ済み・未ステージに出さない");
+        let all = conflicts(raw);
+        let got: Vec<(&str, bool, bool)> = all.iter().map(|c| (c.path.as_str(), c.ours, c.theirs)).collect();
+        assert_eq!(
+            got,
+            [
+                ("both.ts", true, true),
+                ("theirs-gone.ts", true, false),
+                ("ours-gone.ts", false, true),
+                ("added.ts", true, true),
+                ("gone.ts", false, false)
+            ]
+        );
     }
 
     #[test]

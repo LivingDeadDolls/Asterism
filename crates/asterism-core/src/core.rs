@@ -129,6 +129,11 @@ impl Core {
             let handler: Handler = Arc::new(move |args| asterism_scm::files::run(files.as_ref(), &id, args));
             registry.register(spec, handler).expect("asterism-scm のファイル操作は正しい ID を持つ");
         }
+        for spec in asterism_scm::conflicts::specs() {
+            let (git, id) = (scm_git.clone(), spec.id.clone());
+            let handler: Handler = Arc::new(move |args| asterism_scm::conflicts::run(git.as_ref(), &id, args));
+            registry.register(spec, handler).expect("asterism-scm の衝突のコマンドは正しい ID を持つ");
+        }
         // PR と Issue: gh を呼ぶ（ネットワーク）。呼ぶ側（ADE）は別スレッドで呼ぶ
         let gh = Arc::new(asterism_adapter_gh::GhCli::new());
         for spec in asterism_forge::commands::specs() {

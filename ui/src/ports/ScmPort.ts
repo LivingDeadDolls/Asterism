@@ -1,5 +1,5 @@
 import type { NewPullRequest, PullRequest } from '../domain/pr';
-import type { CiCheck, ScmStatus } from '../domain/scm';
+import type { CiCheck, ConflictTake, ScmStatus } from '../domain/scm';
 import type { Task } from '../domain/task';
 
 export interface ScmPort {
@@ -13,6 +13,10 @@ export interface ScmPort {
   stage(task: Task, files: string[], stage: boolean): Promise<void>;
   /** 今のコミットの CI の結果（ワークフローごとに最後の実行。push していなければ空。GitHub に聞く） */
   checks(task: Task): Promise<CiCheck[]>;
+  /** 衝突したファイルを片方の版にする（消える変更があるので、呼ぶ前に確かめる）か、今のファイルを解決済みにする */
+  resolve(task: Task, file: string, take: ConflictTake): Promise<void>;
+  /** 途中の merge・rebase・cherry-pick・revert を中止する（abort。呼ぶ前に確かめる）か、続ける */
+  finishOperation(task: Task, abort: boolean): Promise<void>;
   /** 今のブランチを origin に push する（追跡するブランチにする。force はしない） */
   push(task: Task): Promise<void>;
   /** 今のブランチの PR（無ければ null。GitHub に聞く） */

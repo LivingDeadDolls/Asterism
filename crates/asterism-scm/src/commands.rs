@@ -165,13 +165,17 @@ pub fn run(git: &dyn ScmGit, id: &str, args: Value) -> Result<Value, CommandErro
             // 直前のコミットを直せるか: ベースがあれば、このブランチで足したコミットがあるとき（分岐元のコミットは直させない）。
             // ベースが無い（リポジトリ本体）なら、HEAD があるとき（HEAD..HEAD の一覧は空なので、一覧では決めない）
             let amendable = if base.is_some() { !commits.is_empty() } else { from != EMPTY_TREE };
+            let raw = git.status(&dir).map_err(failed)?;
             Ok(json!({
                 "amendable": amendable,
                 "branch": git.branch(&dir).map_err(failed)?,
                 "base": base,
                 "ahead": ahead,
                 "behind": behind,
-                "changes": parse::status(&git.status(&dir).map_err(failed)?),
+                "changes": parse::status(&raw),
+                "conflicts": parse::conflicts(&raw),
+                // 衝突で止まっている merge・rebase など（stash の取り出しの衝突など、途中の操作が無いこともある）
+                "operation": git.operation(&dir).map_err(failed)?,
                 "commits": commits,
             }))
         }
@@ -180,7 +184,15 @@ pub fn run(git: &dyn ScmGit, id: &str, args: Value) -> Result<Value, CommandErro
             if a.message.trim().is_empty() && !a.amend {
                 return Err(CommandError::new(ErrorCode::InvalidArgs, "コミットのメッセージが空です"));
             }
-            let hash = git.commit(&absolute(&a.path)?, &a.message, a.all, a.amend).map_err(failed)?;
+            let dir = absolute(&a.path)?;
+            // 全部コミット（add -A）は、衝突の印（<<<<<<<）ごとファイルを解決済みにしてしまう
+            if a.all && !parse::conflicts(&git.status(&dir).map_err(failed)?).is_empty() {
+                return Err(CommandError::new(
+                    ErrorCode::InvalidArgs,
+                    "衝突しているファイルがあります。先に解決してください",
+                ));
+            }
+            let hash = git.commit(&dir, &a.message, a.all, a.amend).map_err(failed)?;
             Ok(json!({ "hash": hash }))
         }
         id @ ("scm.stage" | "scm.unstage") => {
@@ -300,7 +312,7 @@ mod tests {
     use std::sync::Mutex;
 
     use super::*;
-    use crate::git::Commit;
+    use crate::git::{Commit, Operation, Side};
 
     /// 決まった出力を返し、呼ばれた操作を覚える git。`bases` にある ref だけが見つかる。
     #[derive(Default)]
@@ -308,6 +320,9 @@ mod tests {
         calls: Mutex<Vec<String>>,
         bases: Vec<(&'static str, &'static str)>,
         untracked: Vec<String>,
+        /// status に衝突したファイル（c.ts。あちらでは消えた）を足す
+        conflicted: bool,
+        op: Option<Operation>,
     }
 
     impl ScmGit for FakeGit {
@@ -346,7 +361,7 @@ mod tests {
             Ok((b"a.ts\x001\x00hit\nb.ts\x002\x00hit\n".to_vec(), query == "huge"))
         }
         fn status(&self, _: &Path) -> Result<Vec<u8>, String> {
-            Ok(b"M  a.ts\0".to_vec())
+            Ok(if self.conflicted { b"M  a.ts\0UD c.ts\0".to_vec() } else { b"M  a.ts\0".to_vec() })
         }
         fn log(&self, _: &Path, from: Option<&str>) -> Result<Vec<Commit>, String> {
             self.calls.lock().unwrap().push(format!("log {from:?}"));
@@ -368,6 +383,50 @@ mod tests {
             self.calls.lock().unwrap().push(format!("push {remote}"));
             Ok(())
         }
+        fn operation(&self, _: &Path) -> Result<Option<Operation>, String> {
+            Ok(self.op)
+        }
+        fn take_side(&self, _: &Path, file: &str, side: Side) -> Result<(), String> {
+            self.calls.lock().unwrap().push(format!("take {file} {side:?}"));
+            Ok(())
+        }
+        fn finish(&self, _: &Path, op: Operation, abort: bool) -> Result<(), String> {
+            self.calls.lock().unwrap().push(format!("finish {op:?} {abort}"));
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn conflicts_show_in_the_status_and_resolve_only_conflicted_files() {
+        let g = FakeGit { conflicted: true, op: Some(Operation::Rebase), ..Default::default() };
+        let out = run(&g, "scm.status", json!({ "path": "/w" })).unwrap();
+        assert_eq!(out["conflicts"], json!([{ "path": "c.ts", "ours": true, "theirs": false }]));
+        assert_eq!(out["operation"], "rebase");
+        assert_eq!(out["changes"], json!([{ "path": "a.ts", "kind": "M", "staged": true }]));
+        calls(&g);
+        let resolve = |file: &str, take: &str| {
+            crate::conflicts::run(&g, "scm.resolve", json!({ "path": "/w", "file": file, "take": take }))
+        };
+        resolve("c.ts", "theirs").unwrap();
+        resolve("c.ts", "mark").unwrap();
+        assert_eq!(
+            resolve("a.ts", "ours").unwrap_err().code,
+            ErrorCode::InvalidArgs,
+            "衝突していないファイルは上書きしない"
+        );
+        assert!(resolve("../c.ts", "ours").is_err());
+        assert!(resolve("c.ts", "both").is_err());
+        crate::conflicts::run(&g, "scm.continue", json!({ "path": "/w" })).unwrap();
+        crate::conflicts::run(&g, "scm.abort", json!({ "path": "/w" })).unwrap();
+        assert_eq!(
+            calls(&g),
+            ["take c.ts Theirs", "stage [\"c.ts\"] true", "finish Rebase false", "finish Rebase true"]
+        );
+        let err = run(&g, "scm.commit", json!({ "path": "/w", "message": "x" })).unwrap_err();
+        assert_eq!(err.code, ErrorCode::InvalidArgs, "衝突が残っている間は全部コミットしない");
+        run(&g, "scm.commit", json!({ "path": "/w", "message": "x", "all": false })).unwrap();
+        let none = FakeGit::default();
+        assert!(crate::conflicts::run(&none, "scm.abort", json!({ "path": "/w" })).is_err(), "途中の操作が無い");
     }
 
     fn calls(g: &FakeGit) -> Vec<String> {

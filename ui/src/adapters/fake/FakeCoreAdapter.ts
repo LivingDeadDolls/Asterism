@@ -206,7 +206,17 @@ export class FakeCoreAdapter implements CorePort {
       }
       case 'scm.status':
         abs(a.path);
-        return { branch: null, base: null, ahead: 0, behind: 0, changes: [], commits: [] };
+        return { branch: null, base: null, ahead: 0, behind: 0, changes: [], conflicts: [], operation: null, commits: [] };
+      // 衝突の解決（Rust の asterism-scm の conflicts と同じ引数の検査）。変更の無い作業ツリーなので、衝突も途中の操作も無い
+      case 'scm.resolve': {
+        abs(a.path);
+        if (!['ours', 'theirs', 'mark'].includes(String(a.take))) throw new Error('take は ours・theirs・mark のどれか');
+        throw new Error(`${String(a.file ?? '')} は衝突していません`);
+      }
+      case 'scm.abort':
+      case 'scm.continue':
+        abs(a.path);
+        throw new Error('途中の merge・rebase・cherry-pick・revert はありません');
       case 'scm.commit':
         abs(a.path);
         if (!String(a.message ?? '').trim() && a.amend !== true) throw new Error('コミットのメッセージが空です');

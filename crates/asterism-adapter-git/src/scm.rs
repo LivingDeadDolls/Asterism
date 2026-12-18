@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use asterism_scm::git::{Commit, DiffOptions, ScmGit};
+use asterism_scm::git::{Commit, DiffOptions, Operation, ScmGit, Side};
 
 use crate::cli::GitCli;
 
@@ -232,6 +232,48 @@ impl ScmGit for GitCli {
         let dir = self.check_top(dir)?;
         // 今のブランチを同じ名前で。force はしない
         self.run(&dir, &["push", "-q", "-u", remote, "HEAD"]).map(|_| ())
+    }
+
+    fn operation(&self, dir: &Path) -> Result<Option<Operation>, String> {
+        let dir = self.check_top(dir)?;
+        // ワークツリーでは途中の操作の印がワークツリーごとの git のフォルダにあるので、--git-path で場所を聞く
+        let exists = |name: &str| {
+            self.run(&dir, &["rev-parse", "--git-path", name]).is_ok_and(|p| dir.join(p).symlink_metadata().is_ok())
+        };
+        // rebase-apply は git am でも作られる（applying があれば am なので、rebase とは扱わない）
+        let rebase = exists("rebase-merge") || (exists("rebase-apply") && !exists("rebase-apply/applying"));
+        Ok([
+            (rebase, Operation::Rebase),
+            (exists("MERGE_HEAD"), Operation::Merge),
+            (exists("CHERRY_PICK_HEAD"), Operation::CherryPick),
+            (exists("REVERT_HEAD"), Operation::Revert),
+        ]
+        .into_iter()
+        .find_map(|(yes, op)| yes.then_some(op)))
+    }
+
+    fn take_side(&self, dir: &Path, file: &str, side: Side) -> Result<(), String> {
+        let dir = self.check_top(dir)?;
+        // 索引の段（2 = ours、3 = theirs）。その段が無ければ、その側ではファイルが消えている
+        let stage = match side {
+            Side::Ours => "2",
+            Side::Theirs => "3",
+        };
+        let unmerged = self.run_bytes(&dir, &["--literal-pathspecs", "ls-files", "-u", "-z", "--", file], &[0])?;
+        let has = nul_list(&unmerged)
+            .iter()
+            .any(|l| l.split_once('\t').is_some_and(|(m, _)| m.ends_with(&format!(" {stage}"))));
+        if !has {
+            return self.run(&dir, &["--literal-pathspecs", "rm", "-q", "--", file]).map(drop);
+        }
+        let flag = if side == Side::Ours { "--ours" } else { "--theirs" };
+        self.run(&dir, &["--literal-pathspecs", "checkout", flag, "--", file])?;
+        self.run(&dir, &["--literal-pathspecs", "add", "--", file]).map(drop)
+    }
+
+    fn finish(&self, dir: &Path, op: Operation, abort: bool) -> Result<(), String> {
+        let dir = self.check_top(dir)?;
+        self.run(&dir, &[op.git_name(), if abort { "--abort" } else { "--continue" }]).map(drop)
     }
 }
 

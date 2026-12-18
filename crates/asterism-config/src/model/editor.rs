@@ -9,5 +9,6 @@ pub struct Editor {
     /// タスクのターミナルの新しいタブで動かす（`nvim` などターミナルのエディタも使える）。例: `"code {path}"`・`"cursor"`・`"zed"`。
     /// 省略すると macOS の既定のアプリで開く（`open`。ターミナルは開かない）
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(title = "エディタのコマンド")]
     pub command: Option<String>,
 }

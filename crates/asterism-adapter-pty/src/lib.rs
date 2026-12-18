@@ -207,9 +207,10 @@ impl PtyProcess for Proc {
     fn line_editor_ready(&self) -> Option<asterism_terminal::pty::ReadyFn> {
         let fd = self.master.as_raw_fd()?;
         Some(Arc::new(move || {
-            // master から読む termios は相手（シェルの側）の設定
+            // master から読む termios は相手（シェルの側）の設定。行エディタは ICANON も ECHO も外す
+            // （.zshrc の 1 文字の問い read -k 1 は ICANON だけを外すので、そこへ長い行を答えとして渡さない）
             let mut t: libc::termios = unsafe { std::mem::zeroed() };
-            unsafe { libc::tcgetattr(fd, &mut t) == 0 && t.c_lflag & libc::ICANON == 0 }
+            unsafe { libc::tcgetattr(fd, &mut t) == 0 && t.c_lflag & (libc::ICANON | libc::ECHO) == 0 }
         }))
     }
 

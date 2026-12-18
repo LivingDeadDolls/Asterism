@@ -103,8 +103,8 @@ fn a_long_start_command_runs_once_the_line_editor_is_waiting() {
 }
 
 #[test]
-fn input_typed_while_a_long_line_waits_goes_after_it_even_on_a_slow_shell() {
-    // 起動に時間のかかるシェル（.zshrc で 1 秒待つ）。待つ間に打った入力は、長い起動のコマンドの後に流れる
+fn a_long_line_waits_for_a_slow_shell_and_drops_the_half_typed_input() {
+    // 起動に時間のかかるシェル（.zshrc で 1 秒待つ）。長い起動のコマンドは行エディタを待って書き、待つ間の打ちかけは Ctrl-U で消す
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join(".zshrc"), "sleep 1\n").unwrap();
     let t = Terminals::new(Arc::new(NativePty));

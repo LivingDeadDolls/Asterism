@@ -1,5 +1,6 @@
 import type { ResolvedConfig } from '../domain/config/snapshot';
 import { themeColors, type ThemeFile } from '../domain/theme';
+import { translucencyVars } from '../domain/translucency';
 
 /** 前に当てた CSS 変数（テーマを替えたとき、新しい配色に無いものを外すため） */
 let applied = new Set<string>();
@@ -18,6 +19,24 @@ export function applyAppearance(a: ResolvedConfig['appearance'], themes: ThemeFi
   for (const name of applied) if (!(name in colors)) root.style.removeProperty(name);
   for (const [name, value] of Object.entries(colors)) root.style.setProperty(name, value);
   applied = new Set(Object.keys(colors));
+  const glass = translucencyVars(a.translucency);
+  if (glass) root.dataset.translucent = '';
+  else delete root.dataset.translucent;
+  for (const [name, value] of Object.entries(glass ?? {})) root.style.setProperty(name, value);
+}
+
+/** 半透明の後ろに敷く画像（Blob の URL）。null なら外す。ウィンドウ全体に、縦横比を保ってすき間なく敷く（app.css の #asterism-backdrop） */
+export function applyBackdrop(url: string | null, doc = document) {
+  const id = 'asterism-backdrop';
+  let el = doc.getElementById(id);
+  if (url === null) return el?.remove();
+  if (!el) {
+    el = doc.createElement('div');
+    el.id = id;
+    el.setAttribute('aria-hidden', 'true');
+    doc.body.prepend(el);
+  }
+  el.style.backgroundImage = `url("${url}")`;
 }
 
 /** ユーザー CSS（appearance.custom_css の中身）を、画面の最後の <style> として入れる。null なら外す。 */

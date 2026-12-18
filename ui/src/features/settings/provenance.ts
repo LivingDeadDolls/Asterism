@@ -1,4 +1,5 @@
 import type { Layer } from '../../domain/config/snapshot';
+import type { RepoRef } from '../../domain/task';
 
 const RANK: Record<Layer, number> = { default: 0, global: 1, repo: 2, task: 3 };
 
@@ -10,4 +11,15 @@ export function layerOf(provenance: Record<string, Layer>, path: string): Layer 
     if (under && RANK[layer] > RANK[best]) best = layer;
   }
   return best;
+}
+
+/** プロジェクトごとの、そのリポジトリの文脈（タスクなし）で読んだ設定の来歴 */
+export interface RepoProvenance {
+  repo: RepoRef;
+  provenance: Record<string, Layer>;
+}
+
+/** path（とその下）の値を、リポジトリの階層で決めているプロジェクト */
+export function overridingRepos(all: RepoProvenance[], path: string): RepoRef[] {
+  return all.filter((r) => layerOf(r.provenance, path) === 'repo').map((r) => r.repo);
 }

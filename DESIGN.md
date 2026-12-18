@@ -35,6 +35,7 @@
 | クラッシュ | `<ASTERISM_HOME>/crashes/<UTC 日時>-<出どころ>.txt`（出どころは rust か ui）に書くだけで、外へは送らない（版・OS・メッセージ 1000 文字まで・バックトレース）。次に起動したとき、増えた分を受信箱で知らせる |
 | 自動更新 | GitHub Releases の `latest.json` と Tauri の updater。`plugins.updater` に公開鍵と取りに行く先があるビルドだけ確かめる（リリース用の `src-tauri/tauri.updater.conf.json` を `--config` で重ねる）。手順は docs/release.md |
 | 音声入力 | 作らない。macOS の音声入力に任せる |
+| 半透明と背景画像 | 設定 `appearance.translucency`（`enabled`・`opacity`・`image`・`image_opacity`・`image_blur`）。ウィンドウはいつも透明で作り、オンのときだけ macOS のすりガラス（effects の sidebar）を付ける。色の変数は変えず、透けさせる面（サイドバー・タブの列・右パネル・ターミナル・空のワークスペース）だけを `color-mix` で半透明にし、メニュー・ダイアログ・ポップアップは不透明のまま。半透明のターミナルは DOM で描く（addon-webgl の薄い文字の問題が直るまで）。背景画像は Asterism のホームの `backgrounds/` に中身から決めた名前でコピーし、設定にはファイル名だけを書く（古い画像は消さない） |
 | 永続化 | SQLite に、プロジェクト・worktree・セッション・`session/update` イベント（追記のみ）・承認履歴を保存する |
 | worktree | 置き場所は `~/.asterism/worktrees/<repo>/<task>`、ブランチ名は `asterism/<slug>`。セットアップは `.asterism.toml` に書く。削除は確認を取ってから行い、未 push のコミットがあれば止める |
 | 画面 | タブと分割で組む型（Orca 寄り）。タブの種類は Terminal（エージェントの TUI もここ）/ Diff / Preview（Chat は後でプラグイン）。左にタスクのサイドバー、右にエクスプローラー・ソース管理・サイドチャット・サブエージェントを切り替えるパネル。設定はポップアップ（後ろをぼかして暗くする） |

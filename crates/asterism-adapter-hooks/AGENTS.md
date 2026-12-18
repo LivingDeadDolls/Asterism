@@ -4,7 +4,7 @@
 
 ## 責務
 
-設定のフック（`hooks.on`。型は asterism-config）を動かす。`run` は作業フォルダ（ワークツリー）で `/bin/sh -c` として、イベントの JSON を環境変数 `ASTERISM_EVENT` で渡す。`webhook` は `curl` でイベントの JSON を POST する（http・https だけ）。どちらも `timeout_secs` で打ち切る。
+設定のフック（`hooks.on`。型は asterism-config）を動かす。`run` は作業フォルダ（ワークツリー）で `/bin/sh -c` として、イベントの JSON を環境変数 `ASTERISM_EVENT` で渡す。`webhook` は `curl` でイベントの JSON を POST する（http・https だけ。URL は引数に書かず、0600 の一時の設定ファイル（`curl -K`）で渡す。引数は ps でほかの利用者にも見えるため）。どちらも `timeout_secs` で打ち切る。
 
 どのフックを動かすか（イベント・エージェント名・リポジトリ名の当たり判定）は asterism-config の `Hooks::matching`。いつ動かすか（会話で起きたこと）は asterism-session の `Observer` で、ADE（`src-tauri/src/hooks_observer.rs`）が組み立てる。
 

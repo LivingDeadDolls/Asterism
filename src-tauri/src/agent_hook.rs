@@ -93,7 +93,7 @@ fn permission(paths: &ConfigPaths, ctx: &ConfigContext, input: &Value) -> Option
 /// ツールを使う前（確認が出ない操作も含む）: deny のときだけ止める。allow・ask は何も返さず、Claude Code の権限の設定と
 /// PermissionRequest に任せる（ここで allow を返すと、利用者の Claude Code の deny を飛ばすため）。
 /// TUI を全許可（bypassPermissions）や acceptEdits で動かしても、Asterism の deny（locked を含む）を効かせる。
-/// 知らないツール（MCP など）は種類 other として判定する（全許可では誰も聞かないので、other の deny をここで効かせる）。
+/// MCP のツール（mcp__ で始まる）は種類 other として判定する（全許可では誰も聞かないので、other の deny をここで効かせる）。
 /// plan モードの計画ファイル（Claude Code が ~/.claude/plans/… に Write で書く）の編集だけは止めない（調査の「edit は deny」で計画を書けなくなるため）
 fn pre_tool_use(paths: &ConfigPaths, ctx: &ConfigContext, input: &Value) -> Option<String> {
     let (kind, action, message) = decide(paths, ctx, input, true)?;
@@ -185,15 +185,15 @@ mod tests {
         assert!(pre_tool_use(&paths, &ctx, &planning).is_some(), "plan モードでも計画ファイルの外は止める");
         planning["tool_input"]["file_path"] = json!(home.path().join(".claude/plans/a-plan.md"));
         assert_eq!(pre_tool_use(&paths, &ctx, &planning), None);
-        // 知らないツール（MCP）は種類 other の deny に一致する
+        // MCP のツールは種類 other の deny に一致する
         let rules = "[approval]\nmode = 'full_access'\n[[approval.rules]]\nkind = 'other'\naction = 'deny'\n";
         std::fs::write(home.path().join("config.toml"), rules).unwrap();
         let mcp = json!({ "cwd": cwd, "tool_name": "mcp__x__write", "tool_input": {} });
         assert!(pre_tool_use(&paths, &ctx, &mcp).is_some());
         assert_eq!(permission(&paths, &ctx, &mcp), None);
         // 一覧に無い組み込みのツールは止めない（計画の提示・ToDo・サブエージェントが使えなくなるため）
-        let todo = json!({ "cwd": cwd, "tool_name": "ExitPlanMode", "tool_input": {} });
-        assert_eq!(pre_tool_use(&paths, &ctx, &todo), None);
+        let exit_plan = json!({ "cwd": cwd, "tool_name": "ExitPlanMode", "tool_input": {} });
+        assert_eq!(pre_tool_use(&paths, &ctx, &exit_plan), None);
         // allow は答えない（Claude Code の権限の設定に任せる）。PermissionRequest では allow を返す
         assert_eq!(pre_tool_use(&paths, &ctx, &edit("src/a.ts")), None);
         assert!(permission(&paths, &ctx, &edit("src/a.ts")).unwrap().contains("\"allow\""));

@@ -13,9 +13,10 @@ use serde::Serialize;
 
 use crate::{
     agent::{AgentChange, AgentObserver, AgentState, Report, after_report, after_signal},
-    pty::{Pty, PtyProcess, SpawnSpec},
+    pty::{InputFn, Pty, PtyProcess, ReadyFn, SpawnSpec},
     saved::{AgentSession, RESUMABLE_AGENTS, Resumable, Saved, SavedStore, restored_prelude},
     signals::{Signal, SignalReader},
+    subagents::{Subagent, Subagents},
 };
 use std::time::{Duration, Instant};
 
@@ -117,9 +118,16 @@ pub struct TerminalInfo {
     /// 中で動いているエージェントのセッション（フックで分かったもの）
     #[serde(rename = "agentSession", skip_serializing_if = "Option::is_none")]
     pub agent_session: Option<AgentSession>,
+    /// 中で動いているエージェントが起動したサブエージェント（フックで分かったもの。古い順）
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub subagents: Vec<Subagent>,
 }
 
 type Observers = Arc<Mutex<Vec<AgentObserver>>>;
+
+/// サブエージェントの一覧が変わったときに呼ばれる口（引数はターミナルとタスク）。
+pub type SubagentObserver = Arc<dyn Fn(&str, &str) + Send + Sync>;
+type SubagentObservers = Arc<Mutex<Vec<SubagentObserver>>>;
 
 #[derive(Default)]
 struct Shared {
@@ -134,6 +142,8 @@ struct Shared {
     agent: Mutex<Option<AgentState>>,
     /// 中で動いているエージェントのセッション（フックで分かったもの）
     agent_session: Mutex<Option<AgentSession>>,
+    subagents: Mutex<Subagents>,
+    subagent_observers: SubagentObservers,
     /// エージェントが入力待ち（Idle）になった時刻（休止の判定に使う）
     idle_since: Mutex<Option<Instant>>,
     /// 前に動いていたエージェント（新しく起動したときに残した出力から）。画面が「再開」を出す
@@ -216,6 +226,8 @@ impl Shared {
         self.agent_ended.store(state.is_none() && before.is_some(), Ordering::SeqCst);
         if state.is_none() {
             *self.agent_session.lock().unwrap_or_else(|e| e.into_inner()) = None;
+            // SessionEnd が来ない終わり方（強制終了など）でも、動作中のサブエージェントを終わりにする
+            self.subagent_hook("SessionEnd", &serde_json::Value::Null);
         }
         let change = AgentChange {
             terminal: self.id.clone(),
@@ -227,6 +239,18 @@ impl Shared {
         };
         let observers = self.observers.lock().unwrap_or_else(|e| e.into_inner()).clone();
         observers.iter().for_each(|o| o(&change));
+    }
+
+    /// サブエージェントの一覧を変え、変わったら見ている口に知らせる。
+    fn subagent_hook(&self, event: &str, input: &serde_json::Value) {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0);
+        if self.subagents.lock().unwrap_or_else(|e| e.into_inner()).hook(event, input, now) {
+            let observers = self.subagent_observers.lock().unwrap_or_else(|e| e.into_inner()).clone();
+            observers.iter().for_each(|o| o(&self.id, &self.task));
+        }
     }
 
     /// 一覧から外すときに呼ぶ。エージェントはいなくなったものとし、この後の合図は読まない
@@ -252,6 +276,7 @@ pub struct Terminals {
     sessions: Mutex<BTreeMap<String, Session>>,
     next: AtomicU64,
     observers: Observers,
+    subagent_observers: SubagentObservers,
     /// アプリを閉じたとき・休止したときに出力を残す先（無ければ残さない）
     store: Mutex<Option<Arc<dyn SavedStore>>>,
 }
@@ -263,6 +288,7 @@ impl Terminals {
             sessions: Mutex::default(),
             next: AtomicU64::new(1),
             observers: Observers::default(),
+            subagent_observers: SubagentObservers::default(),
             store: Mutex::default(),
         }
     }
@@ -382,6 +408,7 @@ impl Terminals {
             task: task.into(),
             panel: panel.into(),
             observers: self.observers.clone(),
+            subagent_observers: self.subagent_observers.clone(),
             ..Shared::default()
         });
         // 前に残した出力（アプリを閉じた・休止した）を、出力の先頭に写しておく（タブを付け直しても見えるように）。2 回は戻さない
@@ -408,6 +435,7 @@ impl Terminals {
         )?;
         let cmd = run.filter(|c| !c.trim().is_empty()).map(|c| format!("{c}\r"));
         let input = proc.input();
+        let ready = proc.line_editor_ready();
         // 書く口が無ければ、今までどおり一覧のロックの中で書く
         if let (Some(cmd), None) = (&cmd, &input) {
             proc.write(cmd.as_bytes())?;
@@ -415,8 +443,14 @@ impl Terminals {
         sessions.insert(id.clone(), Session { task: task.into(), panel: panel.into(), proc, shared });
         drop(sessions);
         // 起動のコマンドは一覧のロックを放してから書く（読まないプログラムに長いコマンドを渡して詰まっても、ほかのターミナルを止めない）。
-        // 書けなければ、起動したものを止めて一覧から外す
-        if let (Some(cmd), Some(input)) = (cmd, input)
+        // 書けなければ、起動したものを止めて一覧から外す（長いコマンドは下の別のスレッドで書き、書けなくてもシェルは残す）
+        // 長いコマンドは、シェルの行エディタが待ち始めるまで別のスレッドで待ってから書く（遅いシェルでも欠けず、待つ間も
+        // terminal.* の列を止めない）。書けなければ、シェルは起動のコマンドなしで残る
+        if let (Some(cmd), Some(ready), Some(input)) = (&cmd, &ready, &input)
+            && cmd.len() >= LONG_LINE
+        {
+            write_when_ready(input.clone(), ready.clone(), cmd.as_bytes());
+        } else if let (Some(cmd), Some(input)) = (cmd, input)
             && let Err(e) = input(cmd.as_bytes())
         {
             if let Some(mut s) = self.sessions().remove(&id) {
@@ -424,7 +458,7 @@ impl Terminals {
             }
             return Err(e);
         }
-        // 残した出力を消すのは、再開のコマンドを書けて一覧に入れてから（途中で失敗したら、次に開き直したときにまた戻せるように）
+        // 残した出力を消すのは、再開のコマンドを書けて一覧に入れてから（途中で失敗したら、次に開き直したときにまた戻せるように。長いコマンドは書く前に消す）
         if restored.is_some() {
             self.forget(task, panel);
         }
@@ -580,9 +614,15 @@ impl Terminals {
             if let Some(since) = s.shared.idle_since.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
                 *since = Instant::now();
             }
-            match s.proc.input() {
-                Some(input) => input,
-                None => return s.proc.write(data),
+            match (s.proc.input(), s.proc.line_editor_ready()) {
+                // 長い行（再開のコマンドなど）は、シェルが起動の途中なら行エディタを待ってから書く（行の入力のままだと欠ける）。
+                // 前面がシェル自身のときだけ（エディタや cat など、行の入力のまま読むプログラムへの貼り付けは待たせない）
+                (Some(input), Some(ready)) if data.len() >= LONG_LINE && !ready() && s.proc.foreground().is_none() => {
+                    write_when_ready(input, ready, data);
+                    return Ok(());
+                }
+                (Some(input), _) => input,
+                (None, _) => return s.proc.write(data),
             }
         };
         // 一覧のロックを放してから書く（書き込みが詰まっても、ほかのターミナルの操作と閉じる操作を止めない）
@@ -623,6 +663,7 @@ impl Terminals {
                     exited,
                     agent: s.shared.agent(),
                     agent_session: s.shared.agent_session.lock().unwrap_or_else(|e| e.into_inner()).clone(),
+                    subagents: s.shared.subagents.lock().unwrap_or_else(|e| e.into_inner()).list(),
                 }
             })
             .collect()
@@ -680,6 +721,18 @@ impl Terminals {
     /// エージェントの状態が変わったときに呼ぶ口を付ける。
     pub fn observe(&self, observer: AgentObserver) {
         self.observers.lock().unwrap_or_else(|e| e.into_inner()).push(observer);
+    }
+
+    /// サブエージェントの一覧が変わったときに呼ぶ口を付ける。
+    pub fn observe_subagents(&self, observer: SubagentObserver) {
+        self.subagent_observers.lock().unwrap_or_else(|e| e.into_inner()).push(observer);
+    }
+
+    /// エージェントのフック（Claude Code の形）でサブエージェントの一覧を変える（`subagents::Subagents::hook`）。
+    pub fn subagent_hook(&self, id: &str, event: &str, input: &serde_json::Value) -> Result<(), String> {
+        let shared = self.sessions().get(id).ok_or_else(|| unknown(id))?.shared.clone();
+        shared.subagent_hook(event, input);
+        Ok(())
     }
 
     /// 設定の文脈（中身は見ない）を覚える。エージェントの状態を知らせるときに一緒に渡す。
@@ -771,4 +824,29 @@ fn unknown(id: &str) -> String {
 pub fn decode_tail(bytes: &[u8]) -> String {
     let start = bytes.iter().take(3).take_while(|b| (**b & 0b1100_0000) == 0b1000_0000).count();
     String::from_utf8_lossy(&bytes[start..]).into_owned()
+}
+
+/// これより長い起動のコマンドは、シェルが行エディタで入力を待つまで書かない（行の入力のままだと、macOS は 1 行 1023 バイトを
+/// 超えた分を改行ごと捨て、コマンドが動かない）
+const LONG_LINE: usize = 1000;
+
+/// 長い行を、シェルの行エディタが待ち始めてから書く（別のスレッド）。待つ間の入力は止めずにそのまま通す
+/// （.zshrc の問いへの答えや Ctrl-C を届けるため）。行の頭に Ctrl-U を付け、待つ間の打ちかけを消してから書く
+/// （打ちかけが長い行の前につながって動かないように）
+fn write_when_ready(input: InputFn, ready: ReadyFn, line: &[u8]) {
+    let line = [b"\x15".as_slice(), line].concat();
+    std::thread::spawn(move || {
+        wait_for_line_editor(ready.as_ref());
+        if let Err(e) = input(&line) {
+            eprintln!("asterism: 長い行を書けません: {e}");
+        }
+    });
+}
+
+/// シェルが行の入力を外すまで待つ（最大 30 秒。重い .zshrc でも待ち、行エディタの無いシェルでも止まり続けないように）
+fn wait_for_line_editor(ready: &(dyn Fn() -> bool + Send + Sync)) {
+    let until = Instant::now() + Duration::from_secs(30);
+    while !ready() && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(20));
+    }
 }

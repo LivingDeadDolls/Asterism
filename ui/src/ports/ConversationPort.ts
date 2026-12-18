@@ -19,7 +19,7 @@ export interface ConversationPort {
   /** その会話で答えを待っている権限の番号（番号はアプリの中で一意。会話をまたいで重ならない） */
   pending(session: string): Promise<number[]>;
   /** 会話を始める（動いていれば何もしない）。作業フォルダはタスクのワークツリー。前の会話があれば session/load で戻す */
-  start(task: Task, agent: AgentLaunchSpec): Promise<{ started: boolean; skippedEnv: string[] }>;
+  start(task: Task, agent: AgentLaunchSpec): Promise<{ started: boolean }>;
   send(session: string, text: string): Promise<void>;
   /** 今のターンを止める（ACP の session/cancel。会話は続く） */
   cancel(session: string): Promise<void>;

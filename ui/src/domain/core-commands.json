@@ -137,7 +137,7 @@
           "additionalProperties": {
             "type": "string"
           },
-          "description": "エージェントに渡す環境変数（設定 `agents.profiles.<名前>.env`）。`keychain:` で始まる値は読まずに飛ばす",
+          "description": "エージェントに渡す環境変数（設定 `agents.profiles.<名前>.env`）。`keychain:<名前>` の値は、そのまま渡す（`asterism secret exec` で包んだ program が起動するときに読む）",
           "default": {}
         },
         "mcpServers": {
@@ -178,7 +178,7 @@
               "additionalProperties": {
                 "type": "string"
               },
-              "description": "環境変数。`keychain:` で始まる値は読まずに飛ばす",
+              "description": "環境変数。`keychain:<名前>` の値は、そのまま渡す（`asterism secret exec` で包んだ command が起動するときに読む）",
               "default": {}
             }
           },
@@ -286,6 +286,34 @@
       ],
       "description": "`agentHistory.list` の引数。",
       "title": "ListArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
+    "id": "agentHistory.subagentTranscript",
+    "title": "サブエージェントの発言の記録の文字。長ければ終わりの方。読めなければ null",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "記録のファイルの絶対パス（ターミナルの一覧のサブエージェントの `transcript`）"
+        },
+        "maxChars": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0,
+          "description": "返す文字数の上限（多ければ終わりの方を返す）",
+          "default": 40000
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "description": "`agentHistory.subagentTranscript` の引数。",
+      "title": "SubagentTranscriptArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
     "hidden": true
@@ -629,6 +657,26 @@
     "hidden": true
   },
   {
+    "id": "scm.abort",
+    "title": "途中の merge・rebase・cherry-pick・revert を中止する",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "作業ツリーの一番上の絶対パス"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "title": "OperationArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
     "id": "scm.changes",
     "title": "ベースからの変更があるファイル（まだ追加していないものを含む）",
     "args": {
@@ -686,6 +734,89 @@
         "message"
       ],
       "title": "CommitArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
+    "id": "scm.commitMessage",
+    "title": "ステージ済み（無ければ全部）の変更から、コミットのメッセージを作る（コミットはしない）",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "作業ツリーの一番上の絶対パス"
+        },
+        "command": {
+          "type": "string",
+          "description": "メッセージを作るコマンド（設定 `scm.commit_message.command`）。指示と差分を標準入力で渡す"
+        },
+        "exclude": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "中身を渡さないファイル（リポジトリの一番上からの glob。承認ルールの deny のパスなど）。秘密を含みやすいファイルは言わなくても除く",
+          "default": []
+        }
+      },
+      "required": [
+        "path",
+        "command"
+      ],
+      "title": "MessageArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
+    "id": "scm.continue",
+    "title": "途中の merge・rebase・cherry-pick・revert を続ける",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "作業ツリーの一番上の絶対パス"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "title": "OperationArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
+    "id": "scm.create",
+    "title": "作業ツリーに空のファイル・フォルダを作る（あれば断る）",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "作業ツリーの一番上の絶対パス"
+        },
+        "file": {
+          "type": "string",
+          "description": "作業ツリーからの相対パス"
+        },
+        "folder": {
+          "type": "boolean",
+          "description": "フォルダを作る",
+          "default": false
+        }
+      },
+      "required": [
+        "path",
+        "file"
+      ],
+      "title": "CreateArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
     "hidden": true
@@ -751,7 +882,7 @@
   },
   {
     "id": "scm.files",
-    "title": "作業ツリーのファイル（.gitignore のものを除く。名前順）",
+    "title": "作業ツリーのファイル（.gitignore のものを除く。名前順。中にファイルの無いフォルダは末尾に / を付ける）",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -789,6 +920,86 @@
       ],
       "title": "PushArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
+    "id": "scm.rename",
+    "title": "作業ツリーのファイル・フォルダの名前を変える（移す先にあれば断る）",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "from": {
+          "type": "string",
+          "description": "作業ツリーからの相対パス（今の名前）"
+        },
+        "to": {
+          "type": "string",
+          "description": "作業ツリーからの相対パス（新しい名前）"
+        }
+      },
+      "required": [
+        "path",
+        "from",
+        "to"
+      ],
+      "title": "RenameArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
+    "id": "scm.resolve",
+    "title": "衝突したファイルを、こちら（ours）かあちら（theirs）の版にするか、今のまま解決済みにする",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "作業ツリーの一番上の絶対パス"
+        },
+        "file": {
+          "type": "string",
+          "description": "衝突しているファイル（作業ツリーからの相対パス）"
+        },
+        "take": {
+          "$ref": "#/$defs/Take"
+        }
+      },
+      "required": [
+        "path",
+        "file",
+        "take"
+      ],
+      "title": "ResolveArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$defs": {
+        "Take": {
+          "oneOf": [
+            {
+              "type": "string",
+              "const": "ours",
+              "description": "こちらの版にする（もう片方の変更は消える）"
+            },
+            {
+              "type": "string",
+              "const": "theirs",
+              "description": "あちらの版にする（もう片方の変更は消える）"
+            },
+            {
+              "type": "string",
+              "const": "mark",
+              "description": "今の作業ツリーのファイルを解決済みにする（`git add`）"
+            }
+          ],
+          "description": "衝突したファイルをどうするか。"
+        }
+      }
     },
     "hidden": true
   },

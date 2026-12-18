@@ -263,6 +263,11 @@
           "description": "テーマごとの上書き。キーはテーマの名前。例: `[appearance.theme_overrides.solarized.colors]`",
           "type": "object"
         },
+        "tray": {
+          "default": true,
+          "description": "メニューバーにアイコン（トレイ）を出す。承認待ちの数と、承認待ちのエージェントの一覧（押すとそのタスクへ）",
+          "type": "boolean"
+        },
         "ui_zoom": {
           "default": 1.0,
           "description": "UI 全体の拡大率",
@@ -2162,6 +2167,7 @@
         "task_title_overflow": "ellipsis",
         "theme": "system",
         "theme_overrides": {},
+        "tray": true,
         "ui_zoom": 1.0
       }
     },

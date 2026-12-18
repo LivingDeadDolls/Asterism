@@ -177,6 +177,10 @@ export interface Appearance {
     [k: string]: ThemeOverride;
   };
   /**
+   * メニューバーにアイコン（トレイ）を出す。承認待ちの数と、承認待ちのエージェントの一覧（押すとそのタスクへ）
+   */
+  tray?: boolean;
+  /**
    * UI 全体の拡大率
    */
   ui_zoom?: number;

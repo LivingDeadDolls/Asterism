@@ -16,6 +16,7 @@ mod socket_handler;
 mod state;
 mod terminal_agents;
 mod terminal_status;
+mod tray;
 mod watcher;
 
 use asterism_adapter_config_fs::paths::ConfigPaths;
@@ -67,6 +68,8 @@ pub fn run() {
             conversations.set_observer(happened.clone());
             // ターミナルで動くエージェントの TUI も、同じフックと通知に流す（P9）
             terminal_agents::start(app.handle().clone(), &state.core.terminals(), happened);
+            // メニューバーのアイコン（承認待ちの数と一覧。設定 appearance.tray で隠せる）
+            tray::start(app.handle(), paths.clone(), conversations.clone(), state.core.terminals());
             // Claude Code の TUI のフック（--settings で渡す設定ファイルと、それが呼ぶ agent.hook）
             agent_hook::register(&state.core, paths.clone());
             // CLI の agent.launch（エージェントがほかのエージェントに仕事を割り振る）。起動は画面に頼む

@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { tick, untrack } from 'svelte';
+  import { untrack } from 'svelte';
   import { useApp } from '../../app/context';
+  import { focusAgentTab } from '../../app/focus-agent';
   import Icon from '../../components/icons/Icon.svelte';
   import { AGENT_LABEL } from '../../domain/agent-history';
   import { elapsed, type RunningAgent } from '../../domain/terminal-agent';
@@ -9,7 +10,8 @@
    * エージェントの一覧（サイドバーの上、受信箱の隣）: すべてのタスクのターミナルで動いているエージェントを、
    * タスク名・エージェント・状態・経過時間で並べる。押すとそのタスクのそのタブへ移る。コマンド agents.open でも開く。
    */
-  const { agents, tasks, commands, ui, windows } = useApp();
+  const app = useApp();
+  const { agents, tasks, ui } = app;
 
   const STATE: Record<RunningAgent['state']['state'], { label: string; tone: string }> = {
     waiting: { label: '承認待ち', tone: 'bg-warn' },
@@ -46,11 +48,9 @@
     };
   });
 
-  async function open(a: RunningAgent) {
+  function open(a: RunningAgent) {
     ui.agentsOpen = false;
-    await windows.select(a.task);
-    await tick(); // タスクの配置を出してから、そのタブを選ぶ
-    if (a.panel) commands.run('tab.focus', { panel: a.panel });
+    void focusAgentTab(app, a.task, a.panel);
   }
 </script>
 

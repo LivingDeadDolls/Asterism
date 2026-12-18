@@ -76,6 +76,7 @@
     "task_title_overflow": "ellipsis",
     "theme": "system",
     "theme_overrides": {},
+    "tray": true,
     "ui_zoom": 1.0
   },
   "approval": {

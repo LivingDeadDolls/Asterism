@@ -1,6 +1,7 @@
 {
   "agents": {
     "default": "claude",
+    "default_effort": "medium",
     "profiles": {
       "claude": {
         "args": [
@@ -17,6 +18,7 @@
           "claude-sonnet-5-5",
           "claude-haiku-5-5"
         ],
+        "overrides": {},
         "provider": "anthropic",
         "terminal_command": "claude"
       },
@@ -34,6 +36,7 @@
           "gpt-5-codex",
           "gpt-5"
         ],
+        "overrides": {},
         "provider": "openai",
         "terminal_command": "codex"
       },
@@ -50,6 +53,7 @@
           "gemini-2.5-pro",
           "gemini-2.5-flash"
         ],
+        "overrides": {},
         "provider": "google",
         "terminal_command": "gemini"
       }
@@ -59,11 +63,19 @@
     "accent": "#5eead4",
     "colors": {},
     "density": "comfortable",
+    "file_icons": "colored",
     "font_mono": "'SF Mono', Menlo, monospace",
     "font_size": 13,
     "font_ui": "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', sans-serif",
+    "task_card_meta": [
+      "issue",
+      "branch",
+      "pr",
+      "approval"
+    ],
     "task_title_overflow": "ellipsis",
     "theme": "system",
+    "theme_overrides": {},
     "ui_zoom": 1.0
   },
   "approval": {
@@ -86,6 +98,15 @@
       {
         "command": "settings.open",
         "key": "cmd+,"
+      },
+      {
+        "command": "palette.commands",
+        "key": "cmd+shift+p"
+      },
+      {
+        "command": "palette.tasks",
+        "key": "cmd+p",
+        "when": "!taskWindow"
       },
       {
         "command": "panel.openChat",
@@ -114,40 +135,83 @@
         "key": "cmd+shift+l"
       },
       {
-        "command": "task.focus.1",
-        "key": "cmd+1"
+        "args": {
+          "category": "keybindings"
+        },
+        "command": "settings.open",
+        "key": "cmd+k cmd+s"
       },
       {
-        "command": "task.focus.2",
-        "key": "cmd+2"
+        "args": {
+          "index": 1
+        },
+        "command": "task.focus",
+        "key": "cmd+1",
+        "when": "!taskWindow"
       },
       {
-        "command": "task.focus.3",
-        "key": "cmd+3"
+        "args": {
+          "index": 2
+        },
+        "command": "task.focus",
+        "key": "cmd+2",
+        "when": "!taskWindow"
       },
       {
-        "command": "task.focus.4",
-        "key": "cmd+4"
+        "args": {
+          "index": 3
+        },
+        "command": "task.focus",
+        "key": "cmd+3",
+        "when": "!taskWindow"
       },
       {
-        "command": "task.focus.5",
-        "key": "cmd+5"
+        "args": {
+          "index": 4
+        },
+        "command": "task.focus",
+        "key": "cmd+4",
+        "when": "!taskWindow"
       },
       {
-        "command": "task.focus.6",
-        "key": "cmd+6"
+        "args": {
+          "index": 5
+        },
+        "command": "task.focus",
+        "key": "cmd+5",
+        "when": "!taskWindow"
       },
       {
-        "command": "task.focus.7",
-        "key": "cmd+7"
+        "args": {
+          "index": 6
+        },
+        "command": "task.focus",
+        "key": "cmd+6",
+        "when": "!taskWindow"
       },
       {
-        "command": "task.focus.8",
-        "key": "cmd+8"
+        "args": {
+          "index": 7
+        },
+        "command": "task.focus",
+        "key": "cmd+7",
+        "when": "!taskWindow"
       },
       {
-        "command": "task.focus.9",
-        "key": "cmd+9"
+        "args": {
+          "index": 8
+        },
+        "command": "task.focus",
+        "key": "cmd+8",
+        "when": "!taskWindow"
+      },
+      {
+        "args": {
+          "index": 9
+        },
+        "command": "task.focus",
+        "key": "cmd+9",
+        "when": "!taskWindow"
       }
     ]
   },
@@ -155,13 +219,146 @@
     "default": {
       "direction": "right",
       "main": [
-        "chat"
-      ],
-      "side": [
-        "diff",
         "terminal"
       ],
+      "side": [],
       "side_ratio": 0.4
+    },
+    "menus": {
+      "launchers": [],
+      "project_context": [
+        {
+          "args": {
+            "open": false
+          },
+          "command": "project.toggleTasks",
+          "label": "タスク一覧を閉じる",
+          "when": "projectTasksOpen"
+        },
+        {
+          "args": {
+            "open": true
+          },
+          "command": "project.toggleTasks",
+          "label": "タスク一覧を開く",
+          "when": "!projectTasksOpen"
+        },
+        {
+          "command": "project.openSettings",
+          "icon": "gear",
+          "label": "プロジェクトの設定...",
+          "when": "projectHasRoot"
+        },
+        {
+          "command": "project.openConfig",
+          "label": "プロジェクトの設定ファイルを開く",
+          "when": "projectHasRoot"
+        },
+        {
+          "command": "project.gitInit",
+          "icon": "git",
+          "label": "git で管理を始める（git init）",
+          "when": "!projectIsGit && gitAvailable"
+        },
+        {
+          "command": "-"
+        },
+        {
+          "command": "project.confirmRemove",
+          "icon": "trash",
+          "label": "削除..."
+        }
+      ],
+      "tab_context": [
+        {
+          "args": {
+            "direction": "right"
+          },
+          "command": "terminal.new",
+          "icon": "split-right",
+          "label": "右に分割"
+        },
+        {
+          "args": {
+            "direction": "below"
+          },
+          "command": "terminal.new",
+          "icon": "split-down",
+          "label": "下に分割"
+        },
+        {
+          "command": "-"
+        },
+        {
+          "command": "tab.close",
+          "label": "閉じる"
+        },
+        {
+          "command": "tab.closeOthers",
+          "label": "ほかのタブをすべて閉じる"
+        }
+      ],
+      "tab_new": [
+        {
+          "command": "terminal.new",
+          "expand": "profile",
+          "icon": "terminal",
+          "label": "新しいターミナル"
+        },
+        {
+          "command": "-"
+        },
+        {
+          "command": "panel.openDiff",
+          "icon": "diff",
+          "label": "Diff"
+        },
+        {
+          "command": "-"
+        },
+        {
+          "command": "launchers.customize",
+          "icon": "edit",
+          "label": "起動項目のカスタマイズ..."
+        },
+        {
+          "args": {
+            "category": "terminal"
+          },
+          "command": "settings.open",
+          "icon": "gear",
+          "label": "ターミナルの設定..."
+        }
+      ],
+      "task_context": [
+        {
+          "command": "task.openInNewWindow",
+          "icon": "new-window",
+          "label": "新しいウィンドウで開く"
+        },
+        {
+          "command": "task.createWorktree",
+          "icon": "tree",
+          "label": "ブランチとワークツリーを作る...",
+          "when": "taskDeferred"
+        },
+        {
+          "command": "-"
+        },
+        {
+          "command": "task.confirmDone",
+          "icon": "check",
+          "label": "対応済みにする",
+          "when": "!taskDone"
+        },
+        {
+          "command": "task.reopen",
+          "icon": "undo",
+          "label": "元に戻す",
+          "when": "taskDone"
+        }
+      ],
+      "toolbar": []
     },
     "presets": {
       "focus": {
@@ -183,7 +380,25 @@
         "side_ratio": 0.4
       }
     },
-    "remember_per_task": true
+    "remember_per_task": true,
+    "right_panel": {
+      "views": [
+        "explorer",
+        "scm",
+        "search",
+        "sessions",
+        "ports",
+        "sidechat",
+        "subagents"
+      ]
+    },
+    "sidebar": {
+      "done_collapsed": true,
+      "width": 260
+    }
+  },
+  "mcp": {
+    "servers": {}
   },
   "notifications": {
     "enabled": true,
@@ -203,12 +418,17 @@
   "project": {
     "initial_commit": true
   },
+  "schedules": {
+    "list": []
+  },
   "terminal": {
+    "commands": {},
     "copy_on_select": false,
     "cursor_blink": true,
     "cursor_style": "block",
     "default_profile": "zsh",
     "font_size": 12,
+    "hibernate_after_minutes": 60,
     "profiles": {
       "bash": {
         "args": [
@@ -232,7 +452,8 @@
         "command": "/bin/zsh"
       }
     },
-    "scrollback": 5000
+    "scrollback": 5000,
+    "tab_title": "{command}"
   },
   "timeline": {
     "max_events_in_memory": 500,
@@ -251,6 +472,9 @@
       "commands": [],
       "copy": [],
       "symlink": []
+    },
+    "teardown": {
+      "commands": []
     }
   }
 }

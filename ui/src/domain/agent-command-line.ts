@@ -1,0 +1,92 @@
+import { shellQuote, typedShellQuote } from './shell-quote.ts';
+import type { TaskLaunch } from './task.ts';
+
+/** Asterism の承認モード（設定 approval.mode）。 */
+export type ApprovalModeName = 'supervised' | 'auto_accept_edits' | 'full_access';
+
+/** Claude Code の `--permission-mode` の値（Asterism の承認モードに合わせる。利用者の Claude Code の既定より強い）。 */
+const CLAUDE_MODE: Record<ApprovalModeName, string> = { supervised: 'manual', auto_accept_edits: 'acceptEdits', full_access: 'bypassPermissions' };
+
+/** Asterism が起動時に書く、Claude Code のフックの設定（`--settings`）。シェルが ASTERISM_HOME を展開する */
+const CLAUDE_SETTINGS = '"${ASTERISM_HOME:-$HOME/.asterism}/agent-hooks/claude.json"';
+
+/**
+ * ターミナルで起動するときのコマンド行（P9: エージェントの TUI）。コマンド名でエージェントを見分け、その CLI の引数を付ける:
+ * - claude: フックの設定（承認ルール・状態の知らせ）、権限のモード（調査なら plan）、モデル、エフォート
+ * - codex: 承認待ちとターンの終わりを端末の通知（OSC 9）で出させる、モデル、エフォート、全許可（調査なら読み取りだけのサンドボックス）
+ * - ほか: 最初の指示だけ
+ * 最初の指示は、シェルで展開されない 1 語にする。
+ * shortcut: エージェントの見分けはコマンド名。プロファイルの設定で選べるようにするときは、agents.profiles に項目を足す
+ */
+/**
+ * ターミナルで起動するコマンド: プロファイルの terminal_command（空白だけなら無いものとする）か、プロファイルの名前。
+ * 空なら空文字（呼ぶ側が断る。空のまま最初の指示を付けると、指示そのものをシェルが実行するため）
+ */
+export const terminalCommandOf = (profile: { terminal_command?: string | null } | undefined, agent: string) =>
+  profile?.terminal_command?.trim() || agent.trim();
+
+/** コマンド行の先頭のコマンドの名前（`/usr/local/bin/claude --x` なら claude） */
+export const commandName = (command: string) => command.trim().split(/\s+/)[0]?.split('/').pop() ?? '';
+
+/**
+ * ターミナルで、読み取りだけ（調査）で起動できるエージェントか（Claude Code の plan、Codex の read-only）。
+ * 単純な語の並びとして読めるものに限る（`claude && x` の複合コマンドや `codex # メモ` のコメントでは、読み取りの引数が効かない）
+ */
+export const canStartReadOnly = (command: string) =>
+  ['claude', 'codex'].includes(commandName(command)) &&
+  // シェルが特別に読む文字（; & | < > ` $ ( ) 引用符 \ # * ? ~ { } [ ] 改行など）を使っていない、単純な語の並びに限る。
+  // 使っていると、後ろに付ける読み取りの引数が別のコマンドに付く・コメントになる・オプションとして読まれない、などで効かなくなる
+  // 起動に渡すのは元の文字列なので、trim せずに検査する（前後はスペース・タブだけ許す。改行があると、その前で実行されてしまう）
+  /^[ \t]*[\w./@%+=:,-]+(?:[ \t]+[\w./@%+=:,-]+)*[ \t]*$/.test(command) &&
+  // オプションの終わり（--）があると、後ろに付ける読み取りの引数がオプションとして読まれない。
+  // 権限を外すフラグ（--dangerously-…・--yolo・--full-auto）は、後ろの読み取りの引数とどちらが勝つか確かめていないので断る
+  !command
+    .trim()
+    .split(/\s+/)
+    .some((w) => w === '--' || w.includes('dangerously') || w === '--yolo' || w === '--full-auto');
+
+export function agentCommandLine(command: string, launch: TaskLaunch, mode: ApprovalModeName): string {
+  const name = commandName(command);
+  const full = launch.permission === 'full' ? 'full_access' : mode;
+  const parts = [command];
+  if (name === 'claude') {
+    // 調査（ワークツリーをあとで作る）では、ファイルを書き換えない plan モードで起動する
+    parts.push('--settings', CLAUDE_SETTINGS, '--permission-mode', launch.deferred ? 'plan' : CLAUDE_MODE[full]);
+    if (launch.model) parts.push('--model', shellQuote(launch.model));
+    if (launch.effort) parts.push('--effort', shellQuote(launch.effort));
+  } else if (name === 'codex') {
+    parts.push('-c', 'tui.notification_method=osc9', '-c', shellQuote('tui.notifications=["agent-turn-complete","approval-requested"]'), '-c', 'tui.notification_condition=always');
+    if (launch.model) parts.push('-m', shellQuote(launch.model));
+    if (launch.effort) parts.push('-c', shellQuote(`model_reasoning_effort=${launch.effort}`));
+    if (launch.deferred) parts.push('--sandbox', 'read-only');
+    else if (full === 'full_access') parts.push('--dangerously-bypass-approvals-and-sandbox');
+  }
+  const prompt = launch.prompt.trim();
+  // `-` で始まる指示は、CLI にオプションとして読まれないよう `--` の後ろに置く
+  // 打ち込んで渡すので、タブ・改行などは $'…' の \t \n で書く（引用符の中でもタブは補完として読まれて消える）
+  if (prompt) parts.push(...(prompt.startsWith('-') ? ['--'] : []), typedShellQuote(prompt));
+  return parts.join(' ');
+}
+
+/** 最初の指示もモデルの指定も無く、エージェントの CLI を起動するときのコマンド行（タブ列の ⌄ の列から。フックと通知の引数だけ足す） */
+export function agentLaunchLine(command: string, mode: ApprovalModeName, deferred = false): string {
+  // 調査中のタスク（ワークツリーをあとで作る）なら、どの口から起動しても読み取りだけにする
+  const bare: TaskLaunch = { branch: '', worktreeName: '', location: '', model: null, effort: null, permission: 'normal', prompt: '', issue: null, mode: 'terminal', deferred };
+  return agentCommandLine(command, bare, mode);
+}
+
+/** Claude Code なら、セッションを分岐して続きから始めるコマンド（--resume --fork-session）。ほかのエージェントは null */
+export function forkCommand(command: string, sessionId: string): string | null {
+  return commandName(command) === 'claude' ? `${command} --resume ${shellQuote(sessionId)} --fork-session` : null;
+}
+
+/**
+ * エージェントのセッションの続きから（fork なら分岐した別のセッションとして）起動するコマンド行。フックと通知の引数も足す。
+ * Codex でセッション ID が分からないときは、このフォルダの最後のセッション（`codex resume --last`。作業フォルダで絞られる）。
+ * 再開の仕方を知らないエージェントは null
+ */
+export function resumeLine(agent: string, id: string | undefined, fork: boolean, mode: ApprovalModeName, deferred = false): string | null {
+  if (agent === 'claude' && id) return agentLaunchLine(`claude --resume ${shellQuote(id)}${fork ? ' --fork-session' : ''}`, mode, deferred);
+  if (agent === 'codex') return agentLaunchLine(`codex ${fork ? 'fork' : 'resume'} ${id ? shellQuote(id) : '--last'}`, mode, deferred);
+  return null;
+}

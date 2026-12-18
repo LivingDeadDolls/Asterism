@@ -4,6 +4,8 @@ export interface Issue {
   title: string;
   labels: string[];
   author: string;
+  /** Issue の URL（取り込んだときに残す。同じ Issue から作ったタスクを見つけるのに使う） */
+  url?: string;
   /** Issue の Development 欄に紐付いたブランチ */
   branches?: string[];
 }

@@ -1,5 +1,7 @@
+import type { ReviewNote } from './review-notes.ts';
 import type { ConfigContext } from './config/snapshot';
 import type { Issue } from './issue';
+import type { PullRequest } from './pr';
 
 export interface RepoRef {
   name: string;
@@ -30,6 +32,13 @@ export interface TaskLaunch {
   issue: number | null;
   /** chat はチャットで、terminal はエージェントの CLI をターミナルで動かす */
   mode: 'chat' | 'terminal';
+  /** ブランチとワークツリーを「あとで作る」タスク（作るまではリポジトリ本体で、ファイルを書き換えずに調査する） */
+  deferred?: boolean;
+  /**
+   * 作成の途中（権限と調査のルールをまだ書いていない）。チャットを自動で始めない
+   * （始めると、選んだ権限より上の階層の設定で動く）。書けたら外す。書けなければ残り、利用者が送ったときに始まる
+   */
+  preparing?: boolean;
 }
 
 export interface Task {
@@ -44,6 +53,62 @@ export interface Task {
   kind?: 'task' | 'repo';
   /** このタスクが対応する Issue（Issue から作ったときなど） */
   issues?: Issue[];
+  /** 最後に読んだ・作った PR（付帯情報に保存したもの。起動し直してもカードに出す。K63） */
+  pr?: PullRequest;
+  /** 差分の行に書いたメモ（まだエージェントに送っていないもの） */
+  reviewNotes?: ReviewNote[];
+}
+
+/**
+ * core に保存する画面の付帯情報（`task.add` の `meta`、`task.list` で戻る）。core は中身を見ない。
+ * 推測: worktree・session の責務の crate ができたら、launch はそちらの型に移す。
+ */
+export interface TaskMeta {
+  agent?: string;
+  launch?: TaskLaunch;
+  issues?: Issue[];
+  pr?: PullRequest;
+  /** 差分の行に書いたメモ（まだエージェントに送っていないもの） */
+  reviewNotes?: ReviewNote[];
+}
+
+/**
+ * core から戻った付帯情報を読む。CLI などから何でも入りうるので、形が合わないものは捨てる
+ * （launch は全部の項目がそろっているときだけ使う。欠けていると、起動のときに読む所で落ちるため）。
+ */
+export function readTaskMeta(raw: unknown): TaskMeta {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const m = raw as Record<string, unknown>;
+  const l = m.launch as Record<string, unknown> | undefined;
+  const str = (v: unknown) => typeof v === 'string';
+  const launchOk =
+    !!l &&
+    ['branch', 'worktreeName', 'location', 'prompt'].every((k) => str(l[k])) &&
+    (l.mode === 'chat' || l.mode === 'terminal') &&
+    (l.permission === 'normal' || l.permission === 'full') &&
+    (l.model === null || str(l.model)) &&
+    (l.effort === null || (EFFORTS as readonly unknown[]).includes(l.effort)) &&
+    (l.issue === null || typeof l.issue === 'number') &&
+    (l.deferred === undefined || typeof l.deferred === 'boolean') &&
+    (l.preparing === undefined || typeof l.preparing === 'boolean');
+  return {
+    agent: str(m.agent) ? (m.agent as string) : undefined,
+    launch: launchOk ? (l as unknown as TaskLaunch) : undefined,
+    issues: Array.isArray(m.issues) ? (m.issues as Issue[]) : undefined,
+    pr: readPr(m.pr),
+    reviewNotes: Array.isArray(m.reviewNotes) ? (m.reviewNotes as unknown[]).filter(isReviewNote) : undefined,
+  };
+}
+
+function isReviewNote(v: unknown): v is ReviewNote {
+  const n = v as Record<string, unknown> | null;
+  return !!n && typeof n === 'object' && ['id', 'path', 'excerpt', 'text'].every((k) => typeof n[k] === 'string') && typeof n.line === 'number' && (n.side === 'new' || n.side === 'old');
+}
+
+function readPr(v: unknown): PullRequest | undefined {
+  const p = v as Partial<PullRequest> | null;
+  const ok = !!p && typeof p.number === 'number' && typeof p.url === 'string' && ['open', 'draft', 'merged', 'closed'].includes(String(p.state));
+  return ok ? (p as PullRequest) : undefined;
 }
 
 /** リポジトリそのものを作業場所として開くときの ID（タスクの ID と重ならない）。 */
@@ -52,15 +117,6 @@ export const repoWorkspaceId = (repo: RepoRef) => `${repo.name}/@repo`;
 export function configContextOf(task: Task | undefined): ConfigContext {
   if (!task) return {};
   // リポジトリそのものにはタスクの階層の設定はない
-  return { repoRoot: task.repo.root, repoName: task.repo.name, task: task.kind === 'repo' ? undefined : task.slug };
+  return { repoRoot: task.repo.root, repoName: task.repo.name, task: task.kind === 'repo' ? undefined : task.slug, agent: task.agent };
 }
 
-/** ターミナルで起動するときのコマンド行（例: `claude --model x`）。 */
-export function terminalCommandLine(command: string, launch: TaskLaunch): string {
-  const parts = [command];
-  if (launch.model) parts.push('--model', launch.model);
-  if (launch.effort) parts.push('--effort', launch.effort);
-  if (launch.permission === 'full') parts.push('--dangerously-skip-permissions');
-  if (launch.prompt.trim()) parts.push(JSON.stringify(launch.prompt.trim()));
-  return parts.join(' ');
-}

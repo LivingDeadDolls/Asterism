@@ -14,4 +14,16 @@ export class TauriDesktopAdapter implements DesktopPort {
   openPath(path: string, reveal: boolean): Promise<void> {
     return invoke('open_path', { path, reveal });
   }
+
+  reportCrash(message: string, stack: string): Promise<void> {
+    return invoke('crash_report', { message, stack });
+  }
+
+  crashes(): Promise<string[]> {
+    return invoke('crash_list');
+  }
+
+  openCrashes(): Promise<void> {
+    return invoke('crash_open');
+  }
 }

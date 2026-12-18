@@ -26,6 +26,7 @@ export function registerShellCommands(app: AppContext): () => void {
     // 受信箱はサイドバーの上にあるので、閉じていたら開く
     commands.register({ id: 'inbox.open', title: '受信箱を開く', when: '!taskWindow', run: () => ((ui.leftOpen = true), (ui.inboxOpen = true)) }),
     commands.register({ id: 'agents.open', title: 'エージェントの一覧を開く', when: '!taskWindow', run: () => ((ui.leftOpen = true), (ui.agentsOpen = true)) }),
+    commands.register({ id: 'crashes.open', title: 'クラッシュの記録（crashes/）のフォルダを開く', run: () => void app.ports.desktop.openCrashes().catch((e) => (ui.notice = `開けません: ${e}`)) }),
     commands.register({
       id: 'rightPanel.show',
       title: '右パネルの表示を切り替える',

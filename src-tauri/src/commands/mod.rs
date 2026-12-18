@@ -12,6 +12,7 @@ pub mod config_set;
 pub mod config_snapshot;
 pub mod core_commands;
 pub mod core_run;
+pub mod crash;
 pub mod custom_css_read;
 pub mod git_available;
 pub mod open_path;

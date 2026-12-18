@@ -23,6 +23,11 @@ use tauri::Manager;
 
 pub fn run() {
     let paths = ConfigPaths::from_env().expect("HOME か ASTERISM_HOME が必要");
+    // panic を crashes/ に書く（外へは送らない。次に起動したとき画面が受信箱で知らせる）
+    asterism_adapter_macos::crash::install_panic_hook(
+        asterism_adapter_macos::crash::dir(&paths.home),
+        env!("CARGO_PKG_VERSION"),
+    );
     // 同じホームのアプリは 1 つだけ（DB を 2 つのアプリで持たない）。終わるまでロックを持つ
     let _home = match home_lock::acquire(&paths.home) {
         Ok(lock) => lock,
@@ -100,6 +105,9 @@ pub fn run() {
             commands::core_commands::core_commands,
             commands::core_run::core_run,
             commands::core_run::core_run_slow,
+            commands::crash::crash_report,
+            commands::crash::crash_list,
+            commands::crash::crash_open,
             commands::approval_decide::approval_decide,
             commands::project_trash::project_trash,
             commands::repo_icon::repo_icon,

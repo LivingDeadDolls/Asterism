@@ -14,3 +14,7 @@ asterism-protocol.workspace = true
 asterism-config.workspace = true
 asterism-adapter-config-fs.workspace = true
 serde_json.workspace = true
+libc = "0.2.191"
+
+[dev-dependencies]
+tempfile.workspace = true

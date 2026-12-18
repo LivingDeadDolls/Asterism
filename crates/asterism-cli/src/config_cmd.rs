@@ -19,7 +19,7 @@ pub(crate) fn context(scope: &Scope) -> ConfigContext {
 }
 
 /// --profile で名前を書いたのに、そのプロファイルが無いときは止める（打ち間違いで default の設定を読み書きしないように）
-fn unknown_profile(paths: &ConfigPaths, scope: &Scope) -> Option<i32> {
+pub(crate) fn unknown_profile(paths: &ConfigPaths, scope: &Scope) -> Option<i32> {
     let name = scope.profile.as_deref()?;
     if list_profiles(paths).iter().any(|n| n == name) {
         return None;
@@ -35,7 +35,8 @@ pub fn get(paths: &ConfigPaths, key: &str, scope: &Scope) -> i32 {
     }
     let snapshot = load_snapshot(paths, &context(scope));
     let config = serde_json::to_value(&snapshot.config).unwrap_or_default();
-    match key.split('.').try_fold(&config, |v, k| v.get(k)) {
+    // 配列の要素は番号で引く（`hooks.on.0`）
+    match key.split('.').try_fold(&config, |v, k| v.get(k).or_else(|| v.get(k.parse::<usize>().ok()?))) {
         Some(v) => {
             println!("{}", serde_json::to_string_pretty(v).unwrap_or_default());
             exit::OK

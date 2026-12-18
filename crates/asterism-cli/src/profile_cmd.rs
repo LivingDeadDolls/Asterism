@@ -7,11 +7,14 @@ use asterism_adapter_config_fs::{
 
 use crate::{
     args::{ProfileCmd, Scope},
-    config_cmd::context,
+    config_cmd::{context, unknown_profile},
     exit,
 };
 
 pub fn run(paths: &ConfigPaths, cmd: &ProfileCmd, scope: &Scope) -> i32 {
+    if let Some(code) = unknown_profile(paths, scope) {
+        return code;
+    }
     let done = |r: std::io::Result<()>| match r {
         Ok(()) => exit::OK,
         Err(e) => {

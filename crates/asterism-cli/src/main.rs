@@ -30,23 +30,37 @@ fn run(argv: &[String]) -> i32 {
             return exit::USAGE;
         }
     };
+    // hook は HOME が無くても 0 で終える（2 は、Claude Code が PreToolUse の拒否として扱う）。シグナルの扱いも変えない
+    if let Cli::Hook { agent, event } = &cli {
+        let socket = ConfigPaths::from_env().and_then(|p| socket_path(&p.home).ok());
+        return hook_cmd::run(socket.as_deref(), agent, event);
+    }
+    // 出力を途中で閉じられたら（`| head` など）、panic（終了コード 101）せずにほかのコマンドと同じくシグナルで終える
+    // SAFETY: スレッドを立てる前に、SIGPIPE の扱いを既定に戻すだけ
+    unsafe {
+        libc::signal(libc::SIGPIPE, libc::SIG_DFL);
+    }
+    // help・version は HOME が無くても動かす
+    match &cli {
+        Cli::Help => {
+            print!("{}", usage::USAGE);
+            return exit::OK;
+        }
+        Cli::Version => {
+            println!("asterism {}（protocol {VERSION}）", env!("CARGO_PKG_VERSION"));
+            return exit::OK;
+        }
+        _ => {}
+    }
     let Some(paths) = ConfigPaths::from_env() else {
         eprintln!("asterism: HOME か ASTERISM_HOME が要ります");
         return exit::USAGE;
     };
     match cli {
-        Cli::Help => {
-            print!("{}", usage::USAGE);
-            exit::OK
-        }
-        Cli::Version => {
-            println!("asterism {}（protocol {VERSION}）", env!("CARGO_PKG_VERSION"));
-            exit::OK
-        }
+        Cli::Help | Cli::Version | Cli::Hook { .. } => exit::OK,
         Cli::Status => remote(&paths, Request::Hello, remote::print_status),
         Cli::Commands { json } => remote(&paths, Request::Commands, remote::print_commands(json)),
         Cli::Run { command, args } => remote(&paths, Request::Run { command, args }, remote::print_value),
-        Cli::Hook { agent, event } => hook_cmd::run(socket_path(&paths.home).ok().as_deref(), &agent, &event),
         Cli::ConfigGet { key, scope } => config_cmd::get(&paths, &key, &scope),
         Cli::ConfigSet { key, value, layer, scope } => config_cmd::set(&paths, &key, value.as_ref(), layer, &scope),
         Cli::ConfigValidate { scope } => config_cmd::validate(&paths, &scope),

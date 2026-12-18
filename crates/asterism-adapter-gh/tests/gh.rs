@@ -120,3 +120,11 @@ fn an_issue_by_number_uses_the_origin_repository_and_a_missing_one_gives_the_rea
     let err = run(&gh, "forge.issue", json!({ "path": path, "ref": "404" })).unwrap_err();
     assert!(err.message.contains("Could not resolve"), "{}", err.message);
 }
+
+#[test]
+fn checks_in_a_repository_without_commits_do_not_ask_gh() {
+    let t = tempfile::tempdir().unwrap();
+    assert!(std::process::Command::new("git").arg("-C").arg(t.path()).args(["init", "-q"]).status().unwrap().success());
+    assert!(fake(t.path()).checks(t.path()).unwrap().is_empty());
+    assert!(log(t.path()).is_empty(), "HEAD という名前のコミットを gh に渡さない");
+}

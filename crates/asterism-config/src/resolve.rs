@@ -1,3 +1,4 @@
+use asterism_kernel::layer::Layer;
 use serde_json::Value;
 
 use crate::{
@@ -12,6 +13,8 @@ pub struct Resolved {
     pub warnings: Vec<ConfigWarning>,
     /// 捨てた配列要素で番号を詰めた来歴
     pub provenance: Provenance,
+    /// 丸ごと捨てた値（配列の要素を除く）のキーと、それを決めた階層
+    pub rejected: Vec<(Vec<String>, Option<Layer>)>,
 }
 
 /// 合成済みの TOML を型に落とす。不正な値と不明なキーだけを捨て、警告にする。
@@ -19,23 +22,33 @@ pub fn resolve(merged: &Merged) -> Resolved {
     let input = serde_json::to_value(&merged.table).expect("TOML テーブルは JSON にできる");
     let mut provenance = merged.provenance.clone();
     if let Ok(config) = serde_json::from_value::<Config>(input.clone()) {
-        return Resolved { config, warnings: vec![], provenance };
+        return Resolved { config, warnings: vec![], provenance, rejected: vec![] };
     }
     let mut acc = serde_json::to_value(Config::default()).expect("既定値は JSON にできる");
-    let mut out = Output { warnings: vec![], dropped: vec![] };
+    let mut out = Output { warnings: vec![], dropped: vec![], rejected: vec![] };
     apply(&mut acc, &mut vec![], &input, &merged.provenance, &mut out);
     out.dropped.sort_by_key(|d| std::cmp::Reverse(d.1));
     for (path, index) in &out.dropped {
         drop_array_element(&mut provenance, path, *index);
     }
     let config = serde_json::from_value(acc).expect("apply は検証済みの値だけを残す");
-    Resolved { config, warnings: out.warnings, provenance }
+    Resolved { config, warnings: out.warnings, provenance, rejected: out.rejected }
 }
 
 struct Output {
     warnings: Vec<ConfigWarning>,
     /// (配列のパス, 元の番号)
     dropped: Vec<(String, usize)>,
+    rejected: Vec<(Vec<String>, Option<Layer>)>,
+}
+
+impl Output {
+    /// 値を丸ごと捨てる
+    fn reject(&mut self, path: &[String], message: String, prov: &Provenance) {
+        let w = warning(path, None, message, prov);
+        self.rejected.push((path.to_vec(), w.layer));
+        self.warnings.push(w);
+    }
 }
 
 /// 既存の値がテーブルなら潜り、そうでなければ値ごと当ててみて、通らなければ捨てる。
@@ -53,13 +66,11 @@ fn apply(acc: &mut Value, path: &mut Vec<String>, value: &Value, prov: &Provenan
         Err(e) => e,
     };
     let Some(items) = value.as_array() else {
-        out.warnings.push(warning(path, None, err, prov));
-        return;
+        return out.reject(path, err, prov);
     };
     // その項目が配列を受け付けない（配列でない項目・不明なキー）なら、値ごと捨てて警告 1 件にする（要素ごとに試しても通らない）
     if let Err(e) = try_set(&mut acc.clone(), path, Value::Array(vec![])) {
-        out.warnings.push(warning(path, None, e, prov));
-        return;
+        return out.reject(path, e, prov);
     }
     let mut kept = vec![];
     for (i, item) in items.iter().enumerate() {
@@ -75,7 +86,7 @@ fn apply(acc: &mut Value, path: &mut Vec<String>, value: &Value, prov: &Provenan
     }
     // 通った要素だけなので失敗しない。万一失敗しても panic せず警告にする（設定を読む操作を全部止めないように）
     if let Err(e) = try_set(acc, path, Value::Array(kept)) {
-        out.warnings.push(warning(path, None, e, prov));
+        out.reject(path, e, prov);
     }
 }
 
@@ -109,6 +120,7 @@ fn warning(path: &[String], index: Option<usize>, message: String, prov: &Proven
     if let Some(i) = index {
         dotted = format!("{dotted}[{i}]");
     }
-    let layer = prov.iter().filter(|(k, _)| is_under(k, &dotted)).map(|(_, l)| *l).max();
+    // 置き換える配列は、要素ではなく配列（`a.b`）に来歴があるので、要素の階層はそこから引く
+    let layer = prov.iter().filter(|(k, _)| is_under(k, &dotted) || is_under(&dotted, k)).map(|(_, l)| *l).max();
     ConfigWarning { layer, path: dotted, message: format!("この値は無視しました: {message}") }
 }

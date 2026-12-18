@@ -1,15 +1,24 @@
 //! `asterism hook <エージェント> <イベント>`: ターミナルで動くエージェントの TUI のフックから呼ばれる（P9）。
 //! stdin（フックの JSON）と、環境変数 `ASTERISM_TERMINAL`・`ASTERISM_CONTEXT`・`ASTERISM_AGENT` を、起動中のアプリ（core のコマンド `agent.hook`）へ渡し、
-//! 返ってきた答え（`stdout`）をそのまま出す。アプリが動いていない・失敗したときは何も出さずに 0 で終える（時間がかかったときは Claude Code の timeout で打ち切られる）
+//! 返ってきた答え（`stdout`）をそのまま出す。アプリが動いていない・失敗した・`WAIT` までに答えないときは、何も出さずに 0 で終える
 //! （エージェントを止めない。答えが無ければ、エージェント自身が人に聞く）。
 
-use std::{io::Read, path::Path};
+use std::{
+    io::{Read, Write},
+    path::Path,
+    sync::mpsc,
+    thread,
+    time::Duration,
+};
 
 use asterism_protocol::{
     client::call,
     message::{Request, Response},
 };
 use serde_json::{Value, json};
+
+/// アプリの答えを待つ上限。`agent.hook` は人の答えを待たずにすぐ返すので、固まったアプリでツールの呼び出しごとに待たせない
+const WAIT: Duration = Duration::from_secs(3);
 
 pub fn run(socket: Option<&Path>, agent: &str, event: &str) -> i32 {
     let mut stdin = String::new();
@@ -25,10 +34,17 @@ pub fn run(socket: Option<&Path>, agent: &str, event: &str) -> i32 {
         "terminal": std::env::var("ASTERISM_TERMINAL").ok(),
         "context": std::env::var("ASTERISM_CONTEXT").ok().and_then(|c| serde_json::from_str::<Value>(&c).ok()),
     });
-    if let Ok(Response::Ok { value }) = call(socket, Request::Run { command: "agent.hook".into(), args })
+    // つなぐ・読むのどこで固まっても WAIT で諦める（待っているスレッドは、終了とともに消える）
+    let (tx, rx) = mpsc::channel();
+    let socket = socket.to_path_buf();
+    thread::spawn(move || {
+        let _ = tx.send(call(&socket, Request::Run { command: "agent.hook".into(), args }));
+    });
+    if let Ok(Ok(Response::Ok { value })) = rx.recv_timeout(WAIT)
         && let Some(out) = value.get("stdout").and_then(Value::as_str).filter(|s| !s.is_empty())
     {
-        println!("{out}");
+        // 読む側が閉じていても panic（101）にしない
+        let _ = writeln!(std::io::stdout(), "{out}");
     }
     crate::exit::OK
 }

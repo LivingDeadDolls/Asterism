@@ -185,6 +185,22 @@ mod tests {
                 Reason::Rule { layer: Layer::Repo, index: 2 },
             ),
             (
+                "deny の `secrets/**` はフォルダ自身にも一致する（allow の `src/**` は一致しない）",
+                vec![rule(Layer::Repo, 6, Deny, None, &["secrets/**"], false)],
+                ApprovalMode::FullAccess,
+                edit(&["secrets"]),
+                Deny,
+                Reason::Rule { layer: Layer::Repo, index: 6 },
+            ),
+            (
+                "allow の `src/**` はフォルダ自身には広げない",
+                vec![repo_allow_src.clone()],
+                ApprovalMode::Supervised,
+                edit(&["src"]),
+                Ask,
+                Reason::Mode { mode: ApprovalMode::Supervised },
+            ),
+            (
                 "auto_accept_edits は edit だけ自動で許可",
                 vec![],
                 ApprovalMode::AutoAcceptEdits,

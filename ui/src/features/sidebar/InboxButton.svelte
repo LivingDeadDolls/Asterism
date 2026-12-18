@@ -8,16 +8,17 @@
    * 受信箱（サイドバーの上）: 承認待ち・作業の完了・失敗・実行しなかった定期実行の一覧。未読の数を出す。
    * 押すとそのタスクに移り、既読にする。コマンド inbox.open でも開く（既定のキーは付けない）。
    */
-  const { inbox, tasks, commands, ui } = useApp();
+  const { inbox, tasks, commands, ui, ports } = useApp();
 
-  const tone: Record<InboxItem['kind'], string> = { approval: 'bg-warn', done: 'bg-ok', error: 'bg-err', missed: 'bg-muted' };
-  // 定期実行の知らせなど、タスクに結び付かないものは「定期実行」とだけ出す
-  const titleOf = (task: string) => (task ? (tasks.byId(task)?.title ?? task) : '定期実行');
+  const tone: Record<InboxItem['kind'], string> = { approval: 'bg-warn', done: 'bg-ok', error: 'bg-err', missed: 'bg-muted', crash: 'bg-err' };
+  // 定期実行の知らせ・クラッシュなど、タスクに結び付かないものは出どころだけを出す
+  const titleOf = (item: InboxItem) => (item.task ? (tasks.byId(item.task)?.title ?? item.task) : item.kind === 'crash' ? 'Asterism' : '定期実行');
 
   function open(item: InboxItem) {
     inbox.markRead(item.id);
     ui.inboxOpen = false;
-    if (item.task) commands.run('task.focus', { task: item.task });
+    if (item.kind === 'crash') void ports.desktop.openCrashes().catch((e) => (ui.notice = `クラッシュのフォルダを開けません: ${e}`));
+    else if (item.task) commands.run('task.focus', { task: item.task });
   }
 
   $effect(() => {
@@ -64,7 +65,7 @@
           <button class="flex w-full items-start gap-2 border-b border-line/60 px-3 py-2 text-left hover:bg-raised/60" onclick={() => open(item)}>
             <span class="mt-1 size-2 shrink-0 rounded-full {item.read ? 'bg-transparent' : tone[item.kind]}" aria-hidden="true"></span>
             <span class="min-w-0 flex-1">
-              <span class="block truncate {item.read ? 'text-muted' : 'font-semibold'}">{titleOf(item.task)}</span>
+              <span class="block truncate {item.read ? 'text-muted' : 'font-semibold'}">{titleOf(item)}</span>
               <span class="block truncate text-muted">{INBOX_LABEL[item.kind]}{item.detail ? `: ${item.detail}` : ''}</span>
             </span>
             <span class="shrink-0 text-[10px] text-muted">{ago(item.at)}</span>

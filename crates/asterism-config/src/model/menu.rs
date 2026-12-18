@@ -43,6 +43,9 @@ pub struct Menus {
     /// プロジェクトの見出しの ⋯。引数 `project` はそのプロジェクトになり、when 式の文脈に
     /// `projectTasksOpen`（タスク一覧を開いている）・`projectHasRoot`（フォルダがある）・`projectIsGit`・`gitAvailable` が入る
     pub project_context: Vec<MenuEntry>,
+    /// エクスプローラーの行の右クリック。引数 `path` はその行（作業ツリーからの相対パス）になり、when 式の文脈に
+    /// `explorerFolder`（フォルダの行）・`explorerWritable`（本物の作業ツリー。見本のタスクとブラウザ版では false）が入る
+    pub explorer_context: Vec<MenuEntry>,
     /// 窓の右上の開閉アイコンの左に並べるボタン（アイコンがあればアイコン、なければ名前を出す）。`expand` の行は押すとメニューを開く
     pub toolbar: Vec<MenuEntry>,
 }
@@ -156,6 +159,19 @@ impl Default for Menus {
                 entry("project.gitInit", "git で管理を始める（git init）", "git").when("!projectIsGit && gitAvailable"),
                 separator(),
                 entry("project.confirmRemove", "削除...", "trash"),
+            ],
+            explorer_context: vec![
+                entry("file.open", "Diff で開く", "diff").when("!explorerFolder"),
+                plain("explorer.openInEditor", "外部のエディタで開く"),
+                plain("explorer.reveal", "Finder で表示"),
+                separator(),
+                plain("explorer.newFile", "新しいファイル..."),
+                entry("explorer.newFolder", "新しいフォルダ...", "folder-plus"),
+                entry("explorer.rename", "名前の変更...", "edit"),
+                entry("explorer.confirmTrash", "削除...", "trash"),
+                separator(),
+                plain("explorer.copyPath", "パスをコピー"),
+                plain("explorer.copyRelativePath", "相対パスをコピー"),
             ],
             toolbar: vec![],
         }

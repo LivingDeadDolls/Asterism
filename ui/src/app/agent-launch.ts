@@ -1,5 +1,5 @@
-import { agentCommandLine, canStartReadOnly, forkCommand, terminalCommandOf } from '../domain/agent-command-line';
-import { configContextOf, type Task, type TaskLaunch } from '../domain/task';
+import { agentCommandLine, canStartReadOnly, forkCommand, terminalCommandOf } from '../domain/agent-command-line.ts';
+import { configContextOf, type Task, type TaskLaunch } from '../domain/task.ts';
 import type { LaunchRequest } from '../domain/terminal-saved';
 import type { AppContext } from './context';
 
@@ -14,7 +14,7 @@ export async function launchAgent(app: Pick<AppContext, 'ports' | 'tasks' | 'ui'
   if (!task) throw new Error(`タスク ${r.task} が見つからないので、エージェントを起動できません`);
   // 起動するエージェント（タスクのエージェントと違うことがある）の上書き（agents.profiles.<名前>.overrides）で読む
   const cfg = (await app.ports.config.snapshot({ ...configContextOf(task), agent: r.agent })).config;
-  const profile = cfg.agents.profiles[r.agent];
+  const profile = launchableProfile(cfg.agents.profiles, r.agent);
   const launch: TaskLaunch = { branch: '', worktreeName: '', location: '', model: r.model ?? null, effort: r.effort ?? null, permission: 'normal', prompt: r.prompt, issue: null, mode: 'terminal', deferred: !!task.launch?.deferred };
   const command = terminalCommandOf(profile, r.agent);
   // コマンドが空だと、最初の指示そのものをシェルが実行してしまう
@@ -33,4 +33,14 @@ export async function launchAgent(app: Pick<AppContext, 'ports' | 'tasks' | 'ui'
   );
   s.detach();
   app.ui.launchedPanels++;
+}
+
+/**
+ * 起動してよいエージェントのプロファイル。無い名前・止めたもの（enabled = false）は断る
+ * （名前をそのままコマンドにすると、打ち間違えた名前をシェルが実行するため。タスク作成も止めたものは出さない）
+ */
+export function launchableProfile<P extends { enabled?: boolean }>(profiles: Record<string, P>, agent: string): P {
+  const profile = Object.hasOwn(profiles, agent) ? profiles[agent] : undefined;
+  if (!profile?.enabled) throw new Error(`エージェント ${agent} は agents.profiles に無いか、止めています（enabled = false）`);
+  return profile;
 }

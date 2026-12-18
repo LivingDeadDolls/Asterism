@@ -127,10 +127,14 @@ export class SessionStore {
       this.recorder.record(key, 'emit', emission);
       const ev = session.apply(emission);
       if (ev?.type !== 'permission') return;
-      void this.ports.approval.decide(configContextOf(task), ev.request).then((decision) => {
-        ev.decision = decision;
-        if (decision.action !== 'ask') this.resolve(key, ev.id, decision.action === 'allow', 'auto');
-      });
+      void this.ports.approval.decide(configContextOf(task), ev.request).then(
+        (decision) => {
+          ev.decision = decision;
+          if (decision.action !== 'ask') this.resolve(key, ev.id, decision.action === 'allow', 'auto');
+        },
+        // 判定できなければ自動では答えず、人に回したままにする
+        (e) => console.error('承認ルールで判定できないので、人に聞きます', e),
+      );
     }, { resume });
     this.agents.set(key, agent);
   }

@@ -52,19 +52,29 @@ export class BackendConversations {
   async open(task: Task, view: BackendView, prompt: string | null): Promise<boolean> {
     const entry: Entry = { task, view, seen: 0, live: new Set(), queue: [] };
     this.entries.set(task.id, entry);
-    this.attached ??= this.port.attach((m) => this.route(m));
-    await this.attached;
-    const [rows, pending] = await Promise.all([this.port.events(task.id), this.port.pending(task.id).catch(() => [] as number[])]);
-    for (const row of rows) {
-      applyRow(row, view, task.agent);
-      entry.seen = Math.max(entry.seen, row.seq ?? 0);
+    let rows: Awaited<ReturnType<ConversationPort['events']>>;
+    try {
+      // 付けられなかったら次に開くときに付け直す（失敗を覚えると、どの会話も開けなくなる）
+      this.attached ??= this.port.attach((m) => this.route(m)).catch((e) => {
+        this.attached = null;
+        throw e;
+      });
+      await this.attached;
+      const [read, pending] = await Promise.all([this.port.events(task.id), this.port.pending(task.id).catch(() => [] as number[])]);
+      rows = read;
+      for (const row of rows) {
+        applyRow(row, view, task.agent);
+        entry.seen = Math.max(entry.seen, row.seq ?? 0);
+      }
+      for (const id of view.unresolved()) {
+        if (id.startsWith('b') && !pending.includes(Number(id.slice(1)))) view.resolved(id, false, 'auto');
+      }
+    } finally {
+      // 記録を読めなくても、ためたものを当てて受け口からの行を写し始める（ためたままだと、この後の会話が何も写らない）
+      const queued = entry.queue ?? [];
+      entry.queue = null;
+      queued.forEach((m) => this.route(m));
     }
-    for (const id of view.unresolved()) {
-      if (id.startsWith('b') && !pending.includes(Number(id.slice(1)))) view.resolved(id, false, 'auto');
-    }
-    const queued = entry.queue ?? [];
-    entry.queue = null;
-    queued.forEach((m) => this.route(m));
     if (!rows.length && prompt) await this.send(task.id, prompt);
     return rows.length > 0;
   }
@@ -95,12 +105,15 @@ export class BackendConversations {
     const entry = this.entries.get(session);
     if (!entry) return false;
     try {
-      const spec = await this.agentSpec(entry.task);
+      let task = entry.task;
+      let spec = await this.agentSpec(task);
+      // 設定を読む間にタスクが移った（ワークツリーを作った）なら、移った先の設定で読み直す（古い作業フォルダで起こさない）
+      while (entry.task !== task) spec = await this.agentSpec((task = entry.task));
       if (!spec) {
-        entry.view.apply({ type: 'error', text: `エージェント ${entry.task.agent} の設定（agents.profiles）がありません` });
+        entry.view.apply({ type: 'error', text: `エージェント ${task.agent} の設定（agents.profiles）がありません` });
         return false;
       }
-      const { skippedEnv } = await this.port.start(entry.task, spec);
+      const { skippedEnv } = await this.port.start(task, spec);
       if (skippedEnv.length) console.warn(`キーチェーンの値は渡していません: ${skippedEnv.join(', ')}`);
       await this.port.send(session, text);
       return true;

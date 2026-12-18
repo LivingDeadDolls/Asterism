@@ -162,3 +162,25 @@ test('付けたときに届いた「ターンの途中」を覚え、開く前�
   assert.equal(b.running('web/b'), false);
   assert.equal(b.running('web/c'), false, '知らない会話');
 });
+
+test('記録を読めなくても、この後に受け口から届いた行は写す', async () => {
+  const { port, emit } = fakePort([]);
+  port.events = async () => Promise.reject(new Error('読めない'));
+  const { view, out } = fakeView();
+  const b = new BackendConversations(port, async () => spec);
+  await assert.rejects(b.open(task, view, 'やって'), /読めない/);
+  emit({ type: 'row', session: 'web/a', seq: 1, kind: 'user', entry: { text: '別の窓から' } });
+  assert.deepEqual(out, ['user 別の窓から']);
+});
+
+test('設定を読む間にタスクが移ったら、移った先のタスクで起こす', async () => {
+  const { port } = fakePort([]);
+  const started: string[] = [];
+  port.start = async (t) => (started.push(t.repo.root), { started: true, skippedEnv: [] });
+  const moved: Task = { ...task, repo: { ...task.repo, root: '/wt/a' } };
+  let b: BackendConversations | null = null;
+  b = new BackendConversations(port, async () => (b?.retarget(moved), spec));
+  await b.open(task, fakeView().view, null);
+  assert.equal(await b.send('web/a', 'やって'), true);
+  assert.deepEqual(started, ['/wt/a']);
+});

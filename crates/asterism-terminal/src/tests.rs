@@ -537,6 +537,11 @@ fn agent_wait_counts_turns_so_a_send_does_not_look_done_and_reports_waiting_and_
     assert_eq!((w["outcome"].as_str(), w["turn"].as_u64()), (Some("done"), Some(2)));
     t.report(&id, &Report::End, None).unwrap();
     assert_eq!(t.wait_agent(&id, 2, ms(200)).unwrap().outcome, AgentOutcome::Ended);
+    // 作業中に落ちてから起動し直した直後の入力待ちも、ターンに数えない
+    t.report(&id, &Report::Prompt, None).unwrap();
+    t.report(&id, &Report::End, None).unwrap();
+    t.report(&id, &Report::Stop, None).unwrap();
+    assert_eq!(t.turns(&id).unwrap(), 2);
 }
 
 #[test]

@@ -206,8 +206,9 @@ impl Shared {
         }
         *self.idle_since.lock().unwrap_or_else(|e| e.into_inner()) =
             (state == Some(AgentState::Idle)).then(Instant::now);
-        if state == Some(AgentState::Working) {
-            self.worked.store(true, Ordering::SeqCst);
+        // いなくなったら戻す（同じターミナルで起動し直した直後の入力待ちを、ターンに数えない）
+        if matches!(state, Some(AgentState::Working) | None) {
+            self.worked.store(state.is_some(), Ordering::SeqCst);
         }
         if state == Some(AgentState::Idle) && self.worked.swap(false, Ordering::SeqCst) {
             self.turns.fetch_add(1, Ordering::SeqCst);

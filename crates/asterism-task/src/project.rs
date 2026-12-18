@@ -41,7 +41,9 @@ impl ProjectList {
     /// フォルダを足す。同じフォルダがあれば（外したものでも）一覧に戻してそれを返す。
     /// 名前はフォルダ名で、重なれば -2, -3 … を付ける。
     pub fn add(&mut self, root: &str) -> Project {
-        if let Some(r) = self.rows.iter_mut().find(|r| r.project.root == root) {
+        // 前に末尾の / つきで足した行とも同じフォルダとみなす
+        let same = |r: &ProjectRow| r.project.root.trim_end_matches('/') == root.trim_end_matches('/');
+        if let Some(r) = self.rows.iter_mut().find(|r| same(r)) {
             r.removed = false;
             return r.project.clone();
         }
@@ -89,6 +91,7 @@ mod tests {
         assert_eq!(l.add("/w/web-app"), p("web-app", "/w/web-app"));
         assert_eq!(l.add("/other/web-app/"), p("web-app-2", "/other/web-app/"));
         assert_eq!(l.add("/w/web-app"), p("web-app", "/w/web-app"), "同じフォルダは同じもの");
+        assert_eq!(l.add("/other/web-app"), p("web-app-2", "/other/web-app/"), "末尾の / の有無は同じフォルダ");
         assert_eq!(l.list().len(), 2);
     }
 

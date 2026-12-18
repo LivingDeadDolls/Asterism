@@ -8,7 +8,15 @@
   let list = $state<Subagent[]>([]);
   $effect(() => {
     const task = tasks.byId(taskId);
-    if (task) void ports.subagents.list(task).then((l) => (list = l));
+    if (!task) return;
+    // 前のタスクの遅れた答えで上書きしない
+    let stale = false;
+    void ports.subagents.list(task).then((l) => {
+      if (!stale) list = l;
+    });
+    return () => {
+      stale = true;
+    };
   });
 
   const mark = { running: '◌', done: '✓', failed: '✗' } as const;

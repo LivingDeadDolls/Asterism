@@ -1,11 +1,11 @@
 use std::{
-    io::{self, BufReader},
-    os::unix::net::UnixStream,
+    io::{self, BufRead, BufReader},
+    os::unix::{fs::FileTypeExt, net::UnixStream},
     path::{Path, PathBuf},
 };
 
 use crate::{
-    frame_io::{read_line, write_frame},
+    frame_io::write_frame,
     message::{Frame, Request, Response, VERSION},
 };
 
@@ -30,15 +30,21 @@ impl std::fmt::Display for CallError {
 
 /// 要求を 1 つ送り、答えを 1 つ受け取る。
 pub fn call(path: &Path, request: Request) -> Result<Response, CallError> {
+    // ソケットでないもの（同じ名前の普通のファイル）も、アプリが受け付けていないのと同じ（connect の誤りは OS で違う）
+    if std::fs::metadata(path).is_ok_and(|m| !m.file_type().is_socket()) {
+        return Err(CallError::NotRunning(path.to_path_buf()));
+    }
     let stream = UnixStream::connect(path).map_err(|e| match e.kind() {
         io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused => CallError::NotRunning(path.to_path_buf()),
         _ => CallError::Io(e),
     })?;
     let mut writer = stream.try_clone().map_err(CallError::Io)?;
     write_frame(&mut writer, &Frame::request(1, request)).map_err(CallError::Io)?;
-    let line = read_line(&mut BufReader::new(stream))
-        .map_err(CallError::Io)?
-        .ok_or_else(|| CallError::Protocol("答えの前に接続が閉じた".into()))?;
+    // 答えはアプリから来るので、要求の 1 行の上限（MAX_LINE）は掛けない（大きな結果も読めるように）
+    let mut line = String::new();
+    if BufReader::new(stream).read_line(&mut line).map_err(CallError::Io)? == 0 {
+        return Err(CallError::Protocol("答えの前に接続が閉じた".into()));
+    }
     match serde_json::from_str::<Frame>(&line) {
         Ok(Frame::Response { v, response, .. }) if v == VERSION => Ok(response),
         Ok(Frame::Response { v, .. }) => {

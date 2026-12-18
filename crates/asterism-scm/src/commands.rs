@@ -225,9 +225,9 @@ pub fn run(git: &dyn ScmGit, id: &str, args: Value) -> Result<Value, CommandErro
             if a.query.trim().is_empty() {
                 return Err(CommandError::new(ErrorCode::InvalidArgs, "探す文字列が空です"));
             }
-            let raw = git.grep(&absolute(&a.path)?, &a.query).map_err(failed)?;
+            let (raw, capped) = git.grep(&absolute(&a.path)?, &a.query).map_err(failed)?;
             let (matches, truncated) = parse::grep(&raw, a.limit.unwrap_or(500));
-            Ok(json!({ "matches": matches, "truncated": truncated }))
+            Ok(json!({ "matches": matches, "truncated": truncated || capped }))
         }
         "scm.files" => {
             let a: PathArgs = parse_args(args)?;
@@ -280,10 +280,11 @@ fn absolute(s: &str) -> Result<PathBuf, CommandError> {
     }
 }
 
-/// 作業ツリーの中の相対パスだけを受け付ける（`..` で外に出ない、`-` で始まって git のオプションにならない）。
+/// 作業ツリーの中の相対パスだけを受け付ける（`..` で外に出ない）。`-n` などは adapter が `--` の後ろに渡すのでオプションにならない。
+/// `-` だけは `git diff --no-index` が標準入力と読むので断る
 fn relative(s: &str) -> Result<&str, CommandError> {
     let p = Path::new(s);
-    let inside = !s.is_empty() && !s.starts_with('-') && p.components().all(|c| matches!(c, Component::Normal(_)));
+    let inside = !s.is_empty() && s != "-" && p.components().all(|c| matches!(c, Component::Normal(_)));
     if inside {
         Ok(s)
     } else {
@@ -337,9 +338,9 @@ mod tests {
             ));
             Ok("@@ -1 +1 @@\n-a\n+b\n".into())
         }
-        fn grep(&self, _: &Path, query: &str) -> Result<Vec<u8>, String> {
+        fn grep(&self, _: &Path, query: &str) -> Result<(Vec<u8>, bool), String> {
             self.calls.lock().unwrap().push(format!("grep {query}"));
-            Ok(b"a.ts\x001\x00hit\nb.ts\x002\x00hit\n".to_vec())
+            Ok((b"a.ts\x001\x00hit\nb.ts\x002\x00hit\n".to_vec(), query == "huge"))
         }
         fn status(&self, _: &Path) -> Result<Vec<u8>, String> {
             Ok(b"M  a.ts\0".to_vec())
@@ -376,6 +377,11 @@ mod tests {
         let got = run(&g, "scm.search", json!({ "path": "/w", "query": "hit", "limit": 1 })).unwrap();
         assert_eq!(got, json!({ "matches": [{ "path": "a.ts", "line": 1, "text": "hit" }], "truncated": true }));
         assert_eq!(calls(&g), ["grep hit"]);
+        let capped = run(&g, "scm.search", json!({ "path": "/w", "query": "huge" })).unwrap();
+        assert_eq!(
+            capped["truncated"], true,
+            "出力が大きすぎて読むのをやめたら、件数が上限に届かなくても打ち切りと言う"
+        );
         assert!(run(&g, "scm.search", json!({ "path": "/w", "query": " " })).is_err());
     }
 
@@ -417,7 +423,7 @@ mod tests {
             .unwrap();
         assert_eq!(out["from"], "h1");
         assert_eq!(calls(&head), ["diff h1 a false Some(1) true None"], "設定の行数と空白の無視を git に渡す");
-        for bad in ["../x", "/etc/passwd", "-p", "a/../../b", ""] {
+        for bad in ["../x", "/etc/passwd", "-", "a/../../b", ""] {
             let err = run(&g, "scm.diff", json!({ "path": "/w", "file": bad })).unwrap_err();
             assert_eq!(err.code, ErrorCode::InvalidArgs, "{bad}");
         }

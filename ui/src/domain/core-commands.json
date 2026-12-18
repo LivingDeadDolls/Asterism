@@ -1791,7 +1791,7 @@
   },
   {
     "id": "worktree.deleteBranch",
-    "title": "ローカルブランチを消す（git branch -d）",
+    "title": "ローカルブランチを消す（git branch -d。このブランチにしかないコミットが無ければ -D）",
     "args": {
       "type": "object",
       "additionalProperties": false,

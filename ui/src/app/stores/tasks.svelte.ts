@@ -200,7 +200,8 @@ export class TaskStore {
     // 付帯情報も core に保存し（再起動しても残る）、一覧は core から戻った値で組み立てる
     const meta: TaskMeta = JSON.parse(JSON.stringify({ agent, launch, issues }));
     const s = (await this.core.run('task.add', { project: repo.name, title, meta, ...(slug ? { slug } : {}) })) as TaskSummary;
-    await this.refresh();
+    // できたタスクは返す（ここで投げると、呼ぶ側が「作れなかった」として作ったワークツリーを消すため）。一覧は次の知らせで読み直す
+    await this.refresh().catch((e) => console.error('タスクの一覧を読み直せない', e));
     if (focus) this.activeId = s.id;
     return this.byId(s.id) ?? { id: s.id, repo, slug: s.id.slice(repo.name.length + 1), title, agent, launch, issues };
   }

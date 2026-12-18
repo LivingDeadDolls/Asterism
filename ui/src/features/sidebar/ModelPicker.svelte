@@ -8,12 +8,14 @@
 </script>
 
 <div class="flex flex-col gap-1.5">
+  <!-- 検索欄の Enter で外のフォーム（タスク作成）を送らない -->
   <input
     type="search"
     class="rounded-md border border-line bg-bg px-3 py-1.5 text-xs outline-none focus:border-accent"
     placeholder="モデルを検索"
     aria-label="モデルを検索"
     bind:value={query}
+    onkeydown={(e) => e.key === 'Enter' && e.preventDefault()}
   />
   <div class="max-h-32 overflow-y-auto rounded-md border border-line" role="listbox" aria-label="モデル">
     {#if !query.trim()}

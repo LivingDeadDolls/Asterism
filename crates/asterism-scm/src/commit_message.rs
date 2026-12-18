@@ -46,11 +46,17 @@ const SECRET_FILES: &[&str] = &[
     "**/*.p12",
     "**/*.pfx",
     "**/*.keystore",
+    "**/*.jks",
     "**/id_rsa*",
+    "**/id_dsa*",
     "**/id_ecdsa*",
     "**/id_ed25519*",
+    "**/.envrc",
     "**/.netrc",
     "**/.npmrc",
+    "**/.pypirc",
+    "**/.git-credentials",
+    "**/*.tfvars",
     "**/credentials*",
 ];
 

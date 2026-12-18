@@ -20,4 +20,6 @@ test('メッセージを作るときに渡さないファイルは、deny のル
     { action: 'deny' as const },
   ];
   assert.deepEqual(messageExcludes(rules), ['secret/**']);
+  // git の pathspec は {a,b} を読まないので開いて渡す
+  assert.deepEqual(messageExcludes([{ action: 'deny', paths: ['keys/*.{pem,key}'] }]), ['keys/*.pem', 'keys/*.key']);
 });

@@ -37,8 +37,15 @@ export type Operation = 'merge' | 'rebase' | 'cherry-pick' | 'revert';
  * 作業フォルダからの相対の glob だけ（絶対パス・~ のものは作業ツリーの差分に出ない）。秘密を含みやすいファイルは core がいつも除く
  */
 export function messageExcludes(rules: readonly Pick<ApprovalRule, 'action' | 'paths'>[]): string[] {
-  const paths = rules.filter((r) => r.action === 'deny').flatMap((r) => r.paths ?? []);
+  const paths = rules.filter((r) => r.action === 'deny').flatMap((r) => r.paths ?? []).flatMap(expandBraces);
   return [...new Set(paths.filter((p) => p.trim() && !p.startsWith('/') && !p.startsWith('~')))];
+}
+
+/** 承認ルールの glob の `{a,b}`（選択）を、git の pathspec が読める形に開く（git は `{` を読まず、黙って何も除かない） */
+function expandBraces(p: string): string[] {
+  const m = /\{([^{}]*)\}/.exec(p);
+  if (!m) return [p];
+  return m[1].split(',').flatMap((alt) => expandBraces(p.slice(0, m.index) + alt + p.slice(m.index + m[0].length)));
 }
 
 /** 衝突しているファイル。ours・theirs はその側に版があるか（その側で消したものは false） */

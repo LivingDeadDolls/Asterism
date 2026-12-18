@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
+  import { configContextOf } from '../../domain/task';
   import { useApp } from '../../app/context';
   import { defaultPrBody, PR_STATE_LABEL, type NewPullRequest } from '../../domain/pr';
   import PrDialog from './PrDialog.svelte';
@@ -8,7 +9,7 @@
   import Icon from '../../components/icons/Icon.svelte';
 
   let { taskId }: { taskId: string } = $props();
-  const { ports, tasks, prs, sessions, ui, commands, config } = useApp();
+  const { ports, tasks, prs, sessions, ui, commands } = useApp();
 
   // エージェントのターンが終わったら読み直す（書き換えた分が変更に出るように）
   const finished = $derived(sessions.get(taskId)?.finished ?? null);
@@ -136,12 +137,14 @@
   function generateMessage() {
     const task = tasks.byId(taskId);
     if (!task || busy) return;
-    const command = config.snapshot?.config.scm?.commit_message?.command ?? '';
-    const exclude = messageExcludes(config.snapshot?.config.approval?.rules ?? []);
     const run = async () => {
       busy = 'message';
       error = notice = null;
       try {
+        // 押した時点のそのタスクの設定を読む（承認ルールは config.approval.rules ではなく rules に階層つきで入る）
+        const snap = await ports.config.snapshot(configContextOf(task));
+        const command = snap.config.scm?.commit_message?.command ?? '';
+        const exclude = messageExcludes(snap.rules.map((r) => r.rule));
         message = await ports.scm.commitMessage(task, { command, exclude });
       } catch (e) {
         error = e instanceof Error ? e.message : String(e);
@@ -287,7 +290,7 @@
           <div class="whitespace-pre-wrap">{c.text}</div>
           <div class="mt-1 flex justify-end gap-1.5">
             <button class="rounded border border-line px-2 py-0.5" onclick={() => (confirming = null)}>やめる</button>
-            <button class="rounded bg-err px-2 py-0.5 text-bg" onclick={() => ((confirming = null), c.run())}>{c.label}</button>
+            <button class="rounded bg-err px-2 py-0.5 text-bg disabled:opacity-50" disabled={!!busy} onclick={() => ((confirming = null), c.run())}>{c.label}</button>
           </div>
         </div>
       {/if}

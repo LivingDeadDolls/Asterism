@@ -42,11 +42,11 @@ impl History for AgentFiles {
     }
 
     fn subagent_transcript(&self, path: &Path) -> Option<String> {
-        // 画面から来たパスなので、Claude Code のサブエージェントの記録（projects/…/subagents/agent-*.jsonl）の形のものだけを読む
+        // 画面から来たパスなので、Claude Code のサブエージェントの記録（projects/…/subagents/[workflows/<ID>/]agent-*.jsonl）の形のものだけを読む
         let name = path.file_name()?.to_str()?;
         let inside = path.starts_with(self.claude.join("projects"))
             && !path.components().any(|c| c == std::path::Component::ParentDir)
-            && path.parent()?.file_name()? == "subagents"
+            && path.parent()?.ancestors().any(|d| d.file_name().is_some_and(|n| n == "subagents"))
             && name.starts_with("agent-")
             && name.ends_with(".jsonl");
         if !inside {
@@ -265,6 +265,10 @@ mod tests {
         write(&path, &lines);
         let text = files.subagent_transcript(&path).unwrap();
         assert!(text.contains("ファイルを数えて") && text.contains("2 件です"));
+        // Workflow のサブエージェントは一段深い（subagents/workflows/<ID>/agent-*.jsonl）
+        let workflow = files.claude.join("projects/-w-web-app/s-1/subagents/workflows/w1/agent-a2.jsonl");
+        write(&workflow, &lines);
+        assert!(files.subagent_transcript(&workflow).is_some());
         // 記録の場所の外・形の違うファイルは読まない
         let outside = home.path().join("subagents/agent-a1.jsonl");
         write(&outside, &lines);

@@ -42,12 +42,16 @@ pub struct Subagent {
     /// 発言の記録のファイル（`agent_transcript_path`）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub transcript: Option<String>,
+    /// 裏で動かす呼び出し（`run_in_background`）。親のターンが終わっても動き続ける
+    #[serde(skip)]
+    pub background: bool,
 }
 
 struct Pending {
     tool_use_id: String,
     kind: String,
     description: String,
+    background: bool,
     at: u64,
 }
 
@@ -100,6 +104,7 @@ impl Subagents {
                     tool_use_id: input["tool_use_id"].as_str().unwrap_or_default().into(),
                     kind: kind_of(&input["tool_input"]),
                     description: input["tool_input"]["description"].as_str().unwrap_or_default().into(),
+                    background: input["tool_input"]["run_in_background"] == true,
                     at: now,
                 });
                 false
@@ -107,11 +112,12 @@ impl Subagents {
             "SubagentStart" => {
                 let Some(id) = text(&input["agent_id"]) else { return false };
                 let kind = input["agent_type"].as_str().unwrap_or_default().to_string();
-                let description = self
+                let (description, background) = self
                     .pending
                     .iter()
                     .position(|p| p.kind == kind)
-                    .map(|i| self.pending.remove(i).description)
+                    .map(|i| self.pending.remove(i))
+                    .map(|p| (p.description, p.background))
                     .unwrap_or_default();
                 self.list.retain(|s| s.id != id);
                 self.list.push(Subagent {
@@ -123,6 +129,7 @@ impl Subagents {
                     ended: None,
                     last_message: None,
                     transcript: None,
+                    background,
                 });
                 let over = self.list.len().saturating_sub(MAX);
                 self.list.drain(..over);
@@ -151,16 +158,23 @@ impl Subagents {
             }
             "SessionEnd" => {
                 self.pending.clear();
-                let mut changed = false;
-                for s in self.list.iter_mut().filter(|s| s.status == SubagentStatus::Running) {
-                    s.status = SubagentStatus::Failed;
-                    s.ended = Some(now);
-                    changed = true;
-                }
-                changed
+                self.fail_running(now, |_| true)
             }
+            // 親のターンが終わった・次の指示が来た: 裏で動かすもの以外は終わっている（Esc で止めると SubagentStop が来ない）
+            "Stop" | "UserPromptSubmit" => self.fail_running(now, |s| !s.background),
             _ => false,
         }
+    }
+
+    /// 動作中のまま終わりの知らせが来なかったものを「止まった」にする
+    fn fail_running(&mut self, now: u64, which: impl Fn(&Subagent) -> bool) -> bool {
+        let mut changed = false;
+        for s in self.list.iter_mut().filter(|s| s.status == SubagentStatus::Running && which(s)) {
+            s.status = SubagentStatus::Failed;
+            s.ended = Some(now);
+            changed = true;
+        }
+        changed
     }
 
     fn find(&mut self, id: &Value) -> Option<&mut Subagent> {
@@ -194,6 +208,20 @@ mod tests {
         assert_eq!((&a.status, a.ended, a.last_message.as_deref()), (&SubagentStatus::Done, Some(5), Some("2 files")));
         assert!(a.transcript.as_deref().unwrap().ends_with("agent-a1.jsonl"));
         assert!(!s.hook("SubagentStop", &json!({ "agent_id": "zz" }), 6), "知らない ID は無視する");
+    }
+
+    #[test]
+    fn an_interrupted_subagent_stops_with_the_turn_but_a_background_one_keeps_running() {
+        let mut s = Subagents::default();
+        let mut bg = call("PreToolUse", "t1", "watch");
+        bg["tool_input"]["run_in_background"] = json!(true);
+        s.hook("PreToolUse", &bg, 1);
+        s.hook("SubagentStart", &json!({ "agent_id": "bg", "agent_type": "general-purpose" }), 2);
+        s.hook("PreToolUse", &call("PreToolUse", "t2", "fix"), 3);
+        s.hook("SubagentStart", &json!({ "agent_id": "fg", "agent_type": "general-purpose" }), 4);
+        assert!(s.hook("UserPromptSubmit", &json!({}), 5), "Esc で止めた後の次の指示");
+        let status = |id: &str| s.list().into_iter().find(|a| a.id == id).unwrap().status;
+        assert_eq!((status("bg"), status("fg")), (SubagentStatus::Running, SubagentStatus::Failed));
     }
 
     #[test]

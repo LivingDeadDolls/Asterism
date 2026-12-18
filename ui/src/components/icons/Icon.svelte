@@ -36,6 +36,11 @@
     'search',
     'plug',
     'import',
+    'reset',
+    'keyboard',
+    'clock',
+    'shield',
+    'link',
   ] as const;
   export type IconName = (typeof ICON_NAMES)[number];
   /** 設定に書いた名前（文字列）が知っているアイコンなら、その名前 */
@@ -119,5 +124,15 @@
     <path d="m9 6 6 6-6 6" />
   {:else if name === 'warning'}
     <path d="M10.3 4.2 2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0z" /><path d="M12 9.5v4M12 17h.01" />
+  {:else if name === 'reset'}
+    <path d="M20 12a8 8 0 1 1-2.6-5.9" /><path d="M20 4v4.5h-4.5" />
+  {:else if name === 'keyboard'}
+    <rect x="2.5" y="6" width="19" height="12" rx="2" /><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M8 14h8" />
+  {:else if name === 'clock'}
+    <circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" />
+  {:else if name === 'shield'}
+    <path d="M12 3 4.5 6v5.5c0 4.5 3.2 8 7.5 9.5 4.3-1.5 7.5-5 7.5-9.5V6z" /><path d="m9 12 2 2 4-4" />
+  {:else if name === 'link'}
+    <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
   {/if}
 </svg>

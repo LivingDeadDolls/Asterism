@@ -1,8 +1,8 @@
 <script lang="ts">
+  import InboxButton from './InboxButton.svelte';
   import { useApp } from '../../app/context';
   import Icon from '../../components/icons/Icon.svelte';
   import { filterProjects } from '../../domain/project-filter';
-  import NotGitDialog from './NotGitDialog.svelte';
   import RepoGroup from './RepoGroup.svelte';
   import SidebarResizer from './SidebarResizer.svelte';
 
@@ -16,17 +16,6 @@
   const iconBtn = 'rounded p-1 text-muted hover:bg-raised hover:text-fg disabled:opacity-40';
 
   let dragging = $state<string | null>(null);
-
-  /** git ではないフォルダを選んだときに、追加してよいかを聞いている間のパス */
-  let notGitRoot = $state<string | null>(null);
-
-  async function addProject() {
-    const root = await ports.folderPicker.pick();
-    if (!root) return;
-    const git = await tasks.checkGit(root);
-    if (git === false) notGitRoot = root;
-    else await tasks.addRepo(root, git);
-  }
 </script>
 
 <nav class="relative flex shrink-0 flex-col border-r border-line bg-bg" style:width="{ui.leftWidth}px" aria-label="タスク">
@@ -35,15 +24,16 @@
     左 74px は信号機ボタン（右端が約 74px）。名前は信号機ボタンの右端と設定アイコンの左端（ボタンの余白 4px の内側）のちょうど真ん中に置く。
     行全体が窓のドラッグ領域。文字は選択できず、カーソルも通常の矢印にする
   -->
-  <div data-tauri-drag-region class="flex h-10 shrink-0 cursor-default items-center pr-2 pl-[74px] select-none">
+  <div data-tauri-drag-region class="flex h-[35px] shrink-0 cursor-default items-center pr-2 pl-[74px] select-none">
     <div data-tauri-drag-region class="flex min-w-0 flex-1 justify-center">
       <span data-tauri-drag-region class="translate-x-0.5 truncate text-xs font-semibold tracking-widest text-muted">ASTERISM</span>
     </div>
+    <InboxButton />
     <button class="{iconBtn}" aria-label="設定" title="設定（⌘,）" onclick={() => commands.run('settings.open')}>
       <Icon name="gear" />
     </button>
   </div>
-  <div class="flex items-center gap-1 px-2 pt-1 pb-2">
+  <div class="flex items-center gap-1 px-2 pt-1 pb-2" class:hidden={!tasks.repos.length}>
     <input
       type="search"
       class="min-w-0 flex-1 rounded-md border border-line bg-panel px-2.5 py-1 text-xs outline-none focus:border-accent"
@@ -56,7 +46,7 @@
       aria-label="プロジェクトを追加"
       title={ports.folderPicker.available ? 'プロジェクトを追加（フォルダを選ぶ）' : 'ブラウザ版では使えません'}
       disabled={!ports.folderPicker.available}
-      onclick={addProject}
+      onclick={() => commands.run('project.addFromFolder')}
     >
       <Icon name="folder-plus" />
     </button>
@@ -73,7 +63,19 @@
         onDrop={() => dragging && ui.moveRepo(names, dragging, g.repo.name)}
       />
     {:else}
-      <div class="px-2 py-3 text-xs text-muted">{query.trim() ? '一致するプロジェクト・タスクはありません' : 'プロジェクトがありません'}</div>
+      {#if tasks.repos.length}
+        <div class="px-2 py-3 text-xs text-muted">一致するプロジェクト・タスクはありません</div>
+      {:else}
+        <!-- プロジェクトが 1 つもないときは、追加のボタンだけを出す -->
+        <button
+          class="mt-1 flex w-full items-center justify-center gap-1.5 rounded-md border border-line px-2 py-2 text-xs hover:bg-raised disabled:opacity-40"
+          disabled={!ports.folderPicker.available}
+          title={ports.folderPicker.available ? 'フォルダを選んで追加' : 'ブラウザ版では使えません'}
+          onclick={() => commands.run('project.addFromFolder')}
+        >
+          <Icon name="folder-plus" size={14} />プロジェクトを追加
+        </button>
+      {/if}
     {/each}
   </div>
   <!-- 無視した設定があるときだけ、下端に知らせる -->
@@ -86,15 +88,3 @@
   {/if}
   <SidebarResizer />
 </nav>
-{#if notGitRoot}
-  {@const root = notGitRoot}
-  <NotGitDialog
-    {root}
-    gitAvailable={tasks.gitAvailable}
-    onAdd={async (initGit) => {
-      const repo = await tasks.addRepo(root, false);
-      if (initGit) await tasks.initGit(repo);
-    }}
-    onClose={() => (notGitRoot = null)}
-  />
-{/if}

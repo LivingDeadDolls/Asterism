@@ -18,14 +18,27 @@ export interface AnotherPanelOptions {
   /** within（既定）はそのグループのタブとして、right / below はそのグループの横・下に分割して開く */
   direction?: 'within' | 'right' | 'below';
   /** Terminal の起動するもの・コマンド */
-  extra?: Pick<PanelParams, 'profile' | 'command'>;
+  extra?: Pick<PanelParams, 'profile' | 'command' | 'launcher' | 'agent'>;
+  /** Terminal のタブ名のテンプレート（設定 terminal.tab_title） */
+  titleTemplate?: string;
+  /** パネルを足す前に、その ID を受け取る（足したときに中身がすぐマウントされるので、印はその前に付ける） */
+  beforeAdd?: (id: string) => void;
 }
 
-/** 同じ種類でも、もう 1 つタブを足す（Terminal を複数開くときなど）。 */
-export function openAnotherPanel(api: DockviewApi, kind: PanelKind, taskId: string, opts: AnotherPanelOptions = {}) {
+/** core にあるターミナル（CLI から起動したエージェントなど）を、その ID のままタブにする。すでにあれば何もしない */
+export function addExistingTerminal(api: DockviewApi, panelId: string, taskId: string, title: string) {
+  if (api.getPanel(panelId)) return;
+  api.addPanel({ id: panelId, component: 'terminal', title, params: { kind: 'terminal', taskId } satisfies PanelParams });
+}
+
+/** 同じ種類でも、もう 1 つタブを足す（Terminal を複数開くときなど）。足したパネルの ID を返す。 */
+export function openAnotherPanel(api: DockviewApi, kind: PanelKind, taskId: string, opts: AnotherPanelOptions = {}): string {
   let n = 1;
   while (api.getPanel(n === 1 ? panelId(kind) : `${kind}-${n}`)) n++;
-  addPanel(api, n === 1 ? panelId(kind) : `${kind}-${n}`, kind, taskId, opts.group, opts.direction, opts.extra);
+  const id = n === 1 ? panelId(kind) : `${kind}-${n}`;
+  opts.beforeAdd?.(id);
+  addPanel(api, id, kind, taskId, opts.group, opts.direction, opts.extra, opts.titleTemplate);
+  return id;
 }
 
 function addPanel(
@@ -35,14 +48,15 @@ function addPanel(
   taskId: string,
   group?: DockviewGroupPanel,
   direction: 'within' | 'right' | 'below' = 'within',
-  extra: Pick<PanelParams, 'profile' | 'command'> = {},
+  extra: Pick<PanelParams, 'profile' | 'command' | 'launcher'> = {},
+  titleTemplate?: string,
 ) {
   const params: PanelParams = { kind, taskId, ...extra };
   const ref = group ?? api.activeGroup;
   api.addPanel({
     id,
     component: kind,
-    title: panelTitle(params, api.panels.map((p) => p.title ?? '')),
+    title: panelTitle(params, api.panels.map((p) => p.title ?? ''), titleTemplate),
     params,
     ...(ref ? { position: { referenceGroup: ref, direction } } : {}),
   });
@@ -53,10 +67,12 @@ export function applyPreset(api: DockviewApi, preset: Resolved<LayoutPreset>, ta
   api.clear();
   const add = (kind: PanelKind, position?: Parameters<DockviewApi['addPanel']>[0]['position']) =>
     api.addPanel({ id: panelId(kind), component: kind, title: PANEL_TITLES[kind], params: { kind, taskId }, position });
-  const [first, ...rest] = preset.main.length ? preset.main : (['chat'] as PanelKind[]);
+  // 何も選んでいなければ、何も開かない（タブ列の「+」「⌄」から開く）。主グループが空なら、分割した側を主グループにする
+  const [first, ...rest] = preset.main.length ? preset.main : preset.side;
+  if (!first) return;
   const main = add(first);
   rest.forEach((k) => add(k, { referencePanel: main, direction: 'within' }));
-  const [sideFirst, ...sideRest] = preset.side.filter((k) => !preset.main.includes(k));
+  const [sideFirst, ...sideRest] = preset.main.length ? preset.side.filter((k) => !preset.main.includes(k)) : [];
   if (sideFirst) {
     const side = add(sideFirst, { referencePanel: main, direction: preset.direction === 'below' ? 'below' : 'right' });
     sideRest.forEach((k) => add(k, { referencePanel: side, direction: 'within' }));

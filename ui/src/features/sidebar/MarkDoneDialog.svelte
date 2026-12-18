@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { useApp } from '../../app/context';
+  import { configContextOf } from '../../domain/task';
+  import { teardownWorktree } from '../../app/worktree-teardown';
   import Icon from '../../components/icons/Icon.svelte';
   import type { Task } from '../../domain/task';
   import { lossWarnings, type WorktreeStatus } from '../../domain/worktree-status';
@@ -11,6 +13,12 @@
    */
   let { task, status, preselect, onClose }: { task: Task; status: WorktreeStatus; preselect: boolean; onClose: () => void } = $props();
   const { ports, tasks } = useApp();
+  // 設定 worktree.block_if_unpushed: このブランチにしかないコミットがあれば、ブランチは消さない（core も止める）。
+  // 開いているタスクではなく、このタスクの設定で決める（読めるまでは止める側）
+  let block = $state(true);
+  // svelte-ignore state_referenced_locally （開いたときのタスクで一度だけ読む）
+  void ports.config.snapshot(configContextOf(task)).then((s) => (block = s.config.worktree.block_if_unpushed ?? true), () => {});
+  const branchBlocked = $derived(block && status.unpushed > 0);
 
   let dialog: HTMLDialogElement;
   type Choice = 'none' | 'worktree' | 'all';
@@ -19,11 +27,11 @@
     [
       { value: 'none', label: '片付けない' },
       status.worktreeExists && { value: 'worktree', label: status.branchExists ? 'ワークツリーだけ削除（ブランチは残す）' : 'ワークツリーを削除' },
-      status.branchExists && { value: 'all', label: status.worktreeExists ? 'ワークツリーとローカルブランチを削除' : 'ローカルブランチを削除' },
+      status.branchExists && !branchBlocked && { value: 'all', label: status.worktreeExists ? 'ワークツリーとローカルブランチを削除' : 'ローカルブランチを削除' },
     ].filter((o): o is { value: Choice; label: string } => !!o),
   );
   // svelte-ignore state_referenced_locally （初期値として一度だけ使う）
-  let choice = $state<Choice>(preselect ? (status.branchExists ? 'all' : 'worktree') : 'none');
+  let choice = $state<Choice>(preselect ? (status.branchExists && !branchBlocked ? 'all' : status.worktreeExists ? 'worktree' : 'none') : 'none');
   let busy = $state(false);
   let error = $state<string | null>(null);
 
@@ -42,9 +50,15 @@
     error = null;
     try {
       // 知らせた上で押されたので、失われる変更があっても消す
-      if (worktree && status.worktreeExists) await ports.worktrees.removeWorktree(task, true);
-      if (deleteBranch) await ports.worktrees.deleteBranch(task, true);
-      tasks.setDone(task.id, true);
+      // ワークツリーの中で動いているシェルとエージェントを先に止める
+      if (worktree && status.worktreeExists) await teardownWorktree(ports, task);
+      if (worktree && status.worktreeExists) await ports.terminal.closeTask(task);
+      if (worktree && status.worktreeExists) await ports.conversations?.stop(task.id);
+      // 消してよいと知らせたのは、開いた時点のコミットしていない変更だけ。無かったなら force にしない
+      // （確かめている間や後片付けのコマンドで新しく書かれた変更を、知らせずに消さないように。あれば git が断る）
+      if (worktree && status.worktreeExists) await ports.worktrees.removeWorktree(task, status.uncommitted > 0);
+      if (deleteBranch) await ports.worktrees.deleteBranch(task, true, block);
+      await tasks.setDone(task.id, true, choice === 'all' ? 'worktreeAndBranch' : choice);
       dialog.close();
     } catch (e) {
       error = String(e);
@@ -75,6 +89,9 @@
         <label class="flex items-center gap-2"><input type="radio" name="cleanup" value={o.value} bind:group={choice} />{o.label}</label>
       {/each}
     </fieldset>
+    {#if status.branchExists && branchBlocked}
+      <p class="text-muted">ローカルブランチは、このブランチにしかないコミットが {status.unpushed} 件あるので消せません（push するか、設定 worktree.block_if_unpushed を false にする）。</p>
+    {/if}
     {#each warnings as w (w)}
       <p class="flex items-start gap-1.5 rounded-md border border-warn/50 bg-warn/10 px-2.5 py-1.5 leading-relaxed text-warn"><Icon name="warning" size={14} />{w}</p>
     {/each}

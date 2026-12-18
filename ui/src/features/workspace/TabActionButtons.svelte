@@ -1,47 +1,43 @@
 <script lang="ts">
   import type { DockviewApi, DockviewGroupPanel } from 'dockview-core';
+  import { configMenu } from '../../app/config-menu';
   import { useApp } from '../../app/context';
   import Menu, { type MenuItem } from '../../components/Menu.svelte';
   import Icon from '../../components/icons/Icon.svelte';
-  import { openAnotherPanel, openPanel, type AnotherPanelOptions } from './layout-ops';
+  import { launcherIcon, launchers, launchKey } from './launch-items';
 
   /**
-   * + は既定のターミナルを 1 つ足す。⌄ は VS Code の「新規作成」のようなメニュー。
+   * + は既定のターミナルを 1 つ足す。⌄ は VS Code の「新規作成」のようなメニュー。どちらもコマンドを呼ぶだけ。
+   * ⌄ の一番上は起動項目（設定 layout.menus.launchers。初めは空）をアイコンで横 1 列に並べる。その下は設定 layout.menus.tab_new。
    * group がなければ（タブを全部閉じたとき）新しいグループに開く。
    */
-  let { dock, group }: { dock: DockviewApi; group?: DockviewGroupPanel } = $props();
-  const { tasks, config, ui } = useApp();
+  let { group }: { dock: DockviewApi; group?: DockviewGroupPanel } = $props();
+  const app = useApp();
+  const { config, commands } = app;
 
-  const terminal = (opts: AnotherPanelOptions = {}) =>
-    tasks.activeId && openAnotherPanel(dock, 'terminal', tasks.activeId, { group, ...opts });
-  const defaultProfile = () => config.snapshot?.config.terminal.default_profile;
+  const g = () => (group ? { group: group.id } : {});
+  const terminal = (args: Record<string, unknown> = {}) => commands.run('terminal.new', { ...g(), ...args });
 
-  // メニューを開くたびに作る（ターミナルの種類は設定で変わるため）
+  // メニューを開くたびに作る（ターミナルの種類・when・起動項目が変わるため）。押すと launch.<id> を呼ぶ（登録は launcher-commands）
   const items = (): MenuItem[] => {
-    const profiles = Object.keys(config.snapshot?.config.terminal.profiles ?? {});
-    return [
-      {
-        label: '新しいターミナル',
-        icon: 'terminal',
-        submenu: [
-          ...profiles.map((p): MenuItem => ({ label: p, icon: 'terminal', run: () => terminal({ extra: { profile: p } }) })),
-          'separator',
-          { label: 'ターミナルを右に分割', icon: 'split-right', run: () => terminal({ direction: 'right', extra: { profile: defaultProfile() } }) },
-          { label: 'ターミナルを下に分割', icon: 'split-down', run: () => terminal({ direction: 'below', extra: { profile: defaultProfile() } }) },
-        ],
-      },
-      'separator',
-      { label: 'Diff', icon: 'diff', run: () => tasks.activeId && openPanel(dock, 'diff', tasks.activeId, group) },
-      'separator',
-      { label: 'ターミナルの設定...', icon: 'gear', run: () => ui.openSettings('terminal') },
-    ];
+    const row = launchers(app)
+      .filter((l) => !l.hidden && commands.get(`launch.${l.id}`))
+      .map((l) => ({
+        label: l.label,
+        icon: launcherIcon(l),
+        provider: (l.kind === 'command' && l.icon) || undefined,
+        hint: launchKey(app, l.id) ?? undefined,
+        run: () => void commands.run(`launch.${l.id}`, g()),
+      }));
+    const rest = configMenu(commands, config.snapshot?.config.layout.menus.tab_new ?? [], commands.currentContext(), g());
+    return row.length ? [{ row }, 'separator', ...rest] : rest;
   };
   const btn = 'rounded p-1 text-muted hover:bg-raised hover:text-fg';
 </script>
 
-<button class={btn} aria-label="ターミナルを追加" title="ターミナルを追加" onclick={() => terminal({ extra: { profile: defaultProfile() } })}>
+<button class={btn} aria-label="ターミナルを追加" title="ターミナルを追加" onclick={() => terminal()}>
   <Icon name="plus" size={14} />
 </button>
-<Menu label="新規作成" {items} class={btn} placement="below-end" subPlacement="left-start">
+<Menu label="新規作成" {items} class={btn} placement="below-end">
   {#snippet button()}<Icon name="chevron-down" size={14} />{/snippet}
 </Menu>

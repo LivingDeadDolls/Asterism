@@ -10,33 +10,42 @@
 </script>
 
 <script lang="ts">
+  import { configMenu } from '../../app/config-menu';
   import { useApp } from '../../app/context';
+  import { whenContext } from '../../app/when-context';
   import ContextMenu from '../../components/ContextMenu.svelte';
   import type { MenuItem } from '../../components/Menu.svelte';
   import Icon from '../../components/icons/Icon.svelte';
-  import { configContextOf, type Task } from '../../domain/task';
-  import type { WorktreeStatus } from '../../domain/worktree-status';
-  import MarkDoneDialog from './MarkDoneDialog.svelte';
+  import { PR_STATE_LABEL } from '../../domain/pr';
+  import type { Task } from '../../domain/task';
   import StatusDot from './StatusDot.svelte';
 
   /**
    * タスクのカード。1 件ずつ角丸の背景を付ける。
    * 1 行目: 状態の点とタスク名（1 行。収まらないときは設定 appearance.task_title_overflow に従って省略かスライド）。
-   * 2 行目: 小さい文字で Issue・紐付いたブランチ、右端に承認待ちの印（⌘N のキー操作は残すが、表示はしない）。
+   * 2 行目: 小さい文字で、設定 appearance.task_card_meta の項目を並べる（既定は Issue・紐付いたブランチ・承認待ちの印）。
    * 右上のチェックはマウスを乗せたときだけ出し、押すと対応済みにする（対応済みなら元に戻す）。
-   * 右クリックで「新しいウィンドウで開く」。別ウィンドウで開いているタスクを押すと、そのウィンドウを前に出す。
+   * 右クリックのメニューの中身は設定 layout.menus.task_context（既定は「新しいウィンドウで開く」と対応済み・元に戻す）。別ウィンドウで開いているタスクを押すと、そのウィンドウを前に出す。
    */
   let { task, drag }: { task: Task; drag?: TaskDrag } = $props();
-  const { tasks, sessions, ports, config, windows } = useApp();
+  const app = useApp();
+  const { tasks, sessions, config, windows, commands, prs, agents } = app;
 
   const session = $derived(sessions.get(task.id));
   const active = $derived(tasks.activeId === task.id);
   const done = $derived(tasks.isDone(task.id));
-  const status = $derived(session?.status ?? 'idle');
+  // チャットの会話が無ければ、ターミナルで動くエージェントの TUI の状態（P9）
+  const status = $derived(session?.status ?? agents.status(task.id) ?? 'idle');
 
   const issues = $derived(task.issues ?? []);
   const branches = $derived(issues.flatMap((i) => i.branches ?? []));
-  const hasMeta = $derived(status === 'waiting' || issues.length > 0);
+  const pr = $derived(prs.get(task.id, task.pr ?? null));
+  // 2 行目に出す項目と並び（設定 appearance.task_card_meta）。中身の無い項目は出さない
+  const meta = $derived(
+    (config.snapshot?.config.appearance.task_card_meta ?? ['issue', 'branch', 'pr', 'approval']).filter((m) =>
+      m === 'issue' ? issues.length > 0 : m === 'branch' ? branches.length > 0 : m === 'pr' ? !!pr : status === 'waiting',
+    ),
+  );
 
   // スライド: マウスを乗せている間、はみ出した分だけ左へ動かす（一定の速さに見えるよう長さで時間を変える）
   const slide = $derived(config.snapshot?.config.appearance.task_title_overflow === 'slide');
@@ -47,23 +56,14 @@
   };
 
   let dropping = $state(false);
-  let confirming = $state<{ status: WorktreeStatus; preselect: boolean } | null>(null);
+  const toggleDone = () => commands.run(done ? 'task.reopen' : 'task.confirmDone', { task: task.id });
 
-  async function toggleDone() {
-    if (done) return tasks.setDone(task.id, false);
-    // 片付けの提案は設定 worktree.cleanup に従う（このタスクの階層の上書きまで見る）。片付けるものがあるときだけ確認を出す
-    const cleanup = task.repo.git === false ? 'never' : (await ports.config.snapshot(configContextOf(task))).config.worktree.cleanup;
-    const s = cleanup === 'never' ? null : await ports.worktrees.status(task);
-    if (s && (s.worktreeExists || s.branchExists)) confirming = { status: s, preselect: cleanup === 'auto' };
-    else tasks.setDone(task.id, true);
-  }
-
-  let menuAt = $state<{ x: number; y: number } | null>(null);
-  const menu: MenuItem[] = $derived([
-    { label: '新しいウィンドウで開く', icon: 'new-window', run: () => void windows.open(task) },
-    'separator',
-    done ? { label: '元に戻す', icon: 'undo', run: () => tasks.setDone(task.id, false) } : { label: '対応済みにする', icon: 'check', run: () => void toggleDone() },
-  ]);
+  // 右クリックで開くたびに、設定 layout.menus.task_context から作る（when の文脈はこのカードのタスク）
+  let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  const openMenu = (e: MouseEvent) => {
+    const entries = config.snapshot?.config.layout.menus.task_context ?? [];
+    menu = { x: e.clientX, y: e.clientY, items: configMenu(commands, entries, whenContext(app, task.id), { task: task.id }) };
+  };
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions （スライドとドラッグのためのマウス操作。キーボードでは ⌘1〜⌘9 とボタンで操作できる） -->
@@ -73,7 +73,7 @@
   onmouseleave={() => (shift = 0)}
   oncontextmenu={(e) => {
     e.preventDefault();
-    menuAt = { x: e.clientX, y: e.clientY };
+    openMenu(e);
   }}
   ondragstart={(e) => {
     if (!drag) return;
@@ -101,7 +101,7 @@
       ? 'border-line bg-raised text-fg'
       : 'border-transparent bg-raised/35 text-fg/80 hover:bg-raised/70 hover:text-fg'}"
 >
-  <button class="flex w-full flex-col gap-1 px-2.5 py-2 pr-7 text-left" title="{task.title}（{task.slug}）" onclick={() => void windows.select(task.id)}>
+  <button class="flex w-full flex-col gap-1 px-2.5 py-2 pr-7 text-left" title="{task.title}（{task.slug}）" onclick={() => commands.run('task.focus', { task: task.id })}>
     <span class="flex items-start gap-2">
       <!-- 点を 1 行目の文字の高さの真ん中にそろえる -->
       <span class="mt-[3px]"><StatusDot {status} /></span>
@@ -115,19 +115,25 @@
         <span class="mt-[2px] text-muted" title="別ウィンドウで開いています" aria-label="別ウィンドウで開いています"><Icon name="new-window" size={12} /></span>
       {/if}
     </span>
-    {#if hasMeta}
+    {#if meta.length}
       <span class="flex items-center gap-2 pl-[22px] font-mono text-[10px] leading-4 text-muted">
-        {#if issues.length}
-          <span class="flex items-center gap-0.5" title={issues.map((i) => `#${i.number} ${i.title}`).join('\n')}>
-            <Icon name="issue" size={12} />{#if issues.length > 1}<span class="tabular-nums">+{issues.length - 1}</span>{/if}
-          </span>
-        {/if}
-        {#if branches.length}
-          <span class="flex items-center gap-0.5" title={branches.join('\n')}>
-            <Icon name="git" size={12} />{#if branches.length > 1}<span class="tabular-nums">+{branches.length - 1}</span>{/if}
-          </span>
-        {/if}
-        {#if status === 'waiting'}<span class="ml-auto rounded-full bg-warn/15 px-1.5 font-sans font-semibold text-warn">承認待ち</span>{/if}
+        {#each meta as m (m)}
+          {#if m === 'issue'}
+            <span class="flex items-center gap-0.5" title={issues.map((i) => `#${i.number} ${i.title}`).join('\n')}>
+              <Icon name="issue" size={12} />{#if issues.length > 1}<span class="tabular-nums">+{issues.length - 1}</span>{/if}
+            </span>
+          {:else if m === 'branch'}
+            <span class="flex items-center gap-0.5" title={branches.join('\n')}>
+              <Icon name="git" size={12} />{#if branches.length > 1}<span class="tabular-nums">+{branches.length - 1}</span>{/if}
+            </span>
+          {:else if m === 'pr' && pr}
+            <span class="flex items-center gap-0.5 {pr.state === 'merged' ? 'text-info' : pr.state === 'closed' ? 'text-err' : 'text-ok'}" title="PR #{pr.number}（{PR_STATE_LABEL[pr.state]}）">
+              <Icon name="git" size={12} />#{pr.number}
+            </span>
+          {:else}
+            <!-- 最後に置いたときは右端に寄せる（既定の見た目） --><span class="rounded-full bg-warn/15 px-1.5 font-sans font-semibold text-warn {m === meta.at(-1) ? 'ml-auto' : ''}">承認待ち</span>
+          {/if}
+        {/each}
       </span>
     {/if}
   </button>
@@ -135,10 +141,9 @@
     class="absolute top-1.5 right-1.5 grid size-5 place-items-center rounded text-muted opacity-0 group-hover/task:opacity-100 hover:bg-raised hover:text-fg focus-visible:opacity-100"
     aria-label={done ? `${task.title} を元に戻す` : `${task.title} を対応済みにする`}
     title={done ? '元に戻す' : '対応済みにする'}
-    onclick={() => void toggleDone()}
+    onclick={toggleDone}
   >
     <Icon name={done ? 'undo' : 'check'} size={14} />
   </button>
 </div>
-{#if menuAt}<ContextMenu items={menu} at={menuAt} onClose={() => (menuAt = null)} />{/if}
-{#if confirming}<MarkDoneDialog {task} status={confirming.status} preselect={confirming.preselect} onClose={() => (confirming = null)} />{/if}
+{#if menu}<ContextMenu items={menu.items} at={menu} onClose={() => (menu = null)} />{/if}

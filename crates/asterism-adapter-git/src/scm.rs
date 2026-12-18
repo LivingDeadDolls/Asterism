@@ -48,12 +48,15 @@ impl ScmGit for GitCli {
         let mut files: Vec<String> =
             nul_list(&out).into_iter().filter(|f| dir.join(f).symlink_metadata().is_ok()).collect();
         // 中にファイルの無いフォルダ（エクスプローラーで作った直後など）は上の一覧に出ないので、末尾に / を付けて足す。
-        // shortcut: まだ追加していないフォルダの中の空のフォルダは出ない（git がフォルダごと 1 行にまとめる）。要るなら自分でたどる
+        // git は未追加のフォルダを 1 行にまとめ、無視されたファイルだけのフォルダや入れ子のリポジトリも出すので、
+        // 一覧のファイルが無いフォルダを自分でたどり、本当に空のフォルダだけを足す
         let dirs = self.run_bytes(&dir, &["ls-files", "--others", "--exclude-standard", "--directory", "-z"], &[0])?;
-        let empty: Vec<String> = nul_list(&dirs)
-            .into_iter()
-            .filter(|d| d.ends_with('/') && !files.iter().any(|f| f.starts_with(d.as_str())))
-            .collect();
+        // 入れ子のリポジトリ（--others に nested/ の形で出る）は、空のフォルダに見せない（消すと中身ごと消える）
+        files.retain(|f| !f.ends_with('/'));
+        let (mut empty, mut seen) = (Vec::new(), 0);
+        for d in nul_list(&dirs).iter().filter(|d| d.ends_with('/')) {
+            empty_dirs(&dir, d.trim_end_matches('/'), &mut empty, &mut seen);
+        }
         files.extend(empty);
         Ok(files)
     }
@@ -322,4 +325,25 @@ fn nul_list(out: &[u8]) -> Vec<String> {
 fn file_became_folder(dir: &Path, rel: &str) -> bool {
     let p = dir.join(rel);
     p.is_dir() && !p.is_symlink() && !p.join(".git").exists()
+}
+
+/// `rel` の下（自身を含む）の空のフォルダを `rel/` の形で集める。リンクと入れ子のリポジトリ（`.git` を持つ）には入らない。
+/// shortcut: たどる項目は全部で 2000 まで（大きな未追加・無視のフォルダで止まらないように）。超えた先の空のフォルダは出ない
+fn empty_dirs(top: &Path, rel: &str, out: &mut Vec<String>, seen: &mut usize) {
+    let path = top.join(rel);
+    let Ok(entries) = std::fs::read_dir(&path) else { return };
+    let entries: Vec<_> = entries.flatten().collect();
+    *seen += entries.len();
+    if entries.is_empty() {
+        out.push(format!("{rel}/"));
+        return;
+    }
+    if *seen > 2000 || entries.iter().any(|e| e.file_name() == ".git") {
+        return;
+    }
+    for e in entries {
+        if e.file_type().is_ok_and(|t| t.is_dir()) {
+            empty_dirs(top, &format!("{rel}/{}", e.file_name().to_string_lossy()), out, seen);
+        }
+    }
 }

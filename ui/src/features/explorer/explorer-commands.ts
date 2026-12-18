@@ -39,7 +39,7 @@ export function registerExplorerCommands(app: AppContext): () => void {
         const path = absolutePath(root, rel(a));
         const template = config.snapshot?.config.editor?.command?.trim();
         // 設定があれば、そのタスクのターミナルの新しいタブで動かす（PATH が通り、nvim なども使える）。無ければ既定のアプリ
-        if (template) ui.pendingTerminal = { taskId: task.id, command: editorCommand(template, path), keepPanels: true };
+        if (template) ui.pendingTerminal = { taskId: task.id, command: editorCommand(template, path) };
         else await ports.desktop.openPath(path, false);
       }),
     }),

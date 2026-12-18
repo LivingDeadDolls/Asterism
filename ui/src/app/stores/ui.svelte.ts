@@ -14,8 +14,8 @@ export interface PendingTerminal {
   command: string;
   /** 起動するエージェントのプロファイルのキー（PanelParams.agent） */
   agent?: string;
-  /** 今あるパネルを残す（無ければ、作ったばかりのタスクの初期配置の Terminal を置き換える） */
-  keepPanels?: boolean;
+  /** 作ったばかりのタスクの初期配置の Terminal（1 枚だけ）を、このターミナルで置き換える（タスク作成だけが頼む。ほかは今あるタブを残す） */
+  replaceInitial?: boolean;
 }
 
 /** 画面の開閉状態や並び順（保存はしない）。 */

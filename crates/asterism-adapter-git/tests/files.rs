@@ -44,11 +44,16 @@ fn creates_and_renames_inside_the_tree_without_overwriting_or_following_links() 
     ok("scm.rename", json!({ "path": path, "from": "out", "to": "out2" }));
     assert!(outside.is_dir());
 
-    // 中にファイルの無いフォルダは、末尾に / を付けて一覧に出る。
-    // まだ追加していないフォルダの中の空のフォルダは出ない（adapter の shortcut）ので、src は追加しておく
-    git.run(&wt, &["add", "src"]).unwrap();
+    // 中にファイルの無いフォルダは、末尾に / を付けて一覧に出る（まだ追加していないフォルダの中の空のフォルダも）
     ok("scm.create", json!({ "path": path, "file": "src/empty", "folder": true }));
     ok("scm.create", json!({ "path": path, "file": "docs", "folder": true }));
+    ok("scm.create", json!({ "path": path, "file": "docs/inner", "folder": true }));
+    // 無視されたファイルだけのフォルダと入れ子のリポジトリは、空のフォルダとして出さない
+    fs::write(wt.join(".gitignore"), "*.log\n").unwrap();
+    fs::create_dir_all(wt.join("logs")).unwrap();
+    fs::write(wt.join("logs/x.log"), "x").unwrap();
+    fs::create_dir_all(wt.join("nested")).unwrap();
+    git.run(&wt.join("nested"), &["init", "-q"]).unwrap();
     let files = commands::run(&git, "scm.files", json!({ "path": path })).unwrap();
-    assert_eq!(files, json!(["B.ts", "docs/", "out2", "src/c.ts", "src/empty/", "src/new.ts"]));
+    assert_eq!(files, json!([".gitignore", "B.ts", "docs/inner/", "out2", "src/c.ts", "src/empty/", "src/new.ts"]));
 }

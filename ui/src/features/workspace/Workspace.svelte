@@ -156,7 +156,7 @@
     untrack(() => {
       ui.pendingTerminal = null;
       // 作ったばかりのタスクには初期配置の Terminal だけがある。エージェントのターミナルに置き換える（空のシェルを残さない）
-      if (!pending.keepPanels && api!.panels.length === 1) api!.getPanel('terminal')?.api.close();
+      if (pending.replaceInitial && api!.panels.length === 1) api!.getPanel('terminal')?.api.close();
       openAnotherPanel(api!, 'terminal', pending.taskId, {
         extra: { command: pending.command, agent: pending.agent },
         titleTemplate: config.snapshot?.config.terminal.tab_title,

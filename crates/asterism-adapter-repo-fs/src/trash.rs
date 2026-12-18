@@ -26,6 +26,10 @@ pub fn check_removable(path: &Path, home: Option<&Path>) -> Result<(), String> {
 pub fn move_to_trash(path: &Path) -> Result<(), String> {
     let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
     check_removable(path, home.as_deref())?;
+    // リンクはリンクそのものを外す（先には触らない。ゴミ箱へ移す方法が先を移さないと確かめられないため）
+    if path.symlink_metadata().is_ok_and(|m| m.file_type().is_symlink()) {
+        return std::fs::remove_file(path).map_err(|e| format!("リンクを外せませんでした: {e}"));
+    }
     trash::delete(path).map_err(|e| format!("ゴミ箱に移せませんでした: {e}"))
 }
 
@@ -51,5 +55,16 @@ mod tests {
         assert!(check_removable(home, Some(home)).is_err());
         assert!(check_removable(&project.join("../proj"), Some(home)).is_err());
         assert!(check_removable(&dir.path().join("missing"), Some(home)).is_err());
+    }
+
+    #[test]
+    fn a_link_is_removed_by_itself_and_its_target_stays() {
+        let dir = tempfile::tempdir().unwrap();
+        let (target, link) = (dir.path().join("a/b/target"), dir.path().join("a/b/link"));
+        std::fs::create_dir_all(&target).unwrap();
+        std::fs::write(target.join("keep.txt"), "x").unwrap();
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        super::move_to_trash(&link).unwrap();
+        assert!(link.symlink_metadata().is_err() && target.join("keep.txt").exists());
     }
 }

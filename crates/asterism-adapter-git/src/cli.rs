@@ -76,6 +76,8 @@ impl GitCli {
             .args(args)
             .envs(self.envs.iter().map(|(k, v)| (k, v)))
             .env("GIT_TERMINAL_PROMPT", "0")
+            // エディタは開けない（標準入力が無い）。merge・rebase の --continue はメッセージを既定のまま使う
+            .env("GIT_EDITOR", "true")
             .stdin(Stdio::null());
         cmd
     }

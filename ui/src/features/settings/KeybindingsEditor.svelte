@@ -132,7 +132,7 @@
     <span class="text-[11px] text-muted">{shown.length} / {bindings.length} 件</span>
   </div>
   <table class="w-full text-left text-xs">
-    <thead class="text-[11px] text-muted"><tr><th>key</th><th>command</th><th>when</th><th>階層</th><th>重なり</th><th></th></tr></thead>
+    <thead class="text-[11px] text-muted"><tr><th>キー</th><th>コマンド</th><th>条件（when）</th><th>階層</th><th>重なり</th><th></th></tr></thead>
     <tbody>
       {#each shown as { b, i } (i)}
         {@const from = fromOf(i)}
@@ -184,7 +184,7 @@
     </select>
     <input class="{input} w-32 font-mono" placeholder={'args（任意。{"index":1}）'} bind:value={argsText} {disabled} />
     <input class="{input} w-44 font-mono" placeholder="when（任意）" bind:value={draft.when} {disabled} />
-    <button class="rounded border border-line px-2 py-1 text-xs" onclick={add} disabled={disabled || !draft.key || !!draftWhenError || !!argsError}>＋ {layer} に追加</button>
+    <button class="rounded border border-line px-2 py-1 text-xs" onclick={add} disabled={disabled || !draft.key || !!draftWhenError || !!argsError}>＋ 追加</button>
   </div>
   {#if draftWhenError || argsError}<p class="mt-1 text-[11px] text-err">{draftWhenError ?? argsError}</p>{/if}
 </section>

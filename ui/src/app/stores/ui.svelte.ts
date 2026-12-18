@@ -42,6 +42,8 @@ export class UiStore {
   notice = $state<string | null>(null);
   /** 受信箱の一覧を開いている */
   inboxOpen = $state(false);
+  /** エージェントの一覧を開いている */
+  agentsOpen = $state(false);
   /** CLI から起動したエージェントのターミナルが増えた（Workspace がタブを足し直す合図） */
   launchedPanels = $state(0);
   pendingTerminal = $state<PendingTerminal | null>(null);

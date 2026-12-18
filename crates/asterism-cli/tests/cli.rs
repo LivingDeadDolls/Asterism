@@ -159,6 +159,26 @@ fn profile_list_refuses_an_unknown_profile_and_get_reads_array_elements() {
 }
 
 #[test]
+fn set_fails_only_for_what_it_wrote() {
+    let h = home("judge");
+    let repo = h.join("web-app");
+    std::fs::create_dir_all(&repo).unwrap();
+    let repo = repo.to_str().unwrap();
+    // エージェント別の上書きに書いた型違いは 1
+    let over = "agents.profiles.claude.overrides.terminal.font_size";
+    assert_eq!(asterism(&h, &["config", "set", over, "\"big\""]).0, 1);
+    // 壊れた上書きが同じ階層にあっても、上書きの外のキーは 0
+    assert_eq!(asterism(&h, &["config", "set", "terminal.font_size", "20", "--agent", "claude"]).0, 0);
+    // ほかの階層の壊れた配列要素を、書いた階層のせいにしない
+    std::fs::write(h.join("config.toml"), "[appearance]\ntask_card_meta = ['nope']\n").unwrap();
+    let args = ["config", "set", "appearance", r##"{"accent":"#ff0000"}"##, "--layer", "repo", "--repo", repo];
+    assert_eq!(asterism(&h, &args).0, 0);
+    // 強い階層が同じキーを上書きしていても、書いた型違いは 1
+    std::fs::write(std::path::Path::new(repo).join(".asterism.toml"), "[terminal]\nfont_size = 16\n").unwrap();
+    assert_eq!(asterism(&h, &["config", "set", "terminal.font_size", "\"big\"", "--repo", repo]).0, 1);
+}
+
+#[test]
 fn usage_errors_exit_2() {
     let h = home("usage");
     assert_eq!(asterism(&h, &["fly"]).0, 2);

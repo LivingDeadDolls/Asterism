@@ -35,6 +35,42 @@ fn bad_values_are_dropped_and_the_rest_is_kept() {
 }
 
 #[test]
+fn a_bad_value_falls_back_to_the_lower_layer_not_the_default() {
+    let global = || layer(Layer::Global, "[terminal]\nfont_size = 14\nscrollback = 500");
+    let snap = ConfigSnapshot::build(vec![global(), layer(Layer::Task, "[terminal]\nfont_size = 'big'")]);
+    assert_eq!(snap.config.terminal.font_size, 14, "下の階層の正しい値に戻る");
+    assert_eq!(snap.provenance["terminal.font_size"], Layer::Global);
+    let warned: Vec<_> = snap.warnings.iter().map(|w| (w.layer, w.path.as_str())).collect();
+    assert_eq!(warned, [(Some(Layer::Task), "terminal.font_size")]);
+
+    let snap = ConfigSnapshot::build(vec![global(), layer(Layer::Repo, "terminal = []")]);
+    assert_eq!(snap.config.terminal.scrollback, 500, "表のところの配列は警告にして、下の階層の表を残す");
+    let warned: Vec<_> = snap.warnings.iter().map(|w| (w.layer, w.path.as_str())).collect();
+    assert_eq!(warned, [(Some(Layer::Repo), "terminal")]);
+}
+
+#[test]
+fn schedules_check_the_id_and_the_interval_when_read() {
+    let one = |id: &str, minutes: u32| {
+        format!(
+            "[[schedules.list]]\nid = '{id}'\nname = 'n'\nproject = 'web-app'\nagent = 'claude'\nprompt = 'p'\ninterval_minutes = {minutes}\n"
+        )
+    };
+    let snap =
+        ConfigSnapshot::build(vec![layer(Layer::Global, &[one("ok", 5), one("fast", 1), one("a b", 30)].concat())]);
+    let ids: Vec<_> = snap.config.schedules.list.iter().map(|s| s.id.as_str()).collect();
+    assert_eq!(ids, ["ok"]);
+    assert_eq!(snap.warnings.len(), 2, "{:?}", snap.warnings);
+}
+
+#[test]
+fn a_bad_element_of_a_replaced_list_is_warned_with_its_layer() {
+    let snap = ConfigSnapshot::build(vec![layer(Layer::Repo, "[appearance]\ntask_card_meta = ['approval', 'nope']")]);
+    assert_eq!(snap.warnings.len(), 1);
+    assert_eq!(snap.warnings[0].layer, Some(Layer::Repo), "{:?}", snap.warnings);
+}
+
+#[test]
 fn keybindings_concatenate_across_layers_and_drop_bad_elements() {
     let defaults = ConfigSnapshot::build(vec![]).config.keybindings.bindings.len();
     let snap = ConfigSnapshot::build(vec![

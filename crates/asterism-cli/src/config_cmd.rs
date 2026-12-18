@@ -1,7 +1,11 @@
 //! アプリなしで動く設定のコマンド（読む・書く・検証する・スキーマを出す）。
 
 use asterism_adapter_config_fs::{
-    context::ConfigContext, edit::set_value, load::load_snapshot, paths::ConfigPaths, profiles::list_profiles,
+    context::ConfigContext,
+    edit::set_value,
+    load::load_snapshot,
+    paths::ConfigPaths,
+    profiles::{current_profile, list_profiles},
 };
 use asterism_kernel::layer::Layer;
 use serde_json::Value;
@@ -63,12 +67,15 @@ pub fn set(paths: &ConfigPaths, key: &str, value: Option<&Value>, layer: Layer, 
     match set_value(&file, &parts, value, None) {
         Ok(_) => {
             println!("{}", file.display());
-            // 書けても、型違い・知らないキーで読み込みに捨てられる値なら失敗にする（書いた値は残る。validate と同じ文を出す）。
-            // 置き換える配列の要素の警告には階層が付かないので、階層の無い警告も数える
-            let ignored: Vec<_> = load_snapshot(paths, &context(scope))
+            // 書けても、型違い・知らないキーで読み込みに捨てられる値なら失敗にする（書いた値は残る。validate と同じ文を出す）
+            let (ctx, rest) = check_context(paths, scope, key, layer);
+            let hits = |path: &str, key: &str| is_under(path, key) || is_under(key, path);
+            let ignored: Vec<_> = load_snapshot(paths, &ctx)
                 .warnings
                 .into_iter()
-                .filter(|w| w.layer.is_none_or(|l| l == layer) && (is_under(&w.path, key) || is_under(key, &w.path)))
+                .filter(|w| {
+                    w.layer == Some(layer) && (hits(&w.path, key) || rest.as_deref().is_some_and(|r| hits(&w.path, r)))
+                })
                 .collect();
             for w in &ignored {
                 eprintln!("asterism: {} は読み込みで無視されます: {}", w.path, w.message);
@@ -80,6 +87,28 @@ pub fn set(paths: &ConfigPaths, key: &str, value: Option<&Value>, layer: Layer, 
             exit::FAILED
         }
     }
+}
+
+/// 書いた値を確かめる文脈。書いた階層より強いファイルは読まない（同じキーを上書きしていても、書いた値の警告を見逃さない）。
+/// グローバルのファイルは書いたものに固定する（--repo を外すと、リポジトリの結び付けで別のプロファイルを読むため）。
+/// エージェント別の上書き（`agents.profiles.<名前>.overrides.<キー>`）を書いたときだけ、そのエージェントの上書きを重ね、
+/// 上書きの警告の形（`<キー>`）も返す（上書きの警告は上書きの外のキーの形で出る）
+fn check_context(paths: &ConfigPaths, scope: &Scope, key: &str, layer: Layer) -> (ConfigContext, Option<String>) {
+    let mut ctx = context(scope);
+    ctx.profile = Some(current_profile(paths, &ctx));
+    if layer < Layer::Task {
+        ctx.task = None;
+    }
+    if layer < Layer::Repo {
+        (ctx.repo_root, ctx.repo_name) = (None, None);
+    }
+    let parts: Vec<&str> = key.split('.').collect();
+    let (agent, rest) = match parts.as_slice() {
+        ["agents", "profiles", name, "overrides", rest @ ..] => (Some(name.to_string()), Some(rest.join("."))),
+        _ => (None, None),
+    };
+    ctx.agent = agent;
+    (ctx, rest.filter(|r| !r.is_empty()))
 }
 
 /// 警告の場所が、書いたキーそのものかその中か（`a.b` には `a.b`・`a.b.c`・`a.b[0]` が当たり、`a.bc` は当たらない）

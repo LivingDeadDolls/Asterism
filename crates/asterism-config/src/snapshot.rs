@@ -44,10 +44,33 @@ impl ConfigSnapshot {
             all.extend(extra);
             override_warnings = w;
         }
-        let resolved = resolve(&merge(&all));
-        let mut warnings = resolved.warnings;
+        let mut resolved = resolve(&merge(&all));
+        let mut warnings = resolved.warnings.clone();
+        // 捨てた値は、書いた階層から外して合成し直す（壊れた値で、下の階層の正しい値まで既定値に戻さないように）
+        while remove_rejected(&mut all, &resolved.rejected) {
+            resolved = resolve(&merge(&all));
+            let new: Vec<_> = resolved.warnings.iter().filter(|w| !warnings.contains(w)).cloned().collect();
+            warnings.extend(new);
+        }
         warnings.extend(rule_warnings);
         warnings.extend(override_warnings);
         Self { config: resolved.config, provenance: resolved.provenance, rules, warnings, versions: BTreeMap::new() }
     }
+}
+
+/// 捨てた値を、その階層の札を持ち、そのキーを書いている最後の（いちばん強い）ものから外す。1 つでも外せたら true
+fn remove_rejected(all: &mut [LayerSource], rejected: &[(Vec<String>, Option<Layer>)]) -> bool {
+    let mut removed = false;
+    for (path, layer) in rejected {
+        let Some((last, parents)) = path.split_last() else { continue };
+        let table =
+            all.iter_mut().rev().filter(|s| Some(s.layer) == *layer && s.layer != Layer::Default).find_map(|s| {
+                parents
+                    .iter()
+                    .try_fold(&mut s.table, |t, k| t.get_mut(k)?.as_table_mut())
+                    .filter(|t| t.contains_key(last))
+            });
+        removed |= table.is_some_and(|t| t.remove(last).is_some());
+    }
+    removed
 }

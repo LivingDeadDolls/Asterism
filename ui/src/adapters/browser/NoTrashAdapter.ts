@@ -1,10 +1,10 @@
 import type { TrashPort } from '../../ports/TrashPort';
 
-/** ブラウザ版はフォルダを消せない。 */
+/** ブラウザ版はフォルダ・ファイルを消せない。 */
 export class NoTrashAdapter implements TrashPort {
   readonly available = false;
 
   async trash(): Promise<void> {
-    throw new Error('ブラウザ版ではフォルダを削除できません');
+    throw new Error('ブラウザ版ではフォルダ・ファイルを削除できません');
   }
 }

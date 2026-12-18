@@ -28,4 +28,10 @@ export class TauriWindowAdapter implements WindowPort {
     const off = listen<string>('task-window-closed', (e) => listener(e.payload));
     return () => void off.then((f) => f());
   }
+
+  /** src-tauri/src/tray.rs がメインのウィンドウに送る `tray-focus` */
+  onFocusRequest(listener: (r: { task: string; panel?: string }) => void): () => void {
+    const off = listen<{ task: string; panel?: string }>('tray-focus', (e) => listener(e.payload));
+    return () => void off.then((f) => f());
+  }
 }

@@ -9,6 +9,7 @@ asterism-kernel.workspace = true
 asterism-worktree.workspace = true
 asterism-scm.workspace = true
 globset.workspace = true
+libc = "0.2.191"
 
 [dev-dependencies]
 tempfile.workspace = true

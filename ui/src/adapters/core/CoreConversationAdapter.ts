@@ -29,7 +29,7 @@ export class CoreConversationAdapter implements ConversationPort {
     return all.filter((p) => p.session === session).map((p) => p.id);
   }
 
-  async start(task: Task, agent: AgentLaunchSpec): Promise<{ started: boolean; skippedEnv: string[] }> {
+  async start(task: Task, agent: AgentLaunchSpec): Promise<{ started: boolean }> {
     const ctx = configContextOf(task);
     const out = (await this.core.run('agent.start', {
       session: task.id,
@@ -40,8 +40,8 @@ export class CoreConversationAdapter implements ConversationPort {
       cwd: await this.cwd(task),
       // 承認ルールの判定に渡す文脈（ADE が設定を読む）
       context: { repoRoot: ctx.repoRoot, repoName: ctx.repoName, task: ctx.task, agent: ctx.agent },
-    })) as { started: boolean; skippedEnv?: string[] };
-    return { started: out.started, skippedEnv: out.skippedEnv ?? [] };
+    })) as { started: boolean };
+    return { started: out.started };
   }
 
   async send(session: string, text: string): Promise<void> {

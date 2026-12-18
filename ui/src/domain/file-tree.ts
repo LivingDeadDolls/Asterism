@@ -1,11 +1,16 @@
 import type { FileNode } from './files';
 
-/** 作業ツリーからの相対パスの並びを、フォルダの入れ子にする（フォルダが先、それぞれ名前順。大文字小文字は区別しない） */
+/**
+ * 作業ツリーからの相対パスの並びを、フォルダの入れ子にする（フォルダが先、それぞれ名前順。大文字小文字は区別しない）。
+ * 末尾が `/` のものは中身の無いフォルダ（scm.files）
+ */
 export function toFileTree(paths: string[]): FileNode[] {
   const root: FileNode = { name: '', path: '', children: [] };
   const dirs = new Map<string, FileNode>([['', root]]);
-  for (const path of paths) {
-    const parts = path.split('/');
+  for (const entry of paths) {
+    const folder = entry.endsWith('/');
+    const path = folder ? entry.slice(0, -1) : entry;
+    const parts = folder ? [...path.split('/'), ''] : path.split('/');
     let parent = root;
     for (let i = 0; i < parts.length - 1; i++) {
       const dirPath = parts.slice(0, i + 1).join('/');
@@ -17,7 +22,7 @@ export function toFileTree(paths: string[]): FileNode[] {
       }
       parent = dir;
     }
-    parent.children!.push({ name: parts[parts.length - 1], path });
+    if (!folder) parent.children!.push({ name: parts[parts.length - 1], path });
   }
   for (const dir of dirs.values()) dir.children!.sort(byKindThenName);
   return root.children!;

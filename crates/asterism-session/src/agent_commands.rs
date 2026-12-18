@@ -26,7 +26,7 @@ struct StartArgs {
     /// 承認ルールの判定に渡す文脈（`repoRoot`・`repoName`・`task`・`agent`）
     #[serde(default)]
     context: Value,
-    /// エージェントに渡す環境変数（設定 `agents.profiles.<名前>.env`）。`keychain:` で始まる値は読まずに飛ばす
+    /// エージェントに渡す環境変数（設定 `agents.profiles.<名前>.env`）。`keychain:<名前>` の値は、そのまま渡す（`asterism secret exec` で包んだ program が起動するときに読む）
     #[serde(default)]
     env: std::collections::BTreeMap<String, String>,
     /// セッションを作るときにエージェントへ渡す MCP サーバー（設定 `mcp.servers` のうち、このエージェントに渡すもの）
@@ -96,22 +96,15 @@ pub fn run(c: &Conversations, id: &str, args: Value) -> Result<Value, CommandErr
             // 判定のときにパスを作業フォルダからの相対にするため、文脈に作業フォルダを入れる
             let mut context = if a.context.is_object() { a.context } else { json!({}) };
             context["cwd"] = json!(a.cwd);
-            // shortcut: キーチェーンはまだ読まない（keychain: の値は渡さず、飛ばした名前を返す）。読むときは adapter で macOS のキーチェーンから
-            let (skipped, env): (Vec<_>, Vec<_>) = a.env.into_iter().partition(|(_, v)| v.starts_with("keychain:"));
-            let mut skipped: Vec<String> = skipped.into_iter().map(|(k, _)| k).collect();
-            let mut mcp_servers = a.mcp_servers;
-            for s in &mut mcp_servers {
-                // MCP サーバーの環境変数も同じ（飛ばした名前は「サーバー名.変数名」で返す）
-                let hidden: Vec<String> =
-                    s.env.iter().filter(|(_, v)| v.starts_with("keychain:")).map(|(k, _)| k.clone()).collect();
-                for k in hidden {
-                    s.env.remove(&k);
-                    skipped.push(format!("{}.{k}", s.name));
-                }
-            }
-            let spec = AgentSpec { program: a.program, args: a.args, env, cwd: a.cwd.into(), mcp_servers };
+            let spec = AgentSpec {
+                program: a.program,
+                args: a.args,
+                env: a.env.into_iter().collect(),
+                cwd: a.cwd.into(),
+                mcp_servers: a.mcp_servers,
+            };
             let started = c.start(&a.session, &spec, context).map_err(failed)?;
-            Ok(json!({ "started": started, "skippedEnv": skipped }))
+            Ok(json!({ "started": started }))
         }
         "agent.send" => {
             let a: SendArgs = parse(args)?;

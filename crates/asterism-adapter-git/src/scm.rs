@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use asterism_scm::git::{Commit, DiffOptions, ScmGit};
+use asterism_scm::git::{Commit, DiffOptions, Operation, ScmGit, Side};
 
 use crate::cli::GitCli;
 
@@ -45,7 +45,20 @@ impl ScmGit for GitCli {
         let dir = self.check_top(dir)?;
         let out = self.run_bytes(&dir, &["ls-files", "--cached", "--others", "--exclude-standard", "-z"], &[0])?;
         // 消したがまだコミットしていないファイルも --cached に出るので、今あるものだけ
-        Ok(nul_list(&out).into_iter().filter(|f| dir.join(f).symlink_metadata().is_ok()).collect())
+        let mut files: Vec<String> =
+            nul_list(&out).into_iter().filter(|f| dir.join(f).symlink_metadata().is_ok()).collect();
+        // 中にファイルの無いフォルダ（エクスプローラーで作った直後など）は上の一覧に出ないので、末尾に / を付けて足す。
+        // git は未追加のフォルダを 1 行にまとめ、無視されたファイルだけのフォルダや入れ子のリポジトリも出すので、
+        // 一覧のファイルが無いフォルダを自分でたどり、本当に空のフォルダだけを足す
+        let dirs = self.run_bytes(&dir, &["ls-files", "--others", "--exclude-standard", "--directory", "-z"], &[0])?;
+        // 入れ子のリポジトリ（--others に nested/ の形で出る）は、空のフォルダに見せない（消すと中身ごと消える）
+        files.retain(|f| !f.ends_with('/'));
+        let (mut empty, mut seen) = (Vec::new(), 0);
+        for d in nul_list(&dirs).iter().filter(|d| d.ends_with('/')) {
+            empty_dirs(&dir, d.trim_end_matches('/'), &mut empty, &mut seen);
+        }
+        files.extend(empty);
+        Ok(files)
     }
 
     fn grep(&self, dir: &Path, query: &str) -> Result<(Vec<u8>, bool), String> {
@@ -223,6 +236,84 @@ impl ScmGit for GitCli {
         // 今のブランチを同じ名前で。force はしない
         self.run(&dir, &["push", "-q", "-u", remote, "HEAD"]).map(|_| ())
     }
+
+    fn operation(&self, dir: &Path) -> Result<Option<Operation>, String> {
+        let dir = self.check_top(dir)?;
+        // ワークツリーでは途中の操作の印がワークツリーごとの git のフォルダにあるので、--git-path で場所を聞く
+        let exists = |name: &str| {
+            self.run(&dir, &["rev-parse", "--git-path", name]).is_ok_and(|p| dir.join(p).symlink_metadata().is_ok())
+        };
+        // rebase-apply は git am でも作られる（applying があれば am なので、rebase とは扱わない）
+        let rebase = exists("rebase-merge") || (exists("rebase-apply") && !exists("rebase-apply/applying"));
+        Ok([
+            (rebase, Operation::Rebase),
+            (exists("MERGE_HEAD"), Operation::Merge),
+            (exists("CHERRY_PICK_HEAD"), Operation::CherryPick),
+            (exists("REVERT_HEAD"), Operation::Revert),
+        ]
+        .into_iter()
+        .find_map(|(yes, op)| yes.then_some(op)))
+    }
+
+    fn take_side(&self, dir: &Path, file: &str, side: Side) -> Result<(), String> {
+        let dir = self.check_top(dir)?;
+        // 索引の段（2 = ours、3 = theirs）。その段が無ければ、その側ではファイルが消えている
+        let stage = match side {
+            Side::Ours => "2",
+            Side::Theirs => "3",
+        };
+        let unmerged = self.run_bytes(&dir, &["--literal-pathspecs", "ls-files", "-u", "-z", "--", file], &[0])?;
+        let has = nul_list(&unmerged)
+            .iter()
+            .any(|l| l.split_once('\t').is_some_and(|(m, _)| m.ends_with(&format!(" {stage}"))));
+        if !has {
+            return self.run(&dir, &["--literal-pathspecs", "rm", "-q", "--", file]).map(drop);
+        }
+        let flag = if side == Side::Ours { "--ours" } else { "--theirs" };
+        self.run(&dir, &["--literal-pathspecs", "checkout", flag, "--", file])?;
+        self.run(&dir, &["--literal-pathspecs", "add", "--", file]).map(drop)
+    }
+
+    fn change_text(
+        &self,
+        dir: &Path,
+        from: &str,
+        cached: bool,
+        exclude: &[String],
+        max: usize,
+    ) -> Result<(String, bool), String> {
+        let top = self.check_top(dir)?;
+        // 除くファイルは pathspec の印（top: 一番上から、glob: * は / を越えない・**/ はフォルダをまたぐ）で git に除かせる
+        let excludes: Vec<String> =
+            exclude.iter().filter(|p| !p.is_empty()).map(|p| format!(":(top,exclude,glob){p}")).collect();
+        let mut args = vec!["diff", "--no-ext-diff", "--no-color", "--stat", "-p", "-M"];
+        if cached {
+            args.push("--cached");
+        }
+        args.extend([from, "--", "."]);
+        args.extend(excludes.iter().map(String::as_str));
+        let (mut out, mut capped) = self.run_capped(&top, &args, &[0], max)?;
+        if !cached {
+            let mut list = vec!["ls-files", "--others", "--exclude-standard", "-z", "--", "."];
+            list.extend(excludes.iter().map(String::as_str));
+            for f in nul_list(&self.run_bytes(&top, &list, &[0])?) {
+                if capped || out.len() >= max {
+                    capped = true;
+                    break;
+                }
+                // 読めないもの（リンクのフォルダの下・大きすぎる）は飛ばす。入れ子のリポジトリは空になる
+                if let Ok(d) = self.file_diff(&top, from, &f, true, &DiffOptions::default()) {
+                    out.extend_from_slice(d.as_bytes());
+                }
+            }
+        }
+        Ok((String::from_utf8_lossy(&out).into_owned(), capped))
+    }
+
+    fn finish(&self, dir: &Path, op: Operation, abort: bool) -> Result<(), String> {
+        let dir = self.check_top(dir)?;
+        self.run(&dir, &[op.git_name(), if abort { "--abort" } else { "--continue" }]).map(drop)
+    }
 }
 
 /// `-z` で区切った名前の並び
@@ -234,4 +325,25 @@ fn nul_list(out: &[u8]) -> Vec<String> {
 fn file_became_folder(dir: &Path, rel: &str) -> bool {
     let p = dir.join(rel);
     p.is_dir() && !p.is_symlink() && !p.join(".git").exists()
+}
+
+/// `rel` の下（自身を含む）の空のフォルダを `rel/` の形で集める。リンクと入れ子のリポジトリ（`.git` を持つ）には入らない。
+/// shortcut: たどる項目は全部で 2000 まで（大きな未追加・無視のフォルダで止まらないように）。超えた先の空のフォルダは出ない
+fn empty_dirs(top: &Path, rel: &str, out: &mut Vec<String>, seen: &mut usize) {
+    let path = top.join(rel);
+    let Ok(entries) = std::fs::read_dir(&path) else { return };
+    let entries: Vec<_> = entries.flatten().collect();
+    *seen += entries.len();
+    if entries.is_empty() {
+        out.push(format!("{rel}/"));
+        return;
+    }
+    if *seen > 2000 || entries.iter().any(|e| e.file_name() == ".git") {
+        return;
+    }
+    for e in entries {
+        if e.file_type().is_ok_and(|t| t.is_dir()) {
+            empty_dirs(top, &format!("{rel}/{}", e.file_name().to_string_lossy()), out, seen);
+        }
+    }
 }

@@ -12,7 +12,7 @@ use std::{
 
 mod ports;
 pub mod saved_store;
-mod which;
+pub mod which;
 
 use asterism_terminal::pty::{ExitFn, Listening, OutputFn, Pty, PtyProcess, SpawnSpec};
 use portable_pty::{CommandBuilder, MasterPty, PtySize, native_pty_system};
@@ -202,6 +202,16 @@ impl PtyProcess for Proc {
     fn input(&self) -> Option<asterism_terminal::pty::InputFn> {
         let writer = self.writer.clone();
         Some(Arc::new(move |data: &[u8]| write_to(&writer, data)))
+    }
+
+    fn line_editor_ready(&self) -> Option<asterism_terminal::pty::ReadyFn> {
+        let fd = self.master.as_raw_fd()?;
+        Some(Arc::new(move || {
+            // master から読む termios は相手（シェルの側）の設定。行エディタは ICANON も ECHO も外す
+            // （.zshrc の 1 文字の問い read -k 1 は ICANON だけを外すので、そこへ長い行を答えとして渡さない）
+            let mut t: libc::termios = unsafe { std::mem::zeroed() };
+            unsafe { libc::tcgetattr(fd, &mut t) == 0 && t.c_lflag & (libc::ICANON | libc::ECHO) == 0 }
+        }))
     }
 
     fn resize(&mut self, cols: u16, rows: u16) -> Result<(), String> {

@@ -37,6 +37,11 @@ pub struct Session {
 pub trait History: Send + Sync {
     /// その作業フォルダで動かしたセッション（順は問わない）
     fn sessions(&self, cwd: &Path) -> Vec<Session>;
+    /// サブエージェントの発言の記録（フックの `agent_transcript_path`）の本文。エージェントの記録の場所の外のファイルは読まず None
+    fn subagent_transcript(&self, path: &Path) -> Option<String> {
+        let _ = path;
+        None
+    }
 }
 
 /// `agentHistory.list` の引数。
@@ -72,6 +77,17 @@ struct TranscriptArgs {
     max_chars: usize,
 }
 
+/// `agentHistory.subagentTranscript` の引数。
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct SubagentTranscriptArgs {
+    /// 記録のファイルの絶対パス（ターミナルの一覧のサブエージェントの `transcript`）
+    path: String,
+    /// 返す文字数の上限（多ければ終わりの方を返す）
+    #[serde(default = "default_chars")]
+    max_chars: usize,
+}
+
 fn default_chars() -> usize {
     40_000
 }
@@ -89,6 +105,13 @@ pub fn specs() -> Vec<CommandSpec> {
             id: "agentHistory.transcript".into(),
             title: "セッションの発言（人とエージェント）の文字。長ければ終わりの方。無ければ null".into(),
             args: schema_for!(TranscriptArgs).to_value(),
+            when: None,
+            hidden: true,
+        },
+        CommandSpec {
+            id: "agentHistory.subagentTranscript".into(),
+            title: "サブエージェントの発言の記録の文字。長ければ終わりの方。読めなければ null".into(),
+            args: schema_for!(SubagentTranscriptArgs).to_value(),
             when: None,
             hidden: true,
         },
@@ -116,6 +139,17 @@ pub fn run(history: &dyn History, id: &str, args: Value) -> Result<Value, Comman
                 .into_iter()
                 .find(|s| s.summary.agent == a.agent && s.summary.id == a.id);
             Ok(json!(found.map(|s| tail(&s.text, a.max_chars))))
+        }
+        "agentHistory.subagentTranscript" => {
+            let a: SubagentTranscriptArgs =
+                serde_json::from_value(args).map_err(|e| CommandError::new(ErrorCode::InvalidArgs, e.to_string()))?;
+            if !Path::new(&a.path).is_absolute() {
+                return Err(CommandError::new(
+                    ErrorCode::InvalidArgs,
+                    format!("{} は絶対パスで書いてください", a.path),
+                ));
+            }
+            Ok(json!(history.subagent_transcript(Path::new(&a.path)).map(|t| tail(&t, a.max_chars))))
         }
         _ => Err(CommandError::new(
             ErrorCode::NotFound,
@@ -204,6 +238,8 @@ mod tests {
             }
         }
         assert!(run(&None_, "agentHistory.list", json!({ "cwd": "rel" })).is_err());
+        assert!(run(&None_, "agentHistory.subagentTranscript", json!({ "path": "rel.jsonl" })).is_err());
+        assert_eq!(run(&None_, "agentHistory.subagentTranscript", json!({ "path": "/a.jsonl" })).unwrap(), Value::Null);
         assert_eq!(run(&None_, "agentHistory.list", json!({ "cwd": "/w" })).unwrap(), json!([]));
     }
 }

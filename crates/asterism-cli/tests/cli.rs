@@ -128,6 +128,7 @@ fn hook_and_help_need_no_home_and_hook_gives_up_on_a_silent_app() {
             .args(args)
             .env_remove("HOME")
             .env_remove("ASTERISM_HOME")
+            .stdin(std::process::Stdio::null())
             .status()
             .unwrap()
             .code()

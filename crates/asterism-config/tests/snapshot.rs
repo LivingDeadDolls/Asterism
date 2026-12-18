@@ -47,6 +47,16 @@ fn a_bad_value_falls_back_to_the_lower_layer_not_the_default() {
     assert_eq!(snap.config.terminal.scrollback, 500, "表のところの配列は警告にして、下の階層の表を残す");
     let warned: Vec<_> = snap.warnings.iter().map(|w| (w.layer, w.path.as_str())).collect();
     assert_eq!(warned, [(Some(Layer::Repo), "terminal")]);
+
+    // 途中の階層の壊れた表（その上の階層の表に消される）も、下の階層の表を消さずに警告にする
+    let snap = ConfigSnapshot::build(vec![
+        global(),
+        layer(Layer::Repo, "terminal = 5"),
+        layer(Layer::Task, "[terminal]\nfont_size = 'big'"),
+    ]);
+    assert_eq!((snap.config.terminal.font_size, snap.config.terminal.scrollback), (14, 500));
+    let warned: Vec<_> = snap.warnings.iter().map(|w| (w.layer, w.path.as_str())).collect();
+    assert_eq!(warned, [(Some(Layer::Repo), "terminal"), (Some(Layer::Task), "terminal.font_size")]);
 }
 
 #[test]

@@ -21,13 +21,10 @@ pub struct Resolved {
 pub fn resolve(merged: &Merged) -> Resolved {
     let input = serde_json::to_value(&merged.table).expect("TOML テーブルは JSON にできる");
     let mut provenance = merged.provenance.clone();
-    let mut acc = serde_json::to_value(Config::default()).expect("既定値は JSON にできる");
-    // serde は表（struct）に配列も受ける（`terminal = []` が黙って既定値になる）ので、そのときは近道をしない
-    if !list_for_table(&input, &acc)
-        && let Ok(config) = serde_json::from_value::<Config>(input.clone())
-    {
+    if let Ok(config) = serde_json::from_value::<Config>(input.clone()) {
         return Resolved { config, warnings: vec![], provenance, rejected: vec![] };
     }
+    let mut acc = serde_json::to_value(Config::default()).expect("既定値は JSON にできる");
     let mut out = Output { warnings: vec![], dropped: vec![], rejected: vec![] };
     apply(&mut acc, &mut vec![], &input, &merged.provenance, &mut out);
     out.dropped.sort_by_key(|d| std::cmp::Reverse(d.1));
@@ -54,30 +51,15 @@ impl Output {
     }
 }
 
-/// 既定値が表の場所に、配列が来ているか
-fn list_for_table(value: &Value, default: &Value) -> bool {
-    match (value, default) {
-        (Value::Array(_), Value::Object(_)) => true,
-        (Value::Object(v), Value::Object(d)) => v.iter().any(|(k, x)| d.get(k).is_some_and(|y| list_for_table(x, y))),
-        _ => false,
-    }
-}
-
 /// 既存の値がテーブルなら潜り、そうでなければ値ごと当ててみて、通らなければ捨てる。
 fn apply(acc: &mut Value, path: &mut Vec<String>, value: &Value, prov: &Provenance, out: &mut Output) {
-    match (value, pointer(acc, path)) {
-        (Value::Object(incoming), Some(Value::Object(_))) => {
-            for (key, v) in incoming {
-                path.push(key.clone());
-                apply(acc, path, v, prov, out);
-                path.pop();
-            }
-            return;
+    if let (Some(incoming), Some(Value::Object(_))) = (value.as_object(), pointer(acc, path)) {
+        for (key, v) in incoming {
+            path.push(key.clone());
+            apply(acc, path, v, prov, out);
+            path.pop();
         }
-        (Value::Array(_), Some(Value::Object(_))) => {
-            return out.reject(path, "表で書いてください（配列は使えません）".into(), prov);
-        }
-        _ => {}
+        return;
     }
     let err = match try_set(acc, path, value.clone()) {
         Ok(()) => return,

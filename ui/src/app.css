@@ -158,9 +158,17 @@ body {
 :root[data-translucent] .a-see-through {
   background-color: transparent;
 }
+/* xterm.css はスクロールの面を黒で塗る（背景を透明にしたテーマでも残る） */
+:root[data-translucent] .a-see-through .xterm-viewport {
+  background-color: transparent;
+}
+/* dockview は group の背景の変数で、全体（.dv-dockview）と group（タブの列を含む）の両方を塗るので、中身の面だけを塗る */
+:root[data-translucent] .dockview-theme-asterism .dv-content-container {
+  background-color: var(--a-glass-panel);
+}
 :root[data-translucent] .dockview-theme-asterism {
   --dv-background-color: transparent;
-  --dv-group-view-background-color: var(--a-glass-panel);
+  --dv-group-view-background-color: transparent;
   --dv-tabs-and-actions-container-background-color: var(--a-glass-bg);
   --dv-activegroup-visiblepanel-tab-background-color: color-mix(in srgb, var(--a-raised) var(--a-glass), transparent);
   --dv-inactivegroup-visiblepanel-tab-background-color: color-mix(in srgb, var(--a-raised) var(--a-glass), transparent);

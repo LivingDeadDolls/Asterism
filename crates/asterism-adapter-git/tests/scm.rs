@@ -238,8 +238,13 @@ fn stage_unstage_files_and_amend_even_before_the_first_commit() {
         "-n\na.txt",
         "- で始まる名前もファイルとして扱う"
     );
+    fs::write(dir.join("-n"), "dash, edited after staging\n").unwrap();
     scm("scm.unstage", json!({ "path": path, "files": ["-n"] }));
-    assert_eq!(sh(&dir, &["diff", "--cached", "--name-only"]).trim(), "a.txt", "コミットが無くても外せる");
+    assert_eq!(
+        sh(&dir, &["diff", "--cached", "--name-only"]).trim(),
+        "a.txt",
+        "コミットが無くても、ステージの後に編集していても外せる"
+    );
     scm("scm.commit", json!({ "path": path, "message": "first", "all": false }));
     scm("scm.unstage", json!({ "path": path, "files": ["a.txt"] }));
     scm("scm.stage", json!({ "path": path, "files": ["-n"] }));
@@ -322,6 +327,12 @@ fn a_failed_commit_of_everything_puts_back_what_was_staged() {
     let t = tempfile::tempdir().unwrap();
     let (root, _) = repo_and_worktree(t.path());
     let path = root.to_str().unwrap();
+    // 手元だけの変更を skip-worktree で隠したファイル（戻した後も印が残り、次の全部コミットに入らないこと）
+    fs::write(root.join("local.txt"), "shared\n").unwrap();
+    sh(&root, &["add", "local.txt"]);
+    sh(&root, &["commit", "-q", "-m", "local"]);
+    fs::write(root.join("local.txt"), "secret\n").unwrap();
+    sh(&root, &["update-index", "--skip-worktree", "local.txt"]);
     fs::write(root.join("a.txt"), "edited\n").unwrap();
     fs::write(root.join("new.txt"), "new\n").unwrap();
     scm("scm.stage", json!({ "path": path, "files": ["a.txt"] }));
@@ -331,6 +342,7 @@ fn a_failed_commit_of_everything_puts_back_what_was_staged() {
     fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
     assert!(run(&git(), "scm.commit", json!({ "path": path, "message": "all", "all": true })).is_err());
     assert_eq!(sh(&root, &["diff", "--cached", "--name-only"]), "a.txt", "選んでいたステージだけが残る");
+    assert!(sh(&root, &["ls-files", "-v", "local.txt"]).starts_with('S'), "skip-worktree の印が残る");
 }
 
 #[test]

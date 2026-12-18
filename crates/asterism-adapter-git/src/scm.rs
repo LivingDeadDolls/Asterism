@@ -162,7 +162,8 @@ impl ScmGit for GitCli {
         }
         if let Err(e) = self.run(&dir, &args) {
             if let Some(tree) = before
-                && let Err(r) = self.run(&dir, &["read-tree", &tree])
+                // -m: 索引の印（skip-worktree・assume-unchanged）と stat を残す（-m 無しは索引を木から作り直して印を落とす）
+                && let Err(r) = self.run(&dir, &["read-tree", "-m", &tree])
             {
                 return Err(format!("{e}（ステージを前の形に戻せませんでした: {r}）"));
             }
@@ -209,7 +210,8 @@ impl ScmGit for GitCli {
         let args: &[&str] = if self.has_commit(&dir, "HEAD") {
             &["--literal-pathspecs", "reset", "-q", "--"]
         } else {
-            &["--literal-pathspecs", "rm", "-q", "-r", "--cached", "--"]
+            // -f: ステージの後に編集したファイルも外す（--cached なので作業ツリーのファイルには触らない）
+            &["--literal-pathspecs", "rm", "-q", "-r", "-f", "--cached", "--"]
         };
         let args: Vec<&str> = args.iter().copied().chain(paths).collect();
         self.run(&dir, &args).map(drop)

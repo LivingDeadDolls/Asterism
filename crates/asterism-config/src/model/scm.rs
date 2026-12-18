@@ -18,7 +18,7 @@ pub struct CommitMessage {
 
 impl Default for CommitMessage {
     fn default() -> Self {
-        // 小さいモデルで、ツールは使わせない（差分は信頼できない入力）。会話の記録も残さない（過去のセッションの一覧に混ざらないように）
-        Self { command: r#"claude -p --model haiku --tools "" --no-session-persistence"#.into() }
+        // 小さいモデルで、ツールは使わせない（差分は信頼できない入力。--tools は組み込みのツール、--strict-mcp-config は MCP のツール）。会話の記録も残さない（過去のセッションの一覧に混ざらないように）
+        Self { command: r#"claude -p --model haiku --tools "" --strict-mcp-config --no-session-persistence"#.into() }
     }
 }

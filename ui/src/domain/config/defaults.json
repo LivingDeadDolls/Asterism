@@ -474,7 +474,7 @@
   },
   "scm": {
     "commit_message": {
-      "command": "claude -p --model haiku --tools \"\" --no-session-persistence"
+      "command": "claude -p --model haiku --tools \"\" --strict-mcp-config --no-session-persistence"
     }
   },
   "terminal": {

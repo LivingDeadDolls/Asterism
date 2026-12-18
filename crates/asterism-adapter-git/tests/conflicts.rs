@@ -101,3 +101,23 @@ fn a_cherry_pick_conflict_is_named_and_aborted() {
     scm("scm.abort", json!({ "path": path })).unwrap();
     assert_eq!(scm("scm.status", json!({ "path": path })).unwrap()["operation"], Value::Null);
 }
+
+#[test]
+fn a_rebase_continues_without_an_editor_after_the_conflicts_are_resolved() {
+    let t = tempfile::tempdir().unwrap();
+    let wt = diverged(t.path());
+    let path = wt.to_str().unwrap();
+    assert!(sh(&wt, &["rebase", "-q", "main"]).is_err());
+    scm("scm.resolve", json!({ "path": path, "file": "a.txt", "take": "theirs" })).unwrap();
+    // 自分のコミット（theirs）では消したファイル: theirs を選ぶと消える
+    scm("scm.resolve", json!({ "path": path, "file": "gone.txt", "take": "theirs" })).unwrap();
+    assert!(!wt.join("gone.txt").exists());
+    scm("scm.continue", json!({ "path": path })).unwrap();
+    assert_eq!(scm("scm.status", json!({ "path": path })).unwrap()["operation"], Value::Null);
+    assert_eq!(
+        sh(&wt, &["rev-parse", "HEAD~1"]).unwrap(),
+        sh(&wt, &["rev-parse", "main"]).unwrap(),
+        "main の上に載せ直す"
+    );
+    assert_eq!(fs::read_to_string(wt.join("a.txt")).unwrap(), "topic side\n");
+}

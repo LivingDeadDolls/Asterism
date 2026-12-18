@@ -141,7 +141,10 @@ fn read_status(raw: &[u8]) -> (Vec<StatusEntry>, Vec<Conflict>) {
             continue;
         }
         if matches!((x, y), ('D', 'D') | ('A', 'A') | ('U', _) | (_, 'U')) {
-            conflicts.push(Conflict { path, ours: x != 'D', theirs: y != 'D' });
+            // 版が無い側: こちらは DU・DD・UA（あちらだけが足した）、あちらは UD・DD・AU（こちらだけが足した）
+            let ours = x != 'D' && (x, y) != ('U', 'A');
+            let theirs = y != 'D' && (x, y) != ('A', 'U');
+            conflicts.push(Conflict { path, ours, theirs });
             continue;
         }
         if x != ' ' {
@@ -246,7 +249,7 @@ mod tests {
 
     #[test]
     fn conflicts_are_kept_out_of_the_changes_with_the_sides_that_still_exist() {
-        let raw = b"UU both.ts\0UD theirs-gone.ts\0DU ours-gone.ts\0AA added.ts\0DD gone.ts\0M  ok.ts\0";
+        let raw = b"UU both.ts\0UD theirs-gone.ts\0DU ours-gone.ts\0AA added.ts\0DD gone.ts\0AU ours-only.ts\0UA theirs-only.ts\0M  ok.ts\0";
         assert_eq!(status(raw).len(), 1, "衝突はステージ済み・未ステージに出さない");
         let all = conflicts(raw);
         let got: Vec<(&str, bool, bool)> = all.iter().map(|c| (c.path.as_str(), c.ours, c.theirs)).collect();
@@ -257,7 +260,9 @@ mod tests {
                 ("theirs-gone.ts", true, false),
                 ("ours-gone.ts", false, true),
                 ("added.ts", true, true),
-                ("gone.ts", false, false)
+                ("gone.ts", false, false),
+                ("ours-only.ts", true, false),
+                ("theirs-only.ts", false, true)
             ]
         );
     }

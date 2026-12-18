@@ -36,9 +36,13 @@ fn paths_match(rule: &ApprovalRule, req: &PermissionRequest) -> bool {
         return false;
     };
     let hit = |path: &String| globs.iter().any(|g| g.is_match(path));
+    // deny / ask は、フォルダ自身（`secrets`）への要求にも `secrets/**` を効かせる（中を読む・探すため）。allow は広げない
+    let folder = |path: &String| {
+        rule.paths.iter().filter_map(|p| p.strip_suffix("/**")).filter_map(path_glob).any(|g| g.is_match(path))
+    };
     match rule.action {
         RuleAction::Allow => !req.paths.is_empty() && req.paths.iter().all(|p| hit(p) && !escapes(p)),
-        RuleAction::Deny | RuleAction::Ask => req.paths.iter().any(hit),
+        RuleAction::Deny | RuleAction::Ask => req.paths.iter().any(|p| hit(p) || folder(p)),
     }
 }
 

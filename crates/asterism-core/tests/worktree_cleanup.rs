@@ -32,6 +32,7 @@ fn setup(t: &Path) -> (String, String) {
 }
 
 fn create_and_attach(core: &Core, root: &str, path: &str) {
+    core.run("project.seed", json!({ "projects": [{ "name": "web", "root": root }] })).unwrap();
     core.run("task.add", json!({ "project": "web", "title": "Fix", "slug": "fix" })).unwrap();
     core.run("worktree.create", json!({ "repoRoot": root, "path": path, "branch": "asterism/fix" })).unwrap();
     core.run("worktree.attach", json!({ "task": "web/fix", "repoRoot": root, "path": path, "branch": "asterism/fix" }))

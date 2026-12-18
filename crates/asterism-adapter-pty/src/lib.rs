@@ -141,7 +141,11 @@ impl Pty for NativePty {
                         if !g.buf.is_empty() {
                             break false;
                         }
-                        g = cv.wait_timeout(g, DRAIN - since.elapsed()).unwrap_or_else(|e| e.into_inner()).0;
+                        // 上で比べた後に DRAIN を過ぎていることがある（引き算で panic させない）
+                        g = cv
+                            .wait_timeout(g, DRAIN.saturating_sub(since.elapsed()))
+                            .unwrap_or_else(|e| e.into_inner())
+                            .0;
                     } else if g.buf.is_empty() {
                         g = cv.wait(g).unwrap_or_else(|e| e.into_inner());
                     } else {

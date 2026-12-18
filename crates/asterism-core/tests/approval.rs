@@ -39,9 +39,19 @@ fn locked_deny_wins_then_task_repo_global_then_the_mode() {
 }
 
 /// 設定の型と判定の型は同じ形のまま（設定ファイルの書き方 = 判定が受け取る形）。ずれたらここで落ちる。
+/// 項目の名前（title）は設定画面に出すためのもので、設定の型だけに付けるので比べない
 #[test]
 fn config_and_approval_types_have_the_same_schema() {
-    let json = |s: schemars::Schema| serde_json::to_value(s).unwrap();
+    fn untitled(v: serde_json::Value) -> serde_json::Value {
+        match v {
+            serde_json::Value::Object(m) => {
+                m.into_iter().filter(|(k, v)| !(k == "title" && v.is_string())).map(|(k, v)| (k, untitled(v))).collect()
+            }
+            serde_json::Value::Array(a) => a.into_iter().map(untitled).collect(),
+            v => v,
+        }
+    }
+    let json = |s: schemars::Schema| untitled(serde_json::to_value(s).unwrap());
     assert_eq!(json(schema_for!(config::ApprovalRule)), json(schema_for!(ApprovalRule)));
     assert_eq!(json(schema_for!(config::ApprovalMode)), json(schema_for!(ApprovalMode)));
     assert_eq!(json(schema_for!(config::RuleAction)), json(schema_for!(RuleAction)));

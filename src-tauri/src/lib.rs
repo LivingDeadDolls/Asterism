@@ -74,8 +74,11 @@ pub fn run() {
                 agent_skill::install(std::path::Path::new(&home), std::env::var_os("ASTERISM_HOME").is_some());
             }
             state.keep_socket(socket::start(&paths.home, state.core.clone()));
-            let w = watcher::start(app.handle().clone(), &state)?;
-            state.keep_watcher(w);
+            // 監視できなくても起動は続ける（外での設定の変更に追いつかないだけ）
+            match watcher::start(app.handle().clone(), &state) {
+                Ok(w) => state.keep_watcher(w),
+                Err(e) => eprintln!("asterism: 設定の変更を見られません: {e}"),
+            }
             app.manage(state);
             Ok(())
         })

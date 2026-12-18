@@ -17,4 +17,8 @@ test('ワークツリーからの相対パスにする（外の絶対パスと .
   assert.equal(toWorktreePath('/etc/hosts', '/w/web'), null);
   assert.equal(toWorktreePath('./src/a.ts', '/w/web'), 'src/a.ts');
   assert.equal(toWorktreePath('../x.ts', '/w/web'), null);
+  // 途中の .. でワークツリーの外へ出るものは開かない。中に収まるものは畳む
+  assert.equal(toWorktreePath('src/../../x.ts', '/w/web'), null);
+  assert.equal(toWorktreePath('/w/web/src/../../other/x.ts', '/w/web'), null);
+  assert.equal(toWorktreePath('src/../lib/./a.ts', '/w/web'), 'lib/a.ts');
 });

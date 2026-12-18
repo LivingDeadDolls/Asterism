@@ -142,8 +142,10 @@ struct Shared {
     written: AtomicU64,
     /// 最後に出力した時刻（出力が止まるまで待つため。無ければまだ何も出していない）
     last_output: Mutex<Option<Instant>>,
-    /// エージェントが入力待ち（Idle）になった回数（ターンの数。送った直後の Idle を「終わった」と取り違えないため）
+    /// 作業した後にエージェントが入力待ち（Idle）になった回数（ターンの数。送った直後の Idle を「終わった」と取り違えないため）
     turns: AtomicU64,
+    /// 前の入力待ちの後に作業中（Working）になった（起動した直後・信頼の確認の後の入力待ちをターンに数えないため）
+    worked: AtomicBool,
     /// エージェントがいて、終わった（次にエージェントが現れるまで）
     agent_ended: AtomicBool,
     context: Mutex<serde_json::Value>,
@@ -204,7 +206,11 @@ impl Shared {
         }
         *self.idle_since.lock().unwrap_or_else(|e| e.into_inner()) =
             (state == Some(AgentState::Idle)).then(Instant::now);
-        if state == Some(AgentState::Idle) {
+        // いなくなったら戻す（同じターミナルで起動し直した直後の入力待ちを、ターンに数えない）
+        if matches!(state, Some(AgentState::Working) | None) {
+            self.worked.store(state.is_some(), Ordering::SeqCst);
+        }
+        if state == Some(AgentState::Idle) && self.worked.swap(false, Ordering::SeqCst) {
             self.turns.fetch_add(1, Ordering::SeqCst);
         }
         self.agent_ended.store(state.is_none() && before.is_some(), Ordering::SeqCst);
@@ -440,6 +446,11 @@ impl Terminals {
         if !listener(&Output::Data(&tail)) {
             return Some(Attached { listener: 0, tail, foreground });
         }
+        // 終わった後に付けた受け口には、ここで終わりを渡して登録しない（登録すると、終わりの知らせと二重に届く）
+        if shared.exited.load(Ordering::SeqCst) {
+            listener(&Output::Exit);
+            return Some(Attached { listener: 0, tail, foreground });
+        }
         let n = self.next.fetch_add(1, Ordering::SeqCst);
         listeners.push((n, listener));
         Some(Attached { listener: n, tail, foreground })
@@ -518,13 +529,15 @@ impl Terminals {
             if shared.exited.load(Ordering::SeqCst) {
                 return Ok(Waited { reason: WaitReason::Exited, output: output() });
             }
+            let timed_out = began.elapsed() >= timeout;
             if let Some(idle) = idle {
                 let last = shared.last_output.lock().unwrap_or_else(|e| e.into_inner()).unwrap_or(began).max(began);
-                if last.elapsed() >= idle {
+                // 100ms ごとに見るので両方の期限を過ぎていることがある。そのときは先に来たほうを返す
+                if last.elapsed() >= idle && (!timed_out || last + idle <= began + timeout) {
                     return Ok(Waited { reason: WaitReason::Idle, output: output() });
                 }
             }
-            if began.elapsed() >= timeout {
+            if timed_out {
                 return Ok(Waited { reason: WaitReason::Timeout, output: output() });
             }
             std::thread::sleep(WAIT_POLL);

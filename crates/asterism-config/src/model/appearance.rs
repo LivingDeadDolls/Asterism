@@ -101,6 +101,8 @@ pub struct Appearance {
     /// 追加で読み込むユーザー CSS のパス（拡張子は .css。`~/` で始めるとホームから、相対パスは ASTERISM_HOME から）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub custom_css: Option<String>,
+    /// メニューバーにアイコン（トレイ）を出す。承認待ちの数と、承認待ちのエージェントの一覧（押すとそのタスクへ）
+    pub tray: bool,
 }
 
 impl Default for Appearance {
@@ -120,6 +122,7 @@ impl Default for Appearance {
             file_icons: FileIcons::Colored,
             colors: BTreeMap::new(),
             custom_css: None,
+            tray: true,
         }
     }
 }

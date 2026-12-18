@@ -4,17 +4,24 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AgentEvent {
+    /// 承認待ちになった
     ApprovalRequested,
+    /// 応答が終わった
     TurnFinished,
+    /// エラー
     Error,
+    /// すべて
     Any,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Channel {
+    /// システムの通知
     System,
+    /// 音
     Sound,
+    /// バッジ
     Badge,
 }
 
@@ -22,16 +29,21 @@ pub enum Channel {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct NotifyRule {
+    #[schemars(title = "イベント")]
     pub event: AgentEvent,
     /// エージェント名の glob
     #[serde(default = "any")]
+    #[schemars(title = "エージェント")]
     pub agent: String,
     /// リポジトリ名の glob
     #[serde(default = "any")]
+    #[schemars(title = "リポジトリ")]
     pub repo: String,
+    #[schemars(title = "通知のしかた")]
     pub channels: Vec<Channel>,
     /// 鳴らす音（ファイルパスか macOS のサウンド名）
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(title = "音")]
     pub sound: Option<String>,
 }
 
@@ -43,10 +55,13 @@ fn any() -> String {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Notifications {
+    #[schemars(title = "通知する")]
     pub enabled: bool,
     /// アプリが前面にあるときは system 通知を出さない
+    #[schemars(title = "前面のときは通知しない")]
     pub mute_when_focused: bool,
     /// 上から順に評価し、一致したものをすべて適用する
+    #[schemars(title = "通知のルール")]
     pub rules: Vec<NotifyRule>,
 }
 

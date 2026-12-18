@@ -65,6 +65,7 @@ pnpm tauri build --target universal-apple-darwin \
 
 - `--config` を自分で渡すと `ui/scripts/tauri.mjs` は CLI のサイドカーの設定（`tauri.bundle.conf.json`）を足さないので、上のように両方を渡す（後に書いたものが上書きする順で重ねる）
 - `universal-apple-darwin` は Apple Silicon と Intel の両方で動く 1 つの .app を作る（`rustup target add aarch64-apple-darwin x86_64-apple-darwin` が要る）。片方だけでよければ `--target` を外す
+  - 未確認: 同梱の CLI（サイドカー）を作る ui/scripts/prepare-cli-sidecar.mjs は 1 つの triple しか作らないので、universal では `asterism-x86_64-apple-darwin` が無くて落ちるかもしれない。最初のリリースで落ちたら、`--target` を外して手元の arch だけで作る
 - できるもの（workspace の target の下）:
   - `target/universal-apple-darwin/release/bundle/macos/Asterism.app`
   - `target/universal-apple-darwin/release/bundle/macos/Asterism.app.tar.gz`（updater が落とすもの）
@@ -107,6 +108,7 @@ gh release create v0.2.0 \
 - 配る用に .app を zip にした物（または dmg）も一緒に置くとよい（初めて入れる人向け。`bundle.targets` に `dmg` を足せば作れる）
 - 下書き（`--draft`）やプレリリースは `releases/latest` に出ないので、アプリは見つけない。確かめてから公開する
 - 置いた後、前の版のアプリで設定の「新しい版を確かめる」を押し、ダイアログが出ること・入れ替えて起動し直すことを確かめる
+  - 起動し直した新しいアプリが、古いアプリの持つホームのロック（asterism.lock）を取れずに立ち上がらないことがありうる（未確認。古い側が終わる前に新しい側が起きた場合）。立ち上がらなければ手で開けば動く。起きるなら home_lock の取得を数秒待つように直す
 
 ## CI にする場合（GitHub Actions）
 

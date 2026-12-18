@@ -22,10 +22,12 @@
   const agentName = (a: RunningAgent) => (a.agent ? (AGENT_LABEL[a.agent]?.label ?? a.agent) : 'エージェント');
 
   let now = $state(Date.now());
+  // 件数は $derived で受ける（読み直しが一覧の値を置き換えるたびに、下の effect がまた読み直して回らないように）
+  const count = $derived(agents.running.length);
   // 開いている間だけ、経過時間を数え直し、増えたエージェントの名前を core から読み直す
   $effect(() => {
     if (!ui.agentsOpen) return;
-    void agents.running.length;
+    void count;
     untrack(() => void agents.refresh());
   });
   $effect(() => {

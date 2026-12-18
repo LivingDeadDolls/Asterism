@@ -5,6 +5,7 @@ use std::{
     backtrace::Backtrace,
     fs,
     io::{self, Write},
+    os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
     process::Command,
     time::{SystemTime, UNIX_EPOCH},
@@ -45,7 +46,7 @@ pub fn save(dir: &Path, crash: &Crash, now: SystemTime) -> io::Result<PathBuf> {
     for n in 1.. {
         let suffix = if n == 1 { String::new() } else { format!("_{n}") };
         let file = dir.join(format!("{stamp}{suffix}-{origin}.txt"));
-        match fs::OpenOptions::new().write(true).create_new(true).open(&file) {
+        match fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&file) {
             Ok(mut f) => return f.write_all(body.as_bytes()).map(|()| file),
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
             Err(e) => return Err(e),

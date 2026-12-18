@@ -28,8 +28,21 @@ const CLI: FileNode[] = [
   file('README.md'),
 ];
 
+/** 見本のファイル一覧。本物のフォルダが無いので、作成・名前の変更はできない（メニューでは押せなくする） */
 export class FakeFileTreeAdapter implements FileTreePort {
   async tree(task: Task): Promise<FileNode[]> {
     return task.repo.name === 'web-app' ? WEB : CLI;
+  }
+
+  async root(): Promise<string | null> {
+    return null;
+  }
+
+  async create(): Promise<void> {
+    throw new Error('見本のタスクのファイルは変えられません');
+  }
+
+  async rename(): Promise<void> {
+    throw new Error('見本のタスクのファイルは変えられません');
   }
 }

@@ -20,6 +20,10 @@ export class FakeScmAdapter implements ScmPort {
         staged: i % 2 === 1,
       })),
       commits: diffs.length ? [{ hash: 'a1b2c3d', subject: `${task.title}（途中）` }] : [],
+      // ベースに遅れている見本は、取り込みの rebase が衝突で止まっている形にする（衝突の表示の見本）
+      ...(task.slug === 'bump-deps'
+        ? { operation: 'rebase' as const, conflicts: [{ path: 'pnpm-lock.yaml', ours: true, theirs: true }, { path: 'old-config.js', ours: false, theirs: true }] }
+        : {}),
     };
   }
 
@@ -29,6 +33,18 @@ export class FakeScmAdapter implements ScmPort {
 
   async stage(): Promise<void> {
     throw new Error('見本のタスクにはワークツリーが無いので、ステージできません');
+  }
+
+  async commitMessage(): Promise<string> {
+    throw new Error('見本のタスクにはワークツリーが無いので、メッセージを作れません');
+  }
+
+  async resolve(): Promise<void> {
+    throw new Error('見本のタスクにはワークツリーが無いので、衝突を解決できません');
+  }
+
+  async finishOperation(): Promise<void> {
+    throw new Error('見本のタスクにはワークツリーが無いので、途中の操作を終えられません');
   }
 
   async checks(): Promise<CiCheck[]> {

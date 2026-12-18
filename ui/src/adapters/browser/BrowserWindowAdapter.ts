@@ -19,4 +19,9 @@ export class BrowserWindowAdapter implements WindowPort {
   onClosed(): () => void {
     return () => {};
   }
+
+  // ブラウザ版にはメニューバーのアイコンが無い
+  onFocusRequest(): () => void {
+    return () => {};
+  }
 }

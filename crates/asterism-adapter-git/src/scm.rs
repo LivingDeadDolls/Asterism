@@ -1,0 +1,210 @@
+//! asterism-scm の port（`ScmGit`）の実装。git の生の出力を返し、読むのは asterism-scm。
+
+use std::path::Path;
+
+use asterism_scm::git::{Commit, DiffOptions, ScmGit};
+
+use crate::cli::GitCli;
+
+/// 状態とコミットの一覧に出す、ベースからのコミットの上限。
+const LOG_LIMIT: &str = "200";
+
+impl ScmGit for GitCli {
+    fn branch(&self, dir: &Path) -> Result<Option<String>, String> {
+        let dir = self.check_top(dir)?;
+        let out = self.run_bytes(&dir, &["symbolic-ref", "--short", "-q", "HEAD"], &[0, 1])?;
+        let name = String::from_utf8_lossy(&out).trim().to_string();
+        Ok((!name.is_empty()).then_some(name))
+    }
+
+    fn merge_base(&self, dir: &Path, base: &str) -> Result<Option<String>, String> {
+        let dir = self.check_top(dir)?;
+        if base.starts_with('-') || !self.has_commit(&dir, "HEAD") || !self.has_commit(&dir, base) {
+            return Ok(None);
+        }
+        // 共通の祖先が無いと 1 で終わる
+        let out = self.run_bytes(&dir, &["merge-base", base, "HEAD"], &[0, 1])?;
+        let c = String::from_utf8_lossy(&out).trim().to_string();
+        Ok((!c.is_empty()).then_some(c))
+    }
+
+    fn name_status(&self, dir: &Path, from: &str) -> Result<Vec<u8>, String> {
+        let dir = self.check_top(dir)?;
+        self.run_bytes(&dir, &["diff", "--no-ext-diff", "--no-color", "--name-status", "-z", "-M", from, "--"], &[0])
+    }
+
+    fn untracked(&self, dir: &Path) -> Result<Vec<String>, String> {
+        let dir = self.check_top(dir)?;
+        let out = self.run_bytes(&dir, &["ls-files", "--others", "--exclude-standard", "-z"], &[0])?;
+        Ok(nul_list(&out))
+    }
+
+    fn files(&self, dir: &Path) -> Result<Vec<String>, String> {
+        let dir = self.check_top(dir)?;
+        let out = self.run_bytes(&dir, &["ls-files", "--cached", "--others", "--exclude-standard", "-z"], &[0])?;
+        // 消したがまだコミットしていないファイルも --cached に出るので、今あるものだけ
+        Ok(nul_list(&out).into_iter().filter(|f| dir.join(f).symlink_metadata().is_ok()).collect())
+    }
+
+    fn grep(&self, dir: &Path, query: &str) -> Result<Vec<u8>, String> {
+        let dir = self.check_top(dir)?;
+        // 見つからないと 1 で終わる。-e で、- で始まる文字列もオプションと取り違えない
+        // 利用者の設定（grep.column・color・submodule.recurse）で出力の形が変わらないよう、ここで決める
+        let args = [
+            "grep",
+            "--no-recurse-submodules",
+            "--no-column",
+            "--no-color",
+            "-z",
+            "-n",
+            "-I",
+            "-i",
+            "-F",
+            "--untracked",
+        ];
+        let args: Vec<&str> = args.into_iter().chain(["-e", query]).collect();
+        self.run_bytes(&dir, &args, &[0, 1])
+    }
+
+    fn file_diff(
+        &self,
+        dir: &Path,
+        from: &str,
+        file: &str,
+        untracked: bool,
+        opts: &DiffOptions,
+    ) -> Result<String, String> {
+        let dir = self.check_top(dir)?;
+        let context = opts.context.map(|n| format!("-U{n}"));
+        // 利用者の設定（diff.external・color・diff.suppressBlankEmpty）で出力の形が変わらないよう、ここで決める
+        let mut args =
+            vec!["--literal-pathspecs", "-c", "diff.suppressBlankEmpty=false", "diff", "--no-ext-diff", "--no-color"];
+        args.extend(context.as_deref());
+        if opts.ignore_whitespace {
+            args.push("-w");
+        }
+        let out = if untracked {
+            // 途中のフォルダがリンクなら読まない（リンクをたどって作業ツリーの外のファイルを出さないように）
+            if Path::new(file).parent().is_some_and(|p| crate::setup::through_symlink(&dir, p)) {
+                return Err(format!("{file} はリンクのフォルダの下にあるので読みません"));
+            }
+            // 空のファイルとの差（差があると 1 で終わる）。インデックスには足さない
+            args.extend(["--no-index", "--", "/dev/null", file]);
+            self.run_bytes(&dir, &args, &[0, 1])?
+        } else {
+            args.extend(["-M", from, "--"]);
+            // 名前を変えたものは前の名前も渡す（-M で名前の変更として比べる）
+            args.extend(opts.old_file.as_deref());
+            args.push(file);
+            self.run_bytes(&dir, &args, &[0])?
+        };
+        Ok(String::from_utf8_lossy(&out).into_owned())
+    }
+
+    fn status(&self, dir: &Path) -> Result<Vec<u8>, String> {
+        let dir = self.check_top(dir)?;
+        self.run_bytes(&dir, &["status", "--porcelain=v1", "-z", "-uall"], &[0])
+    }
+
+    fn log(&self, dir: &Path, from: Option<&str>) -> Result<Vec<Commit>, String> {
+        let dir = self.check_top(dir)?;
+        if !self.has_commit(&dir, "HEAD") {
+            return Ok(vec![]);
+        }
+        let range = from.map(|f| format!("{f}..HEAD")).unwrap_or_else(|| "HEAD".into());
+        let out = self.run_bytes(
+            &dir,
+            &["log", "--no-show-signature", "-n", LOG_LIMIT, "--format=%h%x00%s%x00", &range, "--"],
+            &[0],
+        )?;
+        let text = String::from_utf8_lossy(&out);
+        let f: Vec<&str> = text.split('\0').map(|s| s.trim_start_matches('\n')).collect();
+        Ok(f.chunks(2)
+            .filter(|c| c.len() == 2 && !c[0].is_empty())
+            .map(|c| Commit { hash: c[0].into(), subject: c[1].into() })
+            .collect())
+    }
+
+    fn ahead_behind(&self, dir: &Path, base: &str) -> Result<(usize, usize), String> {
+        let dir = self.check_top(dir)?;
+        let out = self.run(&dir, &["rev-list", "--left-right", "--count", &format!("HEAD...{base}"), "--"])?;
+        let mut n = out.split_whitespace().map(|s| s.parse::<usize>().unwrap_or(0));
+        Ok((n.next().unwrap_or(0), n.next().unwrap_or(0)))
+    }
+
+    fn commit(&self, dir: &Path, message: &str, all: bool, amend: bool) -> Result<String, String> {
+        let dir = self.check_top(dir)?;
+        if all {
+            self.run(&dir, &["add", "-A"])?;
+        }
+        let mut args = vec!["commit", "-q"];
+        if amend {
+            args.push("--amend");
+        }
+        if amend && message.trim().is_empty() {
+            args.push("--no-edit");
+        } else {
+            args.extend(["-m", message]);
+        }
+        self.run(&dir, &args)?;
+        self.run(&dir, &["rev-parse", "--short", "HEAD"])
+    }
+
+    fn stage(&self, dir: &Path, files: &[String], stage: bool) -> Result<(), String> {
+        let dir = self.check_top(dir)?;
+        let paths = files.iter().map(String::as_str);
+        // ファイル名はそのまま（`[id].ts` などをパターンとして読ませず、ほかのファイルを巻き込まない）
+        if stage {
+            // 消したファイルの場所に同じ名前のフォルダができているものは、そのファイルの削除だけをステージする
+            // （add -A -- <名前> だと、選んでいないフォルダの中のファイルまで足す）
+            let (gone, rest): (Vec<&str>, Vec<&str>) = paths.partition(|f| file_became_folder(&dir, f));
+            if !gone.is_empty() {
+                let rm: Vec<&str> = ["--literal-pathspecs", "rm", "-q", "--cached", "--ignore-unmatch", "--"]
+                    .into_iter()
+                    .chain(gone)
+                    .collect();
+                self.run(&dir, &rm)?;
+            }
+            if !rest.is_empty() {
+                let args: Vec<&str> = ["--literal-pathspecs", "add", "-A", "--"].into_iter().chain(rest).collect();
+                self.run(&dir, &args)?;
+            }
+            return Ok(());
+        }
+        // 消したファイルの場所にできたフォルダの中の変更がステージにあると、ファイルの削除だけは外せない
+        // （ファイルとフォルダの中のパスは索引に同時に置けない。reset -- <名前> だとフォルダの中の変更まで外れる）
+        for f in files.iter().filter(|f| file_became_folder(&dir, f)) {
+            let inside = self.run(&dir, &["--literal-pathspecs", "ls-files", "--cached", "--", f.as_str()])?;
+            if inside.lines().any(|l| l.starts_with(&format!("{f}/"))) {
+                return Err(format!(
+                    "{f} の削除は、{f}/ の中のステージ済みの変更と一緒にしか外せません（{f}/ の中も選んでください）"
+                ));
+            }
+        }
+        // ステージを外す。まだコミットが 1 つも無いリポジトリでは HEAD が無いので、索引から外す
+        let reset: Vec<&str> = ["--literal-pathspecs", "reset", "-q", "--"].into_iter().chain(paths.clone()).collect();
+        self.run(&dir, &reset).or_else(|_| {
+            let rm: Vec<&str> =
+                ["--literal-pathspecs", "rm", "-q", "-r", "--cached", "--"].into_iter().chain(paths).collect();
+            self.run(&dir, &rm)
+        })?;
+        Ok(())
+    }
+
+    fn push(&self, dir: &Path, remote: &str) -> Result<(), String> {
+        let dir = self.check_top(dir)?;
+        // 今のブランチを同じ名前で。force はしない
+        self.run(&dir, &["push", "-q", "-u", remote, "HEAD"]).map(|_| ())
+    }
+}
+
+/// `-z` で区切った名前の並び
+fn nul_list(out: &[u8]) -> Vec<String> {
+    out.split(|b| *b == 0).filter(|f| !f.is_empty()).map(|f| String::from_utf8_lossy(f).into_owned()).collect()
+}
+
+/// 消したファイルの場所に、同じ名前のフォルダができているか（サブモジュールは除く。中身はフォルダでも、更新として扱う）
+fn file_became_folder(dir: &Path, rel: &str) -> bool {
+    let p = dir.join(rel);
+    p.is_dir() && !p.is_symlink() && !p.join(".git").exists()
+}

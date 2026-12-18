@@ -13,7 +13,7 @@ use serde::Serialize;
 
 use crate::{
     agent::{AgentChange, AgentObserver, AgentState, Report, after_report, after_signal},
-    pty::{Pty, PtyProcess, SpawnSpec},
+    pty::{InputFn, Pty, PtyProcess, ReadyFn, SpawnSpec},
     saved::{AgentSession, RESUMABLE_AGENTS, Resumable, Saved, SavedStore, restored_prelude},
     signals::{Signal, SignalReader},
     subagents::{Subagent, Subagents},
@@ -162,6 +162,8 @@ struct Shared {
     observers: Observers,
     /// 一覧から外した（閉じた・休止した）。後から届く出力の合図で状態を生き返らせない
     closed: AtomicBool,
+    /// 長い行をシェルの行エディタが待つまで預けている間、後から来た入力をためる（長い行より先に入らないように）
+    gate: Mutex<Option<Vec<u8>>>,
 }
 
 /// 待つ口が付けた受け口を、待ち終わったら外す
@@ -443,19 +445,13 @@ impl Terminals {
         sessions.insert(id.clone(), Session { task: task.into(), panel: panel.into(), proc, shared });
         drop(sessions);
         // 起動のコマンドは一覧のロックを放してから書く（読まないプログラムに長いコマンドを渡して詰まっても、ほかのターミナルを止めない）。
-        // 書けなければ、起動したものを止めて一覧から外す
+        // 書けなければ、起動したものを止めて一覧から外す（長いコマンドは下の別のスレッドで書き、書けなくてもシェルは残す）
         // 長いコマンドは、シェルの行エディタが待ち始めるまで別のスレッドで待ってから書く（遅いシェルでも欠けず、待つ間も
-        // terminal.* の列を止めない）。書けなければ、そのターミナルのシェルは起動のコマンドなしで残る
+        // terminal.* の列を止めない。その間の入力は後ろにためる）。書けなければ、シェルは起動のコマンドなしで残る
         if let (Some(cmd), Some(ready), Some(input)) = (&cmd, &ready, &input)
             && cmd.len() >= LONG_LINE
         {
-            let (cmd, ready, input) = (cmd.clone(), ready.clone(), input.clone());
-            std::thread::spawn(move || {
-                wait_for_line_editor(ready.as_ref());
-                if let Err(e) = input(cmd.as_bytes()) {
-                    eprintln!("asterism: 起動のコマンドを書けません: {e}");
-                }
-            });
+            write_when_ready(&shared_of(&self.sessions(), &id), input.clone(), ready.clone(), cmd.clone().into_bytes());
         } else if let (Some(cmd), Some(input)) = (cmd, input)
             && let Err(e) = input(cmd.as_bytes())
         {
@@ -464,7 +460,7 @@ impl Terminals {
             }
             return Err(e);
         }
-        // 残した出力を消すのは、再開のコマンドを書けて一覧に入れてから（途中で失敗したら、次に開き直したときにまた戻せるように）
+        // 残した出力を消すのは、再開のコマンドを書けて一覧に入れてから（途中で失敗したら、次に開き直したときにまた戻せるように。長いコマンドは書く前に消す）
         if restored.is_some() {
             self.forget(task, panel);
         }
@@ -620,9 +616,21 @@ impl Terminals {
             if let Some(since) = s.shared.idle_since.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
                 *since = Instant::now();
             }
-            match s.proc.input() {
-                Some(input) => input,
-                None => return s.proc.write(data),
+            let mut gate = s.shared.gate.lock().unwrap_or_else(|e| e.into_inner());
+            // 長い行を行エディタに預けている間は、後ろにためる（預けた行の後で流す）
+            if let Some(held) = gate.as_mut() {
+                held.extend_from_slice(data);
+                return Ok(());
+            }
+            drop(gate);
+            match (s.proc.input(), s.proc.line_editor_ready()) {
+                // 長い行（再開のコマンドなど）は、シェルが起動の途中なら行エディタを待ってから書く（行の入力のままだと欠ける）
+                (Some(input), Some(ready)) if data.len() >= LONG_LINE && !ready() => {
+                    write_when_ready(&s.shared, input, ready, data.to_vec());
+                    return Ok(());
+                }
+                (Some(input), _) => input,
+                (None, _) => return s.proc.write(data),
             }
         };
         // 一覧のロックを放してから書く（書き込みが詰まっても、ほかのターミナルの操作と閉じる操作を止めない）
@@ -829,6 +837,27 @@ pub fn decode_tail(bytes: &[u8]) -> String {
 /// これより長い起動のコマンドは、シェルが行エディタで入力を待つまで書かない（行の入力のままだと、macOS は 1 行 1023 バイトを
 /// 超えた分を改行ごと捨て、コマンドが動かない）
 const LONG_LINE: usize = 1000;
+
+fn shared_of(sessions: &BTreeMap<String, Session>, id: &str) -> Arc<Shared> {
+    sessions.get(id).map(|s| s.shared.clone()).unwrap_or_default()
+}
+
+/// 長い行を、シェルの行エディタが待ち始めてから書く（別のスレッド）。その間に来た入力はためておき、行の後に流す
+fn write_when_ready(shared: &Arc<Shared>, input: InputFn, ready: ReadyFn, line: Vec<u8>) {
+    *shared.gate.lock().unwrap_or_else(|e| e.into_inner()) = Some(Vec::new());
+    let shared = shared.clone();
+    std::thread::spawn(move || {
+        wait_for_line_editor(ready.as_ref());
+        if let Err(e) = input(&line) {
+            eprintln!("asterism: 長い行を書けません: {e}");
+        }
+        // ためた入力は、門を閉じたまま書く（ほかの入力が追い越さないように）
+        let mut gate = shared.gate.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(held) = gate.take().filter(|h| !h.is_empty()) {
+            let _ = input(&held);
+        }
+    });
+}
 
 /// シェルが行の入力を外すまで待つ（最大 30 秒。重い .zshrc でも待ち、行エディタの無いシェルでも止まり続けないように）
 fn wait_for_line_editor(ready: &(dyn Fn() -> bool + Send + Sync)) {

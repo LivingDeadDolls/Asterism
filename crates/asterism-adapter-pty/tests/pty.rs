@@ -103,6 +103,30 @@ fn a_long_start_command_runs_once_the_line_editor_is_waiting() {
 }
 
 #[test]
+fn input_typed_while_a_long_line_waits_goes_after_it_even_on_a_slow_shell() {
+    // 起動に時間のかかるシェル（.zshrc で 1 秒待つ）。待つ間に打った入力は、長い起動のコマンドの後に流れる
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join(".zshrc"), "sleep 1\n").unwrap();
+    let t = Terminals::new(Arc::new(NativePty));
+    let mut s = spec(dir.path());
+    s.program = "/bin/zsh".into();
+    s.args = vec!["-i".into()];
+    s.env.push(("ZDOTDIR".into(), dir.path().to_string_lossy().into_owned()));
+    let long = format!("echo long-{}-done", "x".repeat(1500));
+    let (id, _) = t.open("web/a", "slow", &s, Some(&long)).unwrap();
+    // 改行の無い打ちかけ（長いコマンドの前につながると zzzecho … になって動かない）
+    t.write(&id, b"zzz").unwrap();
+    eventually("長いコマンドの出力", || t.read(&id, 32768).unwrap().contains("x-done"));
+    assert!(!t.read(&id, 32768).unwrap().contains("command not found"));
+    // 起動の途中に書いた長い行（動いているシェルへの再開）も欠けない
+    let (id2, _) = t.open("web/a", "slow2", &s, None).unwrap();
+    t.write(&id2, format!("echo again-{}-done\r", "y".repeat(1500)).as_bytes()).unwrap();
+    eventually("起動の途中に書いた長い行の出力", || t.read(&id2, 32768).unwrap().contains("y-done"));
+    t.close(&id).unwrap();
+    t.close(&id2).unwrap();
+}
+
+#[test]
 fn a_missing_folder_is_an_error() {
     let t = Terminals::new(Arc::new(NativePty));
     let mut s = spec(std::path::Path::new("/"));

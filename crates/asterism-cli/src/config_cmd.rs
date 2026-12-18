@@ -1,0 +1,111 @@
+//! アプリなしで動く設定のコマンド（読む・書く・検証する・スキーマを出す）。
+
+use asterism_adapter_config_fs::{
+    context::ConfigContext, edit::set_value, load::load_snapshot, paths::ConfigPaths, profiles::list_profiles,
+};
+use asterism_kernel::layer::Layer;
+use serde_json::Value;
+
+use crate::{args::Scope, exit};
+
+pub(crate) fn context(scope: &Scope) -> ConfigContext {
+    ConfigContext {
+        repo_name: scope.repo.as_ref().and_then(|r| r.file_name()).map(|n| n.to_string_lossy().into_owned()),
+        repo_root: scope.repo.clone(),
+        task: scope.task.clone(),
+        agent: scope.agent.clone(),
+        profile: scope.profile.clone(),
+    }
+}
+
+/// --profile で名前を書いたのに、そのプロファイルが無いときは止める（打ち間違いで default の設定を読み書きしないように）
+fn unknown_profile(paths: &ConfigPaths, scope: &Scope) -> Option<i32> {
+    let name = scope.profile.as_deref()?;
+    if list_profiles(paths).iter().any(|n| n == name) {
+        return None;
+    }
+    eprintln!("asterism: 設定プロファイル {name} はありません（asterism config profile list で一覧を見られます）");
+    Some(exit::USAGE)
+}
+
+/// `config get <key>`: 合成した後の値（JSON）。キーは `terminal.font_size` のように点でつなぐ。
+pub fn get(paths: &ConfigPaths, key: &str, scope: &Scope) -> i32 {
+    if let Some(code) = unknown_profile(paths, scope) {
+        return code;
+    }
+    let snapshot = load_snapshot(paths, &context(scope));
+    let config = serde_json::to_value(&snapshot.config).unwrap_or_default();
+    match key.split('.').try_fold(&config, |v, k| v.get(k)) {
+        Some(v) => {
+            println!("{}", serde_json::to_string_pretty(v).unwrap_or_default());
+            exit::OK
+        }
+        None => {
+            eprintln!("asterism: 設定に {key} はありません");
+            exit::FAILED
+        }
+    }
+}
+
+/// `config set <key> <value>`: その階層のファイルの 1 キーを書き換える（コメントと書式は残す）。
+pub fn set(paths: &ConfigPaths, key: &str, value: Option<&Value>, layer: Layer, scope: &Scope) -> i32 {
+    if let Some(code) = unknown_profile(paths, scope) {
+        return code;
+    }
+    let Some(file) = paths.file_for(layer, &context(scope)) else {
+        eprintln!(
+            "asterism: この階層のファイルを決められません（repo は --repo、task は --repo と --task が要ります）"
+        );
+        return exit::USAGE;
+    };
+    let parts: Vec<String> = key.split('.').map(String::from).collect();
+    match set_value(&file, &parts, value, None) {
+        Ok(_) => {
+            println!("{}", file.display());
+            // 書けても、型違い・知らないキーで読み込みに捨てられる値なら失敗にする（書いた値は残る。validate と同じ文を出す）。
+            // 置き換える配列の要素の警告には階層が付かないので、階層の無い警告も数える
+            let ignored: Vec<_> = load_snapshot(paths, &context(scope))
+                .warnings
+                .into_iter()
+                .filter(|w| w.layer.is_none_or(|l| l == layer) && (is_under(&w.path, key) || is_under(key, &w.path)))
+                .collect();
+            for w in &ignored {
+                eprintln!("asterism: {} は読み込みで無視されます: {}", w.path, w.message);
+            }
+            if ignored.is_empty() { exit::OK } else { exit::FAILED }
+        }
+        Err(e) => {
+            eprintln!("asterism: {} に書けません: {e}", file.display());
+            exit::FAILED
+        }
+    }
+}
+
+/// 警告の場所が、書いたキーそのものかその中か（`a.b` には `a.b`・`a.b.c`・`a.b[0]` が当たり、`a.bc` は当たらない）
+fn is_under(path: &str, key: &str) -> bool {
+    path.strip_prefix(key).is_some_and(|rest| rest.is_empty() || rest.starts_with(['.', '[']))
+}
+
+/// `config validate`: 捨てた値（壊れた値・不明なキー）を出す。1 件でもあれば終了コード 1。
+pub fn validate(paths: &ConfigPaths, scope: &Scope) -> i32 {
+    if let Some(code) = unknown_profile(paths, scope) {
+        return code;
+    }
+    let snapshot = load_snapshot(paths, &context(scope));
+    for w in &snapshot.warnings {
+        let layer = w.layer.map(|l| format!("{l:?}").to_lowercase()).unwrap_or_else(|| "-".into());
+        println!("{layer}\t{}\t{}", w.path, w.message);
+    }
+    if snapshot.warnings.is_empty() {
+        println!("問題はありません");
+        exit::OK
+    } else {
+        exit::FAILED
+    }
+}
+
+/// `config schema`: 設定の JSON Schema（エディタの補完用）。
+pub fn schema() -> i32 {
+    println!("{}", serde_json::to_string_pretty(&asterism_config::schema::config_schema()).unwrap_or_default());
+    exit::OK
+}

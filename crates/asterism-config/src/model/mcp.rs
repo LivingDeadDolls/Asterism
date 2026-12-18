@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 #[serde(default, deny_unknown_fields)]
 pub struct Mcp {
     /// サーバーの名前 → 起動のしかた。例: `[mcp.servers.playwright] command = "npx"`
+    #[schemars(title = "MCP サーバー", extend("x-project" = true))]
     pub servers: BTreeMap<String, McpServer>,
 }
 
@@ -16,13 +17,18 @@ pub struct Mcp {
 #[serde(default, deny_unknown_fields)]
 pub struct McpServer {
     /// 起動するコマンド
+    #[schemars(title = "コマンド")]
     pub command: String,
+    #[schemars(title = "引数")]
     pub args: Vec<String>,
     /// 環境変数。値に `keychain:<名前>` と書くと、サーバーを起動するときにキーチェーン（サービス asterism・アカウント <名前>）から読む。書き込みは `asterism secret set <名前>`
+    #[schemars(title = "環境変数")]
     pub env: BTreeMap<String, String>,
     /// 渡すエージェント（`agents.profiles` のキー）。空ならすべてのエージェントに渡す
+    #[schemars(title = "渡すエージェント")]
     pub agents: Vec<String>,
     /// false にすると、どのエージェントにも渡さない
+    #[schemars(title = "使う")]
     pub enabled: bool,
 }
 

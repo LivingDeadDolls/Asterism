@@ -8,31 +8,43 @@ use serde::{Deserialize, Serialize};
 #[serde(default, deny_unknown_fields)]
 pub struct AgentProfile {
     /// 表示名
+    #[schemars(title = "表示名")]
     pub label: String,
     /// ロゴの表示に使うプロバイダー（anthropic / openai / google など）
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(title = "プロバイダー")]
     pub provider: Option<String>,
     /// ACP サーバとして起動するコマンド
+    #[schemars(title = "チャットの起動コマンド")]
     pub command: String,
+    #[schemars(title = "引数")]
     pub args: Vec<String>,
     /// ターミナルで起動するときのコマンド（エージェントの CLI をそのまま動かす）
+    #[schemars(title = "ターミナルの起動コマンド")]
     pub terminal_command: String,
     /// 環境変数。値に `keychain:<名前>` と書くとキーチェーンから読む
+    #[schemars(title = "環境変数")]
     pub env: BTreeMap<String, String>,
     /// タスク作成で選べるモデルの候補（ACP の config option `model` に渡す値）
+    #[schemars(title = "選べるモデル")]
     pub models: Vec<String>,
     /// 既定のモデル。省略するとエージェント側の既定
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(title = "既定のモデル")]
     pub default_model: Option<String>,
     /// 既定のセッションモード（ACP の mode id）
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(title = "既定のモード")]
     pub default_mode: Option<String>,
     /// その他の ACP config option の既定値
+    #[schemars(title = "その他の初期値")]
     pub config_options: BTreeMap<String, String>,
+    #[schemars(title = "使う")]
     pub enabled: bool,
     /// このエージェントのタスクでだけ効かせる設定（VS Code の言語別の設定に当たる）。書き方は設定ファイルと同じ。
     /// 例: `[agents.profiles.codex.overrides.approval] mode = "supervised"`。
     /// 各階層の分を、4 つの階層を合成した後に同じ順で重ねる。中の `agents` と `approval.rules` は使えない（ルールは `agent` で絞る）
+    #[schemars(title = "このエージェントだけの設定")]
     pub overrides: BTreeMap<String, serde_json::Value>,
 }
 
@@ -60,10 +72,13 @@ impl Default for AgentProfile {
 #[serde(default, deny_unknown_fields)]
 pub struct Agents {
     /// 新しいタスクで使うエージェント（profiles のキー）
+    #[schemars(title = "既定のエージェント", extend("x-project" = true))]
     pub default: String,
     /// エージェントの定義。キーがエージェント名
+    #[schemars(title = "エージェントの定義")]
     pub profiles: BTreeMap<String, AgentProfile>,
     /// タスク作成で最初に選ばれているエフォート
+    #[schemars(title = "既定のエフォート")]
     pub default_effort: Effort,
 }
 
@@ -71,11 +86,16 @@ pub struct Agents {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum Effort {
+    /// 低い
     Low,
+    /// ふつう
     #[default]
     Medium,
+    /// 高い
     High,
+    /// とても高い
     Xhigh,
+    /// 最大
     Max,
 }
 

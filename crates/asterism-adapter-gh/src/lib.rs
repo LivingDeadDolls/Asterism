@@ -233,8 +233,13 @@ impl Forge for GhCli {
 
     fn checks(&self, dir: &Path) -> Result<Vec<Check>, String> {
         // 今のコミット（ワークツリーの HEAD）の実行だけを見る
-        let head =
-            Command::new("git").arg("-C").arg(dir).args(["rev-parse", "HEAD"]).output().map_err(|e| e.to_string())?;
+        // コミットの無いリポジトリでは、rev-parse HEAD は失敗しつつ標準出力に HEAD と出すので、--verify で何も出させない
+        let head = Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(["rev-parse", "--verify", "-q", "HEAD"])
+            .output()
+            .map_err(|e| e.to_string())?;
         let head = String::from_utf8_lossy(&head.stdout).trim().to_string();
         if head.is_empty() {
             return Ok(vec![]);

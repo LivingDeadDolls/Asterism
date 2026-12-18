@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { useApp } from '../../app/context';
   import { checkForUpdate } from '../../app/update-check';
   import Icon from '../../components/icons/Icon.svelte';
@@ -70,6 +70,8 @@
     );
     return () => void (stale = true);
   });
+  /** 同じ警告を 1 つにする（画面で編集しているファイルの警告と、開いているタスクの文脈の警告を合わせるため） */
+  const uniqueWarnings = <T,>(ws: T[]) => [...new Map(ws.map((w) => [JSON.stringify(w), w])).values()];
   const ready = $derived(loaded !== null && loaded === JSON.stringify(viewContext) && loaded === JSON.stringify(config.ctx));
 
   let query = $state('');
@@ -146,14 +148,19 @@
 
   function openProject(repo: RepoRef) {
     ui.settingsProject = repo;
-    // 下の画面（印の無い項目のこともある）のまま、リポジトリの階層に書かせない
-    sub = [];
   }
   function openGlobal() {
     ui.settingsProject = null;
-    sub = [];
-    if (category === 'project') category = 'approval';
   }
+  // 画面（グローバル・プロジェクト）が変わったら、下の画面から分類の先頭に戻す（印の無い項目をリポジトリの階層に書かせない）。
+  // 「プロジェクト」の分類はプロジェクトの設定にだけある。設定を開いたまま開き直す（cmd+, など）入口でも効くよう、ここでまとめて行う
+  $effect(() => {
+    const p = project;
+    untrack(() => {
+      sub = [];
+      if (!p && category === 'project') category = 'approval';
+    });
+  });
   provideRowContext({
     get layer() {
       return layer;
@@ -257,7 +264,7 @@
           {:else}
             {#if config.error}<div class="mb-3 text-xs text-err">{config.error}</div>{/if}
             {#if snap && root && node && ready}
-              <WarningList warnings={project ? snap.warnings : appWarnings} />
+              <WarningList warnings={project ? snap.warnings : uniqueWarnings([...snap.warnings, ...appWarnings])} />
               {#if category === 'keybindings' && !sub.length}
                 <KeybindingsEditor bindings={snap.config.keybindings.bindings} provenance={snap.provenance} warnings={snap.warnings} {layer} {disabled}
                   setBinding={(i, b) => void config.set(layer, ['keybindings', 'bindings', String(i)], b)} />

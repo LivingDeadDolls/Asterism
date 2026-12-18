@@ -60,17 +60,12 @@ fn a_bad_value_falls_back_to_the_lower_layer_not_the_default() {
 }
 
 #[test]
-fn schedules_check_the_id_and_the_interval_when_read() {
-    let one = |id: &str, minutes: u32| {
-        format!(
-            "[[schedules.list]]\nid = '{id}'\nname = 'n'\nproject = 'web-app'\nagent = 'claude'\nprompt = 'p'\ninterval_minutes = {minutes}\n"
-        )
-    };
-    let snap =
-        ConfigSnapshot::build(vec![layer(Layer::Global, &[one("ok", 5), one("fast", 1), one("a b", 30)].concat())]);
-    let ids: Vec<_> = snap.config.schedules.list.iter().map(|s| s.id.as_str()).collect();
-    assert_eq!(ids, ["ok"]);
-    assert_eq!(snap.warnings.len(), 2, "{:?}", snap.warnings);
+fn schedules_keep_unfinished_rows_so_the_settings_screen_can_fix_them() {
+    // 設定画面の「項目を足す」は必須の項目を空で書く。読み込みで捨てると画面に出ず、直せない
+    let blank = "[[schedules.list]]\nid = ''\nname = ''\nproject = ''\nagent = ''\nprompt = ''\ninterval_minutes = 1\n";
+    let snap = ConfigSnapshot::build(vec![layer(Layer::Global, blank)]);
+    assert_eq!(snap.config.schedules.list.len(), 1);
+    assert!(snap.warnings.is_empty(), "{:?}", snap.warnings);
 }
 
 #[test]

@@ -41,6 +41,7 @@
     const el = host;
     const cfg = config.snapshot?.config;
     if (!task || !cfg || !panelId) return;
+    const cssVar = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || undefined;
     const term = new Terminal({
       // 日本語はいつも Asterism CJK（ヒラギノを 2 マスちょうどの幅にしたもの）で
       fontFamily: `${cfg.terminal.font_family ?? cfg.appearance.font_mono}, 'Asterism CJK'`,
@@ -51,9 +52,10 @@
       // 半透明のときは背景を塗らず、外枠の半透明の面を見せる（オフのときは遅くしないよう不透明のまま）。切り替えは TerminalPanelHost が作り直す
       allowTransparency: cfg.appearance.translucency.enabled,
       theme: {
-        background: cfg.appearance.translucency.enabled
-          ? 'rgba(0, 0, 0, 0)'
-          : getComputedStyle(document.documentElement).getPropertyValue('--a-panel').trim() || undefined,
+        background: cfg.appearance.translucency.enabled ? 'rgba(0, 0, 0, 0)' : cssVar('--a-panel'),
+        // 文字とカーソルもテーマの色に（xterm の既定は白なので、ライトテーマで白地に白文字になっていた）
+        foreground: cssVar('--a-fg'),
+        cursor: cssVar('--a-fg'),
       },
       // 検索で一致したところに色を付ける（decorations）のに要る
       allowProposedApi: true,

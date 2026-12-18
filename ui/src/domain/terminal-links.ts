@@ -28,10 +28,18 @@ export function findPathLinks(text: string): PathLink[] {
  * `./`・`../` はワークツリーの直下から見たものとして扱う（シェルで cd した先は分からないため）。
  */
 export function toWorktreePath(path: string, worktree: string | null): string | null {
+  let rel = path;
   if (path.startsWith('/')) {
     if (!worktree || !path.startsWith(`${worktree.replace(/\/$/, '')}/`)) return null;
-    return path.slice(worktree.replace(/\/$/, '').length + 1);
+    rel = path.slice(worktree.replace(/\/$/, '').length + 1);
   }
-  const clean = path.replace(/^\.\//, '');
-  return clean.startsWith('../') ? null : clean;
+  // `.`・`..` を畳む。途中の `..` でワークツリーの外へ出るものは開かない
+  const out: string[] = [];
+  for (const seg of rel.split('/')) {
+    if (seg === '..') {
+      if (!out.length) return null;
+      out.pop();
+    } else if (seg !== '.' && seg !== '') out.push(seg);
+  }
+  return out.join('/') || null;
 }

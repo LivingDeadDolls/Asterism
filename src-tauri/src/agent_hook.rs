@@ -2,6 +2,7 @@
 //! core に登録する（組み立てだけ。判定は asterism-core の `approval::decide`、ツールの読み取りは asterism-approval の `claude`）。
 //! - PermissionRequest: 承認ルールで allow / deny が決まれば、その答え（Claude Code のフックの出力）を返す。決まらなければ何も返さず
 //!   （Claude Code が人に聞く）、ターミナルの状態を承認待ちにする。
+//! - PreToolUse: 承認ルールが deny のときだけ止める（確認の出ない操作にも deny を効かせる）。
 //! - UserPromptSubmit / Stop / SessionEnd: ターミナルの状態を、作業中 / 入力待ち / いない にする。
 //! - Notification の idle_prompt（入力待ちが続いた）: 入力待ちにする（TUI の確認で人が断ったときは、ほかのフックが来ないため）。
 
@@ -38,17 +39,21 @@ pub fn register(core: &Arc<Core>, paths: ConfigPaths) {
             let session = AgentSession { agent: "claude".into(), id: Some(session.into()) };
             let _ = terminals.set_agent_session(id, session);
         }
+        let ctx = || {
+            let mut ctx: ConfigContext = serde_json::from_value(args["context"].clone()).unwrap_or_default();
+            // フックを送ってきたエージェント（タスクのエージェントと違うことがある）の上書きとルールで判定する
+            ctx.agent = Some(args["agent"].as_str().filter(|a| !a.is_empty()).unwrap_or("claude").to_string());
+            ctx
+        };
         let stdout = match event {
             "PermissionRequest" => {
-                let mut ctx: ConfigContext = serde_json::from_value(args["context"].clone()).unwrap_or_default();
-                // フックを送ってきたエージェント（タスクのエージェントと違うことがある）の上書きとルールで判定する
-                ctx.agent = Some(args["agent"].as_str().filter(|a| !a.is_empty()).unwrap_or("claude").to_string());
-                let answer = permission(&paths, &ctx, &args["input"]);
+                let answer = permission(&paths, &ctx(), &args["input"]);
                 if answer.is_none() {
                     report(Report::Permission, Some(ask_title(&args["input"])));
                 }
                 answer.unwrap_or_default()
             }
+            "PreToolUse" => pre_tool_use(&paths, &ctx(), &args["input"]).unwrap_or_default(),
             "UserPromptSubmit" => {
                 report(Report::Prompt, None);
                 String::new()
@@ -76,20 +81,35 @@ pub fn register(core: &Arc<Core>, paths: ConfigPaths) {
 
 /// 承認ルールで決まれば、Claude Code の PermissionRequest のフックの出力（JSON の文字列）。決まらなければ None。
 fn permission(paths: &ConfigPaths, ctx: &ConfigContext, input: &Value) -> Option<String> {
+    let (action, message) = decide(paths, ctx, input)?;
+    let behavior = match action {
+        RuleAction::Allow => json!({ "behavior": "allow" }),
+        RuleAction::Deny => json!({ "behavior": "deny", "message": message }),
+        RuleAction::Ask => return None,
+    };
+    Some(json!({ "hookSpecificOutput": { "hookEventName": "PermissionRequest", "decision": behavior } }).to_string())
+}
+
+/// ツールを使う前（確認が出ない操作も含む）: deny のときだけ止める。allow・ask は何も返さず、Claude Code の権限の設定と
+/// PermissionRequest に任せる（ここで allow を返すと、利用者の Claude Code の deny を飛ばすため）。
+/// TUI を全許可（bypassPermissions）や acceptEdits で動かしても、Asterism の deny（locked を含む）を効かせる
+fn pre_tool_use(paths: &ConfigPaths, ctx: &ConfigContext, input: &Value) -> Option<String> {
+    let (action, message) = decide(paths, ctx, input)?;
+    (action == RuleAction::Deny).then(|| {
+        json!({ "hookSpecificOutput": { "hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": message } })
+            .to_string()
+    })
+}
+
+/// フックの入力（tool_name・tool_input・cwd）を承認ルールで判定する。読めないツールは None。拒否の文も返す
+fn decide(paths: &ConfigPaths, ctx: &ConfigContext, input: &Value) -> Option<(RuleAction, String)> {
     let cwd = Path::new(input["cwd"].as_str()?);
     let agent = ctx.agent.clone().unwrap_or_else(|| "claude".into());
     // リンクの実体と書かれたままの名前の両方で比べる（approval_paths）
     let req = claude_request(&agent, input["tool_name"].as_str()?, &input["tool_input"], |p| request_paths(&[p], cwd))?;
     let decision = asterism_core::approval::decide(&load_snapshot(paths, ctx), &req);
     let reason = serde_json::to_string(&decision.reason).unwrap_or_default();
-    let behavior = match decision.action {
-        RuleAction::Allow => json!({ "behavior": "allow" }),
-        RuleAction::Deny => {
-            json!({ "behavior": "deny", "message": format!("Asterism の承認ルールで拒否されました（{reason}）") })
-        }
-        RuleAction::Ask => return None,
-    };
-    Some(json!({ "hookSpecificOutput": { "hookEventName": "PermissionRequest", "decision": behavior } }).to_string())
+    Some((decision.action, format!("Asterism の承認ルールで拒否されました（{reason}）")))
 }
 
 /// 承認待ちの見出し（通知とカードに出す）: `Bash: npm test`・`Edit src/a.ts` など。
@@ -115,5 +135,21 @@ mod tests {
             "Bash npm test"
         );
         assert_eq!(ask_title(&json!({ "tool_name": "mcp__x" })), "mcp__x");
+    }
+
+    #[test]
+    fn pre_tool_use_answers_only_deny() {
+        let home = tempfile::tempdir().unwrap();
+        let rules = "[approval]\nmode = 'full_access'\n[[approval.rules]]\nkind = 'edit'\npaths = ['**/.env']\naction = 'deny'\n";
+        std::fs::write(home.path().join("config.toml"), rules).unwrap();
+        let paths = ConfigPaths::new(home.path());
+        let ctx = ConfigContext { agent: Some("claude".into()), ..Default::default() };
+        let cwd = home.path().join("w");
+        let edit = |file: &str| json!({ "cwd": cwd, "tool_name": "Edit", "tool_input": { "file_path": cwd.join(file), "old_string": "a", "new_string": "b" } });
+        let out: Value = serde_json::from_str(&pre_tool_use(&paths, &ctx, &edit(".env")).unwrap()).unwrap();
+        assert_eq!(out["hookSpecificOutput"]["permissionDecision"], "deny");
+        // allow は答えない（Claude Code の権限の設定に任せる）。PermissionRequest では allow を返す
+        assert_eq!(pre_tool_use(&paths, &ctx, &edit("src/a.ts")), None);
+        assert!(permission(&paths, &ctx, &edit("src/a.ts")).unwrap().contains("\"allow\""));
     }
 }

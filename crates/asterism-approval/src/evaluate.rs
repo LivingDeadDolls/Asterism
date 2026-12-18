@@ -20,7 +20,7 @@ pub fn evaluate(rules: &[ScopedRule], mode: ApprovalMode, req: &PermissionReques
             return Decision { action: r.rule.action, reason: Reason::Rule { layer, index: r.index } };
         }
     }
-    Decision { action: mode.fallback(&req.kind), reason: Reason::Mode { mode } }
+    Decision { action: mode.fallback(req), reason: Reason::Mode { mode } }
 }
 
 #[cfg(test)]
@@ -190,6 +190,14 @@ mod tests {
                 ApprovalMode::AutoAcceptEdits,
                 edit(&["src/a.ts"]),
                 Allow,
+                Reason::Mode { mode: ApprovalMode::AutoAcceptEdits },
+            ),
+            (
+                "auto_accept_edits でも作業フォルダの外の編集は聞く",
+                vec![],
+                ApprovalMode::AutoAcceptEdits,
+                edit(&["src/a.ts", "../other/b.ts"]),
+                Ask,
                 Reason::Mode { mode: ApprovalMode::AutoAcceptEdits },
             ),
             (

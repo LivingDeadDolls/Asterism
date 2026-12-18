@@ -26,6 +26,8 @@ fn settings(cli: &Path) -> Value {
     let hook = |event: &str| json!([{ "matcher": "*", "hooks": [{ "type": "command", "command": format!("{quoted} hook claude {event}"), "timeout": 15 }] }]);
     json!({ "hooks": {
         "PermissionRequest": hook("PermissionRequest"),
+        // 確認が出ない操作（全許可・acceptEdits・利用者の allow）にも Asterism の deny を効かせる（deny のときだけ答える）
+        "PreToolUse": hook("PreToolUse"),
         "UserPromptSubmit": hook("UserPromptSubmit"),
         "Stop": hook("Stop"),
         "SessionEnd": hook("SessionEnd"),

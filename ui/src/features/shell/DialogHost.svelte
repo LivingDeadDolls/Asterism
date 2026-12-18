@@ -1,5 +1,7 @@
 <script lang="ts">
   import { useApp } from '../../app/context';
+  import FileNameDialog from '../explorer/FileNameDialog.svelte';
+  import TrashFileDialog from '../explorer/TrashFileDialog.svelte';
   import CreateWorktreeDialog from '../sidebar/CreateWorktreeDialog.svelte';
   import MarkDoneDialog from '../sidebar/MarkDoneDialog.svelte';
   import NewTaskDialog from '../sidebar/NewTaskDialog.svelte';
@@ -8,6 +10,7 @@
   import CleanupDialog from '../taskinfo/CleanupDialog.svelte';
   import ConfirmCloseTabDialog from '../workspace/ConfirmCloseTabDialog.svelte';
   import LaunchersDialog from '../workspace/LaunchersDialog.svelte';
+  import UpdateDialog from './UpdateDialog.svelte';
 
   /** コマンドが ui.dialog で頼んだダイアログを出す、画面に 1 つだけの場所。 */
   const { ui, tasks } = useApp();
@@ -41,5 +44,11 @@
     <LaunchersDialog onClose={close} />
   {:else if d.kind === 'createWorktree' && tasks.byId(d.task)}
     <CreateWorktreeDialog task={tasks.byId(d.task)!} onClose={close} />
+  {:else if d.kind === 'explorerName' && tasks.byId(d.task)}
+    <FileNameDialog task={tasks.byId(d.task)!} mode={d.mode} path={d.path} onClose={close} />
+  {:else if d.kind === 'explorerTrash'}
+    <TrashFileDialog path={d.path} onClose={close} />
+  {:else if d.kind === 'update'}
+    <UpdateDialog version={d.version} notes={d.notes} onClose={close} />
   {/if}
 {/if}

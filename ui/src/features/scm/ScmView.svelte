@@ -1,13 +1,15 @@
 <script lang="ts">
   import { untrack } from 'svelte';
+  import { configContextOf } from '../../domain/task';
   import { useApp } from '../../app/context';
   import { defaultPrBody, PR_STATE_LABEL, type NewPullRequest } from '../../domain/pr';
   import PrDialog from './PrDialog.svelte';
-  import { ciSummary, type ChangeKind, type CiCheck, type ScmStatus } from '../../domain/scm';
+  import { ciSummary, messageExcludes, sideLabels, takeWarning, type ChangeKind, type CiCheck, type Conflict, type ScmStatus } from '../../domain/scm';
+  import { shellQuote } from '../../domain/shell-quote';
   import Icon from '../../components/icons/Icon.svelte';
 
   let { taskId }: { taskId: string } = $props();
-  const { ports, tasks, prs, sessions, ui } = useApp();
+  const { ports, tasks, prs, sessions, ui, commands } = useApp();
 
   // エージェントのターンが終わったら読み直す（書き換えた分が変更に出るように）
   const finished = $derived(sessions.get(taskId)?.finished ?? null);
@@ -24,7 +26,7 @@
   let message = $state('');
   /** 直前のコミットを直す（amend） */
   let amend = $state(false);
-  let busy = $state<'commit' | 'push' | 'stage' | null>(null);
+  let busy = $state<'commit' | 'push' | 'stage' | 'resolve' | 'message' | null>(null);
   /** 今のコミットの CI（push していなければ空） */
   let checks = $state<CiCheck[]>([]);
   const ci = $derived(ciSummary(checks));
@@ -83,10 +85,15 @@
   const unstaged = $derived(status?.changes.filter((c) => !c.staged) ?? []);
   // ステージ済みがあればそれだけをコミットし、無ければ全部（まだ追加していないファイルも）
   const commitAll = $derived(staged.length === 0);
-  const canCommit = $derived(!busy && (amend || (!!message.trim() && (status?.changes.length ?? 0) > 0)));
+  const conflicts = $derived(status?.conflicts ?? []);
+  const sides = $derived(sideLabels(status?.operation));
+  // 衝突が残っている間の全部コミットは、衝突の印ごと解決済みにしてしまうので止める（core も断る）
+  const canCommit = $derived(
+    !busy && !(commitAll && conflicts.length) && (amend || (!!message.trim() && (status?.changes.length ?? 0) > 0)),
+  );
 
   /** コミット・push・PR の共通部分: 二度押しを防ぎ、失敗は理由をそのまま出し、終わったら読み直す */
-  async function act(kind: 'commit' | 'push' | 'stage', run: () => Promise<string>) {
+  async function act(kind: 'commit' | 'push' | 'stage' | 'resolve', run: () => Promise<string>) {
     busy = kind;
     error = notice = null;
     try {
@@ -122,6 +129,55 @@
     const task = tasks.byId(taskId);
     if (task) void act('push', async () => (await ports.scm.push(task), `${status?.branch ?? ''} を push しました`));
   }
+
+  /** 消える操作（片方の版を選ぶ・中止する）の前の確かめ。実行を押すまで何もしない */
+  let confirming = $state<{ text: string; label: string; run: () => void } | null>(null);
+
+  /** 設定のコマンドでコミットのメッセージを作り、入力欄に入れる（コミットはしない）。書きかけがあれば、置き換える前に確かめる */
+  function generateMessage() {
+    const task = tasks.byId(taskId);
+    if (!task || busy) return;
+    const run = async () => {
+      busy = 'message';
+      error = notice = null;
+      try {
+        // 押した時点のそのタスクの設定を読む（承認ルールは config.approval.rules ではなく rules に階層つきで入る）
+        const snap = await ports.config.snapshot(configContextOf(task));
+        const command = snap.config.scm?.commit_message?.command ?? '';
+        const exclude = messageExcludes(snap.rules.map((r) => r.rule));
+        message = await ports.scm.commitMessage(task, { command, exclude });
+      } catch (e) {
+        error = e instanceof Error ? e.message : String(e);
+      } finally {
+        busy = null;
+      }
+    };
+    if (!message.trim()) return void run();
+    confirming = { text: '書きかけのメッセージを、作ったメッセージで置き換えます', label: '置き換える', run: () => void run() };
+  }
+
+  /** 衝突したファイルを片方の版にする（確かめてから）か、今のファイルを解決済みにする */
+  function resolve(c: Conflict, take: 'ours' | 'theirs' | 'mark') {
+    const task = tasks.byId(taskId);
+    if (!task) return;
+    const run = () => void act('resolve', async () => (await ports.scm.resolve(task, c.path, take), `${c.path} を解決済みにしました`));
+    if (take === 'mark') return run();
+    confirming = { text: takeWarning(c, take, status?.operation), label: `${take === 'ours' ? sides.ours : sides.theirs}を使う`, run };
+  }
+
+  /** 途中の操作を続ける・中止する（中止は確かめてから）。続けた結果の次の衝突は、読み直した状態に出る */
+  function finishOperation(abort: boolean) {
+    const task = tasks.byId(taskId);
+    const op = status?.operation;
+    if (!task || !op) return;
+    const run = () =>
+      void act('resolve', async () => (await ports.scm.finishOperation(task, abort), abort ? `${op} を中止しました` : `${op} を続けました`));
+    if (!abort) return run();
+    confirming = { text: `${op} を中止して、始める前の状態に戻します。衝突の解決など、途中でした作業は消えます`, label: '中止する', run };
+  }
+
+  /** 衝突したファイルを git mergetool（利用者の git の設定のツール）で、タスクのターミナルで開く */
+  const openMergeTool = (path: string) => (ui.pendingTerminal = { taskId, command: `git mergetool -- ${shellQuote(path)}` });
 
   /** PR を作る前の確認（GitHub に公開されるので、タイトルと本文を見せて直せるようにする） */
   let prDraft = $state<NewPullRequest | null>(null);
@@ -205,8 +261,17 @@
         rows="2"
         placeholder="コミットのメッセージ（⌘Enter でコミット）"
         aria-label="コミットのメッセージ"
-        class="w-full resize-none rounded border border-line bg-bg px-2 py-1 outline-none focus:border-accent"
+        disabled={busy === 'message'}
+        class="w-full resize-none rounded border border-line bg-bg px-2 py-1 outline-none focus:border-accent disabled:opacity-60"
       ></textarea>
+      <div class="flex justify-end">
+        <button
+          class="rounded px-1.5 text-[11px] text-muted hover:bg-raised hover:text-fg disabled:opacity-40"
+          title="ステージ済み（無ければ全部）の変更を、設定 scm.commit_message.command に渡してメッセージを作る（コミットはしない）"
+          disabled={!!busy || !status.changes.length}
+          onclick={generateMessage}
+        >{busy === 'message' ? 'メッセージを作っています…' : '✦ メッセージを作る'}</button>
+      </div>
       <label class="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted" title="直前のコミットに今の変更を足す。メッセージが空なら直前のメッセージのまま（push 済みのコミットを直すと、次の push は force が要る）">
         <input type="checkbox" bind:checked={amend} disabled={!(status.amendable ?? status.commits.length > 0)} />直前のコミットを直す（amend）
       </label>
@@ -219,6 +284,16 @@
       {#if error}<div class="mt-1 whitespace-pre-wrap text-err">{error}</div>{/if}
       {#if loadError}<div class="mt-1 whitespace-pre-wrap text-err">読み直せません: {loadError}</div>{/if}
       {#if notice}<div class="mt-1 text-ok">{notice}</div>{/if}
+      {#if confirming}
+        {@const c = confirming}
+        <div class="mt-1.5 rounded border border-err/50 bg-err/10 px-2 py-1.5" role="alertdialog" aria-label="確かめる">
+          <div class="whitespace-pre-wrap">{c.text}</div>
+          <div class="mt-1 flex justify-end gap-1.5">
+            <button class="rounded border border-line px-2 py-0.5" onclick={() => (confirming = null)}>やめる</button>
+            <button class="rounded bg-err px-2 py-0.5 text-bg disabled:opacity-50" disabled={!!busy} onclick={() => ((confirming = null), c.run())}>{c.label}</button>
+          </div>
+        </div>
+      {/if}
     </div>
     <div class="border-b border-line px-3 py-2">
       {#if pr}
@@ -234,6 +309,37 @@
         {#if prError}<div class="mt-1 whitespace-pre-wrap text-[11px] text-muted">PR を読めません: {prError}</div>{/if}
       {/if}
     </div>
+    {#if status.operation || conflicts.length}
+      <div class="border-b border-line px-3 py-2">
+        {#if status.operation}
+          <div class="flex items-center gap-1.5">
+            <span class="min-w-0 flex-1 font-semibold text-warn">{status.operation} の途中です</span>
+            <button class="rounded border border-line px-2 py-0.5 disabled:opacity-40" disabled={!!busy || conflicts.length > 0} title={conflicts.length ? '衝突をすべて解決してから続けます' : ''} onclick={() => finishOperation(false)}>続ける</button>
+            <button class="rounded border border-line px-2 py-0.5 text-err disabled:opacity-40" disabled={!!busy} onclick={() => finishOperation(true)}>中止する…</button>
+          </div>
+        {/if}
+        {#if status.operation === 'rebase'}
+          <div class="mt-0.5 text-[11px] text-muted">rebase では ours が取り込み先、theirs が自分のコミットです</div>
+        {/if}
+        {#if conflicts.length}
+          <div class="mt-1.5 mb-1 text-[11px] font-semibold text-err">衝突（{conflicts.length}）</div>
+          {#each conflicts as c (c.path)}
+            <div class="py-0.5">
+              <div class="flex items-center gap-2">
+                <button class="min-w-0 flex-1 truncate text-left hover:underline" title="{c.path} を開く" onclick={() => commands.run('file.open', { path: c.path })}>{c.path}</button>
+                <span class="font-mono text-err">U</span>
+              </div>
+              <div class="mt-0.5 flex flex-wrap gap-1 text-[11px]">
+                <button class="rounded border border-line px-1.5 disabled:opacity-40" disabled={!!busy} title={c.ours ? '' : 'この側ではファイルが消されています（選ぶとファイルを消します）'} onclick={() => resolve(c, 'ours')}>{sides.ours}{c.ours ? '' : '（削除）'}を使う</button>
+                <button class="rounded border border-line px-1.5 disabled:opacity-40" disabled={!!busy} title={c.theirs ? '' : 'この側ではファイルが消されています（選ぶとファイルを消します）'} onclick={() => resolve(c, 'theirs')}>{sides.theirs}{c.theirs ? '' : '（削除）'}を使う</button>
+                <button class="rounded border border-line px-1.5 disabled:opacity-40" disabled={!!busy} title="今のファイル（手で直したもの）を解決済みにする（git add）" onclick={() => resolve(c, 'mark')}>解決済みにする</button>
+                <button class="rounded border border-line px-1.5" title="git mergetool（git の設定のマージツール）をターミナルで開く" onclick={() => openMergeTool(c.path)}>マージツール</button>
+              </div>
+            </div>
+          {/each}
+        {/if}
+      </div>
+    {/if}
     {@render changes('ステージ済み', staged, false)}
     {@render changes('変更', unstaged, true)}
     <div class="mt-3 mb-1 px-3 text-[11px] font-semibold text-muted">コミット</div>

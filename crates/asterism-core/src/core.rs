@@ -60,7 +60,12 @@ impl Core {
     fn with_parts(mut board: PersistentBoard, log: Box<dyn SessionLog>, worktrees: Worktrees) -> Self {
         // 会話の記録が残っている ID（消したタスクのもの）を、新しいタスクに使い回さない
         match log.sessions() {
-            Ok(sessions) => board.retire(sessions.into_iter().map(|(s, _)| asterism_kernel::id::TaskId(s))),
+            // 脇の会話（`side:<タスクの ID>`）だけが残っているものも数える
+            Ok(sessions) => {
+                board.retire(sessions.into_iter().map(|(s, _)| {
+                    asterism_kernel::id::TaskId(s.strip_prefix("side:").map_or(s.clone(), str::to_string))
+                }))
+            }
             Err(e) => eprintln!("asterism: 会話の記録の一覧を読めません: {e}"),
         }
         let worktrees = Arc::new(worktrees);

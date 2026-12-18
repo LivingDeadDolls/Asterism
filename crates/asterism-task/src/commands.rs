@@ -211,6 +211,16 @@ mod tests {
     }
 
     #[test]
+    fn project_add_drops_a_trailing_slash_and_refuses_the_root_folder() {
+        let mut b = State::default();
+        let (first, _) = run(&mut b, "project.add", json!({"root": "/w/app"})).unwrap();
+        let (again, _) = run(&mut b, "project.add", json!({"root": "/w/app/"})).unwrap();
+        assert_eq!((first["name"].as_str(), again["root"].as_str()), (Some("app"), Some("/w/app")));
+        assert_eq!(b.projects.list().len(), 1);
+        assert_eq!(run(&mut b, "project.add", json!({"root": "/"})).unwrap_err().code, ErrorCode::InvalidArgs);
+    }
+
+    #[test]
     fn mark_done_via_json() {
         let mut b = State::default();
         let (task, _) = run(&mut b, "task.add", json!({"project": "web", "title": "Fix login"})).unwrap();

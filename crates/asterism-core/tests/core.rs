@@ -105,6 +105,21 @@ fn the_session_log_survives_restarts_next_to_the_task_state() {
 }
 
 #[test]
+fn an_id_with_only_a_side_chat_left_is_not_reused() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("state.db");
+    {
+        let core = Core::open(&path).unwrap();
+        let rows = json!({"session": "side:web-app/a", "rows": [{"kind": "user", "entry": {"text": "やあ"}}]});
+        core.run("session.append", rows).unwrap();
+    }
+    let core = Core::open(&path).unwrap();
+    core.run("project.add", json!({"root": "/w/web-app"})).unwrap();
+    let task = core.run("task.add", json!({"project": "web-app", "title": "x", "slug": "a"})).unwrap();
+    assert_eq!(task["id"], "web-app/a-2", "前のタスクの脇の会話を引き継がない");
+}
+
+#[test]
 fn a_broken_db_is_an_error_so_the_app_can_fall_back_to_memory() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("state.db");

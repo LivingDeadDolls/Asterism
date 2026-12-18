@@ -10,17 +10,31 @@ use asterism_approval::extract::{collapse_parents, relative_paths};
 /// - 書かれたまま: リンクで置いた `.env` などにも、相対で書いた deny / ask（`.env*`）を効かせる。`..` は字面で畳む
 ///   （`src/../.env` にも効かせる。実体の側は `..` を残すので、allow には一致しない）
 pub fn request_paths(paths: &[&str], base: &Path) -> Vec<String> {
+    let real_base = real_path(base, base);
     let real: Vec<String> =
         paths.iter().map(|p| real_path(Path::new(p), base).to_string_lossy().into_owned()).collect();
-    let as_written: Vec<String> =
-        paths.iter().map(|p| collapse_parents(&base.join(p)).to_string_lossy().into_owned()).collect();
-    let mut out = relative_paths(&real, &real_path(base, base));
-    for p in relative_paths(&as_written, base) {
+    let mut out = relative_paths(&real, &real_base);
+    for p in paths.iter().map(|p| as_written(p, base, &real_base)) {
         if !out.contains(&p) {
             out.push(p);
         }
     }
     out
+}
+
+/// 書かれたままの場所の、作業フォルダからの相対
+fn as_written(path: &str, base: &Path, real_base: &Path) -> String {
+    let written = collapse_parents(&base.join(path));
+    if written.starts_with(base) {
+        return relative_paths(&[written.to_string_lossy().into_owned()], base).remove(0);
+    }
+    // 作業フォルダと要求の片方だけがリンク越しの綴り（/link/work と /real/work）。親のフォルダだけを実体にして比べ、
+    // 名前（リンクで置いた `.env` など）は書かれたまま残す。それでも外なら絶対パスのまま（allow に一致しない）
+    let in_real = match (written.parent(), written.file_name()) {
+        (Some(dir), Some(name)) => real_path(dir, base).join(name),
+        _ => written,
+    };
+    relative_paths(&[in_real.to_string_lossy().into_owned()], real_base).remove(0)
 }
 
 #[cfg(test)]
@@ -44,5 +58,19 @@ mod tests {
         let up = request_paths(&["src/../.env"], &work);
         assert_eq!(up[1], ".env", "`..` を畳んだ書かれたままの場所にも deny を効かせる");
         assert!(up[0].starts_with('/') && up[0].contains(".."), "実体の側は外のまま: {up:?}");
+    }
+
+    #[test]
+    fn a_work_folder_reached_through_a_link_stays_relative_both_ways() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let real = root.join("real");
+        fs::create_dir_all(real.join("src")).unwrap();
+        std::os::unix::fs::symlink(&real, root.join("link")).unwrap();
+        let file = |top: &str| root.join(top).join("src/a.ts").to_string_lossy().into_owned();
+        // 作業フォルダがリンク越しで、要求が実体の綴り。逆も
+        assert_eq!(request_paths(&[&file("real")], &root.join("link")), ["src/a.ts"]);
+        assert_eq!(request_paths(&[&file("link")], &real), ["src/a.ts"]);
+        assert!(request_paths(&["/elsewhere/a.ts"], &real).iter().all(|p| p.starts_with('/')), "外は外のまま");
     }
 }

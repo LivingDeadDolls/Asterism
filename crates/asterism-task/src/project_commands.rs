@@ -74,10 +74,12 @@ fn run_inner(list: &mut ProjectList, id: &str, args: Value) -> Result<Value, Com
         }
         "project.add" => {
             let a: AddArgs = parse(args)?;
-            if !a.root.starts_with('/') {
-                return Err(invalid(format!("root は絶対パスで書く: {}", a.root)));
+            // 末尾の / を落とす（/w/app と /w/app/ を別のプロジェクトにしない）。/ そのものはプロジェクトにしない
+            let root = a.root.trim_end_matches('/');
+            if !a.root.starts_with('/') || root.is_empty() {
+                return Err(invalid(format!("root は / 以外の絶対パスで書く: {}", a.root)));
             }
-            Ok(json!(list.add(&a.root)))
+            Ok(json!(list.add(root)))
         }
         "project.remove" => {
             let a: RemoveArgs = parse(args)?;

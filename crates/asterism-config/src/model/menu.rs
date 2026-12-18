@@ -9,21 +9,27 @@ use serde_json::{Value, json};
 #[serde(deny_unknown_fields)]
 pub struct MenuEntry {
     /// 実行するコマンド ID（例: `"terminal.new"`）。`"-"` は区切り線
+    #[schemars(title = "コマンド")]
     pub command: String,
     /// コマンドに渡す引数。例: `{ direction = "right" }`
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(title = "引数")]
     pub args: Option<Value>,
     /// 出す名前。省略するとコマンドの名前
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(title = "名前")]
     pub label: Option<String>,
     /// アイコンの名前（例: `"terminal"`）。知らない名前なら出さない
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(title = "アイコン")]
     pub icon: Option<String>,
     /// 出す条件（when 式）。成り立たないときは行を出さない
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(title = "条件")]
     pub when: Option<String>,
     /// この引数の選べる値ごとの行を、横に開くメニューにする（例: `"profile"`）
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(title = "横に開く引数")]
     pub expand: Option<String>,
 }
 
@@ -32,21 +38,28 @@ pub struct MenuEntry {
 #[serde(default, deny_unknown_fields)]
 pub struct Menus {
     /// タブ列の ⌄（新規作成）。引数 `group` はそのタブ列で埋まる
+    #[schemars(title = "タブの新規作成")]
     pub tab_new: Vec<MenuEntry>,
     /// 起動項目: タブ列の ⌄ の一番上に、この順でアイコンを横 1 列に並べる（「起動項目のカスタマイズ」で変える）。
     /// それぞれコマンド `launch.<id>` になり、パレットとキー割り当てから呼べる。初めは空
+    #[schemars(title = "起動項目")]
     pub launchers: Vec<Launcher>,
     /// タブの右クリック。引数 `group` はそのタブのタブ列、`panel` はそのタブで埋まる
+    #[schemars(title = "タブの右クリック")]
     pub tab_context: Vec<MenuEntry>,
     /// タスクのカードの右クリック。引数 `task` と when 式の文脈は、そのカードのタスクになる
+    #[schemars(title = "タスクの右クリック")]
     pub task_context: Vec<MenuEntry>,
     /// プロジェクトの見出しの ⋯。引数 `project` はそのプロジェクトになり、when 式の文脈に
     /// `projectTasksOpen`（タスク一覧を開いている）・`projectHasRoot`（フォルダがある）・`projectIsGit`・`gitAvailable` が入る
+    #[schemars(title = "プロジェクトの ⋯")]
     pub project_context: Vec<MenuEntry>,
     /// エクスプローラーの行の右クリック。引数 `path` はその行（作業ツリーからの相対パス）になり、when 式の文脈に
     /// `explorerFolder`（フォルダの行）・`explorerWritable`（本物の作業ツリー。見本のタスクとブラウザ版では false）が入る
+    #[schemars(title = "エクスプローラーの右クリック")]
     pub explorer_context: Vec<MenuEntry>,
     /// 窓の右上の開閉アイコンの左に並べるボタン（アイコンがあればアイコン、なければ名前を出す）。`expand` の行は押すとメニューを開く
+    #[schemars(title = "ツールバー")]
     pub toolbar: Vec<MenuEntry>,
 }
 
@@ -68,21 +81,28 @@ pub enum LauncherKind {
 pub struct Launcher {
     /// コマンド ID `launch.<id>` の後半（キー割り当てに使う）。英数字・`-`・`_`
     #[schemars(regex(pattern = r"^[A-Za-z0-9_-]+$"))]
+    #[schemars(title = "ID")]
     pub id: String,
+    #[schemars(title = "種類")]
     pub kind: LauncherKind,
     /// 表示名（ツールチップとタブの名前）
+    #[schemars(title = "表示名")]
     pub label: String,
     /// kind = command: 実行するコマンドと引数。例: `"claude"`
     #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[schemars(title = "コマンド")]
     pub command: String,
     /// kind = command: ロゴ（プロバイダーの名前: `anthropic`・`openai`・`google`）。省略するとターミナルのアイコン
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(title = "ロゴ")]
     pub icon: Option<String>,
     /// kind = command: 足す環境変数。`ASTERISM_` で始まるものは Asterism が決めるので足せない
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[schemars(title = "環境変数")]
     pub env: BTreeMap<String, String>,
     /// 列に出さない（キー割り当てとパレットからは呼べる）
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[schemars(title = "隠す")]
     pub hidden: bool,
 }
 

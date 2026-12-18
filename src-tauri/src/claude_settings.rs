@@ -35,6 +35,10 @@ fn settings(cli: &Path) -> Value {
         "Notification": hook("Notification"),
         // セッション ID を最初の発言の前に知るため（再開・分岐した直後も、新しい ID がここで届く）
         "SessionStart": hook("SessionStart"),
+        // サブエージェントの一覧（右パネル）。PostToolUse はサブエージェントを起動するツールだけ（呼び出しと ID を結ぶため）
+        "SubagentStart": hook("SubagentStart"),
+        "SubagentStop": hook("SubagentStop"),
+        "PostToolUse": [{ "matcher": "Agent|Task", "hooks": hook("PostToolUse")[0]["hooks"] }],
     } })
 }
 
@@ -49,5 +53,9 @@ mod tests {
         assert_eq!(cmd, "'/Apps/It'\\''s Asterism.app/Contents/MacOS/asterism' hook claude Stop");
         assert!(s["hooks"]["PermissionRequest"].is_array());
         assert!(s["hooks"]["Notification"].is_array());
+        assert_eq!(s["hooks"]["PostToolUse"][0]["matcher"], "Agent|Task");
+        assert!(
+            s["hooks"]["PostToolUse"][0]["hooks"][0]["command"].as_str().unwrap().ends_with("hook claude PostToolUse")
+        );
     }
 }

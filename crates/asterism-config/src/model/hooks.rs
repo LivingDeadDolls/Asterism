@@ -7,20 +7,26 @@ use super::notifications::AgentEvent;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Hook {
+    #[schemars(title = "イベント")]
     pub event: AgentEvent,
     /// エージェント名の glob
     #[serde(default = "any")]
+    #[schemars(title = "エージェント")]
     pub agent: String,
     /// リポジトリ名の glob
     #[serde(default = "any")]
+    #[schemars(title = "リポジトリ")]
     pub repo: String,
     /// worktree で実行するシェルコマンド。イベントは環境変数 ASTERISM_EVENT で渡す
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(title = "コマンド")]
     pub run: Option<String>,
     /// イベントを JSON で POST する URL。`keychain:<名前>` と書くと、送るときにキーチェーンから読む
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(title = "Webhook")]
     pub webhook: Option<String>,
     #[serde(default = "timeout")]
+    #[schemars(title = "タイムアウト（秒）")]
     pub timeout_secs: u32,
 }
 
@@ -36,6 +42,7 @@ fn timeout() -> u32 {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Hooks {
+    #[schemars(title = "フック")]
     pub on: Vec<Hook>,
 }
 

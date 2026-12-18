@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Scm {
+    #[schemars(title = "コミットメッセージの生成")]
     pub commit_message: CommitMessage,
 }
 
@@ -13,6 +14,7 @@ pub struct Scm {
 #[serde(default, deny_unknown_fields)]
 pub struct CommitMessage {
     /// メッセージを作るコマンド（シェルで、ワークツリーを作業フォルダにして動かす）。指示と差分を標準入力で渡し、標準出力を入力欄に入れる
+    #[schemars(title = "コマンド")]
     pub command: String,
 }
 

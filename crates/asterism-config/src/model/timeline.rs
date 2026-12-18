@@ -4,17 +4,22 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ThoughtDisplay {
+    /// 畳んで出す
     #[default]
     Collapsed,
+    /// 開いて出す
     Expanded,
+    /// 出さない
     Hidden,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ToolCallDisplay {
+    /// 短く
     #[default]
     Compact,
+    /// 詳しく
     Detailed,
 }
 
@@ -23,12 +28,16 @@ pub enum ToolCallDisplay {
 #[serde(default, deny_unknown_fields)]
 pub struct Timeline {
     /// 画面に保持するイベントの上限（セッションごと）。古いものは保存先から読み直す
+    #[schemars(title = "保持するイベントの数")]
     pub max_events_in_memory: u32,
     /// 思考の表示
+    #[schemars(title = "思考の表示")]
     pub thoughts: ThoughtDisplay,
     /// ツール呼び出しの表示
+    #[schemars(title = "ツール呼び出しの表示")]
     pub tool_calls: ToolCallDisplay,
     /// タイムラインの最大幅（px、0 で制限なし）
+    #[schemars(title = "最大幅")]
     pub max_width: u32,
 }
 

@@ -7,14 +7,18 @@ use serde_json::{Value, json};
 #[serde(deny_unknown_fields)]
 pub struct Keybinding {
     /// 例: `"cmd+shift+t"`。空白で区切ると 2 段のキー（例: `"cmd+k cmd+s"`）
+    #[schemars(title = "キー")]
     pub key: String,
     /// 実行するコマンド ID。例: `"panel.openTerminal"`
+    #[schemars(title = "コマンド")]
     pub command: String,
     /// コマンドに渡す引数。例: `{ index = 1 }`
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(title = "引数")]
     pub args: Option<Value>,
     /// 有効になる条件。VS Code と同じ when 式。例: `"approvalPending && !terminalFocus"`
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(title = "条件")]
     pub when: Option<String>,
 }
 
@@ -23,6 +27,7 @@ pub struct Keybinding {
 #[serde(default, deny_unknown_fields)]
 pub struct Keybindings {
     /// 全階層の分を連結し、同じ key と when なら後のものが勝つ
+    #[schemars(title = "キー割り当て")]
     pub bindings: Vec<Keybinding>,
 }
 

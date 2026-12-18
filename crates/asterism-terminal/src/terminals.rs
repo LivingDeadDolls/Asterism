@@ -435,6 +435,7 @@ impl Terminals {
         )?;
         let cmd = run.filter(|c| !c.trim().is_empty()).map(|c| format!("{c}\r"));
         let input = proc.input();
+        let ready = proc.line_editor_ready();
         // 書く口が無ければ、今までどおり一覧のロックの中で書く
         if let (Some(cmd), None) = (&cmd, &input) {
             proc.write(cmd.as_bytes())?;
@@ -443,6 +444,11 @@ impl Terminals {
         drop(sessions);
         // 起動のコマンドは一覧のロックを放してから書く（読まないプログラムに長いコマンドを渡して詰まっても、ほかのターミナルを止めない）。
         // 書けなければ、起動したものを止めて一覧から外す
+        if let (Some(cmd), Some(ready)) = (&cmd, ready)
+            && cmd.len() >= LONG_LINE
+        {
+            wait_for_line_editor(ready.as_ref());
+        }
         if let (Some(cmd), Some(input)) = (cmd, input)
             && let Err(e) = input(cmd.as_bytes())
         {
@@ -811,4 +817,16 @@ fn unknown(id: &str) -> String {
 pub fn decode_tail(bytes: &[u8]) -> String {
     let start = bytes.iter().take(3).take_while(|b| (**b & 0b1100_0000) == 0b1000_0000).count();
     String::from_utf8_lossy(&bytes[start..]).into_owned()
+}
+
+/// これより長い起動のコマンドは、シェルが行エディタで入力を待つまで書かない（行の入力のままだと、macOS は 1 行 1023 バイトを
+/// 超えた分を改行ごと捨て、コマンドが動かない）
+const LONG_LINE: usize = 1000;
+
+/// シェルが行の入力を外すまで待つ（最大 3 秒。行エディタの無いシェルでも止まらないように）
+fn wait_for_line_editor(ready: &(dyn Fn() -> bool + Send + Sync)) {
+    let until = Instant::now() + Duration::from_secs(3);
+    while !ready() && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(20));
+    }
 }

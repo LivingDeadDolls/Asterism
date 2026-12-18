@@ -1,6 +1,7 @@
 import type { DockviewApi, DockviewGroupPanel } from 'dockview-core';
 import type { AppContext } from '../../app/context';
 import { objectArgs, type ArgSchema, type CommandArgs } from '../../domain/command';
+import { profileKeyOfCommand } from '../../domain/terminal-provider';
 import type { LayoutPreset, PanelKind } from '../../domain/config/types.gen';
 import type { Resolved } from '../../domain/config/resolved';
 import { inBulk } from './bulk';
@@ -98,7 +99,7 @@ export function registerWorkspaceCommands(app: AppContext, dock: DockviewApi): (
         let launch;
         try {
           // 再開するエージェント（タスクのエージェントと違うことがある）の上書きで読む
-          launch = await config.terminalLaunchOf({ ...configContextOf(task), agent: String(a.agent) });
+          launch = await config.terminalLaunchOf({ ...configContextOf(task), agent: profileKeyOfCommand(String(a.agent), config.snapshot?.config.agents.profiles) });
         } catch (e) {
           ui.notice = `設定を読めないので再開しません: ${e instanceof Error ? e.message : String(e)}`;
           return;

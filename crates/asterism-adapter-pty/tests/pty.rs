@@ -89,6 +89,20 @@ fn a_real_shell_runs_commands_reports_the_foreground_and_stops_on_close() {
 }
 
 #[test]
+fn a_long_start_command_runs_once_the_line_editor_is_waiting() {
+    // 行の入力のままだと、macOS は 1 行 1023 バイトを超えた分を改行ごと捨てる。zsh の行エディタが待ち始めてから書けば動く
+    let dir = tempfile::tempdir().unwrap();
+    let t = Terminals::new(Arc::new(NativePty));
+    let mut s = spec(dir.path());
+    s.program = "/bin/zsh".into();
+    s.args = vec!["-f".into(), "-i".into()];
+    let long = format!("echo long-{}-done", "x".repeat(1500));
+    let (id, _) = t.open("web/a", "long", &s, Some(&long)).unwrap();
+    eventually("長いコマンドの出力", || t.read(&id, 16384).unwrap().contains("x-done"));
+    t.close(&id).unwrap();
+}
+
+#[test]
 fn a_missing_folder_is_an_error() {
     let t = Terminals::new(Arc::new(NativePty));
     let mut s = spec(std::path::Path::new("/"));

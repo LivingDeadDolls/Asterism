@@ -204,6 +204,15 @@ impl PtyProcess for Proc {
         Some(Arc::new(move |data: &[u8]| write_to(&writer, data)))
     }
 
+    fn line_editor_ready(&self) -> Option<asterism_terminal::pty::ReadyFn> {
+        let fd = self.master.as_raw_fd()?;
+        Some(Arc::new(move || {
+            // master から読む termios は相手（シェルの側）の設定
+            let mut t: libc::termios = unsafe { std::mem::zeroed() };
+            unsafe { libc::tcgetattr(fd, &mut t) == 0 && t.c_lflag & libc::ICANON == 0 }
+        }))
+    }
+
     fn resize(&mut self, cols: u16, rows: u16) -> Result<(), String> {
         self.master.resize(size(cols, rows)).map_err(|e| e.to_string())
     }

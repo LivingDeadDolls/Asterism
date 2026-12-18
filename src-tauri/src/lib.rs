@@ -17,6 +17,7 @@ mod state;
 mod terminal_agents;
 mod terminal_status;
 mod tray;
+mod updater;
 mod watcher;
 
 use asterism_adapter_config_fs::paths::ConfigPaths;
@@ -37,9 +38,16 @@ pub fn run() {
             std::process::exit(1);
         }
     };
-    tauri::Builder::default()
-        .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_notification::init())
+    let context = tauri::generate_context!();
+    let builder =
+        tauri::Builder::default().plugin(tauri_plugin_dialog::init()).plugin(tauri_plugin_notification::init());
+    // 自動更新は公開鍵と取りに行く先を tauri.conf.json に書いたときだけ入れる（無いあいだは確かめない。docs/release.md）
+    let builder = if updater::enabled(context.config()) {
+        builder.plugin(tauri_plugin_updater::Builder::new().build())
+    } else {
+        builder
+    };
+    builder
         .setup(move |app| {
             // グローバル設定のファイルを、なければ作る
             asterism_adapter_config_fs::seed::seed_if_missing(&paths.global(), false)?;
@@ -111,6 +119,8 @@ pub fn run() {
             commands::crash::crash_report,
             commands::crash::crash_list,
             commands::crash::crash_open,
+            commands::update::update_check,
+            commands::update::update_install,
             commands::approval_decide::approval_decide,
             commands::project_trash::project_trash,
             commands::repo_icon::repo_icon,
@@ -128,7 +138,7 @@ pub fn run() {
             commands::preview::preview_hide,
             commands::preview::preview_close,
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("Asterism を起動できない")
         .run(|app, event| {
             // 終わるときは、動いているシェルとエージェントを全部止める（子のプロセスを残さない）

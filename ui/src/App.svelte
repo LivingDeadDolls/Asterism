@@ -20,6 +20,7 @@
   import { installCrashCapture } from './app/crash-capture';
   import { noticeNewCrashes } from './app/crash-notice';
   import { focusAgentTab } from './app/focus-agent';
+  import { checkForUpdate } from './app/update-check';
   import { ReviewNotesStore } from './app/stores/review-notes.svelte';
   import { programOf } from './domain/launcher-form';
   import { TaskStore } from './app/stores/tasks.svelte';
@@ -94,6 +95,8 @@
     const stopScheduler = windowTask ? () => {} : startScheduler(app, localStorage);
     // メニューバーのアイコンで選んだ承認待ちのエージェントへ移る（Rust はメインのウィンドウにだけ送る）
     const unwatchTray = windowTask ? () => {} : ports.windows.onFocusRequest((r) => void focusAgentTab(app, r.task, r.panel));
+    // 新しい版を確かめる（メインのウィンドウだけ。公開鍵を設定していない版では確かめない）
+    if (!windowTask) void checkForUpdate(app, false);
     // 前に知らせた後に増えたクラッシュを受信箱で知らせる（メインのウィンドウだけ）
     if (!windowTask) void noticeNewCrashes(ports.desktop, inbox, localStorage).catch((e) => console.error('クラッシュの一覧を読めません', e));
     commands.setContext(() => whenContext(app));

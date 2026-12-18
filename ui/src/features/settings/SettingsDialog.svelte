@@ -17,13 +17,15 @@
   import { configContextOf } from '../../domain/task';
   import { fieldFilter, parseSettingsQuery, PROJECT_WORKTREE_KEYS } from './settings-query';
   import { scheduleLabel, scheduleProblem } from '../../domain/schedule-due';
+  import { checkForUpdate } from '../../app/update-check';
 
   /**
    * 設定のポップアップ。左: 分類、中央: 設定項目、右: 選んでいる（マウスを乗せている）項目の説明。
    * 後ろの画面はぼかして暗くする（::backdrop）。Esc か × で閉じる
    */
   let { onClose }: { onClose: () => void } = $props();
-  const { config, tasks, ui, commands } = useApp();
+  const app = useApp();
+  const { config, tasks, ui, commands } = app;
 
   // 「ターミナルの設定...」のように、開く場所の指定があればその分類から始める
   let category = $state(ui.settingsCategory ?? 'approval');
@@ -118,6 +120,8 @@
       <header class="flex items-center gap-2 border-b border-line px-4 py-2.5">
         <h2 class="font-mono text-sm">{category}</h2>
         <span class="text-xs text-muted">{UI_CATEGORIES[category] ?? catSchema?.description ?? ''}</span>
+        <!-- 新しい版があれば、入れ替えるかを聞くダイアログが設定の上に出る -->
+        <button class="ml-auto shrink-0 rounded border border-line px-2 py-1 text-xs" onclick={() => void checkForUpdate(app, true).then((m) => m && (notice = m))}>新しい版を確かめる</button>
       </header>
       <div class="min-h-0 flex-1 overflow-y-auto p-4">
         {#if category === 'github'}

@@ -10,6 +10,7 @@
   import CleanupDialog from '../taskinfo/CleanupDialog.svelte';
   import ConfirmCloseTabDialog from '../workspace/ConfirmCloseTabDialog.svelte';
   import LaunchersDialog from '../workspace/LaunchersDialog.svelte';
+  import UpdateDialog from './UpdateDialog.svelte';
 
   /** コマンドが ui.dialog で頼んだダイアログを出す、画面に 1 つだけの場所。 */
   const { ui, tasks } = useApp();
@@ -47,5 +48,7 @@
     <FileNameDialog task={tasks.byId(d.task)!} mode={d.mode} path={d.path} onClose={close} />
   {:else if d.kind === 'explorerTrash'}
     <TrashFileDialog path={d.path} onClose={close} />
+  {:else if d.kind === 'update'}
+    <UpdateDialog version={d.version} notes={d.notes} onClose={close} />
   {/if}
 {/if}

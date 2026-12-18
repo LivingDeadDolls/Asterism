@@ -49,6 +49,8 @@ import { listenAgentLaunch } from '../adapters/tauri/agent-launch-listen';
 import { TauriTrashAdapter } from '../adapters/tauri/TauriTrashAdapter';
 import { TauriDesktopAdapter } from '../adapters/tauri/TauriDesktopAdapter';
 import { BrowserDesktopAdapter } from '../adapters/browser/BrowserDesktopAdapter';
+import { TauriUpdateAdapter } from '../adapters/tauri/TauriUpdateAdapter';
+import { NoUpdateAdapter } from '../adapters/browser/NoUpdateAdapter';
 import { TauriWindowAdapter } from '../adapters/tauri/TauriWindowAdapter';
 import { isTauri } from '../adapters/tauri/isTauri';
 import type { Ports } from '../ports';
@@ -95,6 +97,7 @@ export function createPorts(): Ports {
     projects: tauri ? new CoreProjectAdapter(core, repos, localStorage) : new LocalStorageProjectAdapter(repos),
     trash: tauri ? new TauriTrashAdapter() : new NoTrashAdapter(),
     desktop: tauri ? new TauriDesktopAdapter() : new BrowserDesktopAdapter(),
+    updates: tauri ? new TauriUpdateAdapter() : new NoUpdateAdapter(),
     repoGit,
     worktrees: worktrees ?? new FakeWorktreeAdapter(),
     windows: tauri ? new TauriWindowAdapter() : new BrowserWindowAdapter(),

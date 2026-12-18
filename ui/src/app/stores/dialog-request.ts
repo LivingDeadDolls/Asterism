@@ -17,4 +17,5 @@ export type DialogRequest =
   /** エクスプローラーの名前の入力。path は newFile・newFolder なら作るフォルダ（空なら一番上）、rename なら変えるもの */
   | { kind: 'explorerName'; task: string; mode: 'newFile' | 'newFolder' | 'rename'; path: string }
   /** エクスプローラーのファイル・フォルダをゴミ箱に移す確認（path は絶対パス） */
-  | { kind: 'explorerTrash'; path: string };
+  | { kind: 'explorerTrash'; path: string }
+  | { kind: 'update'; version: string; notes: string | null };

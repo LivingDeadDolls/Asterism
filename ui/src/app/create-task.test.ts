@@ -10,7 +10,7 @@ const launch: TaskLaunch = { branch: 'b', worktreeName: 'w', location: '/wt', mo
 const created = { path: '/wt/w', base: { kind: 'ref', name: 'main' }, setup: { copied: [], linked: [], ran: [], error: null } };
 
 /** 呼ばれた口を記録する、ports と tasks の代わり */
-function fakeApp(over: { add?: () => Promise<Task>; set?: () => Promise<void>; record?: unknown; exists?: boolean } = {}) {
+function fakeApp(over: { add?: () => Promise<Task>; set?: () => Promise<void>; record?: unknown; exists?: boolean; branch?: boolean } = {}) {
   const calls: string[] = [];
   const config = { worktree: { base_ref: 'main', setup: {} }, agents: { profiles: {} }, approval: {}, terminal: { profiles: {}, default_profile: 'zsh' } };
   const app = {
@@ -23,7 +23,7 @@ function fakeApp(over: { add?: () => Promise<Task>; set?: () => Promise<void>; r
         create: async () => (calls.push('create'), created),
         pathOf: async () => '/wt/w',
         attach: async () => void calls.push('attach'),
-        status: async () => ({ uncommitted: 0, unpushed: 0, worktreeExists: over.exists ?? true, branchExists: true }),
+        status: async () => ({ uncommitted: 0, unpushed: 0, worktreeExists: over.exists ?? true, branchExists: over.branch ?? false }),
         removeWorktree: async () => void calls.push('removeWorktree'),
         deleteBranch: async () => void calls.push('deleteBranch'),
       },
@@ -58,6 +58,10 @@ test('前の試みのワークツリーの記録があっても、フォルダ�
   await assert.rejects(createWorktreeLater(app, task, { branch: 'b', worktreeName: 'w', location: '/wt' }), /エージェントを起動できませんでした/);
   // 調査のチャットは、止める前にワークツリーへ向け直す（送信の途中の起動がリポジトリ本体で起きないように）
   assert.deepEqual(calls.slice(0, 5), ['create', 'attach', 'retarget', 'stop', 'setLaunch']);
+  // ブランチが残っていると作り直せないので、片付け方を伝えて、何も変えずに止める
+  const left = fakeApp({ record: { path: '/wt/w', branch: 'b' }, exists: false, branch: true });
+  await assert.rejects(createWorktreeLater(left.app, task, { branch: 'b', worktreeName: 'w', location: '/wt' }), /git branch -D b/);
+  assert.deepEqual(left.calls, []);
 });
 
 test('起動できるのは、プロファイルにあって止めていないエージェントだけ', () => {

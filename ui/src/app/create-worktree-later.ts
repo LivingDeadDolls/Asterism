@@ -37,8 +37,12 @@ export async function createWorktreeLater(app: App, task: Task, where: Pick<Task
   if (record && (record.path !== (await ports.worktrees.pathOf(task.repo, launch)) || record.branch !== launch.branch)) {
     throw new Error(`前の試みで ${record.path}（ブランチ ${record.branch}）にワークツリーを作っています。同じブランチ名と場所でやり直してください`);
   }
-  // 記録があってもフォルダが消えていれば（手で消した）、作り直す（ブランチが残っていれば、作るときに git が断る）
-  if (!record || !(await ports.worktrees.status(moved)).worktreeExists) {
+  // 記録があってもフォルダが消えていれば（手で消した）、作り直す。ブランチが残っていると作れないので、片付け方を伝えて止める
+  const status = record ? await ports.worktrees.status(moved) : null;
+  if (record && !status?.worktreeExists && status?.branchExists) {
+    throw new Error(`前の試みで作ったワークツリー ${record.path} がありません。ブランチ ${record.branch} が残っているので、git worktree add ${record.path} ${record.branch} で戻すか、git branch -D ${record.branch} で消してからやり直してください`);
+  }
+  if (!record || !status?.worktreeExists) {
     const made = await ports.worktrees.create(task.repo, launch, { base: cfg.base_ref, setup: cfg.setup });
     if (made.setup.error) console.error(`ワークツリーの準備が失敗しました（${made.path}）: ${made.setup.error}`, made.setup.ran);
     path = made.path;

@@ -101,10 +101,10 @@ export function readTaskMeta(raw: unknown): TaskMeta {
   };
 }
 
-/** 画面が読む項目（番号・題名・ブランチ）が読める Issue か */
+/** 番号のある Issue か（CLI の task.add は title を省いて書けるので、番号だけを確かめる） */
 function isIssue(v: unknown): v is Issue {
   const i = v as Record<string, unknown> | null;
-  return !!i && typeof i === 'object' && typeof i.number === 'number' && typeof i.title === 'string' && (i.branches === undefined || Array.isArray(i.branches));
+  return !!i && typeof i === 'object' && typeof i.number === 'number';
 }
 
 function isReviewNote(v: unknown): v is ReviewNote {

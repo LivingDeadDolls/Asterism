@@ -60,8 +60,11 @@ fn lines(path: &Path) -> impl Iterator<Item = Value> {
     raw_lines(path).filter_map(|l| serde_json::from_str(&l).ok())
 }
 
+/// UTF-8 でない行も、その後ろの行も読む（道具の出力に壊れた文字が混ざることがある）
 fn raw_lines(path: &Path) -> impl Iterator<Item = String> {
-    File::open(path).ok().into_iter().flat_map(|f| BufReader::new(f).lines().map_while(Result::ok))
+    File::open(path).ok().into_iter().flat_map(|f| {
+        BufReader::new(f).split(b'\n').map_while(Result::ok).map(|l| String::from_utf8_lossy(&l).into_owned())
+    })
 }
 
 /// Claude Code の行のうち、読む要るもの（発言と名前）。ファイルは大きくなる（道具の出力・送った中身の記録）ので、
@@ -221,6 +224,20 @@ mod tests {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         let body: Vec<String> = lines.iter().map(Value::to_string).collect();
         std::fs::write(path, body.join("\n") + "\n").unwrap();
+    }
+
+    #[test]
+    fn a_line_that_is_not_utf8_does_not_hide_the_lines_after_it() {
+        let home = tempfile::tempdir().unwrap();
+        let files = AgentFiles::from_home(home.path());
+        let path = files.claude.join("projects/-w-app/s-1.jsonl");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let mut body = b"{\"type\":\"user\",\"message\":{\"content\":\"\xff\"}}\n".to_vec();
+        body.extend_from_slice(r#"{"type":"user","message":{"content":"後ろの発言"}}"#.as_bytes());
+        std::fs::write(&path, body).unwrap();
+        let s = files.sessions(Path::new("/w/app"));
+        assert_eq!(s.len(), 1);
+        assert!(s[0].text.contains("後ろの発言"));
     }
 
     #[test]

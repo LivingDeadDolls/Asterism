@@ -291,6 +291,11 @@ fn subagents_from_hooks_are_listed_with_the_terminal_and_announced_with_the_task
     assert_eq!(*seen.lock().unwrap(), [(id.clone(), "web/a".to_string())]);
     assert_eq!(t.list()[0].subagents[0].kind, "Explore");
     assert!(t.subagent_hook("nope", "SubagentStart", &json!({ "agent_id": "a1" })).is_err());
+    // SessionEnd が来ないままエージェントがいなくなっても、動作中のものを終わりにして知らせる
+    t.report(&id, &crate::agent::Report::Prompt, None).unwrap();
+    t.report(&id, &crate::agent::Report::End, None).unwrap();
+    assert_eq!(t.list()[0].subagents[0].status, crate::subagents::SubagentStatus::Failed);
+    assert_eq!(seen.lock().unwrap().len(), 2);
 }
 
 #[test]

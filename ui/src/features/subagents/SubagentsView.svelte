@@ -11,12 +11,15 @@
   $effect(() => {
     const task = tasks.byId(taskId);
     if (!task) return;
-    // 前のタスクの遅れた答えで上書きしない
+    // 前のタスクの遅れた答え・知らせが続いたときの古い答えで上書きしない
     let stale = false;
-    const load = () =>
+    let asked = 0;
+    const load = () => {
+      const n = ++asked;
       void ports.subagents.list(task).then((l) => {
-        if (!stale) list = l;
+        if (!stale && n === asked) list = l;
       });
+    };
     load();
     const stop = ports.subagents.watch(task, load);
     return () => {

@@ -10,6 +10,8 @@ use serde_json::Value;
 const MAX: usize = 50;
 /// 保留した呼び出しを捨てるまでの時間（ミリ秒。承認で断られた呼び出しは始まらないため）
 const PENDING_MS: u64 = 10 * 60 * 1000;
+/// 最後の発言として覚える長さ（文字。terminal.list の行ごとに載るため。全文は記録で読む）
+const LAST_MESSAGE_MAX: usize = 2000;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -53,6 +55,8 @@ struct Pending {
 pub struct Subagents {
     list: Vec<Subagent>,
     pending: Vec<Pending>,
+    /// 一覧の持ち主のセッション（フックの `session_id`）
+    session: Option<String>,
 }
 
 /// サブエージェントを起動するツール（今は `Agent`。古い版は `Task`）
@@ -76,6 +80,19 @@ impl Subagents {
 
     /// フックの入力を読む。一覧が変わったら true（`now` は UNIX 時刻のミリ秒）
     pub fn hook(&mut self, event: &str, input: &Value, now: u64) -> bool {
+        // 同じターミナルで起動し直した・/clear した: 前のセッションのものは出さない
+        let mut cleared = false;
+        if let Some(session) = text(&input["session_id"])
+            && self.session.replace(session.clone()).is_some_and(|s| s != session)
+        {
+            cleared = !self.list.is_empty();
+            self.list.clear();
+            self.pending.clear();
+        }
+        self.apply(event, input, now) || cleared
+    }
+
+    fn apply(&mut self, event: &str, input: &Value, now: u64) -> bool {
         match event {
             "PreToolUse" if spawns(input) => {
                 self.pending.retain(|p| now.saturating_sub(p.at) < PENDING_MS);
@@ -115,7 +132,8 @@ impl Subagents {
                 let Some(s) = self.find(&input["agent_id"]) else { return false };
                 s.status = SubagentStatus::Done;
                 s.ended = Some(now);
-                s.last_message = text(&input["last_assistant_message"]);
+                s.last_message =
+                    text(&input["last_assistant_message"]).map(|m| m.chars().take(LAST_MESSAGE_MAX).collect());
                 s.transcript = text(&input["agent_transcript_path"]);
                 true
             }
@@ -209,5 +227,17 @@ mod tests {
         assert!(s.hook("SessionEnd", &json!({}), 100));
         assert!(s.list().iter().all(|a| a.status == SubagentStatus::Failed && a.ended == Some(100)));
         assert!(!s.hook("SessionEnd", &json!({}), 101));
+    }
+
+    #[test]
+    fn a_new_session_starts_an_empty_list_and_long_messages_are_cut() {
+        let mut s = Subagents::default();
+        s.hook("SubagentStart", &json!({ "session_id": "s1", "agent_id": "a1", "agent_type": "x" }), 1);
+        let stop = json!({ "session_id": "s1", "agent_id": "a1", "last_assistant_message": "あ".repeat(LAST_MESSAGE_MAX + 5) });
+        s.hook("SubagentStop", &stop, 2);
+        assert_eq!(s.list()[0].last_message.as_ref().unwrap().chars().count(), LAST_MESSAGE_MAX);
+        assert!(!s.hook("Stop", &json!({ "session_id": "s1" }), 3), "同じセッションなら残す");
+        assert!(s.hook("UserPromptSubmit", &json!({ "session_id": "s2" }), 4), "別のセッションになったら空にする");
+        assert!(s.list().is_empty());
     }
 }

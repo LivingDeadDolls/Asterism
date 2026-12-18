@@ -127,6 +127,7 @@ type Observers = Arc<Mutex<Vec<AgentObserver>>>;
 
 /// サブエージェントの一覧が変わったときに呼ばれる口（引数はターミナルとタスク）。
 pub type SubagentObserver = Arc<dyn Fn(&str, &str) + Send + Sync>;
+type SubagentObservers = Arc<Mutex<Vec<SubagentObserver>>>;
 
 #[derive(Default)]
 struct Shared {
@@ -142,6 +143,7 @@ struct Shared {
     /// 中で動いているエージェントのセッション（フックで分かったもの）
     agent_session: Mutex<Option<AgentSession>>,
     subagents: Mutex<Subagents>,
+    subagent_observers: SubagentObservers,
     /// エージェントが入力待ち（Idle）になった時刻（休止の判定に使う）
     idle_since: Mutex<Option<Instant>>,
     /// 前に動いていたエージェント（新しく起動したときに残した出力から）。画面が「再開」を出す
@@ -224,6 +226,8 @@ impl Shared {
         self.agent_ended.store(state.is_none() && before.is_some(), Ordering::SeqCst);
         if state.is_none() {
             *self.agent_session.lock().unwrap_or_else(|e| e.into_inner()) = None;
+            // SessionEnd が来ない終わり方（強制終了など）でも、動作中のサブエージェントを終わりにする
+            self.subagent_hook("SessionEnd", &serde_json::Value::Null);
         }
         let change = AgentChange {
             terminal: self.id.clone(),
@@ -235,6 +239,18 @@ impl Shared {
         };
         let observers = self.observers.lock().unwrap_or_else(|e| e.into_inner()).clone();
         observers.iter().for_each(|o| o(&change));
+    }
+
+    /// サブエージェントの一覧を変え、変わったら見ている口に知らせる。
+    fn subagent_hook(&self, event: &str, input: &serde_json::Value) {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0);
+        if self.subagents.lock().unwrap_or_else(|e| e.into_inner()).hook(event, input, now) {
+            let observers = self.subagent_observers.lock().unwrap_or_else(|e| e.into_inner()).clone();
+            observers.iter().for_each(|o| o(&self.id, &self.task));
+        }
     }
 
     /// 一覧から外すときに呼ぶ。エージェントはいなくなったものとし、この後の合図は読まない
@@ -260,7 +276,7 @@ pub struct Terminals {
     sessions: Mutex<BTreeMap<String, Session>>,
     next: AtomicU64,
     observers: Observers,
-    subagent_observers: Mutex<Vec<SubagentObserver>>,
+    subagent_observers: SubagentObservers,
     /// アプリを閉じたとき・休止したときに出力を残す先（無ければ残さない）
     store: Mutex<Option<Arc<dyn SavedStore>>>,
 }
@@ -272,7 +288,7 @@ impl Terminals {
             sessions: Mutex::default(),
             next: AtomicU64::new(1),
             observers: Observers::default(),
-            subagent_observers: Mutex::default(),
+            subagent_observers: SubagentObservers::default(),
             store: Mutex::default(),
         }
     }
@@ -392,6 +408,7 @@ impl Terminals {
             task: task.into(),
             panel: panel.into(),
             observers: self.observers.clone(),
+            subagent_observers: self.subagent_observers.clone(),
             ..Shared::default()
         });
         // 前に残した出力（アプリを閉じた・休止した）を、出力の先頭に写しておく（タブを付け直しても見えるように）。2 回は戻さない
@@ -701,14 +718,7 @@ impl Terminals {
     /// エージェントのフック（Claude Code の形）でサブエージェントの一覧を変える（`subagents::Subagents::hook`）。
     pub fn subagent_hook(&self, id: &str, event: &str, input: &serde_json::Value) -> Result<(), String> {
         let shared = self.sessions().get(id).ok_or_else(|| unknown(id))?.shared.clone();
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_millis() as u64)
-            .unwrap_or(0);
-        if shared.subagents.lock().unwrap_or_else(|e| e.into_inner()).hook(event, input, now) {
-            let observers = self.subagent_observers.lock().unwrap_or_else(|e| e.into_inner()).clone();
-            observers.iter().for_each(|o| o(id, &shared.task));
-        }
+        shared.subagent_hook(event, input);
         Ok(())
     }
 

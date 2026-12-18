@@ -113,8 +113,7 @@ export class BackendConversations {
         entry.view.apply({ type: 'error', text: `エージェント ${task.agent} の設定（agents.profiles）がありません` });
         return false;
       }
-      const { skippedEnv } = await this.port.start(task, spec);
-      if (skippedEnv.length) console.warn(`キーチェーンの値は渡していません: ${skippedEnv.join(', ')}`);
+      await this.port.start(task, spec);
       await this.port.send(session, text);
       return true;
     } catch (e) {

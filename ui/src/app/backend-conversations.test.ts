@@ -23,7 +23,7 @@ function fakePort(rows: ConversationRow[], pending: number[] = []) {
     pending: async () => pending,
     start: async () => {
       calls.push('start');
-      return { started: true, skippedEnv: [] };
+      return { started: true };
     },
     send: async (session, text) => {
       calls.push(`send ${text}`);
@@ -176,7 +176,7 @@ test('記録を読めなくても、この後に受け口から届いた行は�
 test('設定を読む間にタスクが移ったら、移った先のタスクで起こす', async () => {
   const { port } = fakePort([]);
   const started: string[] = [];
-  port.start = async (t) => (started.push(t.repo.root), { started: true, skippedEnv: [] });
+  port.start = async (t) => (started.push(t.repo.root), { started: true });
   const moved: Task = { ...task, repo: { ...task.repo, root: '/wt/a' } };
   let b: BackendConversations | null = null;
   b = new BackendConversations(port, async () => (b?.retarget(moved), spec));

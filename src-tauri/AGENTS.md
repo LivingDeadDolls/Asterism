@@ -9,6 +9,9 @@
 - `src/commands/`: フロントから呼ぶ窓口。1 コマンド 1 ファイル。`core_commands` / `core_run` は core（asterism-core）への口
 - `src/core_events.rs`: core のイベントを全ウィンドウに `core-event` として配る
 - `src/socket.rs` と `src/socket_handler.rs`: CLI の口（asterism-protocol のソケット）を開き、要求を core の呼び出しに変える。開けなくてもアプリは落とさない
+- `src/tray.rs`: メニューバーのアイコン（承認待ちの数と一覧。設定 `appearance.tray`）
+- `src/updater.rs`: 自動更新を使うかの判定（`plugins.updater` に公開鍵と取りに行く先があるときだけ。リリースの手順は `docs/release.md`）
+- クラッシュの手元保存: panic hook は `lib.rs` の最初で付け、書くのは asterism-adapter-macos の `crash`
 - `src/state.rs`: アプリが生きている間持つもの（設定のパス、core、ファイル監視、ソケット）。core はタスクの状態を `<ASTERISM_HOME>/state.db` に保存する。開けなければメモリだけで続ける
 
 ## 持ってよい依存

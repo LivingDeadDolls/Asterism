@@ -17,6 +17,10 @@
   import { inboxFromAgent } from './domain/inbox';
   import { launchAgent } from './app/agent-launch';
   import { startScheduler } from './app/scheduler';
+  import { installCrashCapture } from './app/crash-capture';
+  import { noticeNewCrashes } from './app/crash-notice';
+  import { focusAgentTab } from './app/focus-agent';
+  import { checkForUpdate } from './app/update-check';
   import { ReviewNotesStore } from './app/stores/review-notes.svelte';
   import { programOf } from './domain/launcher-form';
   import { TaskStore } from './app/stores/tasks.svelte';
@@ -29,6 +33,8 @@
 
   // 組み立て: ports（adapter の選択）→ store → 画面
   const ports = createPorts();
+  // 画面の捕まえていないエラーを crashes/ に書く（外へは送らない）。初期化中のエラーも拾うよう、最初に付ける
+  const stopCrashCapture = installCrashCapture(ports.desktop);
   const config = new ConfigStore(ports.config);
   const tasks = new TaskStore(ports.tasks, ports.projects, ports.repoGit, ports.core, () => config.snapshot?.config.agents.default ?? 'claude');
   const sessions = new SessionStore(
@@ -87,6 +93,12 @@
     const unwatchLaunch = windowTask ? () => {} : ports.terminal.onLaunchRequest((r) => void launchAgent(app, r).catch((e) => console.error('エージェントを起動できません', e)));
     // 定期実行（メインのウィンドウで 1 つだけ。アプリを開いている間だけ）
     const stopScheduler = windowTask ? () => {} : startScheduler(app, localStorage);
+    // メニューバーのアイコンで選んだ承認待ちのエージェントへ移る（Rust はメインのウィンドウにだけ送る）
+    const unwatchTray = windowTask ? () => {} : ports.windows.onFocusRequest((r) => void focusAgentTab(app, r.task, r.panel));
+    // 新しい版を確かめる（メインのウィンドウだけ。公開鍵を設定していない版では確かめない）
+    if (!windowTask) void checkForUpdate(app, false);
+    // 前に知らせた後に増えたクラッシュを受信箱で知らせる（メインのウィンドウだけ）
+    if (!windowTask) void noticeNewCrashes(ports.desktop, inbox, localStorage).catch((e) => console.error('クラッシュの一覧を読めません', e));
     commands.setContext(() => whenContext(app));
     const unregister = registerAppCommands(app);
     const uninstall = installKeybindings(() => config.snapshot?.config.keybindings.bindings ?? [], commands);
@@ -99,6 +111,8 @@
       unwatchAgents();
       unwatchLaunch();
       stopScheduler();
+      stopCrashCapture();
+      unwatchTray();
     };
   });
 

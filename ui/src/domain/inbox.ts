@@ -1,9 +1,9 @@
 import type { TerminalAgentState } from './terminal-agent.ts';
 
-/** 受信箱の 1 件: 自分が対応する必要があるもの（承認待ち・作業の完了・失敗・実行しなかった定期実行）。 */
+/** 受信箱の 1 件: 自分が対応する必要があるもの（承認待ち・作業の完了・失敗・実行しなかった定期実行・前回までのクラッシュ）。 */
 export interface InboxItem {
   id: string;
-  kind: 'approval' | 'done' | 'error' | 'missed';
+  kind: 'approval' | 'done' | 'error' | 'missed' | 'crash';
   /** そのタスク（押すと移る） */
   task: string;
   /** 一言（承認待ちの中身など） */
@@ -18,6 +18,7 @@ export const INBOX_LABEL: Record<InboxItem['kind'], string> = {
   done: '作業が終わりました',
   error: '失敗しました',
   missed: '定期実行をしませんでした',
+  crash: 'クラッシュを記録しました（押すとフォルダを開く）',
 };
 
 /**

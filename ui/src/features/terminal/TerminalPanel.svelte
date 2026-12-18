@@ -5,7 +5,8 @@
   import { Terminal } from '@xterm/xterm';
   import { onMount } from 'svelte';
   import { useApp } from '../../app/context';
-  import { resumeLine } from '../../domain/agent-command-line';
+  import { commandName, resumeLine, terminalCommandOf } from '../../domain/agent-command-line';
+  import { profileKeyOfCommand } from '../../domain/terminal-provider';
   import { terminalTitle, type PanelParams } from '../../domain/panel';
   import { configContextOf } from '../../domain/task';
   import type { AgentSession } from '../../domain/terminal-saved';
@@ -164,16 +165,19 @@
     resume = async (fork) => {
       const r = resumable;
       if (!r) return;
-      let mode;
+      let launch;
       try {
         // 再開するエージェント（タスクのエージェントと違うことがある）の上書きで読む
-        mode = await config.approvalModeOf({ ...configContextOf(tasks.byId(taskId)), agent: r.agent.agent });
+        // パネルのキーは、そのプロファイルのコマンドが再開するエージェントと同じときだけ使う（タブで別のエージェントを手で動かしたこともある）
+        const profiles = config.snapshot?.config.agents.profiles;
+        const own = agentKey && commandName(terminalCommandOf(profiles?.[agentKey], agentKey)) === r.agent.agent;
+        launch = await config.terminalLaunchOf({ ...configContextOf(tasks.byId(taskId)), agent: own ? agentKey : profileKeyOfCommand(r.agent.agent, profiles) });
       } catch (e) {
         error = `設定を読めないので再開しません: ${e instanceof Error ? e.message : String(e)}`;
         return;
       }
       if (resumable !== r) return;
-      const line = resumeLine(r.agent.agent, r.agent.id, fork, mode, !!tasks.byId(taskId)?.launch?.deferred);
+      const line = resumeLine(r.agent.agent, r.agent.id, fork, launch.mode, !!tasks.byId(taskId)?.launch?.deferred, launch.mcp);
       if (!line) return;
       resumable = null;
       if (shell && !exited) {

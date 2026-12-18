@@ -206,7 +206,22 @@ export class FakeCoreAdapter implements CorePort {
       }
       case 'scm.status':
         abs(a.path);
-        return { branch: null, base: null, ahead: 0, behind: 0, changes: [], commits: [] };
+        return { branch: null, base: null, ahead: 0, behind: 0, changes: [], conflicts: [], operation: null, commits: [] };
+      // 衝突の解決（Rust の asterism-scm の conflicts と同じ引数の検査）。変更の無い作業ツリーなので、衝突も途中の操作も無い
+      case 'scm.resolve': {
+        abs(a.path);
+        if (!['ours', 'theirs', 'mark'].includes(String(a.take))) throw new Error('take は ours・theirs・mark のどれか');
+        throw new Error(`${String(a.file ?? '')} は衝突していません`);
+      }
+      // コミットのメッセージ（Rust の asterism-scm の commit_message と同じ引数の検査）。変更が無いので作れない
+      case 'scm.commitMessage':
+        abs(a.path);
+        if (!String(a.command ?? '').trim()) throw new Error('メッセージを作るコマンドが空です');
+        throw new Error('メッセージを作る変更がありません');
+      case 'scm.abort':
+      case 'scm.continue':
+        abs(a.path);
+        throw new Error('途中の merge・rebase・cherry-pick・revert はありません');
       case 'scm.commit':
         abs(a.path);
         if (!String(a.message ?? '').trim() && a.amend !== true) throw new Error('コミットのメッセージが空です');
@@ -238,6 +253,17 @@ export class FakeCoreAdapter implements CorePort {
       case 'scm.files':
         abs(a.path);
         return [];
+      // 偽の core はファイルを持たないので、Rust と同じ検査（作業ツリーの外・.git を断る）だけをする
+      case 'scm.create':
+      case 'scm.rename': {
+        abs(a.path);
+        for (const f of id === 'scm.create' ? [a.file] : [a.from, a.to]) {
+          const s = String(f ?? '');
+          if (!s || s === '-' || s.startsWith('/') || s.split('/').some((p) => p === '..' || p === '.' || p === '' || p.toLowerCase() === '.git'))
+            throw new Error(`作業ツリーの中の相対パスで書いてください: ${s}`);
+        }
+        return null;
+      }
       // PR と Issue（Rust の asterism-forge と同じ引数の検査。GitHub には触らず、PR も Issue も無いものとして答える）
       case 'forge.prStatus':
         abs(a.path);
@@ -309,6 +335,9 @@ export class FakeCoreAdapter implements CorePort {
       // 偽の core はエージェントのセッションのファイルを読まない
       case 'agentHistory.transcript':
         if (typeof a.cwd !== 'string' || !a.cwd.startsWith('/')) throw new Error('cwd は絶対パス');
+        return null;
+      case 'agentHistory.subagentTranscript':
+        if (typeof a.path !== 'string' || !a.path.startsWith('/')) throw new Error('path は絶対パス');
         return null;
       case 'agentHistory.list':
         if (typeof a.cwd !== 'string' || !a.cwd.startsWith('/')) throw new Error('cwd は絶対パス');

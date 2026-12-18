@@ -263,6 +263,11 @@
           "description": "テーマごとの上書き。キーはテーマの名前。例: `[appearance.theme_overrides.solarized.colors]`",
           "type": "object"
         },
+        "tray": {
+          "default": true,
+          "description": "メニューバーにアイコン（トレイ）を出す。承認待ちの数と、承認待ちのエージェントの一覧（押すとそのタスクへ）",
+          "type": "boolean"
+        },
         "ui_zoom": {
           "default": 1.0,
           "description": "UI 全体の拡大率",
@@ -412,6 +417,18 @@
         }
       ]
     },
+    "CommitMessage": {
+      "additionalProperties": false,
+      "description": "コミットのメッセージを作る（ソース管理の「メッセージを作る」）",
+      "properties": {
+        "command": {
+          "default": "claude -p --model haiku --tools \"\" --strict-mcp-config --no-session-persistence",
+          "description": "メッセージを作るコマンド（シェルで、ワークツリーを作業フォルダにして動かす）。指示と差分を標準入力で渡し、標準出力を入力欄に入れる",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
     "CursorStyle": {
       "enum": [
         "block",
@@ -472,6 +489,20 @@
         "split"
       ],
       "type": "string"
+    },
+    "Editor": {
+      "additionalProperties": false,
+      "description": "外部のエディタ（エクスプローラーの右クリックの「外部のエディタで開く」）",
+      "properties": {
+        "command": {
+          "description": "開くコマンド。`{path}` はファイルの絶対パスに置き換わる（書かなければ末尾に足す）。\nタスクのターミナルの新しいタブで動かす（`nvim` などターミナルのエディタも使える）。例: `\"code {path}\"`・`\"cursor\"`・`\"zed\"`。\n省略すると macOS の既定のアプリで開く（`open`。ターミナルは開かない）",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
     },
     "Effort": {
       "description": "エフォート（考える量）",
@@ -535,7 +566,7 @@
           "type": "integer"
         },
         "webhook": {
-          "description": "イベントを JSON で POST する URL",
+          "description": "イベントを JSON で POST する URL。`keychain:<名前>` と書くと、送るときにキーチェーンから読む",
           "type": [
             "string",
             "null"
@@ -809,6 +840,55 @@
         "menus": {
           "$ref": "#/$defs/Menus",
           "default": {
+            "explorer_context": [
+              {
+                "command": "file.open",
+                "icon": "diff",
+                "label": "Diff で開く",
+                "when": "!explorerFolder"
+              },
+              {
+                "command": "explorer.openInEditor",
+                "label": "外部のエディタで開く"
+              },
+              {
+                "command": "explorer.reveal",
+                "label": "Finder で表示"
+              },
+              {
+                "command": "-"
+              },
+              {
+                "command": "explorer.newFile",
+                "label": "新しいファイル..."
+              },
+              {
+                "command": "explorer.newFolder",
+                "icon": "folder-plus",
+                "label": "新しいフォルダ..."
+              },
+              {
+                "command": "explorer.rename",
+                "icon": "edit",
+                "label": "名前の変更..."
+              },
+              {
+                "command": "explorer.confirmTrash",
+                "icon": "trash",
+                "label": "削除..."
+              },
+              {
+                "command": "-"
+              },
+              {
+                "command": "explorer.copyPath",
+                "label": "パスをコピー"
+              },
+              {
+                "command": "explorer.copyRelativePath",
+                "label": "相対パスをコピー"
+              }
+            ],
             "launchers": [],
             "project_context": [
               {
@@ -1089,7 +1169,7 @@
             "type": "string"
           },
           "default": {},
-          "description": "環境変数。値に `keychain:<名前>` と書くとキーチェーンを参照する（まだ読まずに飛ばす）",
+          "description": "環境変数。値に `keychain:<名前>` と書くと、サーバーを起動するときにキーチェーン（サービス asterism・アカウント <名前>）から読む。書き込みは `asterism secret set <名前>`",
           "type": "object"
         }
       },
@@ -1144,6 +1224,62 @@
       "additionalProperties": false,
       "description": "メニューの中身。項目はコマンド ID で書く",
       "properties": {
+        "explorer_context": {
+          "default": [
+            {
+              "command": "file.open",
+              "icon": "diff",
+              "label": "Diff で開く",
+              "when": "!explorerFolder"
+            },
+            {
+              "command": "explorer.openInEditor",
+              "label": "外部のエディタで開く"
+            },
+            {
+              "command": "explorer.reveal",
+              "label": "Finder で表示"
+            },
+            {
+              "command": "-"
+            },
+            {
+              "command": "explorer.newFile",
+              "label": "新しいファイル..."
+            },
+            {
+              "command": "explorer.newFolder",
+              "icon": "folder-plus",
+              "label": "新しいフォルダ..."
+            },
+            {
+              "command": "explorer.rename",
+              "icon": "edit",
+              "label": "名前の変更..."
+            },
+            {
+              "command": "explorer.confirmTrash",
+              "icon": "trash",
+              "label": "削除..."
+            },
+            {
+              "command": "-"
+            },
+            {
+              "command": "explorer.copyPath",
+              "label": "パスをコピー"
+            },
+            {
+              "command": "explorer.copyRelativePath",
+              "label": "相対パスをコピー"
+            }
+          ],
+          "description": "エクスプローラーの行の右クリック。引数 `path` はその行（作業ツリーからの相対パス）になり、when 式の文脈に\n`explorerFolder`（フォルダの行）・`explorerWritable`（本物の作業ツリー。見本のタスクとブラウザ版では false）が入る",
+          "items": {
+            "$ref": "#/$defs/MenuEntry"
+          },
+          "type": "array"
+        },
         "launchers": {
           "default": [],
           "description": "起動項目: タブ列の ⌄ の一番上に、この順でアイコンを横 1 列に並べる（「起動項目のカスタマイズ」で変える）。\nそれぞれコマンド `launch.<id>` になり、パレットとキー割り当てから呼べる。初めは空",
@@ -1580,6 +1716,19 @@
             "$ref": "#/$defs/Schedule"
           },
           "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "Scm": {
+      "additionalProperties": false,
+      "description": "ソース管理",
+      "properties": {
+        "commit_message": {
+          "$ref": "#/$defs/CommitMessage",
+          "default": {
+            "command": "claude -p --model haiku --tools \"\" --strict-mcp-config --no-session-persistence"
+          }
         }
       },
       "type": "object"
@@ -2043,6 +2192,7 @@
         "task_title_overflow": "ellipsis",
         "theme": "system",
         "theme_overrides": {},
+        "tray": true,
         "ui_zoom": 1.0
       }
     },
@@ -2063,6 +2213,10 @@
         "style": "unified",
         "wrap": false
       }
+    },
+    "editor": {
+      "$ref": "#/$defs/Editor",
+      "default": {}
     },
     "hooks": {
       "$ref": "#/$defs/Hooks",
@@ -2207,6 +2361,55 @@
           "side_ratio": 0.4
         },
         "menus": {
+          "explorer_context": [
+            {
+              "command": "file.open",
+              "icon": "diff",
+              "label": "Diff で開く",
+              "when": "!explorerFolder"
+            },
+            {
+              "command": "explorer.openInEditor",
+              "label": "外部のエディタで開く"
+            },
+            {
+              "command": "explorer.reveal",
+              "label": "Finder で表示"
+            },
+            {
+              "command": "-"
+            },
+            {
+              "command": "explorer.newFile",
+              "label": "新しいファイル..."
+            },
+            {
+              "command": "explorer.newFolder",
+              "icon": "folder-plus",
+              "label": "新しいフォルダ..."
+            },
+            {
+              "command": "explorer.rename",
+              "icon": "edit",
+              "label": "名前の変更..."
+            },
+            {
+              "command": "explorer.confirmTrash",
+              "icon": "trash",
+              "label": "削除..."
+            },
+            {
+              "command": "-"
+            },
+            {
+              "command": "explorer.copyPath",
+              "label": "パスをコピー"
+            },
+            {
+              "command": "explorer.copyRelativePath",
+              "label": "相対パスをコピー"
+            }
+          ],
           "launchers": [],
           "project_context": [
             {
@@ -2414,6 +2617,14 @@
       "$ref": "#/$defs/Schedules",
       "default": {
         "list": []
+      }
+    },
+    "scm": {
+      "$ref": "#/$defs/Scm",
+      "default": {
+        "commit_message": {
+          "command": "claude -p --model haiku --tools \"\" --strict-mcp-config --no-session-persistence"
+        }
       }
     },
     "terminal": {

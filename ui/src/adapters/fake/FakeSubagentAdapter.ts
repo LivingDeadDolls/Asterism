@@ -17,4 +17,12 @@ export class FakeSubagentAdapter implements SubagentPort {
   async list(task: Task): Promise<Subagent[]> {
     return BY_SLUG[task.slug] ?? [];
   }
+
+  watch(): () => void {
+    return () => {};
+  }
+
+  async transcript(): Promise<string | null> {
+    return null;
+  }
 }

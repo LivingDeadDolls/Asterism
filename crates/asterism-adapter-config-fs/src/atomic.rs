@@ -64,7 +64,11 @@ pub fn resolved(path: &Path) -> io::Result<std::path::PathBuf> {
 
 /// ファイルがなければ `content` で作る。在るかどうかの確かめも `with_lock` の中で行う（同時に CLI が書いた設定を空で上書きしない）
 pub fn write_if_missing(path: &Path, content: &str) -> io::Result<()> {
-    with_lock(path, || if path.exists() { Ok(()) } else { atomic_write(path, content) })
+    // 先の無いリンクも「ある」とみなして触らない（リンク先を勝手に作らず、ロックの取得で失敗して起動を止めない）
+    if fs::symlink_metadata(path).is_ok() {
+        return Ok(());
+    }
+    with_lock(path, || if fs::symlink_metadata(path).is_ok() { Ok(()) } else { atomic_write(path, content) })
 }
 
 #[cfg(test)]
@@ -96,6 +100,15 @@ mod tests {
         atomic_write(&link, "a = 2\n").unwrap();
         assert!(fs::symlink_metadata(&link).unwrap().file_type().is_symlink(), "リンクのまま");
         assert_eq!(fs::read_to_string(&real).unwrap(), "a = 2\n");
+    }
+
+    #[test]
+    fn a_dangling_link_is_left_alone_when_seeding() {
+        let dir = tempfile::tempdir().unwrap();
+        let link = dir.path().join("config.toml");
+        std::os::unix::fs::symlink(dir.path().join("gone.toml"), &link).unwrap();
+        write_if_missing(&link, "a = 1\n").unwrap();
+        assert!(!dir.path().join("gone.toml").exists(), "リンク先を作らない");
     }
 
     #[test]

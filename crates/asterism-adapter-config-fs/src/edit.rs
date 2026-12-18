@@ -56,7 +56,8 @@ fn set_value_locked(
     }
     let mut doc: DocumentMut = text.parse().map_err(|e| io::Error::other(format!("TOML の構文エラー: {e}")))?;
     let (last, parents) = key.split_last().ok_or_else(|| io::Error::other("キーが空"))?;
-    if last == "+" || last.parse::<usize>().is_ok() {
+    // 数字は、今そこが配列のときだけ番号とみなす（`mcp.servers.123` のような数字だけの名前の表を消せるように）
+    if last == "+" || (last.parse::<usize>().is_ok() && is_array(doc.as_item(), parents)) {
         let (array_key, table_path) = parents.split_last().ok_or_else(|| io::Error::other("配列のキーがない"))?;
         set_element(parent_table(doc.as_table_mut(), table_path)?, array_key, last, value)?;
     } else {
@@ -125,6 +126,10 @@ fn set_element(table: &mut Table, array_key: &str, at: &str, value: Option<&serd
     Ok(())
 }
 
+fn is_array(root: &Item, path: &[String]) -> bool {
+    path.iter().try_fold(root, |item, seg| item.get(seg)).is_some_and(|i| i.is_array() || i.is_array_of_tables())
+}
+
 fn parent_table<'a>(mut table: &'a mut Table, parents: &[String]) -> io::Result<&'a mut Table> {
     for seg in parents {
         let item = table.entry(seg).or_insert_with(|| {
@@ -133,7 +138,12 @@ fn parent_table<'a>(mut table: &'a mut Table, parents: &[String]) -> io::Result<
             Item::Table(t)
         });
         if let Some(inline) = item.as_inline_table() {
-            *item = Item::Table(inline.clone().into_table());
+            let mut t = inline.clone().into_table();
+            // 行末のコメントは、表にした見出しの行に移す（消さない）
+            if let Some(comment) = inline.decor().suffix() {
+                t.decor_mut().set_suffix(comment.clone());
+            }
+            *item = Item::Table(t);
         }
         table = item.as_table_mut().ok_or_else(|| io::Error::other(format!("`{seg}` がテーブルではない")))?;
     }
@@ -206,6 +216,26 @@ mod tests {
         std::fs::write(&file, "[approval]\nrules = []\n").unwrap();
         let out = set_value(&file, &key("approval.rules.+"), Some(&added), None).unwrap();
         assert!(out.contains("[[approval.rules]]") && out.contains("kind = \"edit\""), "{out}");
+    }
+
+    #[test]
+    fn a_table_named_by_digits_is_a_key_not_an_index() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("config.toml");
+        std::fs::write(&file, "[mcp.servers.123]\ncommand = \"x\"\n\n[mcp.servers.web]\ncommand = \"y\"\n").unwrap();
+        let out = set_value(&file, &key("mcp.servers.123"), None, None).unwrap();
+        assert!(!out.contains("123") && out.contains("[mcp.servers.web]"), "{out}");
+    }
+
+    #[test]
+    fn the_end_of_line_comment_of_an_inline_table_survives() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("config.toml");
+        std::fs::write(&file, "[terminal]\nprofiles = { zsh = { command = \"zsh\" } } # 自分のメモ\n").unwrap();
+        let out =
+            set_value(&file, &key("terminal.profiles.bash"), Some(&serde_json::json!({ "command": "bash" })), None)
+                .unwrap();
+        assert!(out.contains("# 自分のメモ") && out.contains("bash"), "{out}");
     }
 
     #[test]

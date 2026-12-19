@@ -8,6 +8,8 @@ export const RUN_GRACE_MS = 2 * 60 * 1000;
 export const MAX_TICK_GAP_MS = 10 * 60 * 1000;
 
 const WEEKDAYS: Weekday[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+/** HH:MM（00:00〜23:59）。スキーマの pattern、Rust の schedule_check.rs と同じ */
+const TIME = /^([01][0-9]|2[0-3]):([0-5][0-9])$/;
 
 /** その定期実行の、now 以前で一番新しい予定の時刻（ミリ秒）。間隔のものは前回からの間隔。無ければ null */
 export function latestOccurrence(s: Schedule, now: number, lastRun: number): number | null {
@@ -15,7 +17,7 @@ export function latestOccurrence(s: Schedule, now: number, lastRun: number): num
     const at = lastRun + s.interval_minutes * 60_000;
     return at <= now ? at : null;
   }
-  const m = /^(\d{2}):(\d{2})$/.exec(s.time ?? '');
+  const m = TIME.exec(s.time ?? '');
   if (!m) return null;
   for (let back = 0; back < 8; back++) {
     const d = new Date(now);
@@ -59,7 +61,10 @@ export function scheduleProblem(s: Schedule, projects: string[], ids: string[]):
   if (!/^[A-Za-z0-9_-]+$/.test(s.id)) return `id「${s.id}」は英数字・-・_ で指定してください`;
   if (s.interval_minutes !== undefined && s.interval_minutes !== null && s.interval_minutes < 5) return 'interval_minutes は 5 分以上にしてください';
   if (ids.filter((i) => i === s.id).length > 1) return `id「${s.id}」が重複しています`;
-  if (!s.interval_minutes && !/^\d{2}:\d{2}$/.test(s.time ?? '')) return 'time（HH:MM）か interval_minutes を指定してください';
+  // 次の 2 つは Rust の schedule_check.rs（読み込みの警告）と同じ判定。画面は空にした欄を消すので、空の時刻は書いていないものとみなす
+  if (s.time && s.interval_minutes !== undefined && s.interval_minutes !== null) return 'time と interval_minutes はどちらか一方だけを指定してください';
+  if (s.time && !TIME.test(s.time)) return 'time は 00:00〜23:59 の HH:MM で指定してください';
+  if (!s.interval_minutes && !s.time) return 'time（HH:MM）か interval_minutes を指定してください';
   if (!projects.includes(s.project)) return `プロジェクト「${s.project}」が見つかりません（フォルダ名: ${projects.join('・') || 'なし'}）`;
   if (!s.prompt.trim()) return 'prompt（指示）が空です';
   if (!s.agent.trim()) return 'agent（エージェント）が空です';

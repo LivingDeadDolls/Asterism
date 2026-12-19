@@ -65,6 +65,13 @@ fn apply(acc: &mut Value, path: &mut Vec<String>, value: &Value, prov: &Provenan
         Ok(()) => return,
         Err(e) => e,
     };
+    // 既定値に無い表（`mcp.servers.<名前>` など）は、空の表を置けるならキーごとに当てる
+    // （知らないキー 1 つで、同じ表の `enabled = false` まで捨てて下の階層の値に戻さないように）。
+    // shortcut: 必須の項目がある表（`terminal.commands.<名前>`・`terminal.profiles.<名前>`）は空の表を置けず、今も丸ごと捨てる
+    // （上の階層で足した `when` などが消えて下の階層の値に戻る）。困ったら、必須の項目を先に当ててからキーごとに当てる
+    if value.is_object() && try_set(acc, path, Value::Object(Default::default())).is_ok() {
+        return apply(acc, path, value, prov, out);
+    }
     let Some(items) = value.as_array() else {
         return out.reject(path, err, prov);
     };

@@ -8,6 +8,7 @@
   import { scheduleLabel, scheduleProblem } from '../../domain/schedule-due';
   import { configContextOf, type RepoRef } from '../../domain/task';
   import { toTomlText } from '../../domain/toml-text';
+  import { pageValue } from './page-value';
   import CategoryNav from './CategoryNav.svelte';
   import { UI_CATEGORIES } from './category-groups';
   import GithubSettings from './GithubSettings.svelte';
@@ -174,7 +175,7 @@
   const commit = (rel: string[], v: unknown) => void config.set(layer, [category, ...rel], v);
   /** 今の画面の値（読んでいる階層までを合わせた結果）を、設定ファイルに貼れる TOML でコピーする */
   async function copyPage() {
-    await navigator.clipboard.writeText(toTomlText([category, ...sub], node?.value));
+    await navigator.clipboard.writeText(toTomlText([category, ...sub], pageValue([category, ...sub], node?.value, snap?.rules ?? [])));
     notice = 'TOML をコピーしました';
   }
   /** 書き込む階層のファイルから、今の画面の表を消す（下の階層の値に戻る） */

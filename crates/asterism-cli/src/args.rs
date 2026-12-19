@@ -189,6 +189,12 @@ fn parse_config(rest: &[String]) -> Result<Cli, UsageError> {
     if scope.task.is_some() && scope.repo.is_none() {
         return Err(UsageError("--task には --repo も必要です（タスクの階層はリポジトリごとにあるため）".into()));
     }
+    // フォルダ名からはプロジェクトが決まらない（同じフォルダ名のプロジェクトは web-app-2 のように名前が変わる）
+    if scope.task.as_deref().is_some_and(|t| !t.split_once('/').is_some_and(|(p, s)| !p.is_empty() && !s.is_empty())) {
+        return Err(UsageError(
+            "--task にはタスクの ID（<プロジェクト>/<slug>。例: web-app/fix-login。Asterism のターミナルでは $ASTERISM_TASK）を指定してください".into(),
+        ));
+    }
     // 効かない引数を黙って受けない（書く階層を選んだつもりで、別の場所を読み書きしないように）
     if layer_given && sub != "set" {
         return Err(UsageError("--layer は config set でのみ使えます".into()));
@@ -326,6 +332,10 @@ mod tests {
         assert!(matches!(p("config set terminal.font_size --unset").unwrap(), Cli::ConfigSet { value: None, .. }));
         assert_eq!(p("config schema").unwrap(), Cli::ConfigSchema);
         assert!(p("config validate --task t").is_err(), "--task だけでは決まらない");
+        for task in ["fix", "/fix", "web-app/"] {
+            assert!(p(&format!("config validate --repo /r --task {task}")).is_err(), "{task}: タスクの ID でない");
+        }
+        assert!(p("config validate --repo /r --task web-app-2/fix").is_ok());
         assert!(p("config set a").is_err());
         assert!(p("config fly").is_err());
         // 効かない引数・null は断る

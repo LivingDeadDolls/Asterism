@@ -11,6 +11,7 @@ use crate::{
     prune::{drop_non_tables, remove_rejected},
     resolve::resolve,
     rules::{ScopedRule, collect_rules},
+    schedule_check::schedule_warnings,
     source::LayerSource,
     warning::ConfigWarning,
 };
@@ -57,6 +58,7 @@ impl ConfigSnapshot {
             let new: Vec<_> = resolved.warnings.iter().filter(|w| !warnings.contains(w)).cloned().collect();
             warnings.extend(new);
         }
+        warnings.extend(schedule_warnings(&resolved.config.schedules.list, &resolved.provenance));
         warnings.extend(rule_warnings);
         warnings.extend(override_warnings);
         Self { config: resolved.config, provenance: resolved.provenance, rules, warnings, versions: BTreeMap::new() }

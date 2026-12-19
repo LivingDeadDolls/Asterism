@@ -160,6 +160,22 @@ fn profile_list_refuses_an_unknown_profile_and_get_reads_array_elements() {
 }
 
 #[test]
+fn get_shows_the_approval_rules_of_every_layer() {
+    let h = home("rules");
+    let repo = h.join("web-app");
+    std::fs::create_dir_all(&repo).unwrap();
+    std::fs::write(h.join("config.toml"), "[[approval.rules]]\naction = 'deny'\ncommand = 'rm *'\n").unwrap();
+    std::fs::write(repo.join(".asterism.toml"), "[[approval.rules]]\naction = 'allow'\ncommand = 'ls'\n").unwrap();
+    let (code, out, _) = asterism(&h, &["config", "get", "approval.rules", "--repo", repo.to_str().unwrap()]);
+    assert_eq!(code, 0, "{out}");
+    let rules: Value = serde_json::from_str(&out).unwrap();
+    let commands: Vec<_> = rules.as_array().unwrap().iter().map(|r| r["command"].as_str().unwrap()).collect();
+    assert_eq!(commands, ["rm *", "ls"]);
+    let (_, out, _) = asterism(&h, &["config", "get", "approval.rules.0.action"]);
+    assert_eq!(out.trim(), "\"deny\"");
+}
+
+#[test]
 fn set_fails_only_for_what_it_wrote() {
     let h = home("judge");
     let repo = h.join("web-app");
@@ -177,6 +193,53 @@ fn set_fails_only_for_what_it_wrote() {
     // 強い階層が同じキーを上書きしていても、書いた型違いは 1
     std::fs::write(std::path::Path::new(repo).join(".asterism.toml"), "[terminal]\nfont_size = 16\n").unwrap();
     assert_eq!(asterism(&h, &["config", "set", "terminal.font_size", "\"big\"", "--repo", repo]).0, 1);
+}
+
+#[test]
+fn the_task_layer_uses_the_project_id_not_the_folder_name() {
+    // 同じフォルダ名の 2 つ目のプロジェクトは web-app-2 になる。フォルダ名で引くと web-app のタスクの設定に書いてしまう
+    let h = home("taskid");
+    let second = h.join("other").join("web-app");
+    std::fs::create_dir_all(&second).unwrap();
+    let second = second.to_str().unwrap();
+    let set = ["config", "set", "terminal.font_size", "20", "--layer", "task", "--repo", second];
+    // slug だけでは、どのプロジェクトのタスクか決まらないので断る
+    let (code, _, err) = asterism(&h, &[&set[..], &["--task", "fix"]].concat());
+    assert_eq!(code, 2, "{err}");
+    assert!(!h.join("tasks/web-app").exists());
+    assert_eq!(asterism(&h, &[&set[..], &["--task", "web-app-2/fix"]].concat()).0, 0);
+    assert!(h.join("tasks/web-app-2/fix.toml").exists());
+    assert!(!h.join("tasks/web-app").exists());
+    let (code, out, _) =
+        asterism(&h, &["config", "get", "terminal.font_size", "--repo", second, "--task", "web-app-2/fix"]);
+    assert_eq!((code, out.trim()), (0, "20"));
+}
+
+#[test]
+fn set_by_array_index_fails_for_a_bad_element() {
+    let h = home("index");
+    let rule = r#"[{"action":"allow","command":"ls"},{"action":"deny","command":"rm"}]"#;
+    assert_eq!(asterism(&h, &["config", "set", "approval.rules", rule]).0, 0);
+    // 番号で書いた要素の警告は `approval.rules[1]` の形で出る。書いたキーの `.1` と同じものとみなす
+    let (code, _, err) = asterism(&h, &["config", "set", "approval.rules.1", r#"{"action":"nope"}"#]);
+    assert_eq!(code, 1, "{err}");
+    assert!(err.contains("approval.rules[1]"), "{err}");
+    // 別の番号の壊れた要素のせいにはしない
+    assert_eq!(asterism(&h, &["config", "set", "approval.rules.0", r#"{"action":"deny","command":"x"}"#]).0, 0);
+    let row = r#"{"id":"s","name":"n","project":"web-app","agent":"claude","prompt":"p","time":"09:00"}"#;
+    assert_eq!(asterism(&h, &["config", "set", "schedules.list", &format!("[{row}]")]).0, 0);
+    assert_eq!(asterism(&h, &["config", "set", "schedules.list.0.time", "09:60"]).0, 1);
+    // キー割り当ては全階層を連結するので、警告の番号は既定値とグローバルの分だけ後ろにずれる
+    let repo = h.join("web-app");
+    std::fs::create_dir_all(&repo).unwrap();
+    let repo = repo.to_str().unwrap();
+    std::fs::write(h.join("config.toml"), "[[keybindings.bindings]]\nkey = 'cmd+k'\ncommand = 'nope'\nbad = 1\n")
+        .unwrap();
+    let bind = |key: &str, v: &str| asterism(&h, &["config", "set", key, v, "--layer", "repo", "--repo", repo]).0;
+    let ok = r#"{"key":"cmd+j","command":"palette.files"}"#;
+    assert_eq!(bind("keybindings.bindings", &format!("[{ok}]")), 0, "グローバルの壊れた要素のせいにしない");
+    assert_eq!(bind("keybindings.bindings.0", ok), 0);
+    assert_eq!(bind("keybindings.bindings.0", r#"{"key":"cmd+j","command":"palette.files","bad":1}"#), 1);
 }
 
 #[test]

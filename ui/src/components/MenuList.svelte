@@ -31,6 +31,12 @@
     onOverflow?: (dx: number) => void;
   } = $props();
 
+  /** 見出しの下に並べるサブメニュー（inline）を広げた行 */
+  type Row = MenuItem | { heading: string };
+  const rows = $derived<Row[]>(
+    items.flatMap((item): Row[] => (item !== 'separator' && 'submenu' in item && item.inline && item.submenu ? [{ heading: item.label }, ...item.submenu] : [item])),
+  );
+
   let el: HTMLDivElement;
   let pos = $state<{ left: number; top: number } | null>(null);
   let sub = $state<{ index: number; anchor: Box } | null>(null);
@@ -45,7 +51,7 @@
   });
 
   /** 横に開くメニューの項目（区切り線とアイコンの行には無い） */
-  const submenuOf = (item: MenuItem) => (item !== 'separator' && 'submenu' in item ? item.submenu : undefined);
+  const submenuOf = (item: Row) => (item !== 'separator' && 'submenu' in item ? item.submenu : undefined);
 
   function moveLeft(dx: number) {
     shift += dx;
@@ -59,7 +65,7 @@
   }
 
   function enter(index: number, target: HTMLElement) {
-    const item = items[index];
+    const item = rows[index];
     if (!submenuOf(item)) return (sub = null);
     // サブメニューの基準は、親の項目の高さと親メニューの左右の端
     const r = target.getBoundingClientRect();
@@ -80,9 +86,11 @@
   onclick={(e) => e.stopPropagation()}
   onkeydown={() => {}}
 >
-  {#each items as item, i (i)}
+  {#each rows as item, i (i)}
     {#if item === 'separator'}
       <div role="separator" class="my-1 border-t border-line"></div>
+    {:else if 'heading' in item}
+      <div role="presentation" class="px-3 pt-1.5 pb-1 text-[11px] text-muted">{item.heading}</div>
     {:else if 'row' in item}
       <!-- アイコンを横 1 列に並べた行（Orca の「+」メニューの一番上の行と同じ形）。名前とキーはツールチップで出す -->
       <div class="flex flex-wrap gap-0.5 px-1.5 py-1" role="group">
@@ -122,6 +130,7 @@
         >
           <span class="w-4 text-muted">{#if item.icon}<Icon name={item.icon} size={14} />{/if}</span>
           <span class="flex-1">{item.label}{#if item.disabled && item.title}<span class="block max-w-56 text-[10px] text-muted">{item.title}</span>{/if}</span>
+          {#if item.detail}<span class="text-[11px] text-muted">{item.detail}</span>{/if}
           {#if item.checked}<span class="text-accent group-hover/item:invisible"><Icon name={item.checkedIcon ?? 'check'} size={13} /></span>{/if}
           {#if item.submenu}<span class="text-muted"><Icon name="chevron-right" size={12} /></span>{/if}
         </button>
@@ -141,7 +150,7 @@
   {/each}
 </div>
 {#if sub}
-  {@const children = submenuOf(items[sub.index])}
+  {@const children = submenuOf(rows[sub.index])}
   {#if children}
     {#key sub.index}
       <MenuList items={children} anchor={sub.anchor} placement={subPlacement} {subPlacement} {boundary} {onDone} {onRefresh} onOverflow={moveLeft} />

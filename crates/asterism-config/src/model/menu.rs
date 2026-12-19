@@ -27,7 +27,8 @@ pub struct MenuEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(title = "条件")]
     pub when: Option<String>,
-    /// この引数の選べる値ごとの行を、横に開くメニューにする（例: `"profile"`）
+    /// この引数の選べる値ごとの行を作る（例: `"profile"`）。メニューでは名前を見出しにしてその下に並べ、
+    /// ツールバーでは押すとその行のメニューを開く
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(title = "横に開く引数")]
     pub expand: Option<String>,

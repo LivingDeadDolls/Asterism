@@ -452,7 +452,8 @@ export interface MenuEntry {
    */
   command: string;
   /**
-   * この引数の選べる値ごとの行を、横に開くメニューにする（例: `"profile"`）
+   * この引数の選べる値ごとの行を作る（例: `"profile"`）。メニューでは名前を見出しにしてその下に並べ、
+   * ツールバーでは押すとその行のメニューを開く
    */
   expand?: string | null;
   /**

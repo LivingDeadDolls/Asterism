@@ -167,7 +167,7 @@ fn a_folder_that_is_not_the_top_of_a_repository_is_refused() {
     let sub = wt.join("sub");
     fs::create_dir_all(&sub).unwrap();
     let err = run(&git(), "scm.changes", json!({ "path": sub.to_str().unwrap() })).unwrap_err();
-    assert!(err.message.contains("一番上"), "{}", err.message);
+    assert!(err.message.contains("ルート"), "{}", err.message);
 }
 
 #[test]

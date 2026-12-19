@@ -3,30 +3,31 @@ use serde::{Deserialize, Serialize};
 
 use super::notifications::AgentEvent;
 
-/// エージェントのイベントで実行するもの。run と webhook のどちらか、または両方
+/// エージェントのイベントで実行する処理です。run と webhook のどちらか、または両方を指定します。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Hook {
     #[schemars(title = "イベント")]
     pub event: AgentEvent,
-    /// エージェント名の glob
+    /// エージェント名の glob です。
     #[serde(default = "any")]
     #[schemars(title = "エージェント")]
     pub agent: String,
-    /// リポジトリ名の glob
+    /// リポジトリ名の glob です。
     #[serde(default = "any")]
     #[schemars(title = "リポジトリ")]
     pub repo: String,
-    /// worktree で実行するシェルコマンド。イベントは環境変数 ASTERISM_EVENT で渡す
+    /// ワークツリーで実行するシェルコマンドです。イベントは環境変数 ASTERISM_EVENT で渡します。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(title = "コマンド")]
     pub run: Option<String>,
-    /// イベントを JSON で POST する URL。`keychain:<名前>` と書くと、送るときにキーチェーンから読む
+    /// イベントを JSON で POST する URL です。`keychain:<名前>` と書くと、送信時にキーチェーンから読み込みます。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(title = "Webhook")]
     pub webhook: Option<String>,
+    /// コマンドと Webhook のタイムアウトの秒数です。
     #[serde(default = "timeout")]
-    #[schemars(title = "タイムアウト（秒）")]
+    #[schemars(title = "タイムアウト")]
     pub timeout_secs: u32,
 }
 

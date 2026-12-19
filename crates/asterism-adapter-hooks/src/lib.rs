@@ -55,7 +55,7 @@ fn run_command(cmd: &str, event: &str, cwd: &Path, limit: Duration) -> Result<()
 /// `curl` で JSON を POST する（http・https だけ）。
 fn post(url: &str, event: &str, limit: Duration) -> Result<(), String> {
     if !(url.starts_with("http://") || url.starts_with("https://")) {
-        return Err("webhook は http:// か https:// の URL にしてください".into());
+        return Err("Webhook には http:// か https:// の URL を指定してください".into());
     }
     // URL は引数に書かず、自分だけが読める設定ファイル（curl -K）で渡す（引数は ps でほかの利用者にも見え、URL に秘密の文字が入ることがある）。
     // 標準入力は本文で使うので、設定は一時ファイルにする
@@ -84,7 +84,7 @@ impl UrlConfig {
     fn write(url: &str) -> Result<Self, String> {
         // 改行などは設定の別の行になるので断る。`\` と `"` は curl の設定の引用の決まりで前に `\` を付ける
         if url.chars().any(char::is_control) {
-            return Err("webhook の URL に改行などの制御文字は使えません".into());
+            return Err("Webhook の URL に改行などの制御文字は使えません".into());
         }
         let quoted = url.replace('\\', "\\\\").replace('"', "\\\"");
         static SEQ: AtomicU64 = AtomicU64::new(0);
@@ -98,7 +98,7 @@ impl UrlConfig {
             .create_new(true)
             .mode(0o600)
             .open(&path)
-            .map_err(|e| format!("webhook の設定ファイルを作れません: {e}"))?;
+            .map_err(|e| format!("Webhook の設定ファイルを作成できません: {e}"))?;
         let config = Self(path);
         f.write_all(format!("url = \"{quoted}\"\n").as_bytes()).map_err(|e| e.to_string())?;
         Ok(config)
@@ -171,7 +171,7 @@ fn wait(mut child: Child, limit: Duration, what: &str, show_stderr: bool) -> Res
                 }
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(format!("{what} が {} 秒で終わらないので止めました", limit.as_secs()));
+                return Err(format!("{what} が {} 秒で終了しないため停止しました", limit.as_secs()));
             }
             None => thread::sleep(Duration::from_millis(20)),
         }

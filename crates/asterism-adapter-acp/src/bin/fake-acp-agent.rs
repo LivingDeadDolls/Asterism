@@ -4,8 +4,9 @@
 //!   答え（allow / reject / cancelled）を流してから終える
 //! - 発言に `slow` を含むと、終える前に 3 秒待つ（cancel の確認用。cancel が来たら `cancelled` で終える）
 //! - `session/load` を受け付ける（`loadSession` の能力を出す）。読み込んだら `続きから: <ID>` を流す
-//! - 設定の選択肢（モデル `fake-small`・`fake-large`、推論の強さ `low`・`high`）を出し、`session/set_config_option` を受け付ける。
-//!   発言が `config` なら今の値を答える
+//! - 設定の選択肢（モデル `fake-small`・`fake-large`、推論の強さはモデルごとに `low`・`high` と `high`・`max`）を出し、
+//!   `session/set_config_option` を受け付ける（選択肢に無い値は断る）。返事には今のすべての設定を入れる（ACP のとおり。
+//!   モデルを変えると推論の強さの選択肢が変わる）。発言が `config` なら今の値を答える
 
 use std::{
     sync::{
@@ -43,20 +44,22 @@ fn config_options() -> Vec<SessionConfigOption> {
     if c.0.is_empty() {
         *c = ("fake-small".into(), "low".into());
     }
-    fn select(
-        id: &str,
-        category: SessionConfigOptionCategory,
-        current: &str,
-        values: [&str; 2],
-    ) -> SessionConfigOption {
+    fn select(id: &str, category: SessionConfigOptionCategory, current: &str, values: &[&str]) -> SessionConfigOption {
         let options: Vec<_> =
             values.iter().map(|v| SessionConfigSelectOption::new(v.to_string(), v.to_string())).collect();
         SessionConfigOption::select(id.to_string(), id.to_string(), current.to_string(), options).category(category)
     }
     vec![
-        select("model", SessionConfigOptionCategory::Model, &c.0, ["fake-small", "fake-large"]),
-        select("effort", SessionConfigOptionCategory::ThoughtLevel, &c.1, ["low", "high"]),
+        select("model", SessionConfigOptionCategory::Model, &c.0, MODELS),
+        select("effort", SessionConfigOptionCategory::ThoughtLevel, &c.1, efforts(&c.0)),
     ]
+}
+
+const MODELS: &[&str] = &["fake-small", "fake-large"];
+
+/// モデルごとの推論の強さ（実物の Claude のアダプタも、選択肢をそのときのモデルから作る）
+fn efforts(model: &str) -> &'static [&'static str] {
+    if model == "fake-large" { &["high", "max"] } else { &["low", "high"] }
 }
 
 /// ツール呼び出しの通し番号
@@ -118,7 +121,20 @@ fn main() -> agent_client_protocol::Result<()> {
                     let value = value.as_ref().and_then(|v| v["value"].as_str()).unwrap_or_default().to_string();
                     {
                         let mut c = CONFIG.lock().unwrap();
-                        if &*set.config_id.0 == "model" { c.0 = value } else { c.1 = value }
+                        let is_model = &*set.config_id.0 == "model";
+                        if !(if is_model { MODELS } else { efforts(&c.0) }).contains(&value.as_str()) {
+                            drop(c);
+                            return responder.respond_with_error(agent_client_protocol::Error::invalid_params());
+                        }
+                        if is_model {
+                            // 新しいモデルに無い推論の強さは、そのモデルの最初の値に戻す
+                            if !efforts(&value).contains(&c.1.as_str()) {
+                                c.1 = efforts(&value)[0].into();
+                            }
+                            c.0 = value;
+                        } else {
+                            c.1 = value
+                        }
                     }
                     responder.respond(SetSessionConfigOptionResponse::new(config_options()))
                 },

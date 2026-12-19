@@ -176,6 +176,40 @@ fn the_chosen_model_and_effort_are_set_and_values_the_agent_does_not_offer_are_r
 }
 
 #[test]
+fn the_effort_is_checked_against_the_options_of_the_model_just_set() {
+    // 推論の強さの選択肢はモデルで変わる（fake-small: low・high、fake-large: high・max）。当てたモデルの返事の一覧で判定する
+    let dir = tempfile::tempdir().unwrap();
+    let run = |model: &str, effort: &str| {
+        let spec = AgentSpec {
+            program: fake_agent(),
+            args: vec![],
+            env: vec![],
+            cwd: dir.path().to_path_buf(),
+            mcp_servers: vec![],
+            model: Some(model.into()),
+            effort: Some(effort.into()),
+        };
+        let log: Arc<Mutex<Box<dyn SessionLog>>> = Arc::new(Mutex::new(Box::new(MemorySessionLog::default())));
+        let c = Conversations::new(Arc::new(AcpRuntime::default()), log.clone());
+        c.start("web/a", &spec, json!({})).unwrap();
+        eventually("セッションができる", || rows(&log).iter().any(|(k, _)| k == "acp"));
+        c.send("web/a", "config").unwrap();
+        eventually("ターンが終わる", || rows(&log).iter().any(|(k, _)| k == "turn"));
+        c.stop("web/a").unwrap();
+        let notices: Vec<String> =
+            rows(&log).into_iter().filter(|(k, _)| k == "notice").map(|(_, e)| e["message"].to_string()).collect();
+        (agent_texts(&log), notices)
+    };
+    let (texts, notices) = run("fake-large", "max");
+    assert_eq!(texts, ["受け取りました: config / model=fake-large effort=max"], "既定のモデルに無い段階でも当てる");
+    assert!(notices.is_empty(), "{notices:?}");
+    let (texts, notices) = run("fake-large", "low");
+    assert_eq!(texts, ["受け取りました: config / model=fake-large effort=high"], "当てたモデルに無い段階は送らない");
+    assert_eq!(notices.len(), 1, "{notices:?}");
+    assert!(notices[0].contains("選べるもの: high, max"), "{notices:?}");
+}
+
+#[test]
 fn an_agent_that_fails_session_new_and_keeps_running_is_reported() {
     let dir = tempfile::tempdir().unwrap();
     // initialize には答え、session/new はエラーで返し、stdin が閉じても終わらない

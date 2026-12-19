@@ -99,17 +99,30 @@ test('行にはタブ名を出し、タブの並びに並べる（core は t10 �
   assert.deepEqual(calls.map(([, a]) => (a as { terminal: string }).terminal), ['t10'], 'タブ「claude 2」のターミナルに送る');
 });
 
-test('前面のコマンドに追従してタブ名が同じになったら、タブの並びの何番目かを添える', async () => {
+test('前面のコマンドに追従してタブ名が同じになったら、同じ名前のタブの中の何番目かを添える', async () => {
   const tabs = [
+    { value: 'p-chat', title: 'Chat' },
     { value: 'p-research', title: 'claude' },
+    { value: 'p-diff', title: 'Diff' },
     { value: 'p-impl', title: 'claude' },
   ];
   const { send, menu } = appOf([at('t10', 'p-impl'), at('t9', 'p-research')], { real: false }, undefined, tabs);
   await send();
+  // タブの列の 4 番目ではなく、「claude」の 2 つ目
   assert.deepEqual(menu()?.map((m) => [m.label, m.detail]), [
-    ['claude', '1 番目のタブ'],
-    ['claude', '2 番目のタブ'],
+    ['claude', '同じ名前の 1 つ目のタブ'],
+    ['claude', '同じ名前の 2 つ目のタブ'],
   ]);
+});
+
+test('送り先でない同じ名前のタブも数える（見えているタブの何番目かと合わせる）', async () => {
+  const tabs = [
+    { value: 'p-other', title: 'claude' },
+    { value: 'p-impl', title: 'claude' },
+  ];
+  const { send, menu } = appOf([at('t10', 'p-impl')], { real: false }, undefined, tabs);
+  await send();
+  assert.deepEqual(menu()?.map((m) => [m.label, m.detail]), [['claude', '同じ名前の 2 つ目のタブ']]);
 });
 
 test('開いていないタスクのメモでは、開いているタスクのタブ名を使わない（パネルの ID はタスクをまたいで重なる）', async () => {

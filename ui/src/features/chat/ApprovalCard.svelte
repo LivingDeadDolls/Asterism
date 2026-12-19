@@ -25,7 +25,7 @@
     const typing = active instanceof HTMLTextAreaElement || active instanceof HTMLInputElement || (active instanceof HTMLElement && active.isContentEditable);
     if (active && active !== document.body && !typing && card.closest('[data-chat]')?.contains(active)) allow.focus({ preventScroll: true });
   });
-  // カードの中にフォーカスがあるまま答えたら、ボタンが消える前に入力欄へ戻す（body に落ちると、次のカードにフォーカスが移らない）
+  // カードの中にフォーカスがあるまま答えたら、ボタンが消える前に入力欄へ戻す（body に落ちると Chat パネルの外とみなされ、⌘⏎・⌘⌫ が効かない）
   $effect.pre(() => {
     if (pending || !card?.contains(document.activeElement)) return;
     const composer = composerOf();

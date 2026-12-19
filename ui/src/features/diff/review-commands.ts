@@ -88,12 +88,13 @@ export function registerReviewCommands(app: AppContext, showMenu: ShowMenu = sho
         .map((t) => ({ ...t, tab: tabOf(t), name: tabs[tabOf(t)]?.title ?? t.agent }))
         .sort((a, b) => (a.tab < 0 ? tabs.length : a.tab) - (b.tab < 0 ? tabs.length : b.tab));
       const items: MenuItem[] = rows.map((t) => {
-        // 同じ名前（タブ名は前面のコマンドに追従して同じになる。タブ名を引けなければエージェントの名前）は並びの何番目かで見分ける
-        const same = rows.filter((o) => o.name === t.name);
-        const n = same.indexOf(t) + 1;
+        // 同じ名前は、同じ名前の中の何番目かで見分ける。タブ名は前面のコマンドに追従して同じになるので、送り先でないタブも数える
+        // （数えるのはタブの並び。グループをまたぐと作成順で、見た目の左右とは限らない）
+        const same = t.tab >= 0 ? tabs.filter((p) => p.title === t.name).map((p) => p.value) : rows.filter((o) => o.name === t.name).map((o) => o.terminal);
+        const n = same.indexOf(t.tab >= 0 ? t.panel : t.terminal) + 1;
         return {
           label: t.name,
-          detail: same.length < 2 ? 'ターミナル' : t.tab >= 0 ? `${n} 番目のタブ` : `ターミナル ${n}`,
+          detail: same.length < 2 ? 'ターミナル' : t.tab >= 0 ? `同じ名前の ${n} つ目のタブ` : `ターミナル ${n}`,
           disabled: t.reason !== null,
           title: t.reason ?? undefined,
           run: () => void sendTo(taskId, t.terminal),

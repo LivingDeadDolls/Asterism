@@ -34,8 +34,8 @@
     checked?: boolean;
     /** 選ばれているときに右端に出すアイコン（既定はチェックマーク） */
     checkedIcon?: IconName;
-    /** 行の右端の操作（マウスを乗せた行だけに出る）。押してもメニューは閉じない。refresh で項目を作り直す */
-    trailing?: { label: string; icon: IconName; run: (refresh: () => void) => void };
+    /** 行の右端の操作（既定はマウスを乗せた行だけ、always ならいつも出す）。押してもメニューは閉じない。refresh で項目を作り直す */
+    trailing?: { label: string; icon: IconName; always?: boolean; run: (refresh: () => void) => void };
   }
 </script>
 

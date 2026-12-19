@@ -96,9 +96,9 @@ fn a_long_start_command_runs_once_the_line_editor_is_waiting() {
     let mut s = spec(dir.path());
     s.program = "/bin/zsh".into();
     s.args = vec!["-f".into(), "-i".into()];
-    let long = format!("echo long-{}-done", "x".repeat(1500));
+    let long = format!("echo long-{}-$((40+2))", "x".repeat(1500));
     let (id, _) = t.open("web/a", "long", &s, Some(&long)).unwrap();
-    eventually("長いコマンドの出力", || t.read(&id, 16384).unwrap().contains("x-done"));
+    eventually("長いコマンドの出力", || t.read(&id, 16384).unwrap().contains("x-42"));
     t.close(&id).unwrap();
 }
 
@@ -112,16 +112,16 @@ fn a_long_line_waits_for_a_slow_shell_and_drops_the_half_typed_input() {
     s.program = "/bin/zsh".into();
     s.args = vec!["-i".into()];
     s.env.push(("ZDOTDIR".into(), dir.path().to_string_lossy().into_owned()));
-    let long = format!("echo long-{}-done", "x".repeat(1500));
+    let long = format!("echo long-{}-$((40+2))", "x".repeat(1500));
     let (id, _) = t.open("web/a", "slow", &s, Some(&long)).unwrap();
     // 改行の無い打ちかけ（長いコマンドの前につながると zzzecho … になって動かない）
     t.write(&id, b"zzz").unwrap();
-    eventually("長いコマンドの出力", || t.read(&id, 32768).unwrap().contains("x-done"));
+    eventually("長いコマンドの出力", || t.read(&id, 32768).unwrap().contains("x-42"));
     assert!(!t.read(&id, 32768).unwrap().contains("command not found"));
     // 起動の途中に書いた長い行（動いているシェルへの再開）も欠けない
     let (id2, _) = t.open("web/a", "slow2", &s, None).unwrap();
-    t.write(&id2, format!("echo again-{}-done\r", "y".repeat(1500)).as_bytes()).unwrap();
-    eventually("起動の途中に書いた長い行の出力", || t.read(&id2, 32768).unwrap().contains("y-done"));
+    t.write(&id2, format!("echo again-{}-$((40+2))\r", "y".repeat(1500)).as_bytes()).unwrap();
+    eventually("起動の途中に書いた長い行の出力", || t.read(&id2, 32768).unwrap().contains("y-42"));
     t.close(&id).unwrap();
     t.close(&id2).unwrap();
 }
@@ -136,12 +136,12 @@ fn an_answer_to_a_question_in_zshrc_gets_through_while_a_long_line_waits() {
     s.program = "/bin/zsh".into();
     s.args = vec!["-i".into()];
     s.env.push(("ZDOTDIR".into(), dir.path().to_string_lossy().into_owned()));
-    let long = format!("echo long-{}-done", "x".repeat(1500));
+    let long = format!("echo long-{}-$((40+2))", "x".repeat(1500));
     let (id, _) = t.open("web/a", "ask", &s, Some(&long)).unwrap();
     t.write(&id, b"ok\r").unwrap();
     eventually("問いへの答えと長いコマンドの出力", || {
         let out = t.read(&id, 32768).unwrap();
-        out.contains("got-ok") && out.contains("x-done")
+        out.contains("got-ok") && out.contains("x-42")
     });
     t.close(&id).unwrap();
 }
@@ -174,8 +174,9 @@ fn fast_output_arrives_in_large_chunks() {
             true
         }),
     );
-    t.write(&id, b"seq 1 200000; echo done-seq\r").unwrap();
-    eventually("seq が終わる", || t.read(&id, 64).unwrap().contains("done-seq"));
+    // 打った行の表示に出る文字（done-seq など）で見ると、出力が終わる前に通る。終わったときの出力にだけ出る文字で見る
+    t.write(&id, b"seq 1 200000; echo done-$((40+2))\r").unwrap();
+    eventually("seq が終わる", || t.read(&id, 64).unwrap().contains("done-42"));
     let (n, total, max) = *stats.lock().unwrap();
     eprintln!(
         "seq 1 200000: 読み取り {n} 回、合計 {total} バイト、1 回の最大 {max} バイト、平均 {} バイト",

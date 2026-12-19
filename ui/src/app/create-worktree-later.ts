@@ -115,7 +115,27 @@ async function researchOf(app: App, task: Task): Promise<{ claudeSession?: strin
   const agent = commandName(terminalCommandOf(profile, task.agent));
   // shortcut: 調査のエージェントを閉じていたら会話は取れない。タスクの付帯情報にセッションを残すようにすれば閉じた後でも取れる
   const s = terminals.filter((t) => t.task === task.id && t.agentSession?.agent === agent && t.agentSession.id).at(-1)?.agentSession;
-  if (!s?.id || !task.repo.root) return { transcript: null };
-  if (s.agent === 'claude') return { claudeSession: s.id, transcript: null };
-  return { transcript: (await app.ports.core.run('agentHistory.transcript', { cwd: task.repo.root, agent: s.agent, id: s.id })) as string | null };
+  const cwd = task.repo.root;
+  if (!cwd) return { transcript: null };
+  if (s?.id && s.agent === 'claude') return { claudeSession: s.id, transcript: null };
+  // Codex はフックが無く、ターミナルにセッション ID が残らない。リポジトリのフォルダの履歴から、調査の最初の指示で始めたものを引く
+  // shortcut: 指示なしで起動した・同じ指示の調査が複数あると引けない。Codex のフックで session_id を受けるようにしたら、記録した ID を使う
+  const id = s?.id ?? (agent === 'codex' ? codexSessionOf((await app.ports.core.run('agentHistory.list', { cwd })) as HistorySession[], task.launch?.prompt ?? '') : undefined);
+  if (!id) return { transcript: null };
+  return { transcript: (await app.ports.core.run('agentHistory.transcript', { cwd, agent: s?.agent ?? agent, id })) as string | null };
+}
+
+type HistorySession = { agent: string; id: string; title: string };
+
+/** 一覧の名前の上限（文字。asterism-adapter-agent-history の TITLE_MAX） */
+const TITLE_MAX = 120;
+
+/**
+ * 最初の指示が `prompt` の Codex のセッション（一覧の名前は最初の発言の空白を詰めて 120 文字で切ったもの）。
+ * 1 つに決まらなければ undefined（別の調査の会話を引き継がないように）
+ */
+export function codexSessionOf(sessions: HistorySession[], prompt: string): string | undefined {
+  const title = Array.from(prompt.split(/\s+/).filter(Boolean).join(' ')).slice(0, TITLE_MAX).join('');
+  const hits = title ? sessions.filter((x) => x.agent === 'codex' && x.title === title) : [];
+  return hits.length === 1 ? hits[0].id : undefined;
 }

@@ -161,6 +161,8 @@ struct Shared {
     context: Mutex<serde_json::Value>,
     /// エージェントとして起動したときの、前面に出るコマンド名（`write_to_agent` が前面と比べる）
     launched_agent: Mutex<Option<String>>,
+    /// シェルを起動したときの作業フォルダ（文脈の `cwd`）
+    cwd: String,
     observers: Observers,
     /// 一覧から外した（閉じた・休止した）。後から届く出力の合図で状態を生き返らせない
     closed: AtomicBool,
@@ -250,6 +252,10 @@ impl Shared {
             .map(|d| d.as_millis() as u64)
             .unwrap_or(0);
         if self.subagents.lock().unwrap_or_else(|e| e.into_inner()).hook(event, input, now) {
+            // 子が始まった・終わったら、使っていない時間を数え直す（親が子の結果を受け取る前に休止しないように）
+            if let Some(since) = self.idle_since.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+                *since = Instant::now();
+            }
             let observers = self.subagent_observers.lock().unwrap_or_else(|e| e.into_inner()).clone();
             observers.iter().for_each(|o| o(&self.id, &self.task));
         }
@@ -349,6 +355,7 @@ impl Terminals {
                 !s.shared.exited.load(Ordering::SeqCst)
                     && s.shared.agent() == Some(AgentState::Idle)
                     && since.is_some_and(|t| t.elapsed() >= after)
+                    && !s.shared.subagents.lock().unwrap_or_else(|e| e.into_inner()).running()
                     && session
                         .is_some_and(|a| a.id.is_some() && s.proc.foreground().as_deref() == Some(a.agent.as_str()))
             })
@@ -409,6 +416,7 @@ impl Terminals {
             id: id.clone(),
             task: task.into(),
             panel: panel.into(),
+            cwd: spec.cwd.to_string_lossy().into_owned(),
             observers: self.observers.clone(),
             subagent_observers: self.subagent_observers.clone(),
             ..Shared::default()
@@ -764,9 +772,16 @@ impl Terminals {
         Ok(())
     }
 
-    /// 設定の文脈（中身は見ない）を覚える。エージェントの状態を知らせるときに一緒に渡す。
-    pub fn set_context(&self, id: &str, context: serde_json::Value) -> Result<(), String> {
+    /// 設定の文脈を覚える。エージェントの状態を知らせるときに一緒に渡す（フックはその `cwd` で動く）。
+    /// `cwd` はシェルを起動したときの作業フォルダにする（付け直しで渡ってくるフォルダは、タスクをワークツリーへ移した後なら違う）
+    pub fn set_context(&self, id: &str, mut context: serde_json::Value) -> Result<(), String> {
         let shared = self.sessions().get(id).ok_or_else(|| unknown(id))?.shared.clone();
+        if context.is_null() {
+            context = serde_json::json!({});
+        }
+        if let Some(c) = context.as_object_mut() {
+            c.insert("cwd".into(), shared.cwd.clone().into());
+        }
         *shared.context.lock().unwrap_or_else(|e| e.into_inner()) = context;
         Ok(())
     }

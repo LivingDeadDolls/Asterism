@@ -232,9 +232,8 @@ pub fn run(t: &Terminals, id: &str, args: Value) -> Result<Value, CommandError> 
                 rows: a.rows,
             };
             let (id, created) = t.open(&a.task, &a.panel, &spec, a.run.as_deref()).map_err(failed)?;
-            if let Some(context) = a.context {
-                t.set_context(&id, context).map_err(failed)?;
-            }
+            // 文脈が無くても覚える（フックが作業フォルダで動くように。set_context が cwd を足す）
+            t.set_context(&id, a.context.unwrap_or_default()).map_err(failed)?;
             if let (true, Some(agent)) = (created, a.agent) {
                 t.set_launched_agent(&id, agent).map_err(failed)?;
             }

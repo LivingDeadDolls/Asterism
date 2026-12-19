@@ -306,6 +306,31 @@ fn subagents_from_hooks_are_listed_with_the_terminal_and_announced_with_the_task
 }
 
 #[test]
+fn the_context_of_agent_changes_carries_the_folder_the_shell_started_in() {
+    let pty = Arc::new(FakePty::default());
+    let t = Terminals::new(pty.clone());
+    let seen: Arc<Mutex<Vec<AgentChange>>> = Arc::default();
+    let s = seen.clone();
+    t.observe(Arc::new(move |c: &AgentChange| s.lock().unwrap().push(c.clone())));
+    let open = |cwd: &str, context: Option<serde_json::Value>| {
+        let mut a = json!({ "task": "web/a", "panel": "p", "cwd": cwd, "program": "/bin/sh" });
+        if let Some(c) = context {
+            a["context"] = c;
+        }
+        commands::run(&t, "terminal.open", a).unwrap()["id"].as_str().unwrap().to_string()
+    };
+    // 文脈を渡さない開き方（CLI）でも、フックはシェルの作業フォルダで動く
+    let id = open("/w/web-app", None);
+    t.report(&id, &crate::agent::Report::Stop, None).unwrap();
+    assert_eq!(seen.lock().unwrap()[0].context["cwd"], "/w/web-app");
+    // ワークツリーに移した後に付け直しても、動いているシェルの作業フォルダのまま（文脈のほかの値は新しいもの）
+    open("/w/worktrees/web-app", Some(json!({ "repoName": "web", "agent": "codex" })));
+    t.report(&id, &crate::agent::Report::Prompt, None).unwrap();
+    let c = seen.lock().unwrap()[1].context.clone();
+    assert_eq!((c["cwd"].as_str(), c["agent"].as_str()), (Some("/w/web-app"), Some("codex")));
+}
+
+#[test]
 fn agent_state_follows_terminal_signals_and_hook_reports() {
     let pty = Arc::new(FakePty::default());
     let t = Terminals::new(pty.clone());
@@ -478,6 +503,28 @@ fn only_idle_agents_with_a_known_session_in_the_foreground_are_hibernated() {
     assert_eq!(t.hibernate_idle(zero), std::slice::from_ref(&id));
     assert!(t.saved("web/a", "p").unwrap().hibernated);
     assert_eq!(*pty.hung.lock().unwrap(), [101]);
+}
+
+#[test]
+fn an_idle_agent_with_a_running_subagent_is_not_hibernated() {
+    let pty = Arc::new(FakePty::default());
+    let t = Terminals::new(pty.clone());
+    t.set_store(Arc::new(MemoryStore::default()));
+    let (id, _) = t.open("web/a", "p", &spec(), None).unwrap();
+    *pty.front.lock().unwrap() = Some("claude".into());
+    t.set_agent_session(&id, crate::saved::AgentSession { agent: "claude".into(), id: Some("s1".into()) }).unwrap();
+    // 裏で動かすサブエージェント（親のターンが終わっても動き続ける）
+    let call = json!({ "tool_name": "Agent", "tool_use_id": "c1", "tool_input": { "description": "d", "run_in_background": true } });
+    t.subagent_hook(&id, "PreToolUse", &call).unwrap();
+    t.subagent_hook(&id, "SubagentStart", &json!({ "agent_id": "a1", "agent_type": "general-purpose" })).unwrap();
+    t.subagent_hook(&id, "Stop", &json!({})).unwrap();
+    t.report(&id, &crate::agent::Report::Stop, None).unwrap();
+    let ms = std::time::Duration::from_millis;
+    assert!(t.hibernate_idle(ms(0)).is_empty(), "子が作業中なら、親が入力待ちでも止めない");
+    std::thread::sleep(ms(60));
+    t.subagent_hook(&id, "SubagentStop", &json!({ "agent_id": "a1" })).unwrap();
+    assert!(t.hibernate_idle(ms(50)).is_empty(), "子が終わったら数え直す（親が子の結果を受け取る前に止めない）");
+    assert_eq!(t.hibernate_idle(ms(0)), std::slice::from_ref(&id));
 }
 
 #[test]

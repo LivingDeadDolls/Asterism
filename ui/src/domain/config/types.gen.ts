@@ -416,7 +416,8 @@ export interface Menus {
   launchers?: Launcher[];
   /**
    * プロジェクトの見出しの ⋯。引数 `project` はそのプロジェクトになり、when 式の文脈に
-   * `projectTasksOpen`（タスク一覧を開いている）・`projectHasRoot`（フォルダがある）・`projectIsGit`・`gitAvailable` が入る
+   * `projectTasksOpen`（タスク一覧を開いている）・`projectHasRoot`（フォルダがある）・`projectIsGit`・`gitAvailable` が入る。
+   * 先頭には、ここに書かなくても「対応済み (件数)」（対応済みのタスクを新しい順に横に開く）が付く
    */
   project_context?: MenuEntry[];
   /**
@@ -451,7 +452,8 @@ export interface MenuEntry {
    */
   command: string;
   /**
-   * この引数の選べる値ごとの行を、横に開くメニューにする（例: `"profile"`）
+   * この引数の選べる値ごとの行を作る（例: `"profile"`）。メニューでは名前を見出しにしてその下に並べ、
+   * ツールバーでは押すとその行のメニューを開く
    */
   expand?: string | null;
   /**
@@ -533,10 +535,6 @@ export interface RightPanel {
  * サイドバー（タスクの一覧）
  */
 export interface Sidebar {
-  /**
-   * プロジェクトの「対応済み」の区画を初めは閉じておく
-   */
-  done_collapsed?: boolean;
   /**
    * 幅の既定（px）。境目をつかんで 180〜480 の間で変えられ、ダブルクリックでこの幅に戻る
    */

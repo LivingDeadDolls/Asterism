@@ -112,8 +112,8 @@ test('Rust と同じ動き: seed は何度渡しても並びと対応済みを�
   await core.run('task.markDone', { task: 'p/b', cleanup: 'worktree' });
   await core.run('task.seed', { tasks: [t('p/a'), t('p/b'), t('p/c')] });
   const list = (await core.run('task.list', {})) as { id: string; done: boolean }[];
-  assert.deepEqual(list.map((x) => x.id), ['p/b', 'p/c', 'p/a']);
-  assert.deepEqual(list.map((x) => x.done), [true, false, false]);
+  assert.deepEqual(list.map((x) => x.id), ['p/c', 'p/a', 'p/b']);
+  assert.deepEqual(list.map((x) => x.done), [false, false, true]);
   assert.deepEqual(events.slice(3), [
     { type: 'taskOrderChanged', order: ['p/b', 'p/c', 'p/a'] },
     { type: 'taskMarkedDone', task: 'p/b', cleanup: 'worktree' },

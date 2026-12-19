@@ -850,13 +850,17 @@ impl Terminals {
         for s in self.sessions().values().filter(|s| !s.shared.exited.load(Ordering::SeqCst)) {
             let now = s.proc.foreground();
             s.shared.see_front(now.as_deref(), || s.proc.line_editor_ready().is_some_and(|r| r()));
+            // シェルが前面なら、承認待ちを知らせる手段はもう無い（前面が変わるのを見た後に届いた SessionEnd のフックで立っても下ろす）
+            // shortcut: 終わってからこの間隔（1 秒）の間に手で起動し直したものは、前のフックの印を受け継ぐ。困ったらフックの pid と前面を比べる
+            if now.is_none() {
+                s.shared.status_known.store(false, Ordering::SeqCst);
+            }
             let mut last = s.shared.status.lock().unwrap_or_else(|e| e.into_inner());
             if *last != now {
                 last.clone_from(&now);
                 drop(last);
-                // 前面がシェルに戻った = エージェントの TUI は終わった（次に手で起動したものの承認待ちは分からない）
+                // 前面がシェルに戻った = エージェントの TUI は終わった
                 if now.is_none() {
-                    s.shared.status_known.store(false, Ordering::SeqCst);
                     s.shared.set_agent(None);
                 }
                 s.shared.notify(&Output::Status { foreground: now });
@@ -981,7 +985,10 @@ fn prompt_refusal(id: &str, s: &Session, read_screen: bool) -> Option<String> {
     let launched = s.shared.launched_agent.lock().unwrap_or_else(|e| e.into_inner()).clone();
     let learned = s.shared.agent_front.lock().unwrap_or_else(|e| e.into_inner()).name.clone();
     let reason = match foreground {
-        None => format!("ターミナル {id} ではエージェントが動いていません（シェルに戻っています）"),
+        None => {
+            s.shared.status_known.store(false, Ordering::SeqCst);
+            format!("ターミナル {id} ではエージェントが動いていません（シェルに戻っています）")
+        }
         Some(f)
             if !(launched.as_deref() == Some(f.as_str())
                 || learned.as_deref() == Some(f.as_str())
@@ -990,13 +997,13 @@ fn prompt_refusal(id: &str, s: &Session, read_screen: bool) -> Option<String> {
             format!("ターミナル {id} の前面ではエージェントではなく {f} が動いています")
         }
         _ if !s.shared.status_known.load(Ordering::SeqCst) => format!(
-            "ターミナル {id} のエージェントは承認待ちかどうかを確かめられないため送りません（Asterism から起動した Claude Code・Codex に送れます）"
+            "ターミナル {id} のエージェントは承認待ちかどうかを確認できないため、送信しません（Asterism から起動した Claude Code・Codex に送信できます）"
         ),
         _ if matches!(s.shared.agent(), Some(AgentState::Waiting { .. })) => {
             format!("ターミナル {id} のエージェントは承認待ちです。承認に答えてから送ってください")
         }
         _ if read_screen && s.proc.screen().is_some_and(|t| shows_approval(&t)) => {
-            format!("ターミナル {id} に承認の画面が出ているため送りません。承認に答えてから送ってください")
+            format!("ターミナル {id} に承認の画面が表示されているため、送信しません。承認に答えてから送信してください")
         }
         _ => return None,
     };

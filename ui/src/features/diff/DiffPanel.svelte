@@ -89,7 +89,7 @@
           onclick={(e) => {
             const r = e.currentTarget.getBoundingClientRect();
             commands.run('review.sendNotes', { task: taskId, at: { x: r.left, y: r.bottom + 4 } });
-          }}>エージェントに送信</button
+          }}>エージェントに送信…</button
         >
         <button class="rounded border border-line px-2 py-0.5" onclick={() => void reviewNotes.remove(taskId, reviewNotes.list(taskId).map((n) => n.id))}>すべて削除</button>
       </div>

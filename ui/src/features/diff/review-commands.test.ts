@@ -86,14 +86,14 @@ test('ターミナルを選ぶと、前面と承認待ちを確かめる agent.p
   assert.match(ui.notice, /ターミナルのエージェントに送信しました/);
 });
 
-test('選んだ時点で agent.prompt に断られたら（承認待ちになった・確かめられない）、メモを残して理由を出す', async () => {
+test('選んだ時点で agent.prompt に断られたら（承認待ちになった・確認できない）、メモを残して理由を出す', async () => {
   const { send, pick, state, ui } = appOf([claude('t3')], { real: false }, () => {
-    throw new Error('ターミナル t3 のエージェントは承認待ちかどうかを確かめられないため送りません。送信していません');
+    throw new Error('ターミナル t3 のエージェントは承認待ちかどうかを確認できないため、送信しません。送信していません');
   });
   await send();
   await pick('claude');
   assert.equal(state.removed, null, 'メモは消さない');
-  assert.match(ui.notice, /確かめられないため送りません/);
+  assert.match(ui.notice, /確認できないため、送信しません/);
   assert.match(ui.notice, /メモは残っています/);
 });
 
@@ -111,6 +111,22 @@ test('チャットを選ぶと本物のエージェントに送る。選ぶま�
   assert.equal(gone.state.chatSent, 0);
   assert.equal(gone.state.removed, null);
   assert.match(gone.ui.notice, /メモは残っています/);
+});
+
+test('どの送り先にも送れない（終わった・承認待ちかを確認できない）ときは、メニューにクリップボードを足して行き止まりにしない', async () => {
+  const copied: string[] = [];
+  Object.defineProperty(globalThis, 'navigator', { value: { clipboard: { writeText: async (t: string) => void copied.push(t) } }, configurable: true });
+  const { send, pick, menu, state, ui } = appOf([claude('t3', '承認待ちかどうかを確認できないため、送信しません')], { real: false });
+  await send();
+  assert.deepEqual(menu()?.map((m) => (typeof m === 'string' ? m : m.label)), ['claude', 'separator', 'クリップボードにコピー']);
+  await pick('クリップボードにコピー');
+  assert.equal(copied.length, 1);
+  assert.equal(state.removed, null, 'メモは消さない');
+  assert.match(ui.notice, /クリップボード/);
+  // 送れる先があれば足さない
+  const ok = appOf([claude('t3')], { real: false });
+  await ok.send();
+  assert.deepEqual(ok.menu()?.map((m) => m.label), ['claude']);
 });
 
 test('送り先を渡せば、メニューを出さずにそこへ送る（パレットやキーから）', async () => {

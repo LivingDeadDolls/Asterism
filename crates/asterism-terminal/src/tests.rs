@@ -648,6 +648,7 @@ fn agent_wait_counts_turns_so_a_send_does_not_look_done_and_reports_waiting_and_
     assert!(refused.message.contains("シェルに戻っています"), "エージェントがいないシェルには打ち込まない");
     assert!(!pty.written.lock().unwrap().iter().any(|w| w.contains("rm -rf x")));
     *pty.front.lock().unwrap() = Some("claude".into());
+    hooked(&t, &id, "claude");
     let sent = commands::run(&t, "agent.prompt", json!({ "terminal": id, "text": "next" })).unwrap();
     assert_eq!(sent["turn"], 1);
     assert!(pty.written.lock().unwrap().iter().any(|w| w.contains("\u{1b}[200~next\u{1b}[201~")));
@@ -962,7 +963,7 @@ fn agent_prompt_is_refused_when_nothing_can_tell_whether_the_agent_waits_for_app
     t.poll_status();
     out("\x1b]0;✳ claude\x07".as_bytes());
     let refused = prompt().unwrap_err();
-    assert!(refused.message.contains("承認待ちかどうかを確かめられない"), "{}", refused.message);
+    assert!(refused.message.contains("承認待ちかどうかを確認できない"), "{}", refused.message);
     assert!(pty.written.lock().unwrap().is_empty(), "承認の画面に貼り付けと Enter を届けない");
     // Codex が自分から送る OSC 7501 を見たら、承認待ちが分かる
     out(b"\x1b]7501;state=idle:app=codex\x1b\\");
@@ -971,10 +972,18 @@ fn agent_prompt_is_refused_when_nothing_can_tell_whether_the_agent_waits_for_app
     *pty.front.lock().unwrap() = None;
     t.poll_status();
     *pty.front.lock().unwrap() = Some("claude".into());
-    assert!(prompt().unwrap_err().message.contains("確かめられない"));
+    assert!(prompt().unwrap_err().message.contains("確認できない"));
     // フック（Asterism が付けて起動した Claude Code）が届けば分かる。最初の発言の前でも SessionStart で届く
     hooked(&t, &id, "claude");
     prompt().unwrap();
+    // 終わってシェルに戻るのを見た後に、SessionEnd のフック（セッション ID 付き）が遅れて届いても、次に手で起動した claude には送らない
+    *pty.front.lock().unwrap() = None;
+    t.poll_status();
+    hooked(&t, &id, "claude");
+    t.report(&id, &crate::agent::Report::End, None).unwrap();
+    t.poll_status();
+    *pty.front.lock().unwrap() = Some("claude".into());
+    assert!(prompt().unwrap_err().message.contains("確認できない"));
 }
 
 #[test]
@@ -1012,7 +1021,7 @@ fn agent_targets_lists_the_tasks_agent_terminals_with_the_reason_each_cannot_be_
     assert_eq!((got[0]["terminal"].as_str(), got[0]["agent"].as_str()), (Some(a.as_str()), Some("claude")));
     assert!(got[0]["reason"].as_str().unwrap().contains("シェルに戻っています"), "{got}");
     *pty.front.lock().unwrap() = Some("claude".into());
-    assert!(targets()[0]["reason"].as_str().unwrap().contains("確かめられない"));
+    assert!(targets()[0]["reason"].as_str().unwrap().contains("確認できない"));
     t.report(&a, &crate::agent::Report::Stop, None).unwrap();
     assert_eq!(targets()[0]["reason"], serde_json::Value::Null, "送れる");
     t.report(&a, &crate::agent::Report::Permission, None).unwrap();

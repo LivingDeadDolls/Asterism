@@ -23,7 +23,7 @@ const showContextMenu: ShowMenu = (items, at) => void import('./send-menu.ts').t
 /**
  * 差分のメモのコマンド。`review.sendNotes` はメモをまとめて、そのタスクのエージェントに送る。
  * 送り先は送るたびにメニュー（メモの送り先）で選ぶ: そのタスクのエージェントのターミナル（core の agent.targets。送れないものは理由を添えて押せなくする）と、本物のエージェントとのチャット。
- * 送り先が 1 つでもメニューを出し、1 つも無ければクリップボードに写す。target を渡すと、メニューを出さずにそこへ送る。
+ * 送り先が 1 つでもメニューを出し、1 つも無ければクリップボードに写す（押せる送り先が無いときは、メニューにクリップボードを足す）。target を渡すと、メニューを出さずにそこへ送る。
  * 送るときに core（agent.prompt）とチャットがもう一度確かめ、断られたらメモを残して理由を出す。送ったらその分のメモを消す。戻り値でまとめて外す。
  */
 export function registerReviewCommands(app: AppContext, showMenu: ShowMenu = showContextMenu): () => void {
@@ -57,7 +57,7 @@ export function registerReviewCommands(app: AppContext, showMenu: ShowMenu = sho
 
   const off = commands.register({
     id: 'review.sendNotes',
-    title: 'メモをエージェントに送信',
+    title: 'メモをエージェントに送信…',
     args: objectArgs({
       task: { type: 'string', description: 'タスクの ID（省略時は開いているタスク）' },
       target: { type: 'string', description: '送り先（ターミナルの ID か chat。省略時はメニューで選ぶ）' },
@@ -70,6 +70,10 @@ export function registerReviewCommands(app: AppContext, showMenu: ShowMenu = sho
       if (typeof a.target === 'string') return sendTo(taskId, a.target);
       const terminals = (await ports.core.run('agent.targets', { task: taskId })) as AgentTarget[];
       const chat = sessions.isReal(taskId);
+      const copy = async () => {
+        await navigator.clipboard.writeText(formatNotes(reviewNotes.list(taskId)));
+        ui.notice = 'メモをクリップボードにコピーしました';
+      };
       if (!terminals.length && !chat) {
         await navigator.clipboard.writeText(formatNotes(reviewNotes.list(taskId)));
         ui.notice = 'このタスクで実行中のエージェントがないため、メモをクリップボードにコピーしました';
@@ -84,6 +88,8 @@ export function registerReviewCommands(app: AppContext, showMenu: ShowMenu = sho
         run: () => void sendTo(taskId, t.terminal),
       }));
       if (chat) items.push({ label: 'チャット', run: () => void sendTo(taskId, CHAT) });
+      // どれにも送れない（エージェントが終わった・承認待ちかを確認できない）ときも、メニューで行き止まりにしない
+      if (!chat && terminals.every((t) => t.reason !== null)) items.push('separator', { label: 'クリップボードにコピー', run: () => void copy() });
       const at = a.at as { x?: unknown; y?: unknown } | undefined;
       showMenu([{ label: 'メモの送り先', inline: true, submenu: items }], typeof at?.x === 'number' && typeof at.y === 'number' ? { x: at.x, y: at.y } : undefined);
     },

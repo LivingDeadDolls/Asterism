@@ -399,7 +399,10 @@ export class FakeCoreAdapter implements CorePort {
         return null;
       case 'worktree.get': {
         const r = this.attached.get(String(a.task));
-        return r ? { repoRoot: r.root, path: r.path, branch: r.branch, ...(r.base ? { base: r.base } : {}) } : null;
+        // Rust と同じく、同じ場所をほかのタスクも記録していたら渡さない（偽の core はパスの文字列で比べる）
+        if (r && [...this.attached].some(([t, o]) => t !== String(a.task) && o.path === r.path))
+          throw new Error(`${r.path} は別のタスクも関連付けているため、使用しません。どちらかのタスクを削除するか、使うタスクで worktree.attach をやり直して関連付けてください`);
+        return r ?{ repoRoot: r.root, path: r.path, branch: r.branch, ...(r.base ? { base: r.base } : {}) } : null;
       }
       case 'worktree.status': {
         const [root, branch] = [abs(a.repoRoot), branchName(a.branch)];

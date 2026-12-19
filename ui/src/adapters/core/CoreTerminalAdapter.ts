@@ -5,7 +5,6 @@ import type { AttachTerminal } from '../../domain/terminal';
 import type { CorePort } from '../../ports/CorePort';
 import type { TerminalOpen, TerminalPort, TerminalSession, TerminalSink } from '../../ports/TerminalPort';
 import type { CoreWorktreeAdapter } from './CoreWorktreeAdapter.ts';
-import { worktreeLaunch } from '../../domain/worktree-target.ts';
 import { commandName } from '../../domain/agent-command-line.ts';
 
 /**
@@ -59,14 +58,14 @@ export class CoreTerminalAdapter implements TerminalPort {
   }
 
   /**
-   * 作業フォルダ。ワークツリーを持つタスクはそのワークツリー（消えていたらエラー。リポジトリ本体で動かすと隔離が破れるため）、
-   * それ以外（プロジェクトそのもの・git なし・デモの固定データ）はリポジトリのフォルダ。
+   * 作業フォルダ。ワークツリーを持つタスク（差分・ソース管理と同じく、記録 → 付帯情報の順。CoreWorktreeAdapter.locate）はそのワークツリー
+   * （消えていたらエラー。リポジトリ本体で動かすと隔離が破れるため）、それ以外（プロジェクトそのもの・git なし・デモの固定データ）はリポジトリのフォルダ。
    */
   async cwd(task: Task): Promise<string> {
-    const l = worktreeLaunch(task);
-    if (l) {
-      if (!(await this.worktrees.status(task)).worktreeExists) throw new Error('このタスクのワークツリーがありません（削除されたか、まだ作成されていません）');
-      return (await this.worktrees.where(task.repo, l)).path;
+    const at = await this.worktrees.place(task);
+    if (at) {
+      if (!at.status.worktreeExists) throw new Error('このタスクのワークツリーがありません（削除されたか、まだ作成されていません）');
+      return at.path;
     }
     if (task.repo.root) return task.repo.root;
     throw new Error(`プロジェクト ${task.repo.name} のフォルダが見つかりません`);

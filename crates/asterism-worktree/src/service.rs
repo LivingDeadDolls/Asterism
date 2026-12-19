@@ -89,7 +89,19 @@ impl Worktrees {
             }
             "worktree.get" => {
                 let a: GetArgs = serde_json::from_value(args).map_err(|e| invalid(e.to_string()))?;
-                Ok(json!(self.records.lock().unwrap_or_else(|e| e.into_inner()).get(&a.task)))
+                // ロックを離してから持ち主を確かめる（taken_by_other もロックを取る）
+                let record = self.records.lock().unwrap_or_else(|e| e.into_inner()).get(&a.task).cloned();
+                // 画面の差分・ソース管理・ファイル操作・ターミナルはこの場所を使うので、ほかのタスクも同じ場所を記録していたら渡さない
+                // （記録が外れる前の版で、同じ場所を別の書き方で結び付けた記録が残っていることがある。記録は書き換えない）
+                if let Some(r) = &record
+                    && self.taken_by_other(Some(&a.task), &r.path, None)
+                {
+                    return Err(failed(format!(
+                        "{} は別のタスクも関連付けているため、使用しません。どちらかのタスクを削除するか、使うタスクで worktree.attach をやり直して関連付けてください",
+                        r.path
+                    )));
+                }
+                Ok(json!(record))
             }
             "worktree.status" => {
                 let (task, root, path, branch) = (
@@ -401,6 +413,38 @@ mod tests {
         assert!(w.run("worktree.remove", of("web/a", "/w/a")).is_err());
         w.cleanup("web/a", Cleanup::WorktreeAndBranch).unwrap();
         assert!(git.calls.lock().unwrap().is_empty(), "片付けでも消さない");
+    }
+
+    #[test]
+    fn a_place_recorded_by_two_tasks_is_refused_until_one_lets_go() {
+        // 記録が外れる前の版で、同じ場所を別の書き方で 2 つのタスクが結び付けた記録が残っている
+        let dup = || {
+            let (w, _) = service(live());
+            w.records.lock().unwrap().insert(
+                "web/b".into(),
+                WorktreeRecord {
+                    repo_root: "/r".into(),
+                    path: "/private/w/a".into(),
+                    branch: "asterism/b".into(),
+                    base: None,
+                },
+            );
+            w
+        };
+        let w = dup();
+        for t in ["web/a", "web/b"] {
+            let err = w.run("worktree.get", json!({ "task": t })).unwrap_err();
+            assert!(err.message.contains("worktree.attach"), "抜け出し方を伝える: {}", err.message);
+        }
+        // 片方のタスクを消すと、残ったタスクから使える
+        w.forget("web/b").unwrap();
+        assert_eq!(w.run("worktree.get", json!({ "task": "web/a" })).unwrap()["path"], "/w/a");
+        // 結び付け直すと、そのタスクが持ち主になり、もう片方の記録は外れる
+        let w = dup();
+        w.run("worktree.attach", json!({ "task": "web/b", "repoRoot": "/r", "path": "/w/a", "branch": "asterism/b" }))
+            .unwrap();
+        assert_eq!(w.run("worktree.get", json!({ "task": "web/b" })).unwrap()["path"], "/w/a");
+        assert_eq!(w.run("worktree.get", json!({ "task": "web/a" })).unwrap(), Value::Null);
     }
 
     #[test]

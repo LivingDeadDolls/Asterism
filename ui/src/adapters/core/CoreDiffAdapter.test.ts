@@ -6,9 +6,13 @@ import { FakeCoreAdapter } from '../fake/FakeCoreAdapter.ts';
 import { CoreDiffAdapter } from './CoreDiffAdapter.ts';
 import { CoreFileTreeAdapter } from './CoreFileTreeAdapter.ts';
 import { CoreScmAdapter } from './CoreScmAdapter.ts';
+import { CoreTaskInfoAdapter } from './CoreTaskInfoAdapter.ts';
+import { CoreTerminalAdapter } from './CoreTerminalAdapter.ts';
 import { CoreWorktreeAdapter } from './CoreWorktreeAdapter.ts';
+import type { RepoGitPort } from '../../ports/RepoGitPort.ts';
 
 const resolve = async (p: string) => p.replace('~/.asterism', '/ah');
+const git: RepoGitPort = { isGit: async () => true, branch: async () => 'main', available: async () => true, init: async () => {} };
 const launch: TaskLaunch = { branch: 'asterism/fix', worktreeName: 'fix', location: '~/.asterism/worktrees/web', model: null, effort: null, permission: 'normal', prompt: '', issue: null, mode: 'chat' };
 const repo = { name: 'web', root: '/repos/web', git: true };
 const task: Task = { id: 'web/fix', repo, slug: 'fix', title: 'Fix', agent: 'claude', launch };
@@ -118,4 +122,48 @@ test('PR の状態と作成は、ワークツリーのフォルダで core に�
     ['forge.prStatus', { path: '/ah/worktrees/web/fix' }],
     ['forge.prCreate', { path: '/ah/worktrees/web/fix', title: 'Fix', body: 'b', draft: false }],
   ]);
+});
+
+test('付帯情報なしで CLI から worktree.attach したタスクは、差分・ソース管理・ファイル一覧・ターミナル・情報の欄で、関連付けたワークツリーを使う', async () => {
+  const { core, fake, seen } = spy();
+  const w = new CoreWorktreeAdapter(core, resolve);
+  const where = { repoRoot: '/repos/web', path: '/ah/worktrees/web/fix-login', branch: 'asterism/fix-login' };
+  await fake.run('worktree.create', { ...where, base: 'HEAD', setup: {} });
+  await fake.run('worktree.attach', { task: bare.id, ...where, base: 'abc123' });
+  await new CoreDiffAdapter(core, w).files(bare);
+  await new CoreScmAdapter(core, w).commit(bare, 'm').catch(() => {}); // 偽の作業ツリーには変更が無いので断られる。届いた場所だけ見る
+  await new CoreFileTreeAdapter(core, w).tree(bare);
+  assert.deepEqual(seen, [
+    ['scm.changes', { path: where.path, base: 'abc123' }],
+    ['scm.commit', { path: where.path, message: 'm', all: true, amend: false }],
+    ['scm.files', { path: where.path }],
+  ]);
+  const terminal = new CoreTerminalAdapter(core, w, async () => ({ foreground: null, detach: () => {} }));
+  assert.equal(await terminal.cwd(bare), where.path);
+  const info = await new CoreTaskInfoAdapter(w, git).info(bare);
+  assert.deepEqual([info.branch, info.worktree, info.location], ['asterism/fix-login', 'fix-login', where.path]);
+  // 調査中のタスクは、記録が残っていても（ワークツリーに移す途中で失敗した）リポジトリ本体で動く
+  const deferred: Task = { ...bare, launch: { ...launch, branch: '', worktreeName: '', location: '', deferred: true } };
+  assert.equal((await w.tree(deferred)).path, '/repos/web');
+  assert.equal(await terminal.cwd(deferred), '/repos/web');
+  // ワークツリーが消えていたら、リポジトリ本体で動かさずに断る
+  await fake.run('worktree.remove', { ...where, force: true });
+  await assert.rejects(terminal.cwd(bare), /ワークツリーがありません/);
+  assert.equal((await new CoreTaskInfoAdapter(w, git).info(bare)).worktree, 'fix-login（削除済み）');
+});
+
+test('同じ場所を 2 つのタスクが記録していたら（旧版の記録）、どちらのタスクも、その場所もリポジトリ本体も使わずに断る', async () => {
+  const { core, fake, seen } = spy();
+  const w = new CoreWorktreeAdapter(core, resolve);
+  const where = { repoRoot: '/repos/web', path: '/ah/worktrees/web/fix', branch: 'asterism/fix' };
+  await fake.run('worktree.create', { ...where, base: 'HEAD', setup: {} });
+  await fake.run('worktree.attach', { task: task.id, ...where });
+  await fake.run('worktree.attach', { task: bare.id, ...where, branch: 'asterism/other' });
+  const terminal = new CoreTerminalAdapter(core, w, async () => ({ foreground: null, detach: () => {} }));
+  for (const t of [task, bare]) {
+    await assert.rejects(new CoreScmAdapter(core, w).status(t), /別のタスクも関連付けている/);
+    await assert.rejects(new CoreFileTreeAdapter(core, w).tree(t), /別のタスクも関連付けている/);
+    await assert.rejects(terminal.cwd(t), /別のタスクも関連付けている/);
+  }
+  assert.deepEqual(seen, [], 'scm.* を呼ばない');
 });

@@ -41,25 +41,51 @@ export class CoreWorktreeAdapter implements WorktreePort {
   }
 
   /**
-   * 差分・ソース管理・ファイル一覧に使う、タスクのフォルダと分岐元。ワークツリーを持つタスクはそのワークツリー。
-   * それ以外（プロジェクトそのもの・あとで作るタスク・CLI で付帯情報なしに足したタスク）はリポジトリ本体（分岐元なし = HEAD と比べる。K67）で、
-   * ターミナルの作業フォルダ（CoreTerminalAdapter.cwd）と同じ場所。分岐元は結び付けたときの記録から読む（記録が無い・古い記録なら null）。
+   * タスクが動くワークツリー。保存済みの記録（worktree.get。CLI で付帯情報なしに worktree.attach したタスクも）→ 付帯情報（launch）の順に決め、
+   * どちらも無ければ null（リポジトリ本体で動く）。差分・ソース管理・ファイル一覧（tree）・ターミナル（CoreTerminalAdapter.cwd）・情報の欄が同じ場所を使う。
+   * 記録の持ち主は core が確かめる（同じ場所をほかのタスクも記録していたら worktree.get が断る）。ここでは握りつぶさない
+   */
+  async locate(task: Task): Promise<{ repoRoot: string; path: string; branch: string; base: string | null; recorded: boolean } | null> {
+    // 調査中のタスクは、ワークツリーに移るまでリポジトリ本体で動く（移す途中で失敗して記録だけ残っても、本体のまま）
+    if (task.kind === 'repo' || task.repo.git === false || task.launch?.deferred) return null;
+    const record = (await this.core.run('worktree.get', { task: task.id })) as { repoRoot: string; path: string; branch: string; base?: string } | null;
+    if (record) return { repoRoot: record.repoRoot, path: record.path, branch: record.branch, base: record.base ?? null, recorded: true };
+    const l = worktreeLaunch(task);
+    return l ? { ...(await this.where(task.repo, l)), base: null, recorded: false } : null;
+  }
+
+  /**
+   * locate の場所と、その状態（記録の無い場所を別のタスクが持っていれば、worktree.status は無いものと答える）。
+   * 状態を読めないときは status と同じく「無い」にする。場所を決められない（worktree.get が断った）ときはエラー
+   */
+  async place(task: Task): Promise<{ path: string; branch: string; status: WorktreeStatus } | null> {
+    const at = await this.locate(task);
+    if (!at) return null;
+    const { repoRoot, path, branch } = at;
+    const status = await (this.core.run('worktree.status', { repoRoot, path, branch, task: task.id }) as Promise<WorktreeStatus>).catch((e) => {
+      console.error(`タスク ${task.id} のワークツリーの状態を読めません`, e);
+      return NO_WORKTREE;
+    });
+    return { path, branch, status };
+  }
+
+  /**
+   * 差分・ソース管理・ファイル一覧に使う、タスクのフォルダと分岐元（locate）。ワークツリーの無いタスク（プロジェクトそのもの・あとで作るタスク・
+   * CLI で付帯情報なしに足したタスク）はリポジトリ本体（分岐元なし = HEAD と比べる。K67）。分岐元は記録から読む（記録が無い・古い記録なら null）。
    * 見本の表示はブラウザの偽の core だけ（composition.ts）。ここでは偽物に逃がさず、git でない・フォルダの分からないプロジェクトは断る
    */
   async tree(task: Task): Promise<{ path: string; base: string | null }> {
-    const l = worktreeLaunch(task);
-    if (!l) {
-      if (task.repo.git === false) throw new Error(`プロジェクト ${task.repo.name} は git で管理されていません`);
+    if (task.repo.git === false) throw new Error(`プロジェクト ${task.repo.name} は git で管理されていません`);
+    const at = await this.locate(task);
+    if (!at) {
       if (!task.repo.root) throw new Error(`プロジェクト ${task.repo.name} のフォルダが見つかりません`);
       return { path: task.repo.root, base: null };
     }
-    const record = (await this.core.run('worktree.get', { task: task.id })) as { path: string; base?: string } | null;
-    if (record) return { path: record.path, base: record.base ?? null };
+    if (at.recorded) return { path: at.path, base: at.base };
     // 記録が無い（結び付ける前の古いタスク・同じ場所を別のタスクが使い直して外れた）: 別のタスクが持っている場所は使わない
-    const where = await this.where(task.repo, l);
-    const status = (await this.core.run('worktree.status', { ...where, task: task.id })) as WorktreeStatus & { taken?: boolean };
-    if (status.taken) throw new Error(`タスク ${task.title} のワークツリーの場所（${where.path}）は、別のタスクが使用しています`);
-    return { path: where.path, base: null };
+    const status = (await this.core.run('worktree.status', { repoRoot: at.repoRoot, path: at.path, branch: at.branch, task: task.id })) as WorktreeStatus & { taken?: boolean };
+    if (status.taken) throw new Error(`タスク ${task.title} のワークツリーの場所（${at.path}）は、別のタスクが使用しています`);
+    return { path: at.path, base: null };
   }
 
   async attach(task: Task, base: string | null = null): Promise<void> {

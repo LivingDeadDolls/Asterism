@@ -52,13 +52,17 @@ export function installKeybindings(
   };
   // shortcut: 設定の読み込みが失敗し続けると（IPC の失敗。設定ファイルの誤りでは失敗しない）そのタスクにいる間キーが効かない。起きたら config.error で逃がす
   const flush = (task: string | null) => {
-    const keys = held;
+    const keys = held.filter((k) => k.task === task); // 押した後にほかのタスクへ移ったら流さない
     held = [];
-    for (const k of keys) {
-      if (k.task !== task) continue; // 押した後にほかのタスクへ移ったら流さない
-      const r = resolveKey(bindings(), k.seq.slice(0, -1), k.seq[k.seq.length - 1], commands.currentContext());
-      if (r.kind === 'run') commands.run(r.command, r.args, { checkWhen: true });
-    }
+    if (!keys.length) return;
+    // 引き直すのは、設定から作るコマンド（ユーザーコマンド・起動項目）を登録し直した後（同じ effect の一巡の中で先に引くと前の定義を掴む）
+    queueMicrotask(() => {
+      for (const k of keys) {
+        if (pendingTask()) return;
+        const r = resolveKey(bindings(), k.seq.slice(0, -1), k.seq[k.seq.length - 1], commands.currentContext());
+        if (r.kind === 'run') commands.run(r.command, r.args, { checkWhen: true });
+      }
+    });
   };
   window.addEventListener('keydown', onKey, true);
   window.addEventListener('mousedown', reset, true);

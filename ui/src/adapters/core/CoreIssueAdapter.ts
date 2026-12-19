@@ -13,7 +13,7 @@ export class CoreIssueAdapter implements IssuePort {
   }
 
   async get(repo: RepoRef, ref: string, issueRepo?: string | null): Promise<ImportedIssue> {
-    if (!repo.root) throw new Error(`プロジェクト ${repo.name} のフォルダが分かりません`);
+    if (!repo.root) throw new Error(`プロジェクト ${repo.name} のフォルダが見つかりません`);
     return (await this.core.run('forge.issue', { path: repo.root, ref, ...(issueRepo ? { issueRepo } : {}) })) as ImportedIssue;
   }
 }

@@ -46,7 +46,7 @@ export const SCRIPTS: Record<string, Step[]> = {
   'bump-deps': [
     { think: 'lockfile が古い。node_modules を消して入れ直す。' },
     { ...ask('execute', { command: 'rm -rf node_modules' }), onDenied: '削除が拒否されました。' },
-    { error: '依存の入れ直しに失敗しました（rm -rf がグローバルの locked ルールで拒否されたため）' },
+    { error: '依存の入れ直しに失敗しました（rm -rf がグローバルの固定ルールで拒否されたため）' },
   ],
   // サイドチャットは、送るまで何も出さない（説明文を出さない）
   'side-chat': [],

@@ -7,6 +7,6 @@ export class NoUpdateAdapter implements UpdatePort {
   }
 
   async install(): Promise<void> {
-    throw new Error('ブラウザ版では更新できません');
+    throw new Error('ブラウザ版ではアップデートできません');
   }
 }

@@ -20,7 +20,7 @@ test('missingScopes は足りない権限を返し、scopes が分からない�
 });
 
 test('ghUnavailable: 入っていない・ログインしていないときだけ理由を返す', () => {
-  assert.match(ghUnavailable(status([], false)) ?? '', /入っていません/);
+  assert.match(ghUnavailable(status([], false)) ?? '', /インストールされていません/);
   assert.match(ghUnavailable(status([{ ...account, state: 'error' }])) ?? '', /ログインしていません/);
   assert.equal(ghUnavailable(status([{ ...account, scopes: 'gist' }])), null, '権限が足りなくても読めることがある');
 });

@@ -12,7 +12,7 @@ export interface NewPullRequest {
   draft: boolean;
 }
 
-export const PR_STATE_LABEL: Record<PullRequest['state'], string> = { open: 'オープン', draft: '下書き', merged: 'マージ済み', closed: 'クローズ' };
+export const PR_STATE_LABEL: Record<PullRequest['state'], string> = { open: 'オープン', draft: 'ドラフト', merged: 'マージ済み', closed: 'クローズ済み' };
 
 /** PR の本文の既定: 最初の指示と、紐付いた Issue を閉じる書き方（`Closes #N`）。 */
 export function defaultPrBody(prompt: string, issues: number[]): string {

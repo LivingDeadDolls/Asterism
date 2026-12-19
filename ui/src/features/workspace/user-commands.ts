@@ -14,7 +14,7 @@ export function registerUserCommands(app: AppContext, dock: DockviewApi, defs: R
   const offs = userCommandSpecs(defs).map(({ line, profile, ...info }) =>
     commands.register({
       ...info,
-      args: objectArgs({ group: { type: 'string', description: 'タブを開くグループの ID。省略すると今のグループ' } }),
+      args: objectArgs({ group: { type: 'string', description: 'タブを開くグループの ID。省略すると現在のグループ' } }),
       run: (a) => {
         if (!tasks.activeId) return;
         const group = typeof a.group === 'string' ? (dock.getGroup(a.group) as DockviewGroupPanel | undefined) : undefined;

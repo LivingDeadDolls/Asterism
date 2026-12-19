@@ -58,7 +58,7 @@ fn fake_app(home: &Path) -> Server {
                 Response::Ok { value: json!([{"id": "web-app/a", "args": args}]) }
             }
             Request::Run { command, .. } => Response::CommandFailed {
-                error: CommandError::new(ErrorCode::NotFound, format!("コマンド `{command}` は登録されていない")),
+                error: CommandError::new(ErrorCode::NotFound, format!("コマンド `{command}` は登録されていません")),
             },
         }),
     )
@@ -87,7 +87,7 @@ fn run_commands_and_status_talk_to_the_app() {
     assert_eq!((code, out.trim()), (0, "task.list  タスクの一覧"));
     let (code, _, err) = asterism(&h, &["run", "nope.x"]);
     assert_eq!(code, 1);
-    assert!(err.contains("登録されていない"), "{err}");
+    assert!(err.contains("登録されていません"), "{err}");
     assert_eq!(asterism(&h, &["status"]).0, 0);
 }
 

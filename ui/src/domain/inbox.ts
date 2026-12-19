@@ -15,10 +15,10 @@ export interface InboxItem {
 
 export const INBOX_LABEL: Record<InboxItem['kind'], string> = {
   approval: '承認待ち',
-  done: '作業が終わりました',
+  done: '作業が完了しました',
   error: '失敗しました',
-  missed: '定期実行をしませんでした',
-  crash: 'クラッシュを記録しました（押すとフォルダを開く）',
+  missed: '定期実行が行われませんでした',
+  crash: 'クラッシュレポートを保存しました',
 };
 
 /**

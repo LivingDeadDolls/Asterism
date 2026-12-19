@@ -21,7 +21,7 @@ impl SqliteSessionLog {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(err)?;
         }
-        let conn = Connection::open(path).map_err(|e| err(format!("{} を開けない: {e}", path.display())))?;
+        let conn = Connection::open(path).map_err(|e| err(format!("{} を開けません: {e}", path.display())))?;
         migrate(&conn).map_err(|e| err(format!("{}: {e}", path.display())))?;
         Ok(Self { conn })
     }

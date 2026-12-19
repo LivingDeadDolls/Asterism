@@ -71,7 +71,7 @@ fn records_survive_a_restart_and_a_dirty_worktree_is_kept_with_the_reason_return
     let out = core.run("task.markDone", json!({ "task": "web/fix", "cleanup": "worktree" })).unwrap();
     let errors = out["receiverErrors"].as_array().unwrap();
     assert_eq!(errors.len(), 1);
-    assert!(errors[0].as_str().unwrap().contains("web/fix のワークツリーを片付けられません"), "{errors:?}");
+    assert!(errors[0].as_str().unwrap().contains("web/fix のワークツリーをクリーンアップできません"), "{errors:?}");
     assert!(Path::new(&path).join("wip.txt").exists(), "コミットしていない変更のあるワークツリーは消さない");
     let list = core.run("task.list", json!({})).unwrap();
     assert_eq!(list[0]["done"], true, "対応済みにはなる");

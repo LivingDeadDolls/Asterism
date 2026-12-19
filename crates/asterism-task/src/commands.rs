@@ -18,10 +18,10 @@ struct AddArgs {
     project: String,
     /// タスク名
     title: String,
-    /// ID の後半（英小文字・数字・`-`）。重なれば番号を付ける。省略するとタスク名から作る
+    /// ID の後半（英小文字・数字・`-`）。重なれば番号を付けます。省略するとタスク名から作成します
     #[serde(default)]
     slug: Option<String>,
-    /// 画面の付帯情報（JSON のオブジェクト。エージェント・起動の条件・Issue など）。core は中身を見ずに保存して返す
+    /// 画面の付帯情報（JSON のオブジェクト。エージェント・起動の条件・Issue など）。core は中身を見ずに保存して返します
     #[serde(default)]
     meta: Option<serde_json::Map<String, Value>>,
 }
@@ -31,7 +31,7 @@ fn valid_slug(s: &str) -> bool {
     !s.is_empty() && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
-/// 対象のタスクを 1 つ取るコマンドの引数（画面から呼ぶときは省くと今開いているタスク）。
+/// 対象のタスクを 1 つ取るコマンドの引数。画面から呼ぶときは、省略すると今開いているタスクになります。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct TaskArgs {
@@ -39,13 +39,13 @@ struct TaskArgs {
     task: TaskId,
 }
 
-/// `task.markDone` の引数。
+/// `task.markDone` の引数。クリーンアップを確認せずに対応済みにします。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct MarkDoneArgs {
     /// タスクの ID
     task: TaskId,
-    /// 片付け。省略すると片付けない
+    /// クリーンアップ。省略するとクリーンアップしません
     #[serde(default)]
     cleanup: Cleanup,
 }
@@ -56,23 +56,23 @@ struct MarkDoneArgs {
 struct MoveArgs {
     /// 動かすタスク
     task: TaskId,
-    /// この位置へ（下へ動かすときはこの後ろ、上へは前）
+    /// 移動先のタスク（下へ動かすときはこの後ろ、上へは前）
     to: TaskId,
 }
 
-/// `task.setMeta` の引数。
+/// `task.setMeta` の引数。付帯情報のキーを 1 つ書き込みます（画面の PR の写しなど）。null を渡すと削除します。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct SetMetaArgs {
     task: TaskId,
     /// 付帯情報のキー（例: `pr`）
     key: String,
-    /// 書く値（null か省略で消す）。core は中身を見ない
+    /// 書き込む値（null か省略で削除）。core は中身を見ません
     #[serde(default)]
     value: Value,
 }
 
-/// `task.seed` の引数。
+/// `task.seed` の引数。一覧に無いタスクだけを追加します。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct SeedArgs {
@@ -96,31 +96,16 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec {
             id: "task.list".into(), title: "タスクの一覧".into(), args: no_args(), when: None, hidden: true
         },
-        spec::<AddArgs>("task.add", "タスクを足す"),
+        spec::<AddArgs>("task.add", "タスクを追加"),
         // 画面のパレットでは、片付けを選べる task.confirmDone を出す
+        CommandSpec { hidden: true, ..spec::<MarkDoneArgs>("task.markDone", "タスクを対応済みにする") },
         CommandSpec {
-            hidden: true,
-            ..spec::<MarkDoneArgs>("task.markDone", "タスクを対応済みにする（片付けを聞かない）")
-        },
-        CommandSpec {
-            when: Some("activeTask && taskDone".into()),
-            ..spec::<TaskArgs>("task.reopen", "対応済みを取り消す")
+            when: Some("activeTask && taskDone".into()), ..spec::<TaskArgs>("task.reopen", "未対応に戻す")
         },
         spec::<MoveArgs>("task.move", "タスクを並べ替える"),
-        CommandSpec {
-            hidden: true,
-            ..spec::<TaskArgs>("task.remove", "タスクを一覧から消す（ワークツリーとブランチは残す）")
-        },
-        CommandSpec {
-            hidden: true, ..spec::<SeedArgs>("task.seed", "タスクを一覧に載せる（知らないものだけ）")
-        },
-        CommandSpec {
-            hidden: true,
-            ..spec::<SetMetaArgs>(
-                "task.setMeta",
-                "タスクの付帯情報の 1 つのキーを書く（null で消す。画面の PR の写しなど）",
-            )
-        },
+        CommandSpec { hidden: true, ..spec::<TaskArgs>("task.remove", "タスクを一覧から削除") },
+        CommandSpec { hidden: true, ..spec::<SeedArgs>("task.seed", "タスクを取り込む") },
+        CommandSpec { hidden: true, ..spec::<SetMetaArgs>("task.setMeta", "タスクの付帯情報を設定") },
     ]
     .into_iter()
     .chain(project_commands::specs())
@@ -137,7 +122,7 @@ pub fn run(state: &mut State, id: &str, args: Value) -> Result<(Value, Vec<Event
         return layout_commands::run(&mut state.layouts, id, args);
     }
     let board = &mut state.tasks;
-    let unknown = |UnknownTask(t)| CommandError::new(ErrorCode::Failed, format!("タスク `{t}` がない"));
+    let unknown = |UnknownTask(t)| CommandError::new(ErrorCode::Failed, format!("タスク `{t}` が見つかりません"));
     match id {
         "task.list" => {
             let _: Empty = parse(args)?;
@@ -148,11 +133,14 @@ pub fn run(state: &mut State, id: &str, args: Value) -> Result<(Value, Vec<Event
             if let Some(s) = a.slug.as_deref().filter(|s| !valid_slug(s)) {
                 return Err(CommandError::new(
                     ErrorCode::InvalidArgs,
-                    format!("slug `{s}` には英小文字・数字・- だけを使う"),
+                    format!("slug `{s}` には英小文字・数字・- だけを使ってください"),
                 ));
             }
             if !state.projects.list().iter().any(|p| p.name == a.project) {
-                return Err(CommandError::new(ErrorCode::Failed, format!("プロジェクト `{}` がない", a.project)));
+                return Err(CommandError::new(
+                    ErrorCode::Failed,
+                    format!("プロジェクト `{}` が見つかりません", a.project),
+                ));
             }
             let (task, e) =
                 board.add(&a.project, &a.title, a.slug.as_deref(), a.meta.map_or(Value::Null, Value::Object));
@@ -184,7 +172,7 @@ pub fn run(state: &mut State, id: &str, args: Value) -> Result<(Value, Vec<Event
             let a: SeedArgs = parse(args)?;
             Ok((Value::Null, board.seed(a.tasks)))
         }
-        _ => Err(CommandError::new(ErrorCode::NotFound, format!("asterism-task は `{id}` を持っていない"))),
+        _ => Err(CommandError::new(ErrorCode::NotFound, format!("{id} は asterism-task のコマンドではありません"))),
     }
 }
 
@@ -196,7 +184,7 @@ pub(crate) struct Empty {}
 pub(crate) fn parse<A: DeserializeOwned>(args: Value) -> Result<A, CommandError> {
     let args = if args.is_null() { json!({}) } else { args };
     serde_json::from_value(args)
-        .map_err(|e| CommandError::new(ErrorCode::InvalidArgs, format!("引数が正しくない: {e}")))
+        .map_err(|e| CommandError::new(ErrorCode::InvalidArgs, format!("引数が正しくありません: {e}")))
 }
 
 #[cfg(test)]

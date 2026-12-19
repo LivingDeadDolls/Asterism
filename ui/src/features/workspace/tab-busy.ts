@@ -6,11 +6,11 @@ import type { PanelParams } from '../../domain/panel';
 export function busyReason(app: Pick<AppContext, 'sessions' | 'ui'>, panel: IDockviewPanel): string | null {
   const params = panel.params as PanelParams | undefined;
   if (params?.kind === 'terminal' && app.ui.terminalBusy.get(panel.id)?.()) {
-    return 'このターミナルでは何かが動いている途中です。閉じると止まります。';
+    return 'このターミナルではプロセスが実行中です。閉じると停止します。';
   }
   const status = params?.kind === 'chat' ? app.sessions.get(params.taskId)?.status : undefined;
   if (status === 'running' || status === 'waiting') {
-    return 'エージェントが作業している途中です。タブを閉じても作業は止まりませんが、画面からは見えなくなります。';
+    return 'エージェントが作業中です。タブを閉じても作業は停止しませんが、画面には表示されなくなります。';
   }
   return null;
 }

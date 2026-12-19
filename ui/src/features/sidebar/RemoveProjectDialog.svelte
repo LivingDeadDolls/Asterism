@@ -44,9 +44,9 @@
   <div class="flex flex-col gap-4 p-5 text-xs">
     <h2 id="remove-project-title" class="text-sm font-semibold">「{repo.name}」を削除しますか？</h2>
     <div id="remove-project-desc" class="flex flex-col gap-2 leading-relaxed">
-      <p><b>一覧から外す</b>: サイドバーから消すだけです。フォルダとファイルはそのまま残ります。{count ? `このプロジェクトのタスク ${count} 件も一覧から消えます。` : ''}</p>
+      <p><b>一覧から削除</b>: サイドバーから削除するだけです。フォルダとファイルはそのまま残ります。{count ? `このプロジェクトのタスク ${count} 件も一覧から削除されます。` : ''}</p>
       {#if repo.root}
-        <p><b class="text-err">フォルダごと削除</b>: 次のフォルダをゴミ箱に移します（Finder のゴミ箱から戻せます）。</p>
+        <p><b class="text-err">フォルダごと削除</b>: 次のフォルダをゴミ箱に移動します（Finder のゴミ箱から元に戻せます）。</p>
         <code class="rounded-md border border-err/40 bg-err/10 px-2.5 py-1.5 font-mono break-all text-err">{repo.root}</code>
       {/if}
     </div>
@@ -55,13 +55,13 @@
       <!-- 既定のフォーカスは「キャンセル」（Enter で誤って消さないように） -->
       <!-- svelte-ignore a11y_autofocus -->
       <button class="rounded-md border border-line px-3 py-1.5" onclick={() => dialog.close()} disabled={busy} autofocus>キャンセル</button>
-      <button class="rounded-md border border-line px-3 py-1.5 hover:bg-raised" onclick={() => run('unlist')} disabled={busy}>一覧から外す</button>
+      <button class="rounded-md border border-line px-3 py-1.5 hover:bg-raised" onclick={() => run('unlist')} disabled={busy}>一覧から削除</button>
       {#if repo.root}
         <button
           class="rounded-md bg-err px-3 py-1.5 font-semibold text-white disabled:opacity-50"
           onclick={() => run('trash')}
           disabled={busy || !canTrash}
-          title={canTrash ? '' : 'ブラウザ版では使えません'}
+          title={canTrash ? '' : 'ブラウザ版では使用できません'}
         >
           フォルダごと削除
         </button>

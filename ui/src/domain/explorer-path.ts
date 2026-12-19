@@ -12,9 +12,9 @@ export const absolutePath = (root: string, path: string) => (path ? `${root.repl
 
 /** エクスプローラーで入れた名前（1 つのファイル・フォルダの名前）の問題。無ければ null（作業ツリーの外かは core でも確かめる） */
 export function nameProblem(name: string): string | null {
-  if (!name) return '名前を入れてください';
+  if (!name) return '名前を入力してください';
   if (name.includes('/')) return '名前に / は使えません';
-  if (name === '.' || name === '..') return `${name} は名前にできません`;
-  if (name.toLowerCase() === '.git') return '.git は名前にできません';
+  if (name === '.' || name === '..') return `${name} は名前に使えません`;
+  if (name.toLowerCase() === '.git') return '.git は名前に使えません';
   return null;
 }

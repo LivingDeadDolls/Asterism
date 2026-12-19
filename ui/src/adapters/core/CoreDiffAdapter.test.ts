@@ -64,14 +64,14 @@ test('コミットと push は、ワークツリーのフォルダで core に�
   await assert.rejects(scm.commit(task, 'fix'), /変更がありません/);
   await scm.push(task);
   assert.deepEqual(seen, [['scm.commit', { path: '/ah/worktrees/web/fix', message: 'fix', all: true, amend: false }], ['scm.push', { path: '/ah/worktrees/web/fix' }]]);
-  await assert.rejects(scm.commit(demo, 'x'), /ワークツリーが無い/);
+  await assert.rejects(scm.commit(demo, 'x'), /ワークツリーがない/);
 });
 
 test('PR の状態と作成は、ワークツリーのフォルダで core に頼む', async () => {
   const { core, seen } = spy();
   const scm = new CoreScmAdapter(core, new CoreWorktreeAdapter(core, resolve), new FakeScmAdapter());
   assert.equal(await scm.pr(task), null);
-  await assert.rejects(scm.createPr(task, { title: 'Fix', body: 'b', draft: false }), /GitHub がない/);
+  await assert.rejects(scm.createPr(task, { title: 'Fix', body: 'b', draft: false }), /GitHub が無い/);
   assert.equal(await scm.pr(demo), null, "見本のタスクは GitHub に聞かない");
   assert.deepEqual(seen, [
     ['forge.prStatus', { path: '/ah/worktrees/web/fix' }],

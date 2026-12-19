@@ -27,7 +27,7 @@
 <div bind:this={scroller} onscroll={onScroll} class="flex-1 overflow-y-auto px-4 py-3">
   <div class="mx-auto flex flex-col gap-2.5" style:max-width={timeline?.max_width ? `${timeline.max_width}px` : 'none'}>
     {#if session.trimmed}
-      <div class="text-center text-xs text-muted">古いイベント {session.trimmed} 件は画面から外しました（timeline.max_events_in_memory）</div>
+      <div class="text-center text-xs text-muted">古いイベント {session.trimmed} 件を省略しました（timeline.max_events_in_memory）</div>
     {/if}
     {#each session.events as ev (ev.id)}
       {#if ev.type === 'user'}

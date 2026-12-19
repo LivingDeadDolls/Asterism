@@ -21,7 +21,7 @@ type App = Pick<AppContext, 'ports' | 'tasks' | 'ui' | 'sessions'>;
 export async function createWorktreeLater(app: App, task: Task, where: Pick<TaskLaunch, 'branch' | 'worktreeName' | 'location'>): Promise<void> {
   const { ports, tasks } = app;
   const before = task.launch;
-  if (!before?.deferred) throw new Error(`タスク ${task.title} は、ブランチとワークツリーをあとで作るタスクではありません`);
+  if (!before?.deferred) throw new Error(`タスク ${task.title} は、ブランチとワークツリーを後から作成するタスクではありません`);
   // 会話は先に取る（ワークツリーに移すと、タスクの作業フォルダが変わるため）
   const research = await researchOf(app, task);
   const launch: TaskLaunch = { ...before, ...where, deferred: false };
@@ -35,12 +35,12 @@ export async function createWorktreeLater(app: App, task: Task, where: Pick<Task
   // 前の試みと違う名前・場所を選んだら、使い回さずに止める（覚える場所と実際の場所が食い違わないように）
   // 記録の場所は解いた絶対パスなので、入力（`~/…` のこともある）も同じく解いてから比べる
   if (record && (record.path !== (await ports.worktrees.pathOf(task.repo, launch)) || record.branch !== launch.branch)) {
-    throw new Error(`前の試みで ${record.path}（ブランチ ${record.branch}）にワークツリーを作っています。同じブランチ名と場所でやり直してください`);
+    throw new Error(`前回の試行で ${record.path}（ブランチ ${record.branch}）にワークツリーを作成済みです。同じブランチ名と場所でやり直してください`);
   }
   // 記録があってもフォルダが消えていれば（手で消した）、作り直す。ブランチが残っていると作れないので、片付け方を伝えて止める
   const status = record ? await ports.worktrees.status(moved) : null;
   if (record && !status?.worktreeExists && status?.branchExists) {
-    throw new Error(`前の試みで作ったワークツリー ${record.path} がありません。ブランチ ${record.branch} が残っているので、git worktree prune で消えたワークツリーの登録を外してから、git worktree add ${record.path} ${record.branch} で戻すか、git branch -D ${record.branch} で消してやり直してください`);
+    throw new Error(`前回の試行で作成したワークツリー ${record.path} がありません。ブランチ ${record.branch} が残っているため、git worktree prune で消えたワークツリーの登録を削除してから、git worktree add ${record.path} ${record.branch} で戻すか、git branch -D ${record.branch} で削除してやり直してください`);
   }
   if (!record || !status?.worktreeExists) {
     const made = await ports.worktrees.create(task.repo, launch, { base: cfg.base_ref, setup: cfg.setup });
@@ -50,7 +50,7 @@ export async function createWorktreeLater(app: App, task: Task, where: Pick<Task
       await ports.worktrees.attach(moved, baseOf(made.base));
     } catch (e) {
       // 結び付けを覚えられないと、やり直しで使い回せない（作り直そうとして名前がぶつかる）。手で片付けられるよう、作ったものを伝える
-      throw new Error(`ワークツリー ${made.path}（ブランチ ${launch.branch}）は作りましたが、タスクに結び付けられませんでした。git worktree remove と git branch -D で消してからやり直してください: ${e instanceof Error ? e.message : String(e)}`);
+      throw new Error(`ワークツリー ${made.path}（ブランチ ${launch.branch}）は作成しましたが、タスクに関連付けられませんでした。git worktree remove と git branch -D で削除してからやり直してください: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
   // 調査のチャットはリポジトリ本体で動いていて、書き込みを止めているのは調査のルールだけ。ルールを外す前に止める
@@ -85,11 +85,11 @@ export async function createWorktreeLater(app: App, task: Task, where: Pick<Task
       const own = snap.rules.filter((r) => r.layer === 'task').map((r) => r.rule);
       await ports.config.set('task', ctx, ['approval', 'rules'], withResearchRules(own), snap.versions?.task);
     } catch {
-      throw new Error(`調査のためのルールを外す途中で止まりました。ワークツリーには移っています（タスクの設定に残った調査のルール agent = "**" を消してください）: ${why}`);
+      throw new Error(`調査用のルールの解除が途中で止まりました。ワークツリーには移動済みです。タスクの設定に残った調査用のルール agent = "**" を削除してください: ${why}`);
     }
     await tasks.setLaunch(task.id, before).catch(() => {});
     app.sessions.retarget({ ...task, launch: before });
-    throw new Error(`調査のためのルールを外せなかったので、調査中に戻しました（もう一度作ってください）: ${why}`);
+    throw new Error(`調査用のルールを解除できなかったため、調査中に戻しました。もう一度作成してください: ${why}`);
   }
   const forkFrom = research.claudeSession;
   const prompt = handoffPrompt({ transcript: forkFrom ? null : research.transcript, resumed: !!forkFrom, branch: launch.branch, path });
@@ -97,7 +97,7 @@ export async function createWorktreeLater(app: App, task: Task, where: Pick<Task
   try {
     await launchAgent(app, { task: task.id, panel: `${LAUNCHED_PANEL_PREFIX}${Date.now()}-w`, agent: task.agent, prompt, model: launch.model, effort: launch.effort, forkFrom }, moved);
   } catch (e) {
-    throw new Error(`ワークツリーは作りましたが、エージェントを起動できませんでした（タブの ⌄ から起動してください）: ${e instanceof Error ? e.message : String(e)}`);
+    throw new Error(`ワークツリーは作成しましたが、エージェントを起動できませんでした。タブの ⌄ から起動してください: ${e instanceof Error ? e.message : String(e)}`);
   }
 }
 

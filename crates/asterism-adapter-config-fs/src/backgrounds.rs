@@ -47,11 +47,11 @@ pub fn background_path(paths: &ConfigPaths, name: &str) -> Option<PathBuf> {
 /// 選んだ画像を `backgrounds/` にコピーし、設定に書く名前を返す。元のファイルを消しても背景は残る。
 /// 古い画像は消さない（別の階層や設定プロファイルが同じ画像を使っていることがあるため）。
 pub fn import_background(paths: &ConfigPaths, src: &Path) -> Result<String, String> {
-    let size = fs::metadata(src).map_err(|e| format!("{} を読めません: {e}", src.display()))?.len();
+    let size = fs::metadata(src).map_err(|e| format!("{} を読み込めません: {e}", src.display()))?.len();
     if size == 0 || size > MAX_BYTES {
-        return Err(format!("画像の大きさが範囲外です（{size} バイト。{} MB まで）", MAX_BYTES / 1024 / 1024));
+        return Err(format!("画像のサイズが範囲外です（{size} バイト。{} MB まで）", MAX_BYTES / 1024 / 1024));
     }
-    let bytes = fs::read(src).map_err(|e| format!("{} を読めません: {e}", src.display()))?;
+    let bytes = fs::read(src).map_err(|e| format!("{} を読み込めません: {e}", src.display()))?;
     let ext = image_ext(&bytes).ok_or("PNG・JPEG・WebP・GIF の画像ではありません")?;
     let name = stored_name(&bytes, ext);
     let dest = paths.backgrounds_dir().join(&name);

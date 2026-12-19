@@ -19,6 +19,6 @@
     {#if !ui.rightOpen}<div class="ml-1 border-l border-line pl-1"><PanelToggles /></div>{/if}
   </div>
   <div class="a-glass-panel grid flex-1 place-items-center bg-panel text-xs text-muted">
-    <p>タブがありません。+ で Terminal を、⌄ で種類を選んで開けます</p>
+    <p>タブがありません。+ で Terminal を開くか、⌄ から種類を選択してください</p>
   </div>
 </div>

@@ -68,7 +68,7 @@ export class ReviewNotesStore {
     } finally {
       const left = (this.inflight.get(taskId) ?? 1) - 1;
       this.inflight.set(taskId, left);
-      // 保存が全部終わったら、次に一覧を取り直したときに core の写しを出す（失敗したときも、書けなかった分を出し続けない）
+      // 保存が全部終わったら、次に一覧を取り直したときに core の写しを出す（失敗したときも、書けなかった分は取り直すまでで消える）
       const w = this.written.get(taskId);
       if (w && !left) this.written.set(taskId, { notes: w.notes, pending: false, seen: this.task(taskId)?.reviewNotes });
     }

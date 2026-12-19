@@ -1,4 +1,4 @@
-use asterism_approval::{decision::Reason, request::PermissionRequest, rule::RuleAction};
+use asterism_config::model::approval::{ApprovalMode, RuleAction};
 use asterism_config::{snapshot::ConfigSnapshot, source::LayerSource};
 use asterism_kernel::layer::Layer;
 
@@ -76,17 +76,34 @@ fn rules_keep_layers_and_locked_is_only_for_global_deny() {
         layer(Layer::Task, "[[approval.rules]]\ncommand = '*'\naction = 'allow'"),
     ]);
     assert_eq!(snap.rules.len(), 3);
+    assert!(snap.rules[0].rule.locked && snap.rules[0].rule.action == RuleAction::Deny);
     assert!(!snap.rules[1].rule.locked, "リポジトリの locked は外される");
     assert_eq!(snap.warnings.len(), 2);
+    // 判定（locked deny が先に効く）は asterism-core の tests/approval.rs
+}
 
-    let rm = PermissionRequest {
-        agent: "claude".into(),
-        kind: "execute".into(),
-        command: Some("rm -rf /".into()),
-        paths: vec![],
-    };
-    let d = snap.decide(&rm);
-    assert_eq!((d.action, d.reason), (RuleAction::Deny, Reason::Locked { index: 0 }));
+#[test]
+fn rules_with_bad_globs_are_dropped_with_a_warning() {
+    let snap = ConfigSnapshot::build(vec![layer(
+        Layer::Repo,
+        "[[approval.rules]]\ncommand = 'npm [test'\naction = 'allow'\n\
+         [[approval.rules]]\npaths = ['src/{a']\naction = 'deny'\n\
+         [[approval.rules]]\ncommand = 'npm *'\npaths = ['src/**']\naction = 'allow'",
+    )]);
+    assert_eq!(snap.rules.iter().map(|r| r.index).collect::<Vec<_>>(), [2]);
+    let messages: Vec<_> = snap.warnings.iter().map(|w| (w.path.as_str(), w.message.as_str())).collect();
+    assert_eq!(
+        messages,
+        [
+            ("approval.rules[0]", "不正な glob があるため無視しました: npm [test"),
+            ("approval.rules[1]", "不正な glob があるため無視しました: src/{a"),
+        ]
+    );
+    // 画面に渡す形（階層・番号・ルール）は変えない
+    assert_eq!(
+        serde_json::to_value(&snap.rules[0]).unwrap(),
+        serde_json::json!({ "layer": "repo", "index": 2, "rule": { "agent": "*", "command": "npm *", "paths": ["src/**"], "action": "allow" } })
+    );
 }
 
 #[test]
@@ -152,7 +169,6 @@ fn agent_overrides_apply_after_all_layers_for_that_agent_only() {
             ),
         ]
     };
-    use asterism_approval::mode::ApprovalMode;
     let plain = ConfigSnapshot::build(layers());
     assert_eq!(plain.config.approval.mode, ApprovalMode::FullAccess);
     assert_eq!(plain.config.terminal.font_size, 13);

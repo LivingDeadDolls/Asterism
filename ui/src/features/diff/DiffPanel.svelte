@@ -27,6 +27,11 @@
   });
   const opts = $derived(config.snapshot?.config.diff);
 
+  // ソース管理でコミット・push したら読み直す（「未追加」などの印を今の状態に合わせる）
+  $effect(() => {
+    if (ui.scmChanged) untrack(() => round++);
+  });
+
   // エージェントのターンが終わったら読み直す（会話の後に Diff を開いたままでも、書き換えた分が出るように）
   const finished = $derived(sessions.get(taskId)?.finished ?? null);
   let lastFinished = untrack(() => finished);

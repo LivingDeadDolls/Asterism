@@ -1,11 +1,21 @@
-use asterism_approval::{
-    matcher::invalid_globs,
-    rule::{ApprovalRule, RuleAction, ScopedRule},
-};
 use asterism_kernel::layer::Layer;
+use globset::{Glob, GlobBuilder};
+use serde::Serialize;
 use toml::Value;
 
-use crate::{source::LayerSource, warning::ConfigWarning};
+use crate::{
+    model::approval::{ApprovalRule, RuleAction},
+    source::LayerSource,
+    warning::ConfigWarning,
+};
+
+/// どの階層の何番目のルールかを覚えたルール。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ScopedRule {
+    pub layer: Layer,
+    pub index: usize,
+    pub rule: ApprovalRule,
+}
 
 /// 各階層の `approval.rules` を、階層と番号つきで集める。壊れたルールだけを捨てる。
 pub fn collect_rules(layers: &[LayerSource]) -> (Vec<ScopedRule>, Vec<ConfigWarning>) {
@@ -41,4 +51,11 @@ pub fn collect_rules(layers: &[LayerSource]) -> (Vec<ScopedRule>, Vec<ConfigWarn
         }
     }
     (rules, warnings)
+}
+
+/// 書けない glob（判定の asterism-approval と同じ globset の作り方で、作れないもの）。
+fn invalid_globs(rule: &ApprovalRule) -> Vec<String> {
+    let text = std::iter::once(&rule.agent).chain(rule.command.iter()).filter(|p| Glob::new(p).is_err());
+    let paths = rule.paths.iter().filter(|p| GlobBuilder::new(p).literal_separator(true).build().is_err());
+    text.chain(paths).cloned().collect()
 }

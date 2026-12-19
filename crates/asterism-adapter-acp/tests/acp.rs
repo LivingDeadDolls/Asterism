@@ -128,3 +128,26 @@ fn mcp_servers_are_handed_to_the_agent_when_the_session_is_made() {
     assert_eq!(agent_texts(&log), ["受け取りました: mcp / MCP: playwright,docs"]);
     c.stop("web/a").unwrap();
 }
+
+#[test]
+fn cancel_stops_a_slow_turn() {
+    let dir = tempfile::tempdir().unwrap();
+    let spec = AgentSpec {
+        program: fake_agent(),
+        args: vec![],
+        env: vec![],
+        cwd: dir.path().to_path_buf(),
+        mcp_servers: vec![],
+    };
+    let log: Arc<Mutex<Box<dyn SessionLog>>> = Arc::new(Mutex::new(Box::new(MemorySessionLog::default())));
+    let c = Conversations::new(Arc::new(AcpRuntime), log.clone());
+    c.start("web/a", &spec, json!({})).unwrap();
+    eventually("セッションができる", || rows(&log).iter().any(|(k, _)| k == "acp"));
+    c.send("web/a", "slow").unwrap();
+    std::thread::sleep(Duration::from_millis(500));
+    c.cancel("web/a").unwrap();
+    eventually("ターンが終わる", || rows(&log).iter().any(|(k, _)| k == "turn"));
+    let turn = rows(&log).into_iter().find(|(k, _)| k == "turn").unwrap().1;
+    assert_eq!(turn["stopReason"], "cancelled");
+    c.stop("web/a").unwrap();
+}

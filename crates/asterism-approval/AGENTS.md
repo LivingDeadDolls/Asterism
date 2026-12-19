@@ -14,4 +14,4 @@
 ## 触ってよい範囲
 
 - この crate の中だけ。評価の順番や一致の規則を変えたら、DESIGN §5 と `evaluate.rs` のテストを合わせる
-- 判定を使う側（今は `asterism-config` の `ConfigSnapshot::decide`）は、この crate の公開している型と `evaluate` だけを見る
+- 判定を使う側（今は `asterism-core` の `approval::decide`。設定の型をこの crate の型に詰め替えて `evaluate` を呼ぶ）は、この crate の公開している型と `evaluate` だけを見る。ルールの型を変えたら、`asterism-config` の `model/approval.rs` も同じ形に直す

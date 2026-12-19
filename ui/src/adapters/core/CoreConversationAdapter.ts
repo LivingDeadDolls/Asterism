@@ -53,6 +53,10 @@ export class CoreConversationAdapter implements ConversationPort {
     if (running) await this.core.run('agent.stop', { session });
   }
 
+  async cancel(session: string): Promise<void> {
+    await this.core.run('agent.cancel', { session });
+  }
+
   async answer(id: number, allow: boolean): Promise<void> {
     await this.core.run('agent.answer', { id, allow });
   }

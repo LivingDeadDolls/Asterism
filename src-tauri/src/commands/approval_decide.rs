@@ -6,5 +6,5 @@ use crate::state::AppState;
 
 #[tauri::command]
 pub fn approval_decide(state: State<'_, AppState>, ctx: ConfigContext, request: PermissionRequest) -> Decision {
-    load_snapshot(&state.paths, &ctx).decide(&request)
+    asterism_core::approval::decide(&load_snapshot(&state.paths, &ctx), &request)
 }

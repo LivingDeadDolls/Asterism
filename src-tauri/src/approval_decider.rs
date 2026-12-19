@@ -27,7 +27,7 @@ pub fn decider(paths: ConfigPaths) -> asterism_session::conversations::Decider {
             command,
             paths: relative_paths(&ask.paths, Path::new(base)),
         };
-        let decision = load_snapshot(&paths, &ctx).decide(&request);
+        let decision = asterism_core::approval::decide(&load_snapshot(&paths, &ctx), &request);
         let reason = serde_json::to_string(&decision.reason).unwrap_or_default();
         match decision.action {
             RuleAction::Allow => Verdict::Allow(reason),

@@ -3,7 +3,8 @@
   import ProviderLogo from '../../components/icons/ProviderLogo.svelte';
   import type { Task } from '../../domain/task';
 
-  let { task, onSend }: { task: Task; onSend: (text: string) => void } = $props();
+  /** onCancel はエージェントが応答中のときだけ渡す（「止める」を出す） */
+  let { task, onSend, onCancel = null }: { task: Task; onSend: (text: string) => void; onCancel?: (() => void) | null } = $props();
   const { config } = useApp();
 
   let text = $state('');
@@ -34,6 +35,9 @@
       </span>
       {#if agent?.default_model}<span class="rounded-full border border-line px-2">{agent.default_model}</span>{/if}
       <span class="rounded-full border border-line px-2">{mode}</span>
+      {#if onCancel}
+        <button class="ml-auto rounded-full border border-err/60 px-2 text-err hover:bg-err/10" title="エージェントの今のターンを止める" onclick={onCancel}>止める</button>
+      {/if}
     </div>
   </div>
 </div>

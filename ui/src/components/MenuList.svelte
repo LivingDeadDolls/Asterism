@@ -112,7 +112,7 @@
         {/each}
       </div>
     {:else}
-      <!-- 行の右端の操作（× など）は、マウスを乗せた行だけに出す -->
+      <!-- 行の右端の操作（× など）は、マウスを乗せた行だけに出す（always ならいつも） -->
       <div title={item.title} class="group/item relative {item.checked ? 'bg-fg/[0.08]' : 'hover:bg-fg/[0.05]'}">
         <button
           role="menuitem"
@@ -132,13 +132,13 @@
           <span class="w-4 text-muted">{#if item.icon}<Icon name={item.icon} size={14} />{/if}</span>
           <span class="flex-1">{item.label}{#if item.disabled && item.title}<span class="block max-w-56 text-[10px] text-muted">{item.title}</span>{/if}</span>
           {#if item.detail}<span class="text-[11px] text-muted">{item.detail}</span>{/if}
-          {#if item.checked}<span class="text-accent group-hover/item:invisible"><Icon name={item.checkedIcon ?? 'check'} size={13} /></span>{/if}
+          {#if item.checked}<span class="text-accent {item.trailing?.always ? '' : 'group-hover/item:invisible'}"><Icon name={item.checkedIcon ?? 'check'} size={13} /></span>{/if}
           {#if item.submenu}<span class="text-muted"><Icon name="chevron-right" size={12} /></span>{/if}
         </button>
         {#if item.trailing}
           {@const t = item.trailing}
           <button
-            class="absolute top-1/2 right-2 grid size-5 -translate-y-1/2 place-items-center text-muted opacity-0 outline-none group-focus-within/item:opacity-100 group-hover/item:opacity-100 hover:text-fg focus-visible:text-fg"
+            class="absolute top-1/2 right-2 grid size-5 -translate-y-1/2 place-items-center rounded text-muted outline-none hover:bg-fg/[0.08] hover:text-fg focus-visible:text-fg {t.always ? '' : 'opacity-0 group-focus-within/item:opacity-100 group-hover/item:opacity-100'}"
             aria-label="{item.label} を{t.label}"
             title={t.label}
             onclick={() => t.run(onRefresh)}

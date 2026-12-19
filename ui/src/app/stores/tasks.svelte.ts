@@ -51,7 +51,7 @@ export class TaskStore {
     // 手持ちのタスクを core に載せる（知らないものだけが足される。ウィンドウごとに呼んでも並びと対応済みは変わらない）
     await this.core.run('task.seed', { tasks: known.map(summaryOf) });
     await this.refresh();
-    this.activeId ??= this.list[0]?.id ?? null;
+    this.activeId ??= this.openTasks[0]?.id ?? null;
     // git かどうかとブランチ名は毎回フォルダを見て決める（あとから git init・ブランチの切り替えがあるため）
     await Promise.all([...this.repos.map((r) => this.refreshGit(r)), this.git.available().then((ok) => (this.gitAvailable = ok))]);
   }
@@ -69,7 +69,7 @@ export class TaskStore {
     this.order = views.map(({ id, project, title, meta }) => ({ id, project, title, meta }));
     this.doneIds = views.filter((v) => v.done).map((v) => v.id);
     // 開いていたタスクが消された（task.remove）なら、先頭のタスクを開く
-    if (this.activeId && !this.byId(this.activeId)) this.activeId = this.list[0]?.id ?? null;
+    if (this.activeId && !this.byId(this.activeId)) this.activeId = this.openTasks[0]?.id ?? null;
   }
 
   /**
@@ -134,7 +134,7 @@ export class TaskStore {
     const fresh = latest.filter((r) => !this.repos.some((x) => x.name === r.name));
     this.repos = latest.map((r) => this.repos.find((x) => x.name === r.name) ?? r);
     this.repoWorkspaces = this.repoWorkspaces.filter((t) => this.repos.some((r) => r.name === t.repo.name));
-    if (!this.byId(this.activeId ?? '')) this.activeId = this.list[0]?.id ?? null;
+    if (!this.byId(this.activeId ?? '')) this.activeId = this.openTasks[0]?.id ?? null;
     await Promise.all(fresh.map((r) => this.refreshGit(r)));
   }
 
@@ -143,7 +143,7 @@ export class TaskStore {
     await this.projects.remove(repo);
     this.repos = this.repos.filter((r) => r.name !== repo.name);
     this.repoWorkspaces = this.repoWorkspaces.filter((t) => t.repo.name !== repo.name);
-    if (!this.byId(this.activeId ?? '')) this.activeId = this.list[0]?.id ?? null;
+    if (!this.byId(this.activeId ?? '')) this.activeId = this.openTasks[0]?.id ?? null;
   }
 
   tasksOf(repo: string): Task[] {

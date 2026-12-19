@@ -379,3 +379,45 @@ fn capped_output_stops_reading_at_the_limit() {
     assert_eq!(git().run_capped(&root, &args, &[0], 100).unwrap(), (b"one\ntwo\nthree \n".to_vec(), false));
     assert!(git().run_capped(&root, &["show", "HEAD:nope"], &[0], 100).is_err());
 }
+
+/// 画面が見ていたステージ済み（`staged`）と今のステージ済みが違えば、コミットせずに断る（ターミナルで git add・git reset したとき）
+#[test]
+fn commit_refuses_when_the_staged_files_changed_since_the_screen_read_them() {
+    let t = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let dir = t.path().join("repo");
+    fs::create_dir_all(&dir).unwrap();
+    sh(&dir, &["init", "-q", "-b", "main"]);
+    fs::write(dir.join("base.txt"), "base\n").unwrap();
+    sh(&dir, &["add", "-A"]);
+    sh(&dir, &["commit", "-q", "-m", "base"]);
+    fs::write(dir.join("a.ts"), "a\n").unwrap();
+    fs::write(dir.join("b.ts"), "b\n").unwrap();
+    let path = dir.to_str().unwrap();
+    let head = || sh(&dir, &["rev-parse", "HEAD"]);
+    let index = || sh(&dir, &["diff", "--cached", "--name-only"]);
+    let before = head();
+
+    // 画面ではステージ済みが 0 件 → ターミナルで git add a.ts → 画面から全部コミット
+    sh(&dir, &["add", "a.ts"]);
+    let err =
+        run(&git(), "scm.commit", json!({ "path": path, "message": "all", "all": true, "staged": [] })).unwrap_err();
+    assert!(err.message.contains("ステージ"), "{}", err.message);
+    assert_eq!(
+        (head(), index().trim().to_string()),
+        (before.clone(), "a.ts".into()),
+        "コミットせず、ステージもそのまま"
+    );
+
+    // 逆向き: 画面では a.ts がステージ済み → ターミナルで git reset → ステージ済みだけをコミット（amend も）
+    sh(&dir, &["reset", "-q"]);
+    for amend in [false, true] {
+        let args = json!({ "path": path, "message": "x", "all": false, "amend": amend, "staged": ["a.ts"] });
+        assert!(run(&git(), "scm.commit", args).is_err(), "amend: {amend}");
+        assert_eq!(head(), before, "amend: {amend}");
+    }
+
+    // 画面と同じなら、並び順に関わらずコミットする
+    sh(&dir, &["add", "a.ts", "b.ts"]);
+    scm("scm.commit", json!({ "path": path, "message": "ab", "all": false, "staged": ["b.ts", "a.ts"] }));
+    assert_eq!(sh(&dir, &["show", "--name-only", "--format="]).trim(), "a.ts\nb.ts");
+}

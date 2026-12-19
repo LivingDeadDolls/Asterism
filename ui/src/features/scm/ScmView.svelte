@@ -113,7 +113,8 @@
     const task = tasks.byId(taskId);
     if (!task || !commitReady) return;
     void act('commit', async () => {
-      const hash = await ports.scm.commit(task, message.trim(), { all: commitAll, amend });
+      // 画面が見ていたステージ済みを渡し、ターミナルで変わっていたら core に断らせる（古い表示のまま全部コミットしない）
+      const hash = await ports.scm.commit(task, message.trim(), { all: commitAll, amend, staged: staged.map((c) => c.path) });
       message = '';
       const done = amend ? `直前のコミットを修正しました（${hash}）` : `${hash} をコミットしました`;
       amend = false;

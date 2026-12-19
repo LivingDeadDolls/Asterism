@@ -98,6 +98,17 @@ test('コミットと push は、ワークツリーのフォルダで core に�
   assert.deepEqual(seen, [['scm.commit', { path: '/ah/worktrees/web/fix', message: 'fix', all: true, amend: false }], ['scm.push', { path: '/ah/worktrees/web/fix' }]]);
 });
 
+test('コミットは、画面が見ていたステージ済みを core に渡す（ターミナルで変わっていたら core が断る）', async () => {
+  const { core, seen } = spy();
+  const scm = new CoreScmAdapter(core, new CoreWorktreeAdapter(core, resolve), new FakeScmAdapter());
+  await assert.rejects(scm.commit(task, 'fix', { all: true, staged: [] }), /変更がありません/);
+  await assert.rejects(scm.commit(task, 'fix', { all: false, staged: ['a.ts'] }), /ステージ済みのファイルが変更されています/);
+  assert.deepEqual(
+    seen.map(([, a]) => (a as { staged?: string[] }).staged),
+    [[], ['a.ts']],
+  );
+});
+
 test('PR の状態と作成は、ワークツリーのフォルダで core に頼む', async () => {
   const { core, seen } = spy();
   const scm = new CoreScmAdapter(core, new CoreWorktreeAdapter(core, resolve));

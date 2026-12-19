@@ -22,7 +22,7 @@ pub trait SecretSource {
 /// 値が `keychain:<名前>` なら読んだ値、ほかはそのまま。読めなければ名前と理由（値は入れない）。
 pub fn resolve(value: &str, source: &dyn SecretSource) -> Result<String, String> {
     match value.strip_prefix(PREFIX) {
-        Some(name) => source.read(name).map_err(|why| format!("キーチェーンの {name} を読めません: {why}")),
+        Some(name) => source.read(name).map_err(|why| format!("キーチェーンの {name} を読み取れません: {why}")),
         None => Ok(value.to_string()),
     }
 }
@@ -86,7 +86,7 @@ fn store_line(name: &str, value: &str) -> Result<String, String> {
     }
     if value.is_empty() || !value.chars().all(|c| c.is_ascii_graphic() || c == ' ') {
         // 改行は security -i の行の区切り。ASCII の外は読むときに 16 進で返ってくる
-        return Err("値は空でない、印字できる ASCII の 1 行にしてください".into());
+        return Err("値には、空でない印字可能な ASCII の 1 行を指定してください".into());
     }
     let quoted = value.replace('\\', "\\\\").replace('"', "\\\"");
     Ok(format!("add-generic-password -U -s {SERVICE} -a {name} -w \"{quoted}\"\n"))
@@ -118,7 +118,10 @@ mod tests {
         }
         assert_eq!(resolve("https://example.com/a", &Fake).unwrap(), "https://example.com/a");
         assert_eq!(resolve("keychain:hook", &Fake).unwrap(), "https://example.com/s3cret");
-        assert_eq!(resolve("keychain:nope", &Fake).unwrap_err(), "キーチェーンの nope を読めません: 項目がありません");
+        assert_eq!(
+            resolve("keychain:nope", &Fake).unwrap_err(),
+            "キーチェーンの nope を読み取れません: 項目がありません"
+        );
     }
 
     #[test]

@@ -98,15 +98,6 @@ export class UiStore {
 
   /** タスク一覧を閉じているプロジェクト（名前） */
   collapsedRepos = $state<string[]>([]);
-  /** 「対応済み」の区画を初めは閉じておくか（設定 layout.sidebar.done_collapsed）。App が設定から入れる */
-  doneCollapsedByDefault = $state(true);
-  /** 「対応済み」の区画を、初めの状態から開け閉めしたプロジェクト（名前） */
-  doneToggledRepos = $state<string[]>([]);
-
-  /** そのプロジェクトの「対応済み」の区画を開いているか */
-  doneOpen(repo: string): boolean {
-    return this.doneToggledRepos.includes(repo) === this.doneCollapsedByDefault;
-  }
   /** 開いている確認・入力のダイアログ（コマンドから開くので、出す場所は画面に 1 か所） */
   dialog = $state<DialogRequest | null>(null);
   /** file.open で Diff タブに出してほしいファイルと、そのタスク（seq は同じファイルを続けて開いたときも反応させるため） */

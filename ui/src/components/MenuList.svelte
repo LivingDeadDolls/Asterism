@@ -144,7 +144,7 @@
   {@const children = submenuOf(items[sub.index])}
   {#if children}
     {#key sub.index}
-      <MenuList items={children} anchor={sub.anchor} placement={subPlacement} {subPlacement} {boundary} {onDone} onOverflow={moveLeft} />
+      <MenuList items={children} anchor={sub.anchor} placement={subPlacement} {subPlacement} {boundary} {onDone} {onRefresh} onOverflow={moveLeft} />
     {/key}
   {/if}
 {/if}

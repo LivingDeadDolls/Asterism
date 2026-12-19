@@ -51,7 +51,8 @@ pub struct Menus {
     #[schemars(title = "タスクの右クリック")]
     pub task_context: Vec<MenuEntry>,
     /// プロジェクトの見出しの ⋯。引数 `project` はそのプロジェクトになり、when 式の文脈に
-    /// `projectTasksOpen`（タスク一覧を開いている）・`projectHasRoot`（フォルダがある）・`projectIsGit`・`gitAvailable` が入る
+    /// `projectTasksOpen`（タスク一覧を開いている）・`projectHasRoot`（フォルダがある）・`projectIsGit`・`gitAvailable` が入る。
+    /// 先頭には、ここに書かなくても「対応済み (件数)」（対応済みのタスクを新しい順に横に開く）が付く
     #[schemars(title = "プロジェクトの ⋯")]
     pub project_context: Vec<MenuEntry>,
     /// エクスプローラーの行の右クリック。引数 `path` はその行（作業ツリーからの相対パス）になり、when 式の文脈に

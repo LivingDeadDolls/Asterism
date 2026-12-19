@@ -70,15 +70,13 @@ impl Output {
     }
 }
 
-/// `mcp.servers.<名前>`・`agents.profiles.<名前>` の `enabled`・`agents` なら、その表の呼び名
+/// `mcp.servers.<名前>` の `enabled`・`agents`、`agents.profiles.<名前>` の `enabled` なら、その表の呼び名
+/// （プロファイルに `agents` の項目は無いので、知らないキーとしてそのキーだけを捨てる）
 fn guarded(path: &[String]) -> Option<&'static str> {
     let [table, kind, _, key] = path else { return None };
-    if !matches!(key.as_str(), "enabled" | "agents") {
-        return None;
-    }
-    match (table.as_str(), kind.as_str()) {
-        ("mcp", "servers") => Some("このサーバー"),
-        ("agents", "profiles") => Some("このエージェント"),
+    match (table.as_str(), kind.as_str(), key.as_str()) {
+        ("mcp", "servers", "enabled" | "agents") => Some("このサーバー"),
+        ("agents", "profiles", "enabled") => Some("このエージェント"),
         _ => None,
     }
 }

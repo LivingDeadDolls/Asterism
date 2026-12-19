@@ -153,9 +153,14 @@ fn a_bad_enabled_or_agents_disables_the_server_or_profile() {
              [mcp.servers.lower]\nenabled = 'no'\n\
              [mcp.servers.typo]\ncommand = 'npx'\ntypo = 1\n\
              [agents.profiles.mine]\ncommand = 'mine'\nenabled = 'false'\n\
-             [agents.profiles.lower]\nenabled = 'false'",
+             [agents.profiles.lower]\nenabled = 'false'\n\
+             [agents.profiles.other]\ncommand = 'other'\nagents = 'codex'",
         ),
     ]);
+    assert!(
+        snap.config.agents.profiles["other"].enabled,
+        "プロファイルに agents の項目は無いので、そのキーだけを捨てる"
+    );
     let servers = &snap.config.mcp.servers;
     for name in ["only-here", "limited", "emptied", "lower"] {
         assert!(!servers[name].enabled, "{name}");

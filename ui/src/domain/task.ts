@@ -1,5 +1,6 @@
 import type { ConfigContext } from './config/snapshot';
 import type { Issue } from './issue';
+import type { PullRequest } from './pr';
 
 export interface RepoRef {
   name: string;
@@ -44,6 +45,8 @@ export interface Task {
   kind?: 'task' | 'repo';
   /** このタスクが対応する Issue（Issue から作ったときなど） */
   issues?: Issue[];
+  /** 最後に読んだ・作った PR（付帯情報に保存したもの。起動し直してもカードに出す。K63） */
+  pr?: PullRequest;
 }
 
 /**
@@ -54,6 +57,7 @@ export interface TaskMeta {
   agent?: string;
   launch?: TaskLaunch;
   issues?: Issue[];
+  pr?: PullRequest;
 }
 
 /**
@@ -77,7 +81,14 @@ export function readTaskMeta(raw: unknown): TaskMeta {
     agent: str(m.agent) ? (m.agent as string) : undefined,
     launch: launchOk ? (l as unknown as TaskLaunch) : undefined,
     issues: Array.isArray(m.issues) ? (m.issues as Issue[]) : undefined,
+    pr: readPr(m.pr),
   };
+}
+
+function readPr(v: unknown): PullRequest | undefined {
+  const p = v as Partial<PullRequest> | null;
+  const ok = !!p && typeof p.number === 'number' && typeof p.url === 'string' && ['open', 'draft', 'merged', 'closed'].includes(String(p.state));
+  return ok ? (p as PullRequest) : undefined;
 }
 
 /** リポジトリそのものを作業場所として開くときの ID（タスクの ID と重ならない）。 */
@@ -89,12 +100,3 @@ export function configContextOf(task: Task | undefined): ConfigContext {
   return { repoRoot: task.repo.root, repoName: task.repo.name, task: task.kind === 'repo' ? undefined : task.slug, agent: task.agent };
 }
 
-/** ターミナルで起動するときのコマンド行（例: `claude --model x`）。 */
-export function terminalCommandLine(command: string, launch: TaskLaunch): string {
-  const parts = [command];
-  if (launch.model) parts.push('--model', launch.model);
-  if (launch.effort) parts.push('--effort', launch.effort);
-  if (launch.permission === 'full') parts.push('--dangerously-skip-permissions');
-  if (launch.prompt.trim()) parts.push(JSON.stringify(launch.prompt.trim()));
-  return parts.join(' ');
-}

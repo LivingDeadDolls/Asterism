@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 use serde_json::json;
 
 use crate::{
+    agent::{AgentChange, AgentState},
     commands,
     pty::{ExitFn, OutputFn, Pty, PtyProcess, SpawnSpec},
     terminals::{Output, TAIL_BYTES, Terminals, decode_tail},
@@ -14,6 +15,7 @@ use crate::{
 #[derive(Default)]
 struct FakePty {
     spawned: Mutex<Vec<String>>,
+    envs: Mutex<Vec<Vec<(String, String)>>>,
     written: Arc<Mutex<Vec<String>>>,
     hung: Arc<Mutex<Vec<u32>>>,
     front: Arc<Mutex<Option<String>>>,
@@ -50,6 +52,7 @@ impl Pty for FakePty {
     fn spawn(&self, spec: &SpawnSpec, on_output: OutputFn, on_exit: ExitFn) -> Result<Box<dyn PtyProcess>, String> {
         let mut spawned = self.spawned.lock().unwrap();
         spawned.push(spec.program.clone());
+        self.envs.lock().unwrap().push(spec.env.clone());
         self.outputs.lock().unwrap().push((on_output, on_exit));
         Ok(Box::new(FakeProc {
             pid: 100 + spawned.len() as u32,
@@ -235,4 +238,39 @@ fn status_is_sent_only_when_the_foreground_command_changes_and_close_hangs_up() 
             .code,
         asterism_kernel::error::ErrorCode::InvalidArgs
     );
+}
+
+#[test]
+fn agent_state_follows_terminal_signals_and_hook_reports() {
+    let pty = Arc::new(FakePty::default());
+    let t = Terminals::new(pty.clone());
+    let seen: Arc<Mutex<Vec<AgentChange>>> = Arc::default();
+    let s = seen.clone();
+    t.observe(Arc::new(move |c: &AgentChange| s.lock().unwrap().push(c.clone())));
+    let (id, _) = t.open("web/a", "p1", &spec(), None).unwrap();
+    assert!(
+        pty.envs.lock().unwrap()[0].contains(&("ASTERISM_TERMINAL".into(), id.clone())),
+        "フックがどのターミナルかを書ける"
+    );
+    let out = pty.outputs.lock().unwrap()[0].0.clone();
+    out(b"\x1b]7501;state=working:app=codex\x1b\\");
+    out(b"\x1b]7501;state=blocked:app=codex:kind=permission\x1b\\\x1b]9;Approval requested: ls\x07");
+    let states = |v: &[AgentChange]| v.iter().map(|c| c.state.clone()).collect::<Vec<_>>();
+    assert_eq!(
+        states(&seen.lock().unwrap()),
+        [Some(AgentState::Working), Some(AgentState::Waiting { message: Some("Approval requested: ls".into()) })]
+    );
+    assert_eq!(t.list()[0].agent, Some(AgentState::Waiting { message: Some("Approval requested: ls".into()) }));
+    // フックからの報告（ターンの終わり）。前の状態も渡る
+    commands::run(&t, "terminal.agentReport", json!({ "id": id, "event": "stop" })).unwrap();
+    let last = seen.lock().unwrap().last().cloned().unwrap();
+    assert_eq!((last.state, last.before.is_some(), last.task.as_str()), (Some(AgentState::Idle), true, "web/a"));
+    assert!(commands::run(&t, "terminal.agentReport", json!({ "id": id, "event": "nope" })).is_err());
+    // 前面がシェルに戻ったら、エージェントはいなくなる
+    *pty.front.lock().unwrap() = Some("codex".into());
+    t.poll_status();
+    *pty.front.lock().unwrap() = None;
+    t.poll_status();
+    assert_eq!(seen.lock().unwrap().last().unwrap().state, None);
+    assert_eq!(t.list()[0].agent, None);
 }

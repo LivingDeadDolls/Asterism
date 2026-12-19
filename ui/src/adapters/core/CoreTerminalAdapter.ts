@@ -1,4 +1,5 @@
-import type { Task } from '../../domain/task';
+import { configContextOf, type Task } from '../../domain/task.ts';
+import type { TerminalAgent, TerminalAgentState } from '../../domain/terminal-agent';
 import type { AttachTerminal } from '../../domain/terminal';
 import type { CorePort } from '../../ports/CorePort';
 import type { TerminalOpen, TerminalPort, TerminalSession, TerminalSink } from '../../ports/TerminalPort';
@@ -14,11 +15,27 @@ export class CoreTerminalAdapter implements TerminalPort {
   private readonly core: CorePort;
   private readonly worktrees: CoreWorktreeAdapter;
   private readonly attach: AttachTerminal;
+  private readonly listenAgents: (on: (a: TerminalAgent) => void) => () => void;
 
-  constructor(core: CorePort, worktrees: CoreWorktreeAdapter, attach: AttachTerminal) {
+  constructor(
+    core: CorePort,
+    worktrees: CoreWorktreeAdapter,
+    attach: AttachTerminal,
+    listenAgents: (on: (a: TerminalAgent) => void) => () => void = () => () => {},
+  ) {
     this.core = core;
     this.worktrees = worktrees;
     this.attach = attach;
+    this.listenAgents = listenAgents;
+  }
+
+  async agents(): Promise<TerminalAgent[]> {
+    const list = (await this.core.run('terminal.list', {})) as { id: string; task: string; agent?: TerminalAgentState }[];
+    return list.filter((t) => t.agent).map((t) => ({ terminal: t.id, task: t.task, state: t.agent ?? null }));
+  }
+
+  watchAgents(on: (a: TerminalAgent) => void): () => void {
+    return this.listenAgents(on);
   }
 
   /**
@@ -38,7 +55,11 @@ export class CoreTerminalAdapter implements TerminalPort {
   async open(task: Task, opts: TerminalOpen, sink: TerminalSink): Promise<TerminalSession> {
     const { panel, program, args, run, cols, rows } = opts;
     const cwd = await this.cwd(task);
-    const { id } = (await this.core.run('terminal.open', { task: task.id, panel, cwd, program, args, cols, rows, ...(run ? { run } : {}) })) as { id: string };
+    // 設定の文脈は、エージェントのフック（ASTERISM_CONTEXT）と、状態の知らせ（フック・通知の規則）に使う
+    const context = configContextOf(task);
+    const { id } = (await this.core.run('terminal.open', { task: task.id, panel, cwd, program, args, cols, rows, context, ...(run ? { run } : {}) })) as {
+      id: string;
+    };
     let foreground: string | null = null;
     const attached = await this.attach(id, (m) => {
       if (m instanceof ArrayBuffer) sink.data(new Uint8Array(m));

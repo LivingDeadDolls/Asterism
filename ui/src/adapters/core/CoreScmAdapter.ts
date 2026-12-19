@@ -6,8 +6,8 @@ import type { ScmPort } from '../../ports/ScmPort';
 import type { CoreWorktreeAdapter } from './CoreWorktreeAdapter.ts';
 
 /**
- * 本物のソース管理（core の scm.* → git）。ワークツリーを持つタスクだけ。
- * ワークツリーを持たないタスク（見本のタスク）は `fallback`（偽の状態）に任せる。
+ * 本物のソース管理（core の scm.* → git）。ワークツリーを持つタスクと、プロジェクトそのもの（リポジトリ本体）。
+ * それ以外（見本のタスク）は `fallback`（偽の状態）に任せる。
  */
 export class CoreScmAdapter implements ScmPort {
   // node --test の型除去で読めるよう、コンストラクタの引数プロパティは使わない

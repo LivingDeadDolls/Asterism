@@ -134,11 +134,18 @@ fn what_setup_copies_or_links_is_ignored_so_commit_all_does_not_take_it() {
     let setup = Setup { copy: vec![".env*".into()], symlink: vec!["node_modules".into()], ..Default::default() };
     assert_eq!(git().setup(&root, &wt, &setup).error, None);
     assert_eq!(sh(&wt, &["ls-files", "--others", "--exclude-standard"]), "", "コピーもリンクも未追加に出ない");
-    // 2 つ目のワークツリーで同じ準備をしても、無視の一覧は重ならない
+    // 2 つ目のワークツリーも同じ準備をする。無視の一覧はワークツリーごとの区画（K65）
     let wt2 = t.path().join("wt2");
     git().add_worktree(&root, &wt2, "asterism/y", "HEAD").unwrap();
     git().setup(&root, &wt2, &setup);
-    let exclude = fs::read_to_string(root.join(".git/info/exclude")).unwrap();
-    assert_eq!(exclude.matches("/node_modules\n").count(), 1, "{exclude}");
-    assert_eq!(exclude.matches("/.env.local\n").count(), 1, "{exclude}");
+    let read = || fs::read_to_string(root.join(".git/info/exclude")).unwrap();
+    assert_eq!(read().matches("/.env.local\n").count(), 2, "{}", read());
+    // 1 つ目を消しても、2 つ目の分は残る（2 つ目でコピーしたものは未追加に出ない）
+    git().remove_worktree(&root, &wt, true).unwrap();
+    assert_eq!(read().matches("/.env.local\n").count(), 1, "{}", read());
+    assert_eq!(sh(&wt2, &["ls-files", "--others", "--exclude-standard"]), "");
+    // 全部消すと、本体のチェックアウトで同じ名前のファイルが、また未追加に出る
+    git().remove_worktree(&root, &wt2, true).unwrap();
+    assert!(!read().contains("/.env.local"), "{}", read());
+    assert!(sh(&root, &["ls-files", "--others", "--exclude-standard"]).contains(".env.local"));
 }

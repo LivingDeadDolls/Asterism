@@ -4,7 +4,7 @@ use std::path::Path;
 
 use asterism_worktree::git::{Base, Git, Setup, SetupReport, WorktreeStatus};
 
-use crate::{cli::GitCli, setup::run_setup};
+use crate::{cli::GitCli, exclude, setup::run_setup};
 
 impl Git for GitCli {
     fn add_worktree(&self, root: &Path, path: &Path, branch: &str, base: &str) -> Result<Base, String> {
@@ -66,7 +66,12 @@ impl Git for GitCli {
             args.push("--force");
         }
         args.push(&path_s);
-        self.run(&root, &args).map(drop)
+        self.run(&root, &args)?;
+        // 準備が info/exclude に足したこのワークツリーの区画を消す（本体のチェックアウトで同じ名前のファイルが隠れ続けないように。K65）
+        if let Err(e) = self.edit_exclude(&root, |old| exclude::without_block(old, &path_s)) {
+            eprintln!("asterism: info/exclude からワークツリー {path_s} の行を消せません: {e}");
+        }
+        Ok(())
     }
 
     fn delete_branch(&self, root: &Path, branch: &str, force: bool) -> Result<(), String> {
@@ -89,24 +94,25 @@ impl Git for GitCli {
 }
 
 impl GitCli {
-    /// リポジトリの `info/exclude`（コミットしない、手元だけの無視の一覧。ワークツリーで共有）に、まだ無ければ足す。
+    /// リポジトリの `info/exclude`（コミットしない、手元だけの無視の一覧。本体と全ワークツリーで 1 つ）の、このワークツリーの区画に書く。
     fn exclude(&self, worktree: &Path, rels: &[&String]) -> Result<(), String> {
-        let file = self.run(worktree, &["rev-parse", "--path-format=absolute", "--git-path", "info/exclude"])?;
+        let lines: Vec<String> = rels.iter().map(|r| format!("/{}", r.trim_start_matches("./"))).collect();
+        let tag = worktree.to_string_lossy().into_owned();
+        self.edit_exclude(worktree, |old| exclude::with_block(old, &tag, &lines))
+    }
+
+    /// `info/exclude` を読んで書き換える（`dir` は本体かワークツリーのどれか。どこから聞いても同じファイル）。変わらなければ書かない。
+    fn edit_exclude(&self, dir: &Path, change: impl Fn(&str) -> String) -> Result<(), String> {
+        let file = self.run(dir, &["rev-parse", "--path-format=absolute", "--git-path", "info/exclude"])?;
         let file = Path::new(&file);
         let old = std::fs::read_to_string(file).unwrap_or_default();
-        let lines: Vec<String> = rels
-            .iter()
-            .map(|r| format!("/{}", r.trim_start_matches("./")))
-            .filter(|l| !old.lines().any(|o| o == l))
-            .collect();
-        if lines.is_empty() {
+        let new = change(&old);
+        if new == old {
             return Ok(());
         }
-        if let Some(dir) = file.parent() {
-            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        if let Some(parent) = file.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
-        let sep = if old.is_empty() || old.ends_with('\n') { "" } else { "\n" };
-        let text = format!("{old}{sep}# Asterism の worktree.setup がコピー・リンクしたもの\n{}\n", lines.join("\n"));
-        std::fs::write(file, text).map_err(|e| e.to_string())
+        std::fs::write(file, new).map_err(|e| e.to_string())
     }
 }

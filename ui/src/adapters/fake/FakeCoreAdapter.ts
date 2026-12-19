@@ -89,6 +89,15 @@ export class FakeCoreAdapter implements CorePort {
         events.push({ type: 'taskAdded', task });
         return task;
       }
+      case 'task.setMeta': {
+        this.find(a.task);
+        const m = { ...(this.meta.get(String(a.task)) ?? {}) };
+        if (a.value === undefined || a.value === null) delete m[String(a.key)];
+        else m[String(a.key)] = a.value;
+        if (Object.keys(m).length) this.meta.set(String(a.task), m);
+        else this.meta.delete(String(a.task));
+        return null;
+      }
       case 'task.markDone':
         this.find(a.task);
         this.done.add(String(a.task));
@@ -251,6 +260,11 @@ export class FakeCoreAdapter implements CorePort {
         return null;
       case 'terminal.closeTask':
         for (const [id, t] of this.terminals) if (t.task === a.task) this.terminals.delete(id);
+        return null;
+      // エージェントのフックからの報告（偽の core はエージェントの状態を持たない。Rust と同じ引数の検査だけ）
+      case 'terminal.agentReport':
+        this.terminal(a.id);
+        if (!['prompt', 'permission', 'stop', 'end'].includes(String(a.event))) throw new Error(`知らない報告: ${String(a.event)}`);
         return null;
       case 'terminal.list':
         return [...this.terminals].map(([id, t]) => ({ id, task: t.task, panel: t.panel, pid: null, foreground: null, busy: false, exited: false }));

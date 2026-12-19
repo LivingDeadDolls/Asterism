@@ -40,6 +40,11 @@ pub enum Cli {
         command: String,
         args: Value,
     },
+    /// エージェントの TUI のフックから呼ばれる（stdin をアプリへ渡す）
+    Hook {
+        agent: String,
+        event: String,
+    },
     ConfigGet {
         key: String,
         scope: Scope,
@@ -87,6 +92,10 @@ pub fn parse(args: &[String]) -> Result<Cli, UsageError> {
             };
             Ok(Cli::Run { command: command.clone(), args: run_args(rest)? })
         }
+        "hook" => match rest {
+            [agent, event] => Ok(Cli::Hook { agent: agent.clone(), event: event.clone() }),
+            _ => err("hook の後にエージェントとイベントを書いてください（例: hook claude PermissionRequest）"),
+        },
         "config" => parse_config(rest),
         other => err(&format!("知らないサブコマンドです: {other}")),
     }
@@ -210,6 +219,8 @@ mod tests {
         assert_eq!(one, Cli::Run { command: "task.list".into(), args: json!({"x": [1]}) });
         assert_eq!(p("run task.list").unwrap(), Cli::Run { command: "task.list".into(), args: json!({}) });
         assert!(p("run").is_err());
+        assert_eq!(p("hook claude Stop").unwrap(), Cli::Hook { agent: "claude".into(), event: "Stop".into() });
+        assert!(p("hook claude").is_err());
         assert!(p("run task.add oops").is_err());
     }
 

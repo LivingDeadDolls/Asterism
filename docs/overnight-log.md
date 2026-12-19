@@ -235,7 +235,7 @@
 
 - **K60. キーチェーンはまだ読まない。** エージェントの環境変数の `keychain:<名前>` は渡さずに飛ばし、飛ばした名前を返す。読むのは adapter で macOS のキーチェーンから（`security` コマンドか Security.framework）。
 
-## 朝に直してほしい文書の箇所
+## 朝に直してほしい文書の箇所（2026-12-16、利用者の許可を受けて DESIGN.md・PLAN.md に入れた）
 
 - DESIGN.md §5「実装は `asterism-domain/src/approval/evaluate.rs` の純粋関数」→ 今は `crates/asterism-approval/src/evaluate.rs`。DESIGN の文面は決定を含むので書き換えていない。
 - PLAN.md §1 の表の「Asterism の今」の列が古い: キー割り当て（`args` と 2 段のキーは入った。`task.focus.1`〜`9` は `task.focus` + `{ index }` になった）、`when` 式（VS Code と同じ演算子になった）、コマンドパレット（入った）、CLI（`asterism` が入った）。
@@ -724,6 +724,31 @@ dev のアプリ（`ASTERISM_HOME=target/p52app`、エージェントは偽の `
   - 事実: dev の通知は、送り主が「ターミナル」の欄にまとめられ、アイコンもターミナルだった。推測: dev の実行ファイルは .app でないので、起動したターミナルの通知として扱われる。release の .app では Asterism として出るはず（確かめていない）。
   - 音: `afplay /System/Library/Sounds/Glass.aiff` が起動したことは確かめた。聞こえたかは、利用者が音を出せない環境だったので確かめていない。
   - Dock のバッジ: `1` になった（前と同じ）。
+- **本物のエージェント（1.1。利用者の答え「おすすめでいい」の後）**: 別の確認用のホーム `target/realagent`（エージェントの設定は既定のまま = `npx -y @agentclientprotocol/claude-agent-acp`）と、使い捨てのリポジトリ `target/realagent-repo` で、タスク作成のダイアログから Claude Code（モデル claude-haiku-5-5）を「チャットで起動」した。最初の指示「README.md の最後に 1 行足して」。
+  - 結果: 会話が始まり（`acp` の行に agentSession）、Read → Edit（1 回失敗して再試行）→ 返事 → `turn` が `end_turn`。ワークツリーの `README.md` に 1 行足された。
+  - **承認は 1 度も求められなかった**（記録に `permission` の行が無い）。事実: 利用者の Claude Code の設定 `~/.claude/settings.json` が `permissions.defaultMode = "bypassPermissions"`。推測: ACP のアダプターも利用者の設定を読むので、権限を聞かずに進んだ。つまり Asterism の承認ルールは、このとき効いていなかった。
+  - 確かめていない: 起動し直した後の `session/load` での再開、Codex。会話は `agent.stop` で止めた。
+  - この後、利用者が「チャット表示はプラグインで後々対応、TUI がいい」と方針を変えた（下の「TUI への切り替え」）。
+- **TUI への切り替え（利用者の決定）**: 利用者「チャット表示はプラグインで後々対応にしてさ、TUI がいいかも」→ TUI では承認ルールや通知が効かなくなると伝えると「他のツールでは通知が TUI でもある、方法はあるはず」→ 調べた案（A: 端末の合図、B: 起動時に差し込むフック）を出し、利用者が「A と B で進める」を選んだ。
+  - DESIGN.md を書き換えた（§2 エージェントとの接続・PTY・アプリを閉じたとき・承認・画面、§9 に 8・9 を足した）。あわせて、利用者が「おすすめでいい」とした文書の直し（3.12: §3.1 の図、§4 のプロファイル、§5 の実装の場所、§6 の表、§8 を今の状態に、PLAN §1 の「Asterism の今」）と、2.5（§7 のメモリの目標を phys_footprint の合計 150MB に読み替え）も入れた。PLAN.md に P9（エージェントを TUI で動かす）を足した。
+  - K61（サイドチャットとプロジェクトのチャットをバックエンドに）は止めた（チャットは後でプラグイン）。K60（キーチェーン）は、チャットの起動の環境変数の話なので、TUI の起動で要るかが分かるまで止めた。
+- **P9 のスパイク（TUI のエージェント。実物の claude 2.1.348・codex-cli 0.177.4 を、Asterism のターミナルのタブで。target/realagent）**: 記録だけするフック（スクラッチパッドの `spike/hook.sh`・`spike/settings.json`）を `claude --settings <ファイル>` で渡した。利用者の `~/.claude/settings.json` は書き換えていない。分かったこと（事実）:
+  - `--settings` で渡したフックは動く（SessionStart・UserPromptSubmit・PostToolUse・PermissionRequest・Notification・Stop・SessionEnd）。`--permission-mode manual` を付けると、利用者の `bypassPermissions` より強く、フックの stdin の `permission_mode` は `default` になった。
+  - `PermissionRequest` の stdin: `tool_name`（Edit など）・`tool_input`（`file_path` は絶対パス）・`cwd`・`session_id`・`permission_suggestions` など。フックが何も返さないと TUI の確認が出る。約 6 秒後に `Notification`（`notification_type: permission_prompt`、「Claude needs your permission」）。
+  - フックが `{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}` を返すと、確認なしで編集された（PostToolUse → Stop）。`deny` を返すと編集されず、Claude はそれを受けて答えて終えた（Stop）。
+  - TUI の確認で人が「No」を選んだときは、フックは何も来ない（PermissionDenied も Stop も無し）。端末の題名（OSC 0）の先頭の印は、作業中が `◐` などの回る印、入力待ち・確認待ちが `✳`。確認待ちのときはベル（`\x07`）も出た。`/exit` で `SessionEnd`（`reason: prompt_input_exit`）、`terminal.list` の前面が空に戻る。
+  - フックの環境変数に `ASTERISM_HOME` は渡る（確認用のホームを指した）。タスクを示す変数はまだ無い（足す）。
+  - Claude は OSC 7501 を問い合わせるだけ（`ESC ] 7501;? BEL`）で、端末が答えないと状態を送らない。
+  - Codex は OSC 7501 を自分から送る: `state=blocked:app=codex:kind=permission:id=startup/trust`（初めてのフォルダの信頼）、`state=clear:id=…`、`state=idle:app=codex`、`state=working:app=codex`、`state=blocked:app=codex:kind=permission`（承認待ち）。終わりは ST（`ESC \`）。`-c tui.notification_method=osc9` などで OSC 9「Approval requested: <コマンド>」。人が Esc で断ると `working` → `idle`。`-c notify=[…]` は `agent-turn-complete` の JSON を最後の引数で渡した（題名を作る内部のターンでも来た）。
+  - どちらも、初めてのフォルダでは「このフォルダを信頼するか」を聞く（利用者の Claude・Codex の設定に信頼の記録が足される。推測: `~/.claude.json` と `~/.codex/` の下）。確認では信頼した。
+  - **見つけた不具合（飛ばした）**: タスクのターミナルのタブで、出力が画面に描かれないことがある（PTY には出ている。右パネルを開け閉めして大きさが変わると、まとめて描かれる）。
+    - 再現: dev で、Diff と Terminal が同じグループにあるタスクで、Diff → Terminal とタブを切り替えてから `echo` を打つ（画面の作り直し（HMR）の後によく出た。起動したてでは出ないこともあった）。カーソルは 1 行ずつ下がるが、文字が見えない。
+    - 試したこと（3 通り、どれも直らなかったので元に戻した）: (1) ターミナルのタブだけ dockview の `renderer: 'always'`（隠れている間も DOM に残す）→ かえって大きさを変えても描かれなくなった。しかも配置の保存に `renderer` が残り、確認用のホームの 2 つの配置を `layout.forget` で消した。(2) 見えるようになったら 1 フレームだけ位置をずらす（xterm.js の IntersectionObserver を起こすつもり）→ 変わらず。(3) xterm.js の内部の「描画の一時停止を解く口」を直接呼ぶ → 変わらず。
+    - 推測: 隠れている間に xterm.js が文字の幅を 0 と測り、大きさが変わるまで測り直さない（カーソルの行は進むのに文字が見えないことと、大きさが変わると直ることから）。次に試すなら、見えるようになったときにフォントの設定を一度変えて戻す（測り直しを起こす）か、タブが見えるまで `term.open` を遅らせる。
+- **最初の指示のシェルのクォート**（5611120）: ターミナルで起動するときの最初の指示・モデル・エフォートを、`'…'` で囲む（中の `'` は `'\''`）。前は `JSON.stringify` で、`$( )` やバッククォートがシェルで動いた。テスト（node）を足した。
+- **P9 の実装（TUI のエージェント）**: 9f135e2 端末の合図を拾う SignalReader / 43a4f41 ターミナルごとのエージェントの状態（作業中・承認待ち・入力待ち）と `terminal.agentReport` / f58bfba 画面へ（`terminal-agent`）・利用者のフックと通知へ流す、バッジに TUI の承認待ちも数える、ターミナルに設定の文脈 / c269b11 カードに TUI の状態 / 9095b02 Claude のツール呼び出しを判定の要求に / a1ba983 Claude のフック（起動時に `~/.asterism/agent-hooks/claude.json` を書く、CLI の `asterism hook claude <イベント>` → `agent.hook`）/ 353626d エージェントごとの起動の引数（claude: `--settings`・`--permission-mode` を Asterism の承認モードに合わせる、codex: OSC 9 の通知）。
+  - **実物で確かめた**（dev、target/realagent、Claude Code 2.1.348・haiku）: タスク作成で「ターミナルで起動」→ claude の TUI がタブに出た → 編集の確認で、`terminal.list` の状態が `waiting`（「Edit README.md」）、サイドバーのカードが「承認待ち」→ TUI で「1. Yes」→ 編集されて状態が `idle`、カードが「完了」。リポジトリの `.asterism.toml` に「README.md の edit は allow」を書いて、もう 1 度頼む → TUI に確認が出ずに「Allowed by PermissionRequest hook」と出て編集された（Asterism の承認ルールが TUI に効いた）。`/exit` で状態が消えた。確かめた後、`.asterism.toml` は消した。
+  - 確かめていないこと: TUI の承認待ちの OS の通知とバッジ（確認用のホームは通知を切っている。会話と同じ口に流しているだけ）、Codex の TUI での状態（OSC 7501 の読み取りは Rust のテストだけ）、release の .app でのフック（同梱の CLI の場所）。
 - 途中で、tauri dev が Rust の編集の途中のビルド失敗で終わった（tauri dev は失敗すると止まる）。確認用のホームを消さずに起こし直した（`dev-restart.sh`）。
 
 
@@ -936,9 +961,10 @@ dev のアプリ（`ASTERISM_HOME=target/p52app`、エージェントは偽の `
 
 詳しくは上の「仮決め」。特に決めてほしいもの:
 
-- **K67**（画面の確認の後）エクスプローラーのファイル一覧は git（`scm.files`）で取り、本物にするのはワークツリーを持つタスクだけ（リポジトリ本体で動くタスクは、差分・ソース管理と同じく見本のまま）。
-- **K65**（P6）準備がコピー・リンクしたものをリポジトリの `info/exclude`（本体と共有）に足す。リポジトリの階層（`.asterism.toml`）の `mcp.servers` と `worktree.setup.commands` に、clone したリポジトリがコマンドを書けることは、PLAN §4 Q2 の決定「他人のリポジトリの設定も信頼する」（DESIGN §2「リポジトリの設定」、7cfa06c）で決まっているので、問いからは外した（作りもその決定のとおり）。
+- **K67 → 済み（e11d3db、利用者の「おすすめでいい」）**: プロジェクトそのもの（リポジトリ本体で作業するタスク）も、差分・ソース管理・ファイル一覧を本物に（HEAD と比べる）。画面で、プロジェクトそのものを開くとエクスプローラーと Diff に本物の未追加のファイルが出た。前の文: （画面の確認の後）エクスプローラーのファイル一覧は git（`scm.files`）で取り、本物にするのはワークツリーを持つタスクだけ（リポジトリ本体で動くタスクは、差分・ソース管理と同じく見本のまま）。
+- **K65 → 済み（91d7ef0）**: info/exclude にはワークツリーごとの区画（始まりと終わりの印）で書き、ワークツリーを消すときにその区画だけ消す。テスト（本物の git）: 1 つ目を消しても 2 つ目の分は残り、全部消すと本体で同じ名前のファイルがまた未追加に出る。前の文: （P6）準備がコピー・リンクしたものをリポジトリの `info/exclude`（本体と共有）に足す。リポジトリの階層（`.asterism.toml`）の `mcp.servers` と `worktree.setup.commands` に、clone したリポジトリがコマンドを書けることは、PLAN §4 Q2 の決定「他人のリポジトリの設定も信頼する」（DESIGN §2「リポジトリの設定」、7cfa06c）で決まっているので、問いからは外した（作りもその決定のとおり）。
 - **§7 のメモリ**: 目標「アイドル時の RSS 合計 150 MB 以下」は、何も無いページでも約 160〜170 MB になる（推測、「既知の限界」の測定）。RSS 合計のままにするか、phys_footprint（今は約 100 MB）で測るか。
+- **K63 → 済み（fc551b8）**: PR をタスクの付帯情報 `pr` に保存（core の `task.setMeta`、DB に残る）。CLI で保存 → アプリを起動し直す → ソース管理を開かずにカードに `#7` が出た（確かめた後、消した）。
 - **K62〜K64**（P6）ソース管理と PR・Issue を別の責務の crate に、GitHub は `gh`（トークンを持たない。PR の状態はメモリだけ）、差分のベースを記録に覚える（DB の版 7）。本物の GitHub で PR を作ることは、利用者の許可を受けて private のリポジトリで確かめた（「画面のロックが解けた後の確認」の節）。
 - **K61**（P5-2）本物のエージェントで動かすのは、画面で「チャット」で作ったタスクだけ（デモ・プロジェクトのチャット・サイドチャットは偽のまま）。古い承認待ちは画面で取り消しとして見せる。**実物のエージェントで試すかどうか（アカウント・課金）も決めてほしい。**
 - **K57〜K60**（P5-1）ACP は公式の Rust SDK を adapter のスレッドで動かす、承認の取り出し方（`command`・`cmd` だけ、読めない execute は人に聞く）、`paths` は作業フォルダからの相対、キーチェーンはまだ読まない。

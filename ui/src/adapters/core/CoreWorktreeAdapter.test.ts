@@ -27,7 +27,7 @@ test('作る → 結び付ける → 状態 → ワークツリーを消す → 
 
   const made = await w.create(repo, launch, { base: 'origin/HEAD', setup: {} });
   assert.equal(made.path, '/ah/worktrees/web/fix', '~/.asterism を読み替えた絶対パス');
-  await assert.rejects(w.create(repo, launch, { base: 'origin/HEAD', setup: {} }), /はもうあります/, 'core のエラーの文がそのまま届く');
+  await assert.rejects(w.create(repo, launch, { base: 'origin/HEAD', setup: {} }), /はすでに存在します/, 'core のエラーの文がそのまま届く');
 
   await w.attach(task(), baseOf(made.base));
   assert.deepEqual(await core.run('worktree.get', { task: 'web/fix' }), { repoRoot: '/repos/web', path: '/ah/worktrees/web/fix', branch: 'asterism/fix', base: '0000000' }, '分岐元のコミットも覚える');

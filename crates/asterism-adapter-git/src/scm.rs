@@ -101,7 +101,7 @@ impl ScmGit for GitCli {
         let out = if untracked {
             // 途中のフォルダがリンクなら読まない（リンクをたどって作業ツリーの外のファイルを出さないように）
             if Path::new(file).parent().is_some_and(|p| crate::setup::through_symlink(&dir, p)) {
-                return Err(format!("{file} はリンクのフォルダの下にあるので読みません"));
+                return Err(format!("{file} はシンボリックリンクのフォルダの下にあるため、読み込みません"));
             }
             // 入れ子のリポジトリ（`sub/`）はフォルダごと 1 つで出るので、中身の差は出さない
             if dir.join(file).symlink_metadata().is_ok_and(|m| m.is_dir()) {
@@ -112,7 +112,7 @@ impl ScmGit for GitCli {
             // 大きなログなどは全部を読まない（バイナリは短い 1 行になるので、大きくても開ける）
             let (out, capped) = self.run_capped(&dir, &args, &[0, 1], OUTPUT_MAX)?;
             if capped {
-                return Err(format!("{file} の差分は大きすぎるので出しません"));
+                return Err(format!("{file} の差分は大きすぎるため表示しません"));
             }
             out
         } else {
@@ -215,7 +215,7 @@ impl ScmGit for GitCli {
                 self.run_bytes(&dir, &["--literal-pathspecs", "ls-files", "-z", "--cached", "--", f.as_str()], &[0])?;
             if nul_list(&inside).iter().any(|l| l.starts_with(&format!("{f}/"))) {
                 return Err(format!(
-                    "{f} の削除は、{f}/ の中のステージ済みの変更と一緒にしか外せません（{f}/ の中も選んでください）"
+                    "{f} の削除は、{f}/ の中のステージ済みの変更と一緒にしかステージを解除できません。{f}/ の中も選択してください"
                 ));
             }
         }

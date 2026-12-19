@@ -1,7 +1,7 @@
 [
   {
     "id": "agent.answer",
-    "title": "権限に答える",
+    "title": "権限の要求に応答",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -46,7 +46,7 @@
   },
   {
     "id": "agent.pending",
-    "title": "答えを待っている権限の一覧",
+    "title": "応答待ちの権限の一覧",
     "args": {
       "type": "object",
       "additionalProperties": false
@@ -55,7 +55,7 @@
   },
   {
     "id": "agent.prompt",
-    "title": "ターミナルで動いているエージェントの TUI に指示を送る（返す turn を agent.wait に渡す。チャットの会話は agent.send）",
+    "title": "エージェントに指示を送る",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -73,7 +73,7 @@
         "terminal",
         "text"
       ],
-      "description": "`agent.prompt` の引数。",
+      "description": "`agent.prompt` の引数。ターミナルで動いているエージェントの TUI に指示を送ります。返る turn を agent.wait に渡します。チャットの会話には agent.send を使います。",
       "title": "SendArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
@@ -81,7 +81,7 @@
   },
   {
     "id": "agent.send",
-    "title": "エージェントに発言を送る（ターンの終わりは待たない）",
+    "title": "メッセージを送信",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -104,7 +104,7 @@
   },
   {
     "id": "agent.start",
-    "title": "エージェントとの会話を始める（前の会話があれば session/load で戻す）",
+    "title": "会話を開始",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -137,7 +137,7 @@
           "additionalProperties": {
             "type": "string"
           },
-          "description": "エージェントに渡す環境変数（設定 `agents.profiles.<名前>.env`）。`keychain:<名前>` の値は、そのまま渡す（`asterism secret exec` で包んだ program が起動するときに読む）",
+          "description": "エージェントに渡す環境変数（設定 `agents.profiles.<名前>.env`）。`keychain:<名前>` の値はそのまま渡します（`asterism secret exec` で包んだ program が起動するときに読みます）",
           "default": {}
         },
         "mcpServers": {
@@ -145,7 +145,7 @@
           "items": {
             "$ref": "#/$defs/McpServerSpec"
           },
-          "description": "セッションを作るときにエージェントへ渡す MCP サーバー（設定 `mcp.servers` のうち、このエージェントに渡すもの）"
+          "description": "セッションを作成するときにエージェントへ渡す MCP サーバー（設定 `mcp.servers` のうち、このエージェントに渡すもの）"
         }
       },
       "required": [
@@ -153,7 +153,7 @@
         "program",
         "cwd"
       ],
-      "description": "`agent.start` の引数。",
+      "description": "`agent.start` の引数。エージェントとの会話を開始します。前の会話があれば session/load で再開します。",
       "title": "StartArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "$defs": {
@@ -178,7 +178,7 @@
               "additionalProperties": {
                 "type": "string"
               },
-              "description": "環境変数。`keychain:<名前>` の値は、そのまま渡す（`asterism secret exec` で包んだ command が起動するときに読む）",
+              "description": "環境変数。`keychain:<名前>` の値はそのまま渡します（`asterism secret exec` で包んだ command が起動するときに読みます）",
               "default": {}
             }
           },
@@ -194,7 +194,7 @@
   },
   {
     "id": "agent.status",
-    "title": "会話の一覧（エージェントのセッション・ターンの途中か）",
+    "title": "会話の一覧",
     "args": {
       "type": "object",
       "additionalProperties": false
@@ -203,7 +203,7 @@
   },
   {
     "id": "agent.stop",
-    "title": "エージェントを止める",
+    "title": "エージェントを停止",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -222,7 +222,7 @@
   },
   {
     "id": "agent.wait",
-    "title": "エージェントを待つ（ターンが終わる・承認待ちになる・終わる・timeoutMs を過ぎる）",
+    "title": "エージェントを待つ",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -251,7 +251,7 @@
         "terminal",
         "timeoutMs"
       ],
-      "description": "`agent.wait` の引数。",
+      "description": "`agent.wait` の引数。ターンが終わる・承認待ちになる・エージェントが終了する・timeoutMs を過ぎる、のどれかで返ります。",
       "title": "AgentWaitArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
@@ -259,7 +259,7 @@
   },
   {
     "id": "agentHistory.list",
-    "title": "その作業フォルダで動かしたエージェントの過去のセッション（新しい順。名前と中身で絞れる）",
+    "title": "過去のセッションの一覧",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -270,7 +270,7 @@
         },
         "query": {
           "type": "string",
-          "description": "名前と中身で絞る（空白で区切った語がすべて含まれるもの。大文字と小文字は区別しない）",
+          "description": "名前と中身で絞り込む（空白で区切った語がすべて含まれるもの。大文字と小文字は区別しない）",
           "default": ""
         },
         "limit": {
@@ -284,7 +284,7 @@
       "required": [
         "cwd"
       ],
-      "description": "`agentHistory.list` の引数。",
+      "description": "`agentHistory.list` の引数。その作業フォルダで動かしたエージェントの過去のセッションを、新しい順に返します。名前と中身で絞り込めます。",
       "title": "ListArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
@@ -292,27 +292,27 @@
   },
   {
     "id": "agentHistory.subagentTranscript",
-    "title": "サブエージェントの発言の記録の文字。長ければ終わりの方。読めなければ null",
+    "title": "サブエージェントの履歴を読む",
     "args": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "path": {
           "type": "string",
-          "description": "記録のファイルの絶対パス（ターミナルの一覧のサブエージェントの `transcript`）"
+          "description": "履歴のファイルの絶対パス（ターミナルの一覧のサブエージェントの `transcript`）"
         },
         "maxChars": {
           "type": "integer",
           "format": "uint",
           "minimum": 0,
-          "description": "返す文字数の上限（多ければ終わりの方を返す）",
+          "description": "返す文字数の上限（多ければ終わりの方を返します）",
           "default": 40000
         }
       },
       "required": [
         "path"
       ],
-      "description": "`agentHistory.subagentTranscript` の引数。",
+      "description": "`agentHistory.subagentTranscript` の引数。サブエージェントの発言の履歴を返します。長ければ終わりの方を返し、読めなければ null です。",
       "title": "SubagentTranscriptArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
@@ -320,7 +320,7 @@
   },
   {
     "id": "agentHistory.transcript",
-    "title": "セッションの発言（人とエージェント）の文字。長ければ終わりの方。無ければ null",
+    "title": "セッションの履歴を読む",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -341,7 +341,7 @@
           "type": "integer",
           "format": "uint",
           "minimum": 0,
-          "description": "返す文字数の上限（多ければ終わりの方を返す）",
+          "description": "返す文字数の上限（多ければ終わりの方を返します）",
           "default": 40000
         }
       },
@@ -350,7 +350,7 @@
         "agent",
         "id"
       ],
-      "description": "`agentHistory.transcript` の引数。",
+      "description": "`agentHistory.transcript` の引数。セッションの発言（人とエージェント）を返します。長ければ終わりの方を返し、無ければ null です。",
       "title": "TranscriptArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
@@ -358,11 +358,11 @@
   },
   {
     "id": "forge.authStatus",
-    "title": "GitHub CLI（gh）があるか・どのアカウントでログインしているか",
+    "title": "GitHub CLI のログイン状態",
     "args": {
       "type": "object",
       "additionalProperties": false,
-      "description": "引数の無いコマンド。",
+      "description": "引数の無いコマンド。GitHub CLI（gh）があるかと、どのアカウントでログインしているかを返します。",
       "title": "NoArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
@@ -370,7 +370,7 @@
   },
   {
     "id": "forge.checks",
-    "title": "今のコミットの CI の結果（ワークフローごとに最後の実行）",
+    "title": "今のコミットの CI の結果",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -390,14 +390,14 @@
   },
   {
     "id": "forge.issue",
-    "title": "Issue を 1 件読む（URL か番号。番号はプロジェクトの origin のリポジトリ）",
+    "title": "Issue を取得",
     "args": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "path": {
           "type": "string",
-          "description": "プロジェクトのフォルダ（番号だけのときは、ここの git の origin のリポジトリから読む）"
+          "description": "プロジェクトのフォルダ（番号だけのときは、ここの git の origin のリポジトリから読みます）"
         },
         "ref": {
           "type": "string",
@@ -408,7 +408,7 @@
             "string",
             "null"
           ],
-          "description": "プロジェクトの Issue のリポジトリ（設定 `project.issue_repo`。`owner/name` か `host/owner/name`）。省略すると git の origin",
+          "description": "プロジェクトの Issue のリポジトリ（設定 `project.issue_repo`。`owner/name` か `host/owner/name`）。省略すると git の origin を使います",
           "default": null
         }
       },
@@ -416,7 +416,7 @@
         "path",
         "ref"
       ],
-      "description": "`forge.issue` の引数。",
+      "description": "`forge.issue` の引数。URL か番号で Issue を 1 件読みます。番号だけのときは、プロジェクトの origin のリポジトリから読みます。",
       "title": "IssueArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
@@ -450,7 +450,7 @@
   },
   {
     "id": "forge.prCreate",
-    "title": "今のブランチから PR を作る",
+    "title": "PR を作成",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -475,7 +475,7 @@
         },
         "draft": {
           "type": "boolean",
-          "description": "下書きの PR にする",
+          "description": "ドラフトの PR にする",
           "default": false
         }
       },
@@ -490,7 +490,7 @@
   },
   {
     "id": "forge.prStatus",
-    "title": "今のブランチの PR（無ければ null）",
+    "title": "今のブランチの PR",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -510,7 +510,7 @@
   },
   {
     "id": "layout.forget",
-    "title": "保存したタブの配置を消す（初期配置に戻す）",
+    "title": "保存したレイアウトを削除",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -522,7 +522,7 @@
       "required": [
         "key"
       ],
-      "description": "`layout.forget` の引数。",
+      "description": "`layout.forget` の引数。保存したレイアウトを削除し、初期配置に戻します。",
       "title": "KeyArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
@@ -530,7 +530,7 @@
   },
   {
     "id": "layout.list",
-    "title": "保存したタブの配置の一覧",
+    "title": "保存したレイアウトの一覧",
     "args": {
       "type": "object",
       "additionalProperties": false
@@ -539,14 +539,14 @@
   },
   {
     "id": "layout.save",
-    "title": "タブの配置を保存する",
+    "title": "レイアウトを保存",
     "args": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "key": {
           "type": "string",
-          "description": "作業場所の ID（タスクの ID、またはプロジェクトの `<名前>/@repo`）"
+          "description": "ワークスペースの ID（タスクの ID、またはプロジェクトの `<名前>/@repo`）"
         },
         "layout": {
           "type": "object",
@@ -566,7 +566,7 @@
   },
   {
     "id": "project.add",
-    "title": "プロジェクトを足す（フォルダを指定）",
+    "title": "プロジェクトを追加",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -579,7 +579,7 @@
       "required": [
         "root"
       ],
-      "description": "`project.add` の引数。",
+      "description": "`project.add` の引数。フォルダを指定してプロジェクトを追加します。",
       "title": "AddArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
@@ -596,7 +596,7 @@
   },
   {
     "id": "project.remove",
-    "title": "プロジェクトを一覧から外す（フォルダには触らない）",
+    "title": "プロジェクトを一覧から削除",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -609,7 +609,7 @@
       "required": [
         "project"
       ],
-      "description": "`project.remove` の引数。",
+      "description": "`project.remove` の引数。一覧から削除するだけで、フォルダには触りません。",
       "title": "RemoveArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
@@ -617,7 +617,7 @@
   },
   {
     "id": "project.seed",
-    "title": "プロジェクトを一覧に載せる（知らない名前だけ。外したものは戻さない）",
+    "title": "プロジェクトを取り込む",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -632,7 +632,7 @@
       "required": [
         "projects"
       ],
-      "description": "`project.seed` の引数。",
+      "description": "`project.seed` の引数。一覧に無い名前だけを追加します。一覧から削除したものは戻しません。",
       "title": "SeedArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "$defs": {
@@ -658,7 +658,7 @@
   },
   {
     "id": "scm.abort",
-    "title": "途中の merge・rebase・cherry-pick・revert を中止する",
+    "title": "merge・rebase などを中止",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -678,7 +678,7 @@
   },
   {
     "id": "scm.changes",
-    "title": "ベースからの変更があるファイル（まだ追加していないものを含む）",
+    "title": "変更のあるファイル",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -692,7 +692,7 @@
             "string",
             "null"
           ],
-          "description": "比べるベース（ワークツリーを作ったときの分岐元）。無い・見つからなければ HEAD、コミットが無ければ空のツリー",
+          "description": "比べるベース（ワークツリーを作成したときのベースブランチ）。無い・見つからなければ HEAD、コミットが無ければ空のツリーと比べます",
           "default": null
         }
       },
@@ -707,7 +707,7 @@
   },
   {
     "id": "scm.commit",
-    "title": "コミットする（amend で直前のコミットを直す）",
+    "title": "コミット",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -725,7 +725,7 @@
         },
         "amend": {
           "type": "boolean",
-          "description": "直前のコミットを直す（メッセージが空なら直前のメッセージのまま）",
+          "description": "直前のコミットを修正する（メッセージが空なら直前のメッセージのまま）",
           "default": false
         }
       },
@@ -740,7 +740,7 @@
   },
   {
     "id": "scm.commitMessage",
-    "title": "ステージ済み（無ければ全部）の変更から、コミットのメッセージを作る（コミットはしない）",
+    "title": "コミットメッセージを生成",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -751,14 +751,14 @@
         },
         "command": {
           "type": "string",
-          "description": "メッセージを作るコマンド（設定 `scm.commit_message.command`）。指示と差分を標準入力で渡す"
+          "description": "メッセージを生成するコマンド（設定 `scm.commit_message.command`）。指示と差分を標準入力で渡します"
         },
         "exclude": {
           "type": "array",
           "items": {
             "type": "string"
           },
-          "description": "中身を渡さないファイル（リポジトリの一番上からの glob。承認ルールの deny のパスなど）。秘密を含みやすいファイルは言わなくても除く",
+          "description": "中身を渡さないファイル（リポジトリの一番上からの glob。承認ルールの deny のパスなど）。秘密を含みやすいファイルは指定しなくても除きます",
           "default": []
         }
       },
@@ -773,7 +773,7 @@
   },
   {
     "id": "scm.continue",
-    "title": "途中の merge・rebase・cherry-pick・revert を続ける",
+    "title": "merge・rebase などを続行",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -793,7 +793,7 @@
   },
   {
     "id": "scm.create",
-    "title": "作業ツリーに空のファイル・フォルダを作る（あれば断る）",
+    "title": "ファイル・フォルダを作成",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -808,7 +808,7 @@
         },
         "folder": {
           "type": "boolean",
-          "description": "フォルダを作る",
+          "description": "フォルダを作成する",
           "default": false
         }
       },
@@ -823,7 +823,7 @@
   },
   {
     "id": "scm.diff",
-    "title": "1 ファイルのベースからの差分",
+    "title": "ファイルの差分",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -844,7 +844,7 @@
         },
         "untracked": {
           "type": "boolean",
-          "description": "まだ git に追加していないファイル（空のファイルとの差を出す）",
+          "description": "まだ git に追加していないファイル（空のファイルとの差を表示する）",
           "default": false
         },
         "context": {
@@ -854,7 +854,7 @@
           ],
           "format": "uint32",
           "minimum": 0,
-          "description": "変更の前後に出す行数（設定 `diff.context_lines`）",
+          "description": "変更の前後に表示する行数（設定 `diff.context_lines`）",
           "default": null
         },
         "ignoreWhitespace": {
@@ -882,7 +882,7 @@
   },
   {
     "id": "scm.files",
-    "title": "作業ツリーのファイル（.gitignore のものを除く。名前順。中にファイルの無いフォルダは末尾に / を付ける）",
+    "title": "ファイルの一覧",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -902,7 +902,7 @@
   },
   {
     "id": "scm.push",
-    "title": "今のブランチを push する（追跡するブランチにする）",
+    "title": "今のブランチを push",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -925,7 +925,7 @@
   },
   {
     "id": "scm.rename",
-    "title": "作業ツリーのファイル・フォルダの名前を変える（移す先にあれば断る）",
+    "title": "名前を変更",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -954,7 +954,7 @@
   },
   {
     "id": "scm.resolve",
-    "title": "衝突したファイルを、こちら（ours）かあちら（theirs）の版にするか、今のまま解決済みにする",
+    "title": "衝突を解決",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -984,12 +984,12 @@
             {
               "type": "string",
               "const": "ours",
-              "description": "こちらの版にする（もう片方の変更は消える）"
+              "description": "こちら（ours）のバージョンにする（もう片方の変更は失われる）"
             },
             {
               "type": "string",
               "const": "theirs",
-              "description": "あちらの版にする（もう片方の変更は消える）"
+              "description": "あちら（theirs）のバージョンにする（もう片方の変更は失われる）"
             },
             {
               "type": "string",
@@ -997,7 +997,7 @@
               "description": "今の作業ツリーのファイルを解決済みにする（`git add`）"
             }
           ],
-          "description": "衝突したファイルをどうするか。"
+          "description": "衝突したファイルの解決のしかた。"
         }
       }
     },
@@ -1005,7 +1005,7 @@
   },
   {
     "id": "scm.search",
-    "title": "作業ツリーのファイルの中身から文字列を探す（全文検索。.gitignore のものとバイナリは除く）",
+    "title": "ファイルの中身を検索",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -1015,7 +1015,7 @@
         },
         "query": {
           "type": "string",
-          "description": "探す文字列（そのまま。大文字小文字は区別しない）"
+          "description": "検索する文字列（そのまま。大文字小文字は区別しない）"
         },
         "limit": {
           "type": [
@@ -1032,7 +1032,7 @@
         "path",
         "query"
       ],
-      "description": "`scm.search` の引数。",
+      "description": "`scm.search` の引数。作業ツリーのファイルの中身から文字列を検索します（.gitignore の対象とバイナリは除きます）。",
       "title": "SearchArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
@@ -1040,7 +1040,7 @@
   },
   {
     "id": "scm.stage",
-    "title": "ファイルをステージする",
+    "title": "変更をステージ",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -1068,7 +1068,7 @@
   },
   {
     "id": "scm.status",
-    "title": "ブランチ・ベースとの差・ステージ済みと未ステージの変更・ベースからのコミット",
+    "title": "作業ツリーの状態",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -1082,7 +1082,7 @@
             "string",
             "null"
           ],
-          "description": "比べるベース（ワークツリーを作ったときの分岐元）。無い・見つからなければ HEAD、コミットが無ければ空のツリー",
+          "description": "比べるベース（ワークツリーを作成したときのベースブランチ）。無い・見つからなければ HEAD、コミットが無ければ空のツリーと比べます",
           "default": null
         }
       },
@@ -1097,7 +1097,7 @@
   },
   {
     "id": "scm.unstage",
-    "title": "ファイルのステージを外す（変更は残す）",
+    "title": "変更のステージを解除",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -1125,7 +1125,7 @@
   },
   {
     "id": "session.append",
-    "title": "会話の記録に足す（追記だけ）",
+    "title": "会話の履歴に追記",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -1158,7 +1158,7 @@
               "description": "種類（例: `emit` はエージェントの出力、`user` は利用者の発言、`resolve` は承認への答え）"
             },
             "entry": {
-              "description": "中身（JSON。core は見ない）"
+              "description": "中身（JSON。core は見ません）"
             }
           },
           "required": [
@@ -1173,7 +1173,7 @@
   },
   {
     "id": "session.events",
-    "title": "会話の記録を読む",
+    "title": "会話の履歴を読む",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -1196,7 +1196,7 @@
           ],
           "format": "uint",
           "minimum": 0,
-          "description": "新しいほうから何行か（省略すると上限まで）",
+          "description": "新しいほうから読む行数（省略すると上限まで）",
           "default": null
         }
       },
@@ -1211,7 +1211,7 @@
   },
   {
     "id": "session.list",
-    "title": "記録のあるセッションの一覧",
+    "title": "履歴のあるセッションの一覧",
     "args": {
       "type": "object",
       "additionalProperties": false
@@ -1220,7 +1220,7 @@
   },
   {
     "id": "task.add",
-    "title": "タスクを足す",
+    "title": "タスクを追加",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -1238,7 +1238,7 @@
             "string",
             "null"
           ],
-          "description": "ID の後半（英小文字・数字・`-`）。重なれば番号を付ける。省略するとタスク名から作る",
+          "description": "ID の後半（英小文字・数字・`-`）。重なれば番号を付けます。省略するとタスク名から作成します",
           "default": null
         },
         "meta": {
@@ -1247,7 +1247,7 @@
             "null"
           ],
           "additionalProperties": true,
-          "description": "画面の付帯情報（JSON のオブジェクト。エージェント・起動の条件・Issue など）。core は中身を見ずに保存して返す",
+          "description": "画面の付帯情報（JSON のオブジェクト。エージェント・起動の条件・Issue など）。core は中身を見ずに保存して返します",
           "default": null
         }
       },
@@ -1271,7 +1271,7 @@
   },
   {
     "id": "task.markDone",
-    "title": "タスクを対応済みにする（片付けを聞かない）",
+    "title": "タスクを対応済みにする",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -1282,14 +1282,14 @@
         },
         "cleanup": {
           "$ref": "#/$defs/Cleanup",
-          "description": "片付け。省略すると片付けない",
+          "description": "クリーンアップ。省略するとクリーンアップしません",
           "default": "none"
         }
       },
       "required": [
         "task"
       ],
-      "description": "`task.markDone` の引数。",
+      "description": "`task.markDone` の引数。クリーンアップを確認せずに対応済みにします。",
       "title": "MarkDoneArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "$defs": {
@@ -1302,7 +1302,7 @@
             {
               "type": "string",
               "const": "none",
-              "description": "片付けない"
+              "description": "クリーンアップしない"
             },
             {
               "type": "string",
@@ -1315,7 +1315,7 @@
               "description": "ワークツリーとローカルブランチを削除"
             }
           ],
-          "description": "対応済みにするときの片付け（DESIGN §2「対応済みにする」の 3 択）。"
+          "description": "対応済みにするときのクリーンアップ（DESIGN §2「対応済みにする」の 3 択）。"
         }
       }
     },
@@ -1334,7 +1334,7 @@
         },
         "to": {
           "$ref": "#/$defs/TaskId",
-          "description": "この位置へ（下へ動かすときはこの後ろ、上へは前）"
+          "description": "移動先のタスク（下へ動かすときはこの後ろ、上へは前）"
         }
       },
       "required": [
@@ -1354,7 +1354,7 @@
   },
   {
     "id": "task.remove",
-    "title": "タスクを一覧から消す（ワークツリーとブランチは残す）",
+    "title": "タスクを一覧から削除",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -1367,7 +1367,7 @@
       "required": [
         "task"
       ],
-      "description": "対象のタスクを 1 つ取るコマンドの引数（画面から呼ぶときは省くと今開いているタスク）。",
+      "description": "対象のタスクを 1 つ取るコマンドの引数。画面から呼ぶときは、省略すると今開いているタスクになります。",
       "title": "TaskArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "$defs": {
@@ -1381,7 +1381,7 @@
   },
   {
     "id": "task.reopen",
-    "title": "対応済みを取り消す",
+    "title": "未対応に戻す",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -1394,7 +1394,7 @@
       "required": [
         "task"
       ],
-      "description": "対象のタスクを 1 つ取るコマンドの引数（画面から呼ぶときは省くと今開いているタスク）。",
+      "description": "対象のタスクを 1 つ取るコマンドの引数。画面から呼ぶときは、省略すると今開いているタスクになります。",
       "title": "TaskArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "$defs": {
@@ -1408,7 +1408,7 @@
   },
   {
     "id": "task.seed",
-    "title": "タスクを一覧に載せる（知らないものだけ）",
+    "title": "タスクを取り込む",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -1423,7 +1423,7 @@
       "required": [
         "tasks"
       ],
-      "description": "`task.seed` の引数。",
+      "description": "`task.seed` の引数。一覧に無いタスクだけを追加します。",
       "title": "SeedArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "$defs": {
@@ -1457,7 +1457,7 @@
   },
   {
     "id": "task.setMeta",
-    "title": "タスクの付帯情報の 1 つのキーを書く（null で消す。画面の PR の写しなど）",
+    "title": "タスクの付帯情報を設定",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -1470,7 +1470,7 @@
           "description": "付帯情報のキー（例: `pr`）"
         },
         "value": {
-          "description": "書く値（null か省略で消す）。core は中身を見ない",
+          "description": "書き込む値（null か省略で削除）。core は中身を見ません",
           "default": null
         }
       },
@@ -1478,7 +1478,7 @@
         "task",
         "key"
       ],
-      "description": "`task.setMeta` の引数。",
+      "description": "`task.setMeta` の引数。付帯情報のキーを 1 つ書き込みます（画面の PR の写しなど）。null を渡すと削除します。",
       "title": "SetMetaArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "$defs": {
@@ -1492,7 +1492,7 @@
   },
   {
     "id": "terminal.agentReport",
-    "title": "ターミナルで動くエージェントのフックからの報告（状態を変える）",
+    "title": "エージェントの状態を報告",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -1503,7 +1503,7 @@
         },
         "event": {
           "type": "string",
-          "description": "prompt（入力を受けた）/ permission（承認待ち）/ stop（ターンの終わり）/ end（エージェントが終わった）"
+          "description": "prompt（入力を受けた）/ permission（承認待ち）/ stop（ターンの終了）/ end（エージェントの終了）"
         },
         "message": {
           "type": [
@@ -1518,7 +1518,7 @@
         "id",
         "event"
       ],
-      "description": "`terminal.agentReport` の引数: エージェントのフックからの報告。",
+      "description": "`terminal.agentReport` の引数。ターミナルで動くエージェントのフックからの報告で、エージェントの状態を変えます。",
       "title": "ReportArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
@@ -1526,7 +1526,7 @@
   },
   {
     "id": "terminal.clearResumable",
-    "title": "「再開」を出さなくする（再開した・要らないと閉じた）",
+    "title": "「再開」を非表示にする",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -1538,7 +1538,7 @@
       "required": [
         "id"
       ],
-      "description": "ID だけの引数。",
+      "description": "ID だけの引数。再開したときや、不要として閉じたときに呼びます。",
       "title": "IdArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
@@ -1546,7 +1546,7 @@
   },
   {
     "id": "terminal.close",
-    "title": "ターミナルを止める（ID か、タスクとパネルで）",
+    "title": "ターミナルを停止",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -1573,7 +1573,7 @@
           "default": null
         }
       },
-      "description": "`terminal.close` の引数: ID か、タスクとパネル。",
+      "description": "`terminal.close` の引数。ID か、タスクとパネルで指定します。",
       "title": "CloseArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
@@ -1581,7 +1581,7 @@
   },
   {
     "id": "terminal.closeTask",
-    "title": "そのタスクのターミナルを全部止める（ワークツリーを片付ける前に）",
+    "title": "タスクのターミナルをすべて停止",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -1600,7 +1600,7 @@
   },
   {
     "id": "terminal.list",
-    "title": "開いているターミナルの一覧（前面のコマンド・動いている途中か）",
+    "title": "ターミナルの一覧",
     "args": {
       "type": "object",
       "additionalProperties": false
@@ -1609,14 +1609,14 @@
   },
   {
     "id": "terminal.open",
-    "title": "ターミナルを開く（動いているものがあれば付け直す）",
+    "title": "ターミナルを開く",
     "args": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "task": {
           "type": "string",
-          "description": "タスクの ID（同じタスクとパネルなら、動いているものに付け直すだけ）"
+          "description": "タスクの ID（同じタスクとパネルなら、動いているターミナルに再接続するだけ）"
         },
         "panel": {
           "type": "string",
@@ -1656,7 +1656,7 @@
             "string",
             "null"
           ],
-          "description": "新しく起動したときだけ流すコマンド（付け直しでは流さない）",
+          "description": "新しく起動したときだけ実行するコマンド（再接続では実行しない）",
           "default": null
         },
         "env": {
@@ -1664,11 +1664,11 @@
           "additionalProperties": {
             "type": "string"
           },
-          "description": "足す環境変数（エージェントのフックが使う `ASTERISM_CONTEXT` など）。`ASTERISM_TERMINAL`（このターミナルの ID）はいつも入る",
+          "description": "追加する環境変数（エージェントのフックが使う `ASTERISM_CONTEXT` など）。`ASTERISM_TERMINAL`（このターミナルの ID）は常に入ります",
           "default": {}
         },
         "context": {
-          "description": "設定の文脈（リポジトリ・タスク・エージェント）。エージェントの状態の知らせに載せ、フックには `ASTERISM_CONTEXT` で渡す",
+          "description": "設定の文脈（リポジトリ・タスク・エージェント）。エージェントの状態の通知に載せ、フックには `ASTERISM_CONTEXT` で渡します",
           "default": null
         }
       },
@@ -1678,7 +1678,7 @@
         "cwd",
         "program"
       ],
-      "description": "`terminal.open` の引数。",
+      "description": "`terminal.open` の引数。同じタスクとパネルで動いているターミナルがあれば、それに再接続します。",
       "title": "OpenArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
@@ -1686,7 +1686,7 @@
   },
   {
     "id": "terminal.ports",
-    "title": "そのタスクのターミナルから起動したプロセスが待ち受けている TCP のポート",
+    "title": "待ち受け中のポート",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -1734,7 +1734,7 @@
   },
   {
     "id": "terminal.resize",
-    "title": "ターミナルの大きさを変える",
+    "title": "ターミナルのサイズを変更",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -1767,7 +1767,7 @@
   },
   {
     "id": "terminal.saved",
-    "title": "そのタスクとパネルの残した出力とエージェントのセッション（休止・アプリの終了で残したもの。無ければ null）",
+    "title": "保存した出力を読む",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -1783,7 +1783,7 @@
         "task",
         "panel"
       ],
-      "description": "`terminal.saved` の引数。",
+      "description": "`terminal.saved` の引数。休止やアプリの終了で保存した、そのタスクとパネルの出力とエージェントのセッションを返します（無ければ null）。",
       "title": "SavedArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
@@ -1791,7 +1791,7 @@
   },
   {
     "id": "terminal.wait",
-    "title": "ターミナルの出力を待つ（呼んだ後の出力に pattern が出る・idleMs 出力が止まる・終わる・timeoutMs を過ぎる）",
+    "title": "ターミナルの出力を待つ",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -1804,7 +1804,7 @@
             "string",
             "null"
           ],
-          "description": "この文字が（呼んだ後の出力に）出たら返る",
+          "description": "呼んだ後の出力にこの文字が出たら返る",
           "default": null
         },
         "idleMs": {
@@ -1828,7 +1828,7 @@
         "id",
         "timeoutMs"
       ],
-      "description": "`terminal.wait` の引数。",
+      "description": "`terminal.wait` の引数。呼んだ後の出力に pattern が出る・idleMs のあいだ出力が止まる・終了する・timeoutMs を過ぎる、のどれかで返ります。",
       "title": "WaitArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
@@ -1836,7 +1836,7 @@
   },
   {
     "id": "terminal.which",
-    "title": "ターミナルから起動できるコマンド（PATH にあるもの）だけを返す",
+    "title": "使えるコマンドを確認",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -1846,13 +1846,13 @@
           "items": {
             "type": "string"
           },
-          "description": "調べるコマンドの名前（例: `[\"claude\", \"codex\"]`）。`/` を含むものはそのパスを見る"
+          "description": "確認するコマンドの名前（例: `[\"claude\", \"codex\"]`）。`/` を含むものはそのパスを見ます"
         }
       },
       "required": [
         "commands"
       ],
-      "description": "`terminal.which` の引数。",
+      "description": "`terminal.which` の引数。ターミナルから起動できるコマンド（PATH にあるもの）だけを返します。",
       "title": "WhichArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
@@ -1860,7 +1860,7 @@
   },
   {
     "id": "terminal.write",
-    "title": "ターミナルに書く",
+    "title": "ターミナルに書き込む",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -1870,7 +1870,7 @@
         },
         "data": {
           "type": "string",
-          "description": "書く文字列（Enter は `\\r`）"
+          "description": "書き込む文字列（Enter は `\\r`）"
         }
       },
       "required": [
@@ -1884,7 +1884,7 @@
   },
   {
     "id": "worktree.attach",
-    "title": "タスクにワークツリーを結び付けて覚える（対応済みにしたときの片付けに使う）",
+    "title": "ワークツリーを関連付ける",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -1906,7 +1906,7 @@
             "string",
             "null"
           ],
-          "description": "分岐元（`worktree.create` が返した ref の名前か HEAD のコミット）。差分を取るときのベース",
+          "description": "ベースブランチ（`worktree.create` が返した ref の名前か HEAD のコミット）。差分を取るときのベースになります",
           "default": null
         }
       },
@@ -1916,7 +1916,7 @@
         "path",
         "branch"
       ],
-      "description": "`worktree.attach` の引数: タスクにワークツリーを結び付けて覚える（タスクを足した後に画面が呼ぶ）。",
+      "description": "`worktree.attach` の引数。タスクにワークツリーを関連付けて記録します（対応済みにしたときのクリーンアップに使います）。タスクを追加した後に画面が呼びます。",
       "title": "AttachArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
@@ -1924,7 +1924,7 @@
   },
   {
     "id": "worktree.create",
-    "title": "ワークツリーとブランチを作り、準備（worktree.setup）を流す",
+    "title": "ワークツリーを作成",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -1935,20 +1935,20 @@
         },
         "path": {
           "type": "string",
-          "description": "作るワークツリーのフォルダ（まだ無いこと）"
+          "description": "作成するワークツリーのフォルダ（まだ無いこと）"
         },
         "branch": {
           "type": "string",
-          "description": "作るブランチ（まだ無いこと）"
+          "description": "作成するブランチ（まだ無いこと）"
         },
         "base": {
           "type": "string",
-          "description": "分岐元の ref。無ければ今の HEAD、コミットが 1 つも無ければ空のブランチ（設定 `worktree.base_ref`）",
+          "description": "ベースブランチの ref（設定 `worktree.base_ref`）。無ければ今の HEAD、コミットが 1 つも無ければ空のブランチから作成します",
           "default": "origin/HEAD"
         },
         "setup": {
           "$ref": "#/$defs/Setup",
-          "description": "作った直後の準備（設定 `worktree.setup`）",
+          "description": "作成直後のセットアップ（設定 `worktree.setup`）",
           "default": {
             "copy": [],
             "symlink": [],
@@ -1961,7 +1961,7 @@
         "path",
         "branch"
       ],
-      "description": "`worktree.create` の引数。パスはどれも絶対パス。",
+      "description": "`worktree.create` の引数。ワークツリーとブランチを作成し、セットアップ（worktree.setup）を実行します。パスはどれも絶対パスです。",
       "title": "CreateArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "$defs": {
@@ -1990,11 +1990,11 @@
               "items": {
                 "type": "string"
               },
-              "description": "ワークツリーの中で順に実行するコマンド（`sh -c`）。失敗したらそこで止める",
+              "description": "ワークツリーの中で順に実行するコマンド（`sh -c`）。失敗したらそこで停止します",
               "default": []
             }
           },
-          "description": "ワークツリーを作った直後の準備（設定 `worktree.setup` と同じ形）。"
+          "description": "ワークツリーを作成した直後のセットアップ（設定 `worktree.setup` と同じ形）。"
         }
       }
     },
@@ -2002,7 +2002,7 @@
   },
   {
     "id": "worktree.deleteBranch",
-    "title": "ローカルブランチを消す（git branch -d。このブランチにしかないコミットが無ければ -D）",
+    "title": "ローカルブランチを削除",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -2015,12 +2015,12 @@
         },
         "force": {
           "type": "boolean",
-          "description": "マージしていなくても消す（`git branch -D`）",
+          "description": "マージしていなくても削除する（`git branch -D`）",
           "default": false
         },
         "blockIfUnpushed": {
           "type": "boolean",
-          "description": "このブランチにしかないコミットがあれば、force でも消さない（設定 `worktree.block_if_unpushed`）",
+          "description": "このブランチにしかないコミットがあれば、force でも削除しない（設定 `worktree.block_if_unpushed`）",
           "default": true
         }
       },
@@ -2028,7 +2028,7 @@
         "repoRoot",
         "branch"
       ],
-      "description": "`worktree.deleteBranch` の引数。",
+      "description": "`worktree.deleteBranch` の引数。`git branch -d` で削除します。このブランチにしかないコミットが無ければ `-D` で削除します。",
       "title": "DeleteBranchArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
@@ -2036,7 +2036,7 @@
   },
   {
     "id": "worktree.get",
-    "title": "タスクに結び付けたワークツリー（無ければ null）",
+    "title": "関連付けたワークツリー",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -2048,7 +2048,7 @@
       "required": [
         "task"
       ],
-      "description": "`worktree.get` の引数。",
+      "description": "`worktree.get` の引数。タスクに関連付けたワークツリーを返します（無ければ null）。",
       "title": "GetArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
@@ -2056,7 +2056,7 @@
   },
   {
     "id": "worktree.remove",
-    "title": "ワークツリーを消す（git worktree remove）",
+    "title": "ワークツリーを削除",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -2072,12 +2072,12 @@
             "string",
             "null"
           ],
-          "description": "このタスクのブランチ。渡すと、その場所が別のブランチのワークツリー（同じ場所を使い直した別のタスク）なら消さない",
+          "description": "このタスクのブランチ。渡すと、その場所が別のブランチのワークツリー（同じ場所を使い直した別のタスク）なら削除しません",
           "default": null
         },
         "force": {
           "type": "boolean",
-          "description": "コミットしていない変更があっても消す",
+          "description": "コミットしていない変更があっても削除する",
           "default": false
         }
       },
@@ -2085,7 +2085,7 @@
         "repoRoot",
         "path"
       ],
-      "description": "`worktree.remove` の引数。",
+      "description": "`worktree.remove` の引数。`git worktree remove` で削除します。",
       "title": "RemoveArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
@@ -2093,7 +2093,7 @@
   },
   {
     "id": "worktree.status",
-    "title": "ワークツリーとブランチの、失われるかもしれない変更を数える",
+    "title": "失われる変更を数える",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -2106,7 +2106,7 @@
             "string",
             "null"
           ],
-          "description": "ワークツリーのフォルダ（省略するとブランチだけを見る）",
+          "description": "ワークツリーのフォルダ（省略するとブランチだけを見ます）",
           "default": null
         },
         "branch": {
@@ -2117,7 +2117,7 @@
         "repoRoot",
         "branch"
       ],
-      "description": "`worktree.status` の引数。",
+      "description": "`worktree.status` の引数。ワークツリーとブランチの、失われるかもしれない変更を数えます。",
       "title": "StatusArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
@@ -2125,7 +2125,7 @@
   },
   {
     "id": "worktree.teardown",
-    "title": "ワークツリーを消す前の後片付け（worktree.teardown）を、ワークツリーの中で流す",
+    "title": "クリーンアップを実行",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -2141,7 +2141,7 @@
             "string",
             "null"
           ],
-          "description": "このタスクのブランチ。渡すと、その場所が別のブランチのワークツリーなら流さない",
+          "description": "このタスクのブランチ。渡すと、その場所が別のブランチのワークツリーなら実行しません",
           "default": null
         },
         "commands": {
@@ -2149,7 +2149,7 @@
           "items": {
             "type": "string"
           },
-          "description": "ワークツリーの中で順に実行するコマンド（設定 `worktree.teardown.commands`）。失敗したらそこで止める"
+          "description": "ワークツリーの中で順に実行するコマンド（設定 `worktree.teardown.commands`）。失敗したらそこで停止します"
         }
       },
       "required": [
@@ -2157,7 +2157,7 @@
         "path",
         "commands"
       ],
-      "description": "`worktree.teardown` の引数。",
+      "description": "`worktree.teardown` の引数。ワークツリーを削除する前のクリーンアップ（worktree.teardown）を、ワークツリーの中で実行します。",
       "title": "TeardownArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },

@@ -65,9 +65,9 @@ const SECRET_FILES: &[&str] = &[
 struct MessageArgs {
     /// 作業ツリーの一番上の絶対パス
     path: String,
-    /// メッセージを作るコマンド（設定 `scm.commit_message.command`）。指示と差分を標準入力で渡す
+    /// メッセージを生成するコマンド（設定 `scm.commit_message.command`）。指示と差分を標準入力で渡します
     command: String,
-    /// 中身を渡さないファイル（リポジトリの一番上からの glob。承認ルールの deny のパスなど）。秘密を含みやすいファイルは言わなくても除く
+    /// 中身を渡さないファイル（リポジトリの一番上からの glob。承認ルールの deny のパスなど）。秘密を含みやすいファイルは指定しなくても除きます
     #[serde(default)]
     exclude: Vec<String>,
 }
@@ -75,7 +75,7 @@ struct MessageArgs {
 pub fn specs() -> Vec<CommandSpec> {
     vec![CommandSpec {
         id: "scm.commitMessage".into(),
-        title: "ステージ済み（無ければ全部）の変更から、コミットのメッセージを作る（コミットはしない）".into(),
+        title: "コミットメッセージを生成".into(),
         args: schema_for!(MessageArgs).to_value(),
         when: None,
         hidden: true,
@@ -85,7 +85,7 @@ pub fn specs() -> Vec<CommandSpec> {
 pub fn run(git: &dyn ScmGit, runner: &dyn CommandRunner, args: Value) -> Result<Value, CommandError> {
     let a: MessageArgs = parse_args(args)?;
     if a.command.trim().is_empty() {
-        return Err(CommandError::new(ErrorCode::InvalidArgs, "メッセージを作るコマンドが空です"));
+        return Err(CommandError::new(ErrorCode::InvalidArgs, "メッセージを生成するコマンドが空です"));
     }
     let dir = absolute(&a.path)?;
     let staged = parse::status(&git.status(&dir).map_err(failed)?).iter().any(|e| e.staged);
@@ -93,7 +93,7 @@ pub fn run(git: &dyn ScmGit, runner: &dyn CommandRunner, args: Value) -> Result<
     let exclude: Vec<String> = SECRET_FILES.iter().map(|s| s.to_string()).chain(a.exclude).collect();
     let (raw, capped) = git.change_text(&dir, &from, staged, &exclude, READ_MAX).map_err(failed)?;
     if raw.trim().is_empty() {
-        return Err(CommandError::new(ErrorCode::InvalidArgs, "メッセージを作る変更がありません"));
+        return Err(CommandError::new(ErrorCode::InvalidArgs, "メッセージを生成する変更がありません"));
     }
     let (diff, cut) = shorten(&raw);
     let recent: Vec<String> = if from == EMPTY_TREE {

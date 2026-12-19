@@ -29,7 +29,7 @@ struct CreateArgs {
     path: String,
     /// 作業ツリーからの相対パス
     file: String,
-    /// フォルダを作る
+    /// フォルダを作成する
     #[serde(default)]
     folder: bool,
 }
@@ -49,10 +49,7 @@ fn spec<A: JsonSchema>(id: &str, title: &str) -> CommandSpec {
 }
 
 pub fn specs() -> Vec<CommandSpec> {
-    vec![
-        spec::<CreateArgs>("scm.create", "作業ツリーに空のファイル・フォルダを作る（あれば断る）"),
-        spec::<RenameArgs>("scm.rename", "作業ツリーのファイル・フォルダの名前を変える（移す先にあれば断る）"),
-    ]
+    vec![spec::<CreateArgs>("scm.create", "ファイル・フォルダを作成"), spec::<RenameArgs>("scm.rename", "名前を変更")]
 }
 
 pub fn run(files: &dyn TreeFiles, id: &str, args: Value) -> Result<Value, CommandError> {

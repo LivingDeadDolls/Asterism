@@ -817,7 +817,7 @@ impl Terminals {
 }
 
 fn unknown(id: &str) -> String {
-    format!("ターミナル {id} はありません")
+    format!("ターミナル {id} が見つかりません")
 }
 
 /// 末尾のバイト列を文字列にする。先頭の UTF-8 の続きのバイト（文字の途中から切れたもの）は落とす。

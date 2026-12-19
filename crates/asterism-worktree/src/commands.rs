@@ -10,20 +10,20 @@ use serde_json::{Value, json};
 
 use crate::git::{Git, Setup};
 
-/// `worktree.create` の引数。パスはどれも絶対パス。
+/// `worktree.create` の引数。ワークツリーとブランチを作成し、セットアップ（worktree.setup）を実行します。パスはどれも絶対パスです。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct CreateArgs {
     /// リポジトリの一番上のフォルダ
     repo_root: String,
-    /// 作るワークツリーのフォルダ（まだ無いこと）
+    /// 作成するワークツリーのフォルダ（まだ無いこと）
     path: String,
-    /// 作るブランチ（まだ無いこと）
+    /// 作成するブランチ（まだ無いこと）
     branch: String,
-    /// 分岐元の ref。無ければ今の HEAD、コミットが 1 つも無ければ空のブランチ（設定 `worktree.base_ref`）
+    /// ベースブランチの ref（設定 `worktree.base_ref`）。無ければ今の HEAD、コミットが 1 つも無ければ空のブランチから作成します
     #[serde(default = "default_base")]
     base: String,
-    /// 作った直後の準備（設定 `worktree.setup`）
+    /// 作成直後のセットアップ（設定 `worktree.setup`）
     #[serde(default)]
     setup: Setup,
 }
@@ -32,54 +32,54 @@ fn default_base() -> String {
     "origin/HEAD".into()
 }
 
-/// `worktree.status` の引数。
+/// `worktree.status` の引数。ワークツリーとブランチの、失われるかもしれない変更を数えます。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct StatusArgs {
     repo_root: String,
-    /// ワークツリーのフォルダ（省略するとブランチだけを見る）
+    /// ワークツリーのフォルダ（省略するとブランチだけを見ます）
     #[serde(default)]
     path: Option<String>,
     branch: String,
 }
 
-/// `worktree.remove` の引数。
+/// `worktree.remove` の引数。`git worktree remove` で削除します。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct RemoveArgs {
     repo_root: String,
     path: String,
-    /// このタスクのブランチ。渡すと、その場所が別のブランチのワークツリー（同じ場所を使い直した別のタスク）なら消さない
+    /// このタスクのブランチ。渡すと、その場所が別のブランチのワークツリー（同じ場所を使い直した別のタスク）なら削除しません
     #[serde(default)]
     branch: Option<String>,
-    /// コミットしていない変更があっても消す
+    /// コミットしていない変更があっても削除する
     #[serde(default)]
     force: bool,
 }
 
-/// `worktree.teardown` の引数。
+/// `worktree.teardown` の引数。ワークツリーを削除する前のクリーンアップ（worktree.teardown）を、ワークツリーの中で実行します。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct TeardownArgs {
     repo_root: String,
     path: String,
-    /// このタスクのブランチ。渡すと、その場所が別のブランチのワークツリーなら流さない
+    /// このタスクのブランチ。渡すと、その場所が別のブランチのワークツリーなら実行しません
     #[serde(default)]
     branch: Option<String>,
-    /// ワークツリーの中で順に実行するコマンド（設定 `worktree.teardown.commands`）。失敗したらそこで止める
+    /// ワークツリーの中で順に実行するコマンド（設定 `worktree.teardown.commands`）。失敗したらそこで停止します
     commands: Vec<String>,
 }
 
-/// `worktree.deleteBranch` の引数。
+/// `worktree.deleteBranch` の引数。`git branch -d` で削除します。このブランチにしかないコミットが無ければ `-D` で削除します。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct DeleteBranchArgs {
     repo_root: String,
     branch: String,
-    /// マージしていなくても消す（`git branch -D`）
+    /// マージしていなくても削除する（`git branch -D`）
     #[serde(default)]
     force: bool,
-    /// このブランチにしかないコミットがあれば、force でも消さない（設定 `worktree.block_if_unpushed`）
+    /// このブランチにしかないコミットがあれば、force でも削除しない（設定 `worktree.block_if_unpushed`）
     #[serde(default = "yes")]
     block_if_unpushed: bool,
 }
@@ -95,22 +95,13 @@ fn spec<A: JsonSchema>(id: &str, title: &str) -> CommandSpec {
 /// この crate のコマンド（画面と CLI が使う。パレットには出さない）。
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        spec::<CreateArgs>("worktree.create", "ワークツリーとブランチを作り、準備（worktree.setup）を流す"),
-        spec::<StatusArgs>("worktree.status", "ワークツリーとブランチの、失われるかもしれない変更を数える"),
-        spec::<RemoveArgs>("worktree.remove", "ワークツリーを消す（git worktree remove）"),
-        spec::<TeardownArgs>(
-            "worktree.teardown",
-            "ワークツリーを消す前の後片付け（worktree.teardown）を、ワークツリーの中で流す",
-        ),
-        spec::<DeleteBranchArgs>(
-            "worktree.deleteBranch",
-            "ローカルブランチを消す（git branch -d。このブランチにしかないコミットが無ければ -D）",
-        ),
-        spec::<crate::service::AttachArgs>(
-            "worktree.attach",
-            "タスクにワークツリーを結び付けて覚える（対応済みにしたときの片付けに使う）",
-        ),
-        spec::<crate::service::GetArgs>("worktree.get", "タスクに結び付けたワークツリー（無ければ null）"),
+        spec::<CreateArgs>("worktree.create", "ワークツリーを作成"),
+        spec::<StatusArgs>("worktree.status", "失われる変更を数える"),
+        spec::<RemoveArgs>("worktree.remove", "ワークツリーを削除"),
+        spec::<TeardownArgs>("worktree.teardown", "クリーンアップを実行"),
+        spec::<DeleteBranchArgs>("worktree.deleteBranch", "ローカルブランチを削除"),
+        spec::<crate::service::AttachArgs>("worktree.attach", "ワークツリーを関連付ける"),
+        spec::<crate::service::GetArgs>("worktree.get", "関連付けたワークツリー"),
     ]
 }
 
@@ -156,7 +147,7 @@ pub fn run(git: &dyn Git, id: &str, args: Value) -> Result<Value, CommandError> 
                 let unpushed = unpushed.clone().map_err(failed)?;
                 if unpushed > 0 {
                     return Err(failed(format!(
-                        "{branch} にしかないコミットが {unpushed} 件あるので消しません（push するか、設定 worktree.block_if_unpushed を false にする）"
+                        "{branch} にしかないコミットが {unpushed} 件あるため削除しません。push するか、設定 worktree.block_if_unpushed を false にしてください"
                     )));
                 }
             }
@@ -175,7 +166,7 @@ fn ensure_own(git: &dyn Git, root: &Path, path: &Path, branch: Option<&str>) -> 
     let status = git.status(root, Some(path), self::branch(b)?).map_err(failed)?;
     if path.exists() && !status.worktree_exists {
         return Err(failed(format!(
-            "{} はこのタスク（ブランチ {b}）のワークツリーではないので触りません",
+            "{} はこのタスク（ブランチ {b}）のワークツリーではないため、操作しません",
             path.display()
         )));
     }
@@ -196,7 +187,7 @@ fn absolute(s: &str) -> Result<PathBuf, CommandError> {
     if p.is_absolute() {
         Ok(p.to_path_buf())
     } else {
-        Err(CommandError::new(ErrorCode::InvalidArgs, format!("{s} は絶対パスで書いてください")))
+        Err(CommandError::new(ErrorCode::InvalidArgs, format!("{s} には絶対パスを指定してください")))
     }
 }
 

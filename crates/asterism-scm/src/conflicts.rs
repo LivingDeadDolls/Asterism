@@ -14,13 +14,13 @@ use crate::{
     parse,
 };
 
-/// 衝突したファイルをどうするか。
+/// 衝突したファイルの解決のしかた。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 enum Take {
-    /// こちらの版にする（もう片方の変更は消える）
+    /// こちら（ours）のバージョンにする（もう片方の変更は失われる）
     Ours,
-    /// あちらの版にする（もう片方の変更は消える）
+    /// あちら（theirs）のバージョンにする（もう片方の変更は失われる）
     Theirs,
     /// 今の作業ツリーのファイルを解決済みにする（`git add`）
     Mark,
@@ -49,12 +49,9 @@ fn spec<A: JsonSchema>(id: &str, title: &str) -> CommandSpec {
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        spec::<ResolveArgs>(
-            "scm.resolve",
-            "衝突したファイルを、こちら（ours）かあちら（theirs）の版にするか、今のまま解決済みにする",
-        ),
-        spec::<OperationArgs>("scm.abort", "途中の merge・rebase・cherry-pick・revert を中止する"),
-        spec::<OperationArgs>("scm.continue", "途中の merge・rebase・cherry-pick・revert を続ける"),
+        spec::<ResolveArgs>("scm.resolve", "衝突を解決"),
+        spec::<OperationArgs>("scm.abort", "merge・rebase などを中止"),
+        spec::<OperationArgs>("scm.continue", "merge・rebase などを続行"),
     ]
 }
 

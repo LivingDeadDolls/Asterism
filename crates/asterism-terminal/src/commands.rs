@@ -11,11 +11,11 @@ use std::time::Duration;
 use crate::agent::Report;
 use crate::{pty::SpawnSpec, terminals::Terminals};
 
-/// `terminal.open` の引数。
+/// `terminal.open` の引数。同じタスクとパネルで動いているターミナルがあれば、それに再接続します。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct OpenArgs {
-    /// タスクの ID（同じタスクとパネルなら、動いているものに付け直すだけ）
+    /// タスクの ID（同じタスクとパネルなら、動いているターミナルに再接続するだけ）
     task: String,
     /// 画面のタブ（パネル）の ID
     panel: String,
@@ -29,24 +29,24 @@ struct OpenArgs {
     cols: u16,
     #[serde(default = "rows")]
     rows: u16,
-    /// 新しく起動したときだけ流すコマンド（付け直しでは流さない）
+    /// 新しく起動したときだけ実行するコマンド（再接続では実行しない）
     #[serde(default)]
     run: Option<String>,
-    /// 足す環境変数（エージェントのフックが使う `ASTERISM_CONTEXT` など）。`ASTERISM_TERMINAL`（このターミナルの ID）はいつも入る
+    /// 追加する環境変数（エージェントのフックが使う `ASTERISM_CONTEXT` など）。`ASTERISM_TERMINAL`（このターミナルの ID）は常に入ります
     #[serde(default)]
     env: std::collections::BTreeMap<String, String>,
-    /// 設定の文脈（リポジトリ・タスク・エージェント）。エージェントの状態の知らせに載せ、フックには `ASTERISM_CONTEXT` で渡す
+    /// 設定の文脈（リポジトリ・タスク・エージェント）。エージェントの状態の通知に載せ、フックには `ASTERISM_CONTEXT` で渡します
     #[serde(default)]
     context: Option<Value>,
 }
 
-/// `terminal.agentReport` の引数: エージェントのフックからの報告。
+/// `terminal.agentReport` の引数。ターミナルで動くエージェントのフックからの報告で、エージェントの状態を変えます。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct ReportArgs {
     /// ターミナルの ID（フックの環境変数 `ASTERISM_TERMINAL`）
     id: String,
-    /// prompt（入力を受けた）/ permission（承認待ち）/ stop（ターンの終わり）/ end（エージェントが終わった）
+    /// prompt（入力を受けた）/ permission（承認待ち）/ stop（ターンの終了）/ end（エージェントの終了）
     #[schemars(with = "String")]
     event: Report,
     /// 承認待ちの中身（例: `Edit README.md`）
@@ -65,7 +65,7 @@ fn rows() -> u16 {
 #[serde(deny_unknown_fields)]
 struct WriteArgs {
     id: String,
-    /// 書く文字列（Enter は `\r`）
+    /// 書き込む文字列（Enter は `\r`）
     data: String,
 }
 
@@ -86,7 +86,7 @@ struct ResizeArgs {
     rows: u16,
 }
 
-/// `terminal.close` の引数: ID か、タスクとパネル。
+/// `terminal.close` の引数。ID か、タスクとパネルで指定します。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct CloseArgs {
@@ -107,12 +107,12 @@ struct TaskArgs {
 /// 待つ時間の上限（1 時間）
 const WAIT_MAX_MS: u64 = 60 * 60 * 1000;
 
-/// `terminal.wait` の引数。
+/// `terminal.wait` の引数。呼んだ後の出力に pattern が出る・idleMs のあいだ出力が止まる・終了する・timeoutMs を過ぎる、のどれかで返ります。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct WaitArgs {
     id: String,
-    /// この文字が（呼んだ後の出力に）出たら返る
+    /// 呼んだ後の出力にこの文字が出たら返る
     #[serde(default)]
     pattern: Option<String>,
     /// この時間（ミリ秒）出力が止まったら返る
@@ -122,7 +122,7 @@ struct WaitArgs {
     timeout_ms: u64,
 }
 
-/// `agent.prompt` の引数。
+/// `agent.prompt` の引数。ターミナルで動いているエージェントの TUI に指示を送ります。返る turn を agent.wait に渡します。チャットの会話には agent.send を使います。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct SendArgs {
@@ -132,7 +132,7 @@ struct SendArgs {
     text: String,
 }
 
-/// `agent.wait` の引数。
+/// `agent.wait` の引数。ターンが終わる・承認待ちになる・エージェントが終了する・timeoutMs を過ぎる、のどれかで返ります。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct AgentWaitArgs {
@@ -144,14 +144,14 @@ struct AgentWaitArgs {
     timeout_ms: u64,
 }
 
-/// ID だけの引数。
+/// ID だけの引数。再開したときや、不要として閉じたときに呼びます。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct IdArgs {
     id: String,
 }
 
-/// `terminal.saved` の引数。
+/// `terminal.saved` の引数。休止やアプリの終了で保存した、そのタスクとパネルの出力とエージェントのセッションを返します（無ければ null）。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct SavedArgs {
@@ -159,11 +159,11 @@ struct SavedArgs {
     panel: String,
 }
 
-/// `terminal.which` の引数。
+/// `terminal.which` の引数。ターミナルから起動できるコマンド（PATH にあるもの）だけを返します。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct WhichArgs {
-    /// 調べるコマンドの名前（例: `["claude", "codex"]`）。`/` を含むものはそのパスを見る
+    /// 確認するコマンドの名前（例: `["claude", "codex"]`）。`/` を含むものはそのパスを見ます
     commands: Vec<String>,
 }
 
@@ -178,35 +178,23 @@ fn spec<A: JsonSchema>(id: &str, title: &str) -> CommandSpec {
 /// この crate のコマンド（画面と CLI が使う。パレットには出さない。画面の `terminal.new` とは別）。
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        spec::<OpenArgs>("terminal.open", "ターミナルを開く（動いているものがあれば付け直す）"),
-        spec::<WriteArgs>("terminal.write", "ターミナルに書く"),
+        spec::<OpenArgs>("terminal.open", "ターミナルを開く"),
+        spec::<WriteArgs>("terminal.write", "ターミナルに書き込む"),
         spec::<ReadArgs>("terminal.read", "ターミナルの出力の末尾を読む"),
-        spec::<ResizeArgs>("terminal.resize", "ターミナルの大きさを変える"),
-        spec::<CloseArgs>("terminal.close", "ターミナルを止める（ID か、タスクとパネルで）"),
-        spec::<TaskArgs>("terminal.ports", "そのタスクのターミナルから起動したプロセスが待ち受けている TCP のポート"),
-        spec::<TaskArgs>("terminal.closeTask", "そのタスクのターミナルを全部止める（ワークツリーを片付ける前に）"),
-        spec::<ReportArgs>("terminal.agentReport", "ターミナルで動くエージェントのフックからの報告（状態を変える）"),
-        spec::<WhichArgs>("terminal.which", "ターミナルから起動できるコマンド（PATH にあるもの）だけを返す"),
-        spec::<IdArgs>("terminal.clearResumable", "「再開」を出さなくする（再開した・要らないと閉じた）"),
-        spec::<WaitArgs>(
-            "terminal.wait",
-            "ターミナルの出力を待つ（呼んだ後の出力に pattern が出る・idleMs 出力が止まる・終わる・timeoutMs を過ぎる）",
-        ),
-        spec::<SendArgs>(
-            "agent.prompt",
-            "ターミナルで動いているエージェントの TUI に指示を送る（返す turn を agent.wait に渡す。チャットの会話は agent.send）",
-        ),
-        spec::<AgentWaitArgs>(
-            "agent.wait",
-            "エージェントを待つ（ターンが終わる・承認待ちになる・終わる・timeoutMs を過ぎる）",
-        ),
-        spec::<SavedArgs>(
-            "terminal.saved",
-            "そのタスクとパネルの残した出力とエージェントのセッション（休止・アプリの終了で残したもの。無ければ null）",
-        ),
+        spec::<ResizeArgs>("terminal.resize", "ターミナルのサイズを変更"),
+        spec::<CloseArgs>("terminal.close", "ターミナルを停止"),
+        spec::<TaskArgs>("terminal.ports", "待ち受け中のポート"),
+        spec::<TaskArgs>("terminal.closeTask", "タスクのターミナルをすべて停止"),
+        spec::<ReportArgs>("terminal.agentReport", "エージェントの状態を報告"),
+        spec::<WhichArgs>("terminal.which", "使えるコマンドを確認"),
+        spec::<IdArgs>("terminal.clearResumable", "「再開」を非表示にする"),
+        spec::<WaitArgs>("terminal.wait", "ターミナルの出力を待つ"),
+        spec::<SendArgs>("agent.prompt", "エージェントに指示を送る"),
+        spec::<AgentWaitArgs>("agent.wait", "エージェントを待つ"),
+        spec::<SavedArgs>("terminal.saved", "保存した出力を読む"),
         CommandSpec {
             id: "terminal.list".into(),
-            title: "開いているターミナルの一覧（前面のコマンド・動いている途中か）".into(),
+            title: "ターミナルの一覧".into(),
             args: json!({ "type": "object", "additionalProperties": false }),
             when: None,
             hidden: true,
@@ -219,7 +207,10 @@ pub fn run(t: &Terminals, id: &str, args: Value) -> Result<Value, CommandError> 
         "terminal.open" => {
             let a: OpenArgs = parse(args)?;
             if !std::path::Path::new(&a.cwd).is_absolute() {
-                return Err(CommandError::new(ErrorCode::InvalidArgs, format!("{} は絶対パスで書いてください", a.cwd)));
+                return Err(CommandError::new(
+                    ErrorCode::InvalidArgs,
+                    format!("{} には絶対パスを指定してください", a.cwd),
+                ));
             }
             let spec = SpawnSpec {
                 cwd: a.cwd.into(),

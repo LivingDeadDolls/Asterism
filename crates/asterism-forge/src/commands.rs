@@ -32,7 +32,7 @@ struct CreateArgs {
     /// マージ先のブランチ（省略するとリポジトリの既定のブランチ）
     #[serde(default)]
     base: Option<String>,
-    /// 下書きの PR にする
+    /// ドラフトの PR にする
     #[serde(default)]
     draft: bool,
 }
@@ -46,21 +46,21 @@ struct IssuesArgs {
     limit: u32,
 }
 
-/// `forge.issue` の引数。
+/// `forge.issue` の引数。URL か番号で Issue を 1 件読みます。番号だけのときは、プロジェクトの origin のリポジトリから読みます。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct IssueArgs {
-    /// プロジェクトのフォルダ（番号だけのときは、ここの git の origin のリポジトリから読む）
+    /// プロジェクトのフォルダ（番号だけのときは、ここの git の origin のリポジトリから読みます）
     path: String,
     /// Issue の URL か番号（`123`・`#123`）
     #[serde(rename = "ref")]
     reference: String,
-    /// プロジェクトの Issue のリポジトリ（設定 `project.issue_repo`。`owner/name` か `host/owner/name`）。省略すると git の origin
+    /// プロジェクトの Issue のリポジトリ（設定 `project.issue_repo`。`owner/name` か `host/owner/name`）。省略すると git の origin を使います
     #[serde(default)]
     issue_repo: Option<String>,
 }
 
-/// 引数の無いコマンド。
+/// 引数の無いコマンド。GitHub CLI（gh）があるかと、どのアカウントでログインしているかを返します。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct NoArgs {}
@@ -76,12 +76,12 @@ fn spec<A: JsonSchema>(id: &str, title: &str) -> CommandSpec {
 /// この crate のコマンド（画面と CLI が使う。パレットには出さない）。
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        spec::<CreateArgs>("forge.prCreate", "今のブランチから PR を作る"),
-        spec::<DirArgs>("forge.prStatus", "今のブランチの PR（無ければ null）"),
+        spec::<CreateArgs>("forge.prCreate", "PR を作成"),
+        spec::<DirArgs>("forge.prStatus", "今のブランチの PR"),
         spec::<IssuesArgs>("forge.issues", "開いている Issue"),
-        spec::<IssueArgs>("forge.issue", "Issue を 1 件読む（URL か番号。番号はプロジェクトの origin のリポジトリ）"),
-        spec::<NoArgs>("forge.authStatus", "GitHub CLI（gh）があるか・どのアカウントでログインしているか"),
-        spec::<DirArgs>("forge.checks", "今のコミットの CI の結果（ワークフローごとに最後の実行）"),
+        spec::<IssueArgs>("forge.issue", "Issue を取得"),
+        spec::<NoArgs>("forge.authStatus", "GitHub CLI のログイン状態"),
+        spec::<DirArgs>("forge.checks", "今のコミットの CI の結果"),
     ]
 }
 
@@ -120,7 +120,7 @@ pub fn run(forge: &dyn Forge, id: &str, args: Value) -> Result<Value, CommandErr
                     parse_repo_name(s, origin.as_ref().map_or("github.com", |o| o.host.as_str())).ok_or_else(|| {
                         CommandError::new(
                             ErrorCode::InvalidArgs,
-                            format!("Issue のリポジトリ {s:?} を読めません（owner/name で書いてください）"),
+                            format!("Issue のリポジトリ {s:?} を読み取れません。owner/name の形で指定してください"),
                         )
                     })?,
                 ),
@@ -130,7 +130,7 @@ pub fn run(forge: &dyn Forge, id: &str, args: Value) -> Result<Value, CommandErr
                 IssueRef::Url { repo, number } => (repo, number),
                 IssueRef::Number(n) => (
                     project.clone().ok_or_else(|| {
-                        failed("このプロジェクトの git の origin が GitHub のリポジトリではありません。Issue の URL を入れるか、プロジェクトの設定に Issue のリポジトリを書いてください")
+                        failed("このプロジェクトの git の origin が GitHub のリポジトリではありません。Issue の URL を入力するか、プロジェクトの設定で Issue のリポジトリを指定してください")
                     })?,
                     n,
                 ),
@@ -140,7 +140,7 @@ pub fn run(forge: &dyn Forge, id: &str, args: Value) -> Result<Value, CommandErr
             if issue.url.trim_end_matches('/').rsplit('/').nth(1) == Some("pull") {
                 return Err(CommandError::new(
                     ErrorCode::InvalidArgs,
-                    format!("#{number} は Pull Request です。Issue の URL か番号を入れてください"),
+                    format!("#{number} は PR です。Issue の URL か番号を入力してください"),
                 ));
             }
             // 画面は repo と projectRepo の文字列の一致で「別のリポジトリの Issue」を見分けるので、ここで綴りを揃える
@@ -185,7 +185,7 @@ fn absolute(s: &str) -> Result<PathBuf, CommandError> {
     if p.is_absolute() {
         Ok(p.to_path_buf())
     } else {
-        Err(CommandError::new(ErrorCode::InvalidArgs, format!("{s} は絶対パスで書いてください")))
+        Err(CommandError::new(ErrorCode::InvalidArgs, format!("{s} には絶対パスを指定してください")))
     }
 }
 
@@ -274,7 +274,7 @@ mod tests {
         assert_eq!(f.calls.lock().unwrap().last().unwrap(), "issue github.com/octo/issues 9");
         assert!(run(&f, "forge.issue", json!({ "path": "/w", "ref": "9", "issueRepo": "bad" })).is_err());
         let pr = run(&f, "forge.issue", json!({ "path": "/w", "ref": "5" })).unwrap_err();
-        assert!(pr.message.contains("Pull Request"), "{}", pr.message);
+        assert!(pr.message.contains("は PR です"), "{}", pr.message);
         assert_eq!(
             run(&f, "forge.issue", json!({ "path": "/w", "ref": "https://github.com/o/r/pull/1" })).unwrap_err().code,
             ErrorCode::InvalidArgs

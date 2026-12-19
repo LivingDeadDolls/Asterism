@@ -22,6 +22,8 @@ struct FakePty {
     /// 次に書かれたら、前面をこれに変える（書いている途中でエージェントが終わった、を起こす）
     front_after_write: Arc<Mutex<Option<Option<String>>>>,
     outputs: Mutex<Vec<(OutputFn, ExitFn)>>,
+    /// シェルの行エディタが入力を待っているか（`line_editor_ready`）
+    ready: Arc<std::sync::atomic::AtomicBool>,
 }
 
 struct FakeProc {
@@ -30,9 +32,14 @@ struct FakeProc {
     hung: Arc<Mutex<Vec<u32>>>,
     front: Arc<Mutex<Option<String>>>,
     front_after_write: Arc<Mutex<Option<Option<String>>>>,
+    ready: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl PtyProcess for FakeProc {
+    fn line_editor_ready(&self) -> Option<crate::pty::ReadyFn> {
+        let ready = self.ready.clone();
+        Some(Arc::new(move || ready.load(std::sync::atomic::Ordering::SeqCst)))
+    }
     fn pid(&self) -> Option<u32> {
         Some(self.pid)
     }
@@ -66,6 +73,7 @@ impl Pty for FakePty {
             hung: self.hung.clone(),
             front: self.front.clone(),
             front_after_write: self.front_after_write.clone(),
+            ready: self.ready.clone(),
         }))
     }
     fn which(&self, names: &[String]) -> Vec<String> {
@@ -819,6 +827,35 @@ fn agent_prompt_learns_the_first_program_in_front_of_a_launched_agent_and_forget
     t.report(id, &crate::agent::Report::Stop, None).unwrap();
     prompt("again").unwrap();
     assert!(!pty.written.lock().unwrap().iter().any(|w| w.contains("rm -rf x")));
+}
+
+#[test]
+fn a_launched_agent_that_never_came_to_the_front_is_not_replaced_by_what_the_user_starts_next() {
+    let pty = Arc::new(FakePty::default());
+    let t = Terminals::new(pty.clone());
+    let (id, _) = t.open("web/a", "p", &spec(), Some("my-agent")).unwrap();
+    t.set_launched_agent(&id, "my-agent".into()).unwrap();
+    // rc を読んでいる間（行エディタはまだ待っていない）は、起動を待ち続ける
+    t.poll_status();
+    // プロンプトが起動のコマンドを読む前の一瞬を見ても、起動を待ち続ける
+    pty.ready.store(true, std::sync::atomic::Ordering::SeqCst);
+    t.poll_status();
+    *pty.front.lock().unwrap() = Some("node".into());
+    commands::run(&t, "agent.prompt", json!({ "terminal": id, "text": "ok" })).unwrap();
+    pty.written.lock().unwrap().clear();
+
+    let (id, _) = t.open("web/a", "q", &spec(), Some("my-agent")).unwrap();
+    t.set_launched_agent(&id, "my-agent".into()).unwrap();
+    let prompt = || commands::run(&t, "agent.prompt", json!({ "terminal": id, "text": "x" }));
+    // 起動できずに（または poll より短く）終わり、シェルがプロンプトで待ち続ける。その後に利用者が起動した vim は覚えない
+    *pty.front.lock().unwrap() = None;
+    t.poll_status();
+    std::thread::sleep(std::time::Duration::from_millis(600));
+    t.poll_status();
+    *pty.front.lock().unwrap() = Some("vim".into());
+    t.poll_status();
+    assert!(prompt().is_err());
+    assert!(pty.written.lock().unwrap().iter().all(|w| w == "my-agent\r"), "起動のコマンドのほかは何も書かない");
 }
 
 #[test]

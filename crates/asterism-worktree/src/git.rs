@@ -11,7 +11,8 @@ use serde::{Deserialize, Serialize};
 pub struct WorktreeStatus {
     /// まだコミットしていない変更（追跡していないファイルを含む）の数
     pub uncommitted: usize,
-    /// このブランチにしかないコミット（ほかのブランチにもリモートにも無い）の数。ブランチを消すと失われる
+    /// このブランチにしかないコミット（ほかのブランチにもリモートにも無い）の数。ブランチを消すと失われる。
+    /// ワークツリーを渡したときは、そのサブモジュールにしか無いコミット（ワークツリーを消すと失われる）も足す
     pub unpushed: usize,
     pub worktree_exists: bool,
     pub branch_exists: bool,

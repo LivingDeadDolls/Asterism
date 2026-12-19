@@ -132,14 +132,21 @@ type SubagentObservers = Arc<Mutex<Vec<SubagentObserver>>>;
 /// 前面に出たエージェントの名前（npm で入れた CLI や Node で書いたエージェントは、起動したコマンドの名前ではなく node になる）。
 /// 覚えるのは、起動した後と、エージェントの TUI が状態を知らせ始めた（起動し直した）後に、最初に前面に出たシェル以外のもの。
 /// 前面が別のものに変わったら（シェルに戻った・別のものが出た）忘れ、後から起動した node の REPL や vim は覚え直さない。
+/// 覚える前にシェルがプロンプトで待ち続けたら（起動できなかった・すぐ終わった。`PROMPT_SETTLE`）、覚えるのをやめる。
 // shortcut: `env X=1 node …` のように exec を重ねるものや、rc の中で前面に出たものを先に覚えると、エージェントの名前と合わずに断る側に倒れる。
-// 起動したコマンドが見つからずに終わり、その後で利用者が起動したものは覚えてしまう。困るようならプロセスグループの番号で比べる
+// 困るようならプロセスグループの番号で比べる
 #[derive(Default)]
 struct AgentFront {
     name: Option<String>,
     /// 次に前面に出たものを覚える
     armed: bool,
+    /// 覚える前に、シェルがプロンプトで待っているのを見始めた時刻
+    prompt_since: Option<Instant>,
 }
+
+/// シェルがプロンプトで待つのがこれだけ続いたら、起動したものは終わったとみなす（起動した直後の、プロンプトが起動のコマンドを
+/// 読む前の一瞬と取り違えないように）
+const PROMPT_SETTLE: Duration = Duration::from_millis(500);
 
 #[derive(Default)]
 struct Shared {
@@ -247,7 +254,9 @@ impl Shared {
         // エージェントが現れた（起動し直した）。まだ名前を覚えていなければ、今の前面を覚える
         if before.is_none() && state.is_some() {
             let mut front = self.agent_front.lock().unwrap_or_else(|e| e.into_inner());
-            front.armed |= front.name.is_none();
+            if front.name.is_none() {
+                *front = AgentFront { armed: true, ..AgentFront::default() };
+            }
         }
         if state.is_none() {
             *self.agent_session.lock().unwrap_or_else(|e| e.into_inner()) = None;
@@ -283,7 +292,7 @@ impl Shared {
     }
 
     /// 前面を見るたびに呼ぶ。エージェントとして起動したターミナルで、前面に出たエージェントの名前を覚える・忘れる（`AgentFront`）
-    fn see_front(&self, now: Option<&str>) {
+    fn see_front(&self, now: Option<&str>, line_editor_ready: impl FnOnce() -> bool) {
         if self.launched_agent.lock().unwrap_or_else(|e| e.into_inner()).is_none() {
             return;
         }
@@ -291,10 +300,22 @@ impl Shared {
         if front.name.as_deref() != now {
             front.name = None;
         }
-        if let Some(now) = now.filter(|n| front.armed && front.name.is_none() && *n != self.shell) {
-            front.name = Some(now.to_string());
-            front.armed = false;
+        match now {
+            // シェルがプロンプトで待ち続けている: 起動したものは終わった（起動できなかった）。この後に利用者が起動したものは覚えない
+            None if front.armed && line_editor_ready() => {
+                let since = *front.prompt_since.get_or_insert_with(Instant::now);
+                if since.elapsed() >= PROMPT_SETTLE {
+                    front.armed = false;
+                }
+                return;
+            }
+            Some(now) if front.armed && front.name.is_none() && now != self.shell => {
+                front.name = Some(now.to_string());
+                front.armed = false;
+            }
+            _ => {}
         }
+        front.prompt_since = None;
     }
 
     /// 一覧から外すときに呼ぶ。エージェントはいなくなったものとし、この後の合図は読まない
@@ -670,7 +691,7 @@ impl Terminals {
     pub fn write_to_agent(&self, id: &str, data: &[u8]) -> Result<(), String> {
         self.write_if(id, data, |s| {
             let foreground = if s.shared.exited.load(Ordering::SeqCst) { None } else { s.proc.foreground() };
-            s.shared.see_front(foreground.as_deref());
+            s.shared.see_front(foreground.as_deref(), || s.proc.line_editor_ready().is_some_and(|r| r()));
             let launched = s.shared.launched_agent.lock().unwrap_or_else(|e| e.into_inner()).clone();
             let learned = s.shared.agent_front.lock().unwrap_or_else(|e| e.into_inner()).name.clone();
             match foreground {
@@ -697,7 +718,8 @@ impl Terminals {
     pub fn set_launched_agent(&self, id: &str, command: String) -> Result<(), String> {
         let shared = self.shared(id)?;
         *shared.launched_agent.lock().unwrap_or_else(|e| e.into_inner()) = Some(command);
-        *shared.agent_front.lock().unwrap_or_else(|e| e.into_inner()) = AgentFront { name: None, armed: true };
+        *shared.agent_front.lock().unwrap_or_else(|e| e.into_inner()) =
+            AgentFront { armed: true, ..AgentFront::default() };
         Ok(())
     }
 
@@ -801,7 +823,7 @@ impl Terminals {
     pub fn poll_status(&self) {
         for s in self.sessions().values().filter(|s| !s.shared.exited.load(Ordering::SeqCst)) {
             let now = s.proc.foreground();
-            s.shared.see_front(now.as_deref());
+            s.shared.see_front(now.as_deref(), || s.proc.line_editor_ready().is_some_and(|r| r()));
             let mut last = s.shared.status.lock().unwrap_or_else(|e| e.into_inner());
             if *last != now {
                 last.clone_from(&now);

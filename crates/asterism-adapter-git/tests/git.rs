@@ -428,3 +428,22 @@ fn a_worktree_whose_submodule_was_deinitialized_is_removed_unless_it_holds_local
     assert!(git().remove_worktree(&root, &wt, false).unwrap_err().contains("サブモジュール"));
     assert!(wt.exists());
 }
+
+#[test]
+fn an_embedded_repository_missing_from_gitmodules_does_not_break_the_status_but_blocks_removal() {
+    let t = tempfile::tempdir().unwrap();
+    let (root, wt) = (t.path().join("repo"), t.path().join("wt"));
+    fs::create_dir_all(&root).unwrap();
+    repo_with_commit(&root);
+    git().add_worktree(&root, &wt, "asterism/inner", "HEAD").unwrap();
+    // 中に .git を持つフォルダをそのまま add する（.gitmodules に無いので git submodule foreach が失敗する）
+    fs::create_dir_all(wt.join("inner")).unwrap();
+    sh(&wt.join("inner"), &["init", "-q", "-b", "main"]);
+    sh(&wt.join("inner"), &["commit", "-q", "--allow-empty", "-m", "local"]);
+    sh(&wt, &["add", "inner"]);
+    sh(&wt, &["commit", "-q", "-m", "add inner"]);
+    let s = git().status(&root, Some(&wt), "asterism/inner").unwrap();
+    assert_eq!(s.uncommitted, 0);
+    assert!(git().remove_worktree(&root, &wt, false).unwrap_err().contains("サブモジュール"));
+    assert!(wt.join("inner/.git").exists());
+}

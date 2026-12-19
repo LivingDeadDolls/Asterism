@@ -100,6 +100,24 @@ fn the_foreground_name_read_before_exec_is_not_kept() {
 }
 
 #[test]
+fn a_launched_agent_is_learned_by_the_first_program_in_front_even_when_watched_closely() {
+    // 起動した直後から前面を絶えず見ても、プロンプトが起動のコマンドを読む前を「起動できなかった」と取り違えない
+    let dir = tempfile::tempdir().unwrap();
+    let t = Terminals::new(Arc::new(NativePty));
+    let (id, _) = t.open("web/a", "agent", &spec(dir.path()), Some("sh -c 'sleep 0.3; exec sleep 30'")).unwrap();
+    t.set_launched_agent(&id, "my-agent".into()).unwrap();
+    let start = Instant::now();
+    while t.foreground(&id).unwrap().as_deref() != Some("sleep") {
+        assert!(start.elapsed() < Duration::from_secs(5), "前面が sleep にならない");
+        t.poll_status();
+    }
+    if let Err(e) = t.write_to_agent(&id, b"") {
+        panic!("{e}");
+    }
+    t.close(&id).unwrap();
+}
+
+#[test]
 fn a_long_start_command_runs_once_the_line_editor_is_waiting() {
     // 行の入力のままだと、macOS は 1 行 1023 バイトを超えた分を改行ごと捨てる。zsh の行エディタが待ち始めてから書けば動く
     let dir = tempfile::tempdir().unwrap();

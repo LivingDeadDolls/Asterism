@@ -77,8 +77,9 @@ impl Git for GitCli {
         } else {
             0
         };
-        // サブモジュールにしか無いコミットは、ワークツリーを消すと（git dir ごと消えるので）失われる
-        let unpushed = unpushed + worktree.map(|p| self.submodule_local_commits(p)).transpose()?.unwrap_or(0);
+        // サブモジュールにしか無いコミットは、ワークツリーを消すと（git dir ごと消えるので）失われる。数えられなければ 0 とする
+        // （.gitmodules に無い gitlink などで状態ごと読めなくしない。削除の側で確かめて断る）
+        let unpushed = unpushed + worktree.and_then(|p| self.submodule_local_commits(p).ok()).unwrap_or(0);
         Ok(WorktreeStatus {
             uncommitted,
             unpushed,

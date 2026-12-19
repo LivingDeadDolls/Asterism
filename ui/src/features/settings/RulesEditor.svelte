@@ -24,7 +24,7 @@
 <SettingsSection title="ルール">
   <div>
     <p class="px-4 pt-3 text-xs text-muted">
-      上から順に評価し、最初に一致したものを使います。{layer === 'repo' ? 'このプロジェクトのルールだけを編集できます（グローバルのルールにはラベルが付きます）。' : ''}
+      上から順に照合し、最初に一致したルールを適用します。{layer === 'repo' ? 'このプロジェクトのルールだけを編集できます（グローバルのルールにはラベルが付きます）。' : ''}
     </p>
     <div class="overflow-x-auto px-2 py-2"><table class="w-full min-w-[560px] text-left text-xs">
       <thead class="text-[11px] text-muted">
@@ -41,12 +41,12 @@
             onRemove={() => remove(r.index)}
           />
         {:else}
-          <tr><td colspan="7" class="px-1 py-2 text-muted">ルールはありません（どのコマンドも「承認の方法」に従います）</td></tr>
+          <tr><td colspan="7" class="px-1 py-2 text-muted">ルールはありません。すべて「承認の方法」に従います。</td></tr>
         {/each}
       </tbody>
     </table></div>
     <div class="flex items-center gap-3 px-4 pb-3">
-      <button class="rounded-md border border-line px-2 py-1 text-xs hover:bg-raised disabled:opacity-40" {disabled} onclick={add}>＋ ルールを追加</button>
+      <button class="rounded-md border border-line px-2 py-1 text-xs hover:bg-raised disabled:opacity-40" {disabled} onclick={add}>追加</button>
       <span class="text-[11px] text-muted">「許可」は、シェルの制御記号（&amp;&amp; ; | $( &gt; など）を含むコマンドには一致しません。</span>
     </div>
   </div>

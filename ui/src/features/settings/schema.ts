@@ -7,6 +7,10 @@ export type Schema = {
   description?: string;
   /** プロジェクトの設定（リポジトリの階層）に並べる項目の印（Rust の `#[schemars(extend("x-project" = true))]`） */
   'x-project'?: boolean;
+  /** 数値の欄の横に出す単位（Rust の `extend("x-unit" = "px")`） */
+  'x-unit'?: string;
+  /** 列挙の配列で、選んだ値の順番に意味がある印（Rust の `extend("x-ordered" = true)`） */
+  'x-ordered'?: boolean;
   properties?: Record<string, Schema>;
   additionalProperties?: Schema | boolean;
   items?: Schema;

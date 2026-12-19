@@ -101,7 +101,7 @@
     {/each}
   </div>
   <div class="border-t border-line p-2">
-    <Menu label="プロジェクトの設定" placement="right-start" items={projects.map((r) => ({ label: r.name, checked: r.name === project?.name, run: () => onPickProject(r) }))}
+    <Menu label="プロジェクトの設定" placement="right-start" items={projects.length ? projects.map((r) => ({ label: r.name, checked: r.name === project?.name, run: () => onPickProject(r) })) : [{ label: 'プロジェクトがありません', disabled: true }]}
       class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] {project ? 'bg-raised text-fg' : 'text-muted hover:bg-raised/50 hover:text-fg'}">
       {#snippet button()}
         <Icon name="folder" size={15} /><span class="min-w-0 flex-1 truncate">{project ? `プロジェクトの設定: ${project.name}` : 'プロジェクトの設定'}</span>

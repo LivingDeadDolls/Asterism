@@ -34,7 +34,7 @@
   /** 行の右端のゴミ箱。null は出さない */
   function trash(target: 'worktree' | 'branch'): { label: string; disabled: boolean } | null {
     const label = target === 'worktree' ? 'ワークツリーを削除' : 'ローカルブランチを削除';
-    if (isRepo && task?.repo.git !== false) return { label: 'リポジトリ本体は削除できません', disabled: true };
+    if (isRepo && task?.repo.git !== false) return { label: target === 'worktree' ? 'プロジェクトのフォルダは削除できません' : 'プロジェクトのフォルダのブランチは削除できません', disabled: true };
     if (!status) return null;
     const exists = target === 'worktree' ? status.worktreeExists : status.branchExists;
     return exists ? { label, disabled: false } : null;

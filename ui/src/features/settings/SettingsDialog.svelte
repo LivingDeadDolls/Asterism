@@ -248,7 +248,7 @@
             class="flex items-center gap-1 rounded-md border px-2 py-1 text-xs disabled:opacity-40 {resetArmed ? 'border-err text-err' : 'border-line hover:bg-raised'}"
             onclick={resetPage}
             {disabled}
-            title={project ? 'このプロジェクトで設定した値を削除して、グローバルの値に戻す' : 'グローバルの設定ファイルからこの画面の値を削除して、既定値に戻す'}
+            title={project ? 'この画面のプロジェクトの設定を削除して、グローバルの値に戻します。' : 'この画面の設定を既定値に戻します。'}
             ><Icon name="reset" size={13} />{resetArmed ? `もう一度クリックで「${pageTitle}」${sub.length ? '' : (RESET_ALSO[category] ?? '')}を戻します` : '既定に戻す'}</button
           >
         {/if}
@@ -257,7 +257,7 @@
       <div class="min-h-0 flex-1 overflow-y-auto">
         <div class="mx-auto w-full max-w-[720px] px-8 pt-6 pb-10">
           <h1 class="mb-1 text-xl font-semibold">{pageTitle}</h1>
-          {#if project && !sub.length}<p class="mb-5 text-xs text-muted">{project.name} にだけ適用する値です（リポジトリの .asterism.toml に保存します）。ほかの項目はグローバルの設定で変更します。</p>
+          {#if project && !sub.length}<p class="mb-5 text-xs text-muted">{project.name} にだけ適用する値です。プロジェクトのフォルダの .asterism.toml に保存します。ほかの項目はグローバルの設定で変更します。</p>
           {:else}<div class="mb-5"></div>{/if}
           {#if category === 'github'}
             <GithubSettings close={() => dialog.close()} />

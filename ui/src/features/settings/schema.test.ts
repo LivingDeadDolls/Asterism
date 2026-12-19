@@ -71,3 +71,10 @@ test('足す項目の初めの形は、必須の項目を型に合う空の値�
   const profile = blankValue(deref(at('terminal', 'profiles'), root).additionalProperties as Schema, root) as Record<string, unknown>;
   assert.equal(profile.command, '', 'マップの値も必須の項目を入れる');
 });
+
+test('項目は Rust の定義の順に並ぶ（asterism-config の serde_json の preserve_order）', () => {
+  const profile = deref(childSchema(childSchema(root.properties!.agents, root, 'profiles')!, root, 'claude')!, root);
+  const keys = Object.keys(profile.properties!);
+  assert.ok(keys.indexOf('command') < keys.indexOf('args'), keys.join(','));
+  assert.equal(Object.keys(deref(root.properties!.appearance, root).properties!)[0], 'theme');
+});

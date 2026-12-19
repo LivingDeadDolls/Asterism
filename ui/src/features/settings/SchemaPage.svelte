@@ -8,8 +8,12 @@
 </script>
 
 <script lang="ts">
+  import { useApp } from '../../app/context';
   import type { Layer } from '../../domain/config/snapshot';
+  import Description from './Description.svelte';
   import FieldRow from './FieldRow.svelte';
+  import { itemTitle } from './list-item-title';
+  import { useRowContext } from './row-context';
   import { blankValue, deref, kindOf, titleOf, type Schema } from './schema';
   import SchemaField from './SchemaField.svelte';
   import SettingsSection from './SettingsSection.svelte';
@@ -49,6 +53,8 @@
     basic?: string;
   } = $props();
 
+  const { commands } = useApp();
+  const ctx = useRowContext();
   const schema = $derived(deref(raw, root));
   const kind = $derived(kindOf(raw, root));
   const obj = $derived((value ?? {}) as Record<string, unknown>);
@@ -95,6 +101,7 @@
     </SettingsSection>
   {/each}
 {:else if kind === 'object-map'}
+  {#if schema.description}<Description text={schema.description} class="mb-3" />{/if}
   <SettingsSection>
     {#each Object.entries(obj) as [key, entry] (key)}
       <FieldRow label={key} path="{path}.{key}" open={() => open([key])} summary={summaryText(entry)} />
@@ -106,8 +113,9 @@
   </SettingsSection>
 {:else if kind === 'object-list'}
   {@const item = deref(schema.items, root)}
+  {#if schema.description}<Description text={schema.description} class="mb-3" />{/if}
   {#each list as entry, i (i)}
-    <SettingsSection title="{titleOf(raw, root, '')} {i + 1}">
+    <SettingsSection title={itemTitle(entry, item, root, `${titleOf(raw, root, '')} ${i + 1}`, (id) => commands.get(id)?.title)}>
       {#each Object.entries(item.properties ?? {}) as [key, sub] (key)}
         <SchemaField name={key} schema={sub} {root} path={null} value={entry[key]} {provenance} {disabled} commit={(rel, v) => setInItem(i, [key, ...rel], v)} />
       {/each}
@@ -118,6 +126,9 @@
       </div>
     </SettingsSection>
   {/each}
-  <button class={button} {disabled} onclick={() => commit([], [...plain(), blankValue(schema.items ?? {}, root)])}>＋ 追加</button>
-  <p class="mt-1 text-[11px] text-muted">並べ替えや追加をすると、この一覧全体を保存します（一覧は後の階層の値で丸ごと置き換わります）。</p>
+  <button class={button} {disabled} onclick={() => commit([], [...plain(), blankValue(schema.items ?? {}, root)])}>追加</button>
+  <!-- 配列は階層ごとに丸ごと置き換わる（つなげるのはキー割り当てだけ。merge.rs の CONCAT_PATHS） -->
+  <p class="mt-1 text-[11px] text-muted">
+    {ctx?.layer === 'repo' ? 'このプロジェクトでは、グローバルの設定の一覧の代わりにこの一覧を使います。' : 'プロジェクトの設定に同じ一覧があると、この一覧は使われません。'}
+  </p>
 {/if}

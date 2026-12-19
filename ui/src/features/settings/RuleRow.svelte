@@ -3,6 +3,7 @@
   import Switch from '../../components/Switch.svelte';
   import type { Layer } from '../../domain/config/snapshot';
   import type { ApprovalRule } from '../../domain/config/types.gen';
+  import { RULE_TOOL_KINDS } from '../../domain/tool-kind';
   import LayerBadge from './LayerBadge.svelte';
 
   let {
@@ -22,11 +23,7 @@
     onRemove: () => void;
   } = $props();
 
-  // ACP の tool kind（値はそのまま書く。名前は画面だけ）
-  const KINDS: [string, string][] = [
-    ['', '（すべて）'], ['read', '読み取り'], ['edit', '編集'], ['delete', '削除'], ['move', '移動'], ['search', '検索'],
-    ['execute', '実行'], ['think', '思考'], ['fetch', '取得'], ['other', 'その他'],
-  ];
+  const KINDS: [string, string][] = [['', 'すべて'], ...RULE_TOOL_KINDS];
   const input = 'rounded-md border border-line bg-bg px-1.5 py-0.5 text-xs disabled:border-transparent disabled:bg-transparent';
   const patch = (p: Partial<ApprovalRule>) => onChange({ ...rule, ...p });
   const opt = (v: string) => (v.trim() === '' ? undefined : v.trim());

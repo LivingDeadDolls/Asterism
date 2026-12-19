@@ -6,10 +6,10 @@ export interface ScmPort {
   status(task: Task): Promise<ScmStatus>;
   /**
    * コミットする。all なら、まだ追加していないファイルも含めて全部（false ならステージ済みだけ）。
-   * amend なら直前のコミットを直す（メッセージが空なら直前のまま）。staged（画面が見ていたステージ済みのパス）を渡すと、
-   * 今のステージ済みと違うとき（ターミナルで git add・git reset されたとき）はコミットせずに断る。戻り値はコミットのハッシュ
+   * amend なら直前のコミットを直す（メッセージが空なら直前のまま）。stagedId（画面が読んだ status の印）を渡すと、
+   * 今のステージ済みと違うとき（ターミナルで git add・git reset・git rm されたとき）はコミットせずに断る。戻り値はコミットのハッシュ
    */
-  commit(task: Task, message: string, opts?: { all?: boolean; amend?: boolean; staged?: string[] }): Promise<string>;
+  commit(task: Task, message: string, opts?: { all?: boolean; amend?: boolean; stagedId?: string }): Promise<string>;
   /** ファイル（作業ツリーからの相対パス）をステージする（stage が false ならステージを外す。変更は残す） */
   stage(task: Task, files: string[], stage: boolean): Promise<void>;
   /** 今のコミットの CI の結果（ワークフローごとに最後の実行。push していなければ空。GitHub に聞く） */

@@ -28,6 +28,8 @@ export interface ScmStatus {
   conflicts?: Conflict[];
   /** 衝突で止まっている途中の操作（無ければ null。stash の取り出しの衝突などは操作なしで衝突だけある） */
   operation?: Operation | null;
+  /** ステージ済みの中身（パス・中身・名前の変更）の印。コミットのときに渡すと、読んだあとに変わっていれば core が断る */
+  stagedId?: string;
 }
 
 export type Operation = 'merge' | 'rebase' | 'cherry-pick' | 'revert';

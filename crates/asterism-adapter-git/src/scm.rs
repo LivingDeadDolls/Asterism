@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use asterism_scm::git::{Commit, DiffOptions, Operation, ScmGit, Side};
+use asterism_scm::git::{Commit, DiffOptions, EMPTY_TREE, Operation, ScmGit, Side};
 
 use crate::cli::GitCli;
 
@@ -128,6 +128,12 @@ impl ScmGit for GitCli {
     fn status(&self, dir: &Path) -> Result<Vec<u8>, String> {
         let dir = self.check_top(dir)?;
         self.run_bytes(&dir, &["status", "--porcelain=v1", "-z", "-uall"], &[0])
+    }
+
+    fn staged_raw(&self, dir: &Path) -> Result<Vec<u8>, String> {
+        let dir = self.check_top(dir)?;
+        let head = if self.has_commit(&dir, "HEAD") { "HEAD" } else { EMPTY_TREE };
+        self.run_bytes(&dir, &["diff-index", "--cached", "--raw", "-z", "--no-abbrev", head, "--"], &[0])
     }
 
     fn log(&self, dir: &Path, from: Option<&str>) -> Result<Vec<Commit>, String> {

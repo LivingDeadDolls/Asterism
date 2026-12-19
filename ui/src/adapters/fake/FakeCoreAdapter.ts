@@ -5,6 +5,9 @@ import { moveItem } from '../../domain/reorder.ts';
 import { slugify, uniqueSlug } from '../../domain/slug.ts';
 import type { CorePort } from '../../ports/CorePort';
 
+/** 偽の作業ツリーのステージ済み（いつも空）の印 */
+const FAKE_STAGED_ID = 'empty';
+
 /**
  * ブラウザで開いたとき用の偽の core。Rust の asterism-task と同じ動きをする（並べ替えは moveItem、対応済みは集合）。
  * コマンドの説明は Rust が書き出した core-commands.json を使い、全 ID を実装していることをテストで確かめる。
@@ -224,7 +227,7 @@ export class FakeCoreAdapter implements CorePort {
       }
       case 'scm.status':
         abs(a.path);
-        return { branch: null, base: null, ahead: 0, behind: 0, changes: [], conflicts: [], operation: null, commits: [] };
+        return { branch: null, base: null, ahead: 0, behind: 0, changes: [], conflicts: [], operation: null, commits: [], stagedId: FAKE_STAGED_ID };
       // 衝突の解決（Rust の asterism-scm の conflicts と同じ引数の検査）。変更の無い作業ツリーなので、衝突も途中の操作も無い
       case 'scm.resolve': {
         abs(a.path);
@@ -243,8 +246,8 @@ export class FakeCoreAdapter implements CorePort {
       case 'scm.commit':
         abs(a.path);
         if (!String(a.message ?? '').trim() && a.amend !== true) throw new Error('コミットのメッセージが空です');
-        // 偽の作業ツリーにはステージ済みが無い（Rust と同じく、呼び出し元が見ていたものと違えば断る）
-        if (Array.isArray(a.staged) && a.staged.length)
+        // 偽の作業ツリーのステージ済みは変わらない（Rust と同じく、呼び出し元が見ていた印と違えば断る）
+        if (a.stagedId !== undefined && a.stagedId !== FAKE_STAGED_ID)
           throw new Error('ステージ済みのファイルが表示と異なります。最新の状態を確認してから、もう一度コミットしてください');
         throw new Error('コミットする変更がありません');
       case 'scm.stage':

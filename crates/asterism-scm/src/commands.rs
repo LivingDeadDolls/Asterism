@@ -68,9 +68,9 @@ struct CommitArgs {
     /// 直前のコミットを修正する（メッセージが空なら直前のメッセージのまま）
     #[serde(default)]
     amend: bool,
-    /// 呼び出し元が見ていたステージ済みのファイル。指定すると、今のステージ済みと違うときはコミットしません
+    /// 呼び出し元が見ていたステージ済みの印（`scm.status` の stagedId）。指定すると、今のステージ済み（パス・中身・名前の変更）と違うときはコミットしません
     #[serde(default)]
-    staged: Option<Vec<String>>,
+    staged_id: Option<String>,
 }
 
 /// `scm.stage`・`scm.unstage` の引数。
@@ -177,6 +177,8 @@ pub fn run(git: &dyn ScmGit, id: &str, args: Value) -> Result<Value, CommandErro
                 // 衝突で止まっている merge・rebase など（stash の取り出しの衝突など、途中の操作が無いこともある）
                 "operation": git.operation(&dir).map_err(failed)?,
                 "commits": commits,
+                // ステージ済みの中身の印（scm.commit に渡すと、読んだあとに変わっていれば断る）
+                "stagedId": staged_id(git, &dir)?,
             }))
         }
         "scm.commit" => {
@@ -186,18 +188,14 @@ pub fn run(git: &dyn ScmGit, id: &str, args: Value) -> Result<Value, CommandErro
             }
             let dir = absolute(&a.path)?;
             let raw = git.status(&dir).map_err(failed)?;
-            // 画面を読んだあとにターミナルで git add・git reset されると、全部コミットにほかのファイルが入る・amend で何も入らない
-            if let Some(mut seen) = a.staged {
-                let mut now: Vec<String> =
-                    parse::status(&raw).into_iter().filter(|s| s.staged).map(|s| s.path).collect();
-                seen.sort();
-                now.sort();
-                if seen != now {
-                    return Err(CommandError::new(
-                        ErrorCode::Failed,
-                        "ステージ済みのファイルが表示と異なります。最新の状態を確認してから、もう一度コミットしてください",
-                    ));
-                }
+            // 画面を読んだあとにターミナルで git add・git reset・git rm されると、表示にないファイル・中身・削除までコミットに入る
+            if let Some(seen) = a.staged_id
+                && seen != staged_id(git, &dir)?
+            {
+                return Err(CommandError::new(
+                    ErrorCode::Failed,
+                    "ステージ済みのファイルが表示と異なります。最新の状態を確認してから、もう一度コミットしてください",
+                ));
             }
             // 全部コミット（add -A）は、衝突の印（<<<<<<<）ごとファイルを解決済みにしてしまう
             if a.all && !parse::conflicts(&raw).is_empty() {
@@ -278,6 +276,14 @@ fn from(git: &dyn ScmGit, dir: &Path, base: Option<&str>) -> Result<String, Comm
         return Ok(c);
     }
     Ok(git.merge_base(dir, "HEAD").map_err(failed)?.unwrap_or_else(|| EMPTY_TREE.into()))
+}
+
+/// ステージ済みの中身（HEAD からの差の、パス・モード・blob）を縮めた印。比べるだけなので、同じ core の中で同じ値になれば足りる
+fn staged_id(git: &dyn ScmGit, dir: &Path) -> Result<String, CommandError> {
+    use std::hash::{DefaultHasher, Hasher};
+    let mut h = DefaultHasher::new();
+    h.write(&git.staged_raw(dir).map_err(failed)?);
+    Ok(format!("{:016x}", h.finish()))
 }
 
 /// ベースからの変更と、まだ追加していないファイル（エージェントが作ったばかりのものは、ここにしか出ない）。
@@ -376,6 +382,9 @@ mod tests {
         }
         fn status(&self, _: &Path) -> Result<Vec<u8>, String> {
             Ok(if self.conflicted { b"M  a.ts\0UD c.ts\0".to_vec() } else { b"M  a.ts\0".to_vec() })
+        }
+        fn staged_raw(&self, _: &Path) -> Result<Vec<u8>, String> {
+            Ok(b":100644 100644 1111 2222 M\0a.ts\0".to_vec())
         }
         fn log(&self, _: &Path, from: Option<&str>) -> Result<Vec<Commit>, String> {
             self.calls.lock().unwrap().push(format!("log {from:?}"));
@@ -606,12 +615,13 @@ mod tests {
 
     #[test]
     fn commit_refuses_when_the_staged_files_differ_from_what_the_caller_saw() {
-        // FakeGit の今のステージ済みは a.ts
         let g = FakeGit::default();
-        let err = run(&g, "scm.commit", json!({ "path": "/w", "message": "x", "staged": [] })).unwrap_err();
+        let err = run(&g, "scm.commit", json!({ "path": "/w", "message": "x", "stagedId": "old" })).unwrap_err();
         assert_eq!(err.code, ErrorCode::Failed);
         assert!(calls(&g).is_empty(), "コミットしない");
-        run(&g, "scm.commit", json!({ "path": "/w", "message": "x", "all": false, "staged": ["a.ts"] })).unwrap();
+        let id = run(&g, "scm.status", json!({ "path": "/w" })).unwrap()["stagedId"].clone();
+        calls(&g);
+        run(&g, "scm.commit", json!({ "path": "/w", "message": "x", "all": false, "stagedId": id })).unwrap();
         assert_eq!(calls(&g), ["commit x false false"]);
     }
 

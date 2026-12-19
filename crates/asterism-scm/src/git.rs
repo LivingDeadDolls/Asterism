@@ -114,6 +114,9 @@ pub trait ScmGit: Send + Sync {
     fn grep(&self, dir: &Path, query: &str) -> Result<(Vec<u8>, bool), String>;
     /// `git status --porcelain=v1 -z`
     fn status(&self, dir: &Path) -> Result<Vec<u8>, String>;
+    /// ステージ済みの中身: `git diff-index --cached --raw -z --no-abbrev HEAD`（コミットが無ければ空のツリーと比べる）。
+    /// パス・モード・前後の blob を含み、名前の変更の検出に左右されない
+    fn staged_raw(&self, dir: &Path) -> Result<Vec<u8>, String>;
     /// `from..HEAD` のコミット（新しい順）。`from` が None なら HEAD までの全部（コミットが無ければ空）
     fn log(&self, dir: &Path, from: Option<&str>) -> Result<Vec<Commit>, String>;
     /// `base` に対して HEAD が (先に進んでいる数, 遅れている数)

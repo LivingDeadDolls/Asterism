@@ -766,15 +766,12 @@
           "description": "直前のコミットを修正する（メッセージが空なら直前のメッセージのまま）",
           "default": false
         },
-        "staged": {
+        "stagedId": {
           "type": [
-            "array",
+            "string",
             "null"
           ],
-          "items": {
-            "type": "string"
-          },
-          "description": "呼び出し元が見ていたステージ済みのファイル。指定すると、今のステージ済みと違うときはコミットしません",
+          "description": "呼び出し元が見ていたステージ済みの印（`scm.status` の stagedId）。指定すると、今のステージ済み（パス・中身・名前の変更）と違うときはコミットしません",
           "default": null
         }
       },

@@ -26,9 +26,9 @@ export class CoreScmAdapter implements ScmPort {
     return { ...s, branch: s.branch ?? '（ブランチなし）' };
   }
 
-  async commit(task: Task, message: string, opts: { all?: boolean; amend?: boolean; staged?: string[] } = {}): Promise<string> {
+  async commit(task: Task, message: string, opts: { all?: boolean; amend?: boolean; stagedId?: string } = {}): Promise<string> {
     const tree = await this.worktrees.tree(task);
-    const args = { path: tree.path, message, all: opts.all ?? true, amend: opts.amend ?? false, ...(opts.staged ? { staged: opts.staged } : {}) };
+    const args = { path: tree.path, message, all: opts.all ?? true, amend: opts.amend ?? false, ...(opts.stagedId ? { stagedId: opts.stagedId } : {}) };
     return ((await this.core.run('scm.commit', args)) as { hash: string }).hash;
   }
 

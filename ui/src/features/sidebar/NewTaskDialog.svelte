@@ -8,6 +8,7 @@
   import { slugify } from '../../domain/slug';
   import { configContextOf, EFFORTS, terminalCommandLine, type Effort, type RepoRef, type Task, type TaskLaunch } from '../../domain/task';
   import { dateStamp, expandTemplate } from '../../domain/template';
+  import { baseOf } from '../../domain/worktree-status';
   import IssuePicker from './IssuePicker.svelte';
   import ModelPicker from './ModelPicker.svelte';
 
@@ -101,15 +102,17 @@
       launchError = null;
       // git のプロジェクトなら、先にワークツリーとブランチを作る（作れなければタスクも作らない）。
       // 分岐元と準備は、作る先のリポジトリの設定（.asterism.toml を含む）から読む
+      let base: string | null = null;
       if (!noGit) {
         const target = (await ports.config.snapshot({ repoRoot: repo.root, repoName: repo.name })).config.worktree;
         const made = await ports.worktrees.create(repo, l, { base: target.base_ref, setup: target.setup });
         // shortcut: 準備の失敗はコンソールに出すだけ（ワークツリーは残る）。タスクの通知ができたらそこに出す
         if (made.setup.error) console.error(`ワークツリーの準備が失敗しました（${made.path}）: ${made.setup.error}`, made.setup.ran);
+        base = baseOf(made.base);
       }
       task = await tasks.add(repo, title.trim(), agent, l, slug, source === 'issue' && issue ? [issue] : undefined);
       // 片付けに使うので、作ったワークツリーをタスクに結び付ける（失敗してもタスクは使える。画面からの片付けは場所を自分で知っている）
-      if (!noGit) await ports.worktrees.attach(task).catch((e) => console.error(`ワークツリーをタスク ${task.id} に結び付けられません`, e));
+      if (!noGit) await ports.worktrees.attach(task, base).catch((e) => console.error(`ワークツリーをタスク ${task.id} に結び付けられません`, e));
     } catch (e) {
       // 作れなかったらダイアログを閉じずに理由を出す
       launchError = e instanceof Error ? e.message : String(e);

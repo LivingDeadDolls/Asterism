@@ -1,10 +1,13 @@
 import { AskAlwaysApprovalAdapter } from '../adapters/browser/AskAlwaysApprovalAdapter';
+import { CoreDiffAdapter } from '../adapters/core/CoreDiffAdapter';
 import { CoreConversationAdapter } from '../adapters/core/CoreConversationAdapter';
 import { CoreLayoutAdapter } from '../adapters/core/CoreLayoutAdapter';
 import { CoreTaskInfoAdapter } from '../adapters/core/CoreTaskInfoAdapter';
 import { CoreTerminalAdapter } from '../adapters/core/CoreTerminalAdapter';
 import { CoreWorktreeAdapter } from '../adapters/core/CoreWorktreeAdapter';
+import { CoreIssueAdapter } from '../adapters/core/CoreIssueAdapter';
 import { CoreProjectAdapter } from '../adapters/core/CoreProjectAdapter';
+import { CoreScmAdapter } from '../adapters/core/CoreScmAdapter';
 import { StaticConfigAdapter } from '../adapters/browser/StaticConfigAdapter';
 import { NoFolderPickerAdapter } from '../adapters/browser/NoFolderPickerAdapter';
 import { NoRepoIconAdapter } from '../adapters/browser/NoRepoIconAdapter';
@@ -44,7 +47,7 @@ import type { Ports } from '../ports';
 
 /**
  * どの adapter を使うかを決める唯一の場所。
- * アプリ（Tauri）では設定・承認・ワークツリー・ターミナル・タスク作成で作ったチャットの会話が本物。Diff・見本のタスクの会話などは偽物。
+ * アプリ（Tauri）では設定・承認・ワークツリー・ターミナル・タスク作成で作ったタスクの会話と差分・ソース管理が本物。見本のタスクの会話・差分などは偽物。
  */
 export function createPorts(): Ports {
   const tauri = isTauri();
@@ -61,17 +64,19 @@ export function createPorts(): Ports {
     agent: new FakeAgentAdapter(),
     // アプリでは、タスク作成で作ったチャットのタスクを本物のエージェント（core → ACP）で動かす。作業フォルダはターミナルと同じ規則
     conversations: terminal ? new CoreConversationAdapter(core, (t) => terminal.cwd(t), attachConversations) : null,
-    diff: new FakeDiffAdapter(),
+    // アプリでは、ワークツリーを持つタスクの差分とソース管理は本物（core → git）。見本のタスクは偽のまま
+    diff: worktrees ? new CoreDiffAdapter(core, worktrees, new FakeDiffAdapter()) : new FakeDiffAdapter(),
     terminal: terminal ?? new EchoTerminalAdapter(),
     // アプリでは core に保存する（再起動しても残る）。ブラウザは今までどおり localStorage
     layoutState: tauri ? new CoreLayoutAdapter(core, localStorage) : new LocalStorageLayoutAdapter(),
     repoIcon: tauri ? new TauriRepoIconAdapter() : new NoRepoIconAdapter(),
     themes: tauri ? new TauriThemeAdapter() : new SampleThemeAdapter(),
     files: new FakeFileTreeAdapter(),
-    scm: new FakeScmAdapter(),
+    scm: worktrees ? new CoreScmAdapter(core, worktrees, new FakeScmAdapter()) : new FakeScmAdapter(),
     subagents: new FakeSubagentAdapter(),
     taskInfo: worktrees ? new CoreTaskInfoAdapter(worktrees) : new FakeTaskInfoAdapter(),
-    issues: new FakeIssueAdapter(),
+    // アプリでは GitHub から読む（gh。利用者の gh auth login の認証）
+    issues: tauri ? new CoreIssueAdapter(core) : new FakeIssueAdapter(),
     folderPicker: tauri ? new TauriFolderPickerAdapter() : new NoFolderPickerAdapter(),
     // アプリでは core に持たせる（再起動しても残る）。ブラウザは偽の core がメモリなので、今までどおり localStorage
     projects: tauri ? new CoreProjectAdapter(core, repos, localStorage) : new LocalStorageProjectAdapter(repos),

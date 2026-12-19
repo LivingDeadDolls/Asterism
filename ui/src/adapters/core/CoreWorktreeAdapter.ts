@@ -36,9 +36,20 @@ export class CoreWorktreeAdapter implements WorktreePort {
     return { ...out, path: where.path };
   }
 
-  async attach(task: Task): Promise<void> {
+  /**
+   * 差分とソース管理に使う、タスクのワークツリーのフォルダと分岐元。ワークツリーを持たないタスクは null。
+   * 分岐元は結び付けたときの記録から読む（記録が無い・古い記録なら null。そのときは HEAD と比べる）。
+   */
+  async tree(task: Task): Promise<{ path: string; base: string | null } | null> {
     const l = worktreeLaunch(task);
-    if (l) await this.core.run('worktree.attach', { task: task.id, ...(await this.where(task.repo, l)) });
+    if (!l) return null;
+    const record = (await this.core.run('worktree.get', { task: task.id })) as { path: string; base?: string } | null;
+    return record ? { path: record.path, base: record.base ?? null } : { path: (await this.where(task.repo, l)).path, base: null };
+  }
+
+  async attach(task: Task, base: string | null = null): Promise<void> {
+    const l = worktreeLaunch(task);
+    if (l) await this.core.run('worktree.attach', { task: task.id, ...(await this.where(task.repo, l)), ...(base ? { base } : {}) });
   }
 
   /**

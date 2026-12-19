@@ -69,6 +69,7 @@
     "task_card_meta": [
       "issue",
       "branch",
+      "pr",
       "approval"
     ],
     "task_title_overflow": "ellipsis",
@@ -363,6 +364,9 @@
       "done_collapsed": true,
       "width": 260
     }
+  },
+  "mcp": {
+    "servers": {}
   },
   "notifications": {
     "enabled": true,

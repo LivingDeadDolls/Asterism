@@ -22,6 +22,16 @@ use agent_client_protocol::v1::schema::{
 };
 use agent_client_protocol::{Agent, Stdio};
 
+/// セッションを作ったときに受け取った MCP サーバーの名前（`mcp` と送ると答える）
+static MCP: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+fn remember_mcp(servers: &[agent_client_protocol::v1::schema::McpServer]) {
+    let name = |s: &agent_client_protocol::v1::schema::McpServer| {
+        serde_json::to_value(s).ok()?.get("name")?.as_str().map(String::from)
+    };
+    *MCP.lock().unwrap() = servers.iter().filter_map(name).collect();
+}
+
 /// ツール呼び出しの通し番号
 static CALLS: AtomicU64 = AtomicU64::new(1);
 
@@ -59,7 +69,8 @@ fn main() -> agent_client_protocol::Result<()> {
                 agent_client_protocol::on_receive_request!(),
             )
             .on_receive_request(
-                async move |_new: NewSessionRequest, responder, _cx| {
+                async move |new: NewSessionRequest, responder, _cx| {
+                    remember_mcp(&new.mcp_servers);
                     let n = sessions.fetch_add(1, Ordering::SeqCst);
                     responder.respond(NewSessionResponse::new(format!("fake-session-{n}")))
                 },
@@ -67,6 +78,7 @@ fn main() -> agent_client_protocol::Result<()> {
             )
             .on_receive_request(
                 async move |load: LoadSessionRequest, responder, cx| {
+                    remember_mcp(&load.mcp_servers);
                     cx.send_notification(chunk(&load.session_id, &format!("続きから: {}", load.session_id)))?;
                     responder.respond(LoadSessionResponse::new())
                 },
@@ -97,6 +109,10 @@ fn main() -> agent_client_protocol::Result<()> {
                         ))?;
                         cx.send_notification(chunk(&session, "受け取りました: "))?;
                         cx.send_notification(chunk(&session, &text))?;
+                        if text.trim() == "mcp" {
+                            let names = MCP.lock().unwrap().join(",");
+                            cx.send_notification(chunk(&session, &format!(" / MCP: {names}")))?;
+                        }
                         if text.contains("permission") {
                             let command = text
                                 .split_once("permission:")

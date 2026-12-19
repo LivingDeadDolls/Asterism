@@ -3,8 +3,8 @@ use rusqlite::Connection;
 /// 表の形の版（`PRAGMA user_version`）。表を変えたら上げ、`migrate` に古い版からの手順を足す。
 /// 1: tasks（id, project, title, position, done） / 2: tasks に meta（画面の付帯情報の JSON） / 3: projects（name, root, position, removed）
 /// / 4: layouts（key, layout。作業場所ごとのタブの配置の JSON） / 5: session_log（会話の記録。追記だけ）
-/// / 6: worktrees（task, repo_root, path, branch。タスクとワークツリーの対応）
-pub(crate) const VERSION: i64 = 6;
+/// / 6: worktrees（task, repo_root, path, branch。タスクとワークツリーの対応） / 7: worktrees に base（分岐元）
+pub(crate) const VERSION: i64 = 7;
 
 /// 表を今の版にする。知らない（新しすぎる）版の DB には触らず、誤りを返す（消したり作り直したりしない）。
 /// 各段の手順は 1 つのトランザクションで、版の書き換えも含めて当てる。
@@ -13,7 +13,7 @@ pub(crate) fn migrate(conn: &Connection) -> Result<(), String> {
     if found > VERSION {
         return Err(format!("この DB は新しい Asterism で作られています（版 {found}、この版は {VERSION} まで）"));
     }
-    let steps: [(i64, &str); 6] = [
+    let steps: [(i64, &str); 7] = [
         (
             1,
             "CREATE TABLE IF NOT EXISTS tasks (
@@ -55,6 +55,7 @@ pub(crate) fn migrate(conn: &Connection) -> Result<(), String> {
                branch    TEXT NOT NULL
              );",
         ),
+        (7, "ALTER TABLE worktrees ADD COLUMN base TEXT;"),
     ];
     for (to, sql) in steps.iter().filter(|(to, _)| *to > found) {
         conn.execute_batch(&format!("BEGIN; {sql} PRAGMA user_version = {to}; COMMIT;")).map_err(|e| e.to_string())?;

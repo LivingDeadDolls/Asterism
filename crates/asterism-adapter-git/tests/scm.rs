@@ -1,0 +1,169 @@
+//! 一時フォルダの本物の git リポジトリで、ソース管理のコマンド（asterism-scm）を確かめる。
+//! git は利用者の設定を読まない形（`GitCli::isolated`）で呼ぶ。push 先は同じ一時フォルダの bare リポジトリ。
+
+use std::{fs, path::Path};
+
+use asterism_adapter_git::cli::GitCli;
+use asterism_scm::commands::run;
+use serde_json::{Value, json};
+
+fn git() -> GitCli {
+    GitCli::isolated()
+}
+
+fn sh(dir: &Path, args: &[&str]) -> String {
+    git().run(dir, args).unwrap_or_else(|e| panic!("git {args:?}: {e}"))
+}
+
+fn scm(id: &str, args: Value) -> Value {
+    run(&git(), id, args).unwrap_or_else(|e| panic!("{id}: {}", e.message))
+}
+
+fn kinds(changes: &Value) -> Vec<(String, String)> {
+    let mut v: Vec<(String, String)> = changes
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| (c["path"].as_str().unwrap().to_string(), c["kind"].as_str().unwrap().to_string()))
+        .collect();
+    v.sort();
+    v
+}
+
+/// main にコミットが 1 つあるリポジトリと、そこから分けたワークツリー（ブランチ asterism/fix）。
+fn repo_and_worktree(t: &Path) -> (std::path::PathBuf, std::path::PathBuf) {
+    let (root, wt) = (t.join("repo"), t.join("wt"));
+    fs::create_dir_all(&root).unwrap();
+    sh(&root, &["init", "-q", "-b", "main"]);
+    fs::write(root.join("a.txt"), "one\ntwo\nthree \n").unwrap();
+    fs::write(root.join("old name.txt"), "rename me\n").unwrap();
+    fs::write(root.join("gone.txt"), "bye\n").unwrap();
+    sh(&root, &["add", "."]);
+    sh(&root, &["commit", "-q", "-m", "first"]);
+    sh(&root, &["worktree", "add", "-q", "-b", "asterism/fix", wt.to_str().unwrap(), "main"]);
+    (root, wt)
+}
+
+#[test]
+fn changes_against_the_base_include_commits_edits_renames_deletes_and_untracked_files() {
+    let t = tempfile::tempdir().unwrap();
+    let (root, wt) = repo_and_worktree(t.path());
+    // ブランチでのコミット 1 つ
+    fs::write(wt.join("a.txt"), "one\nTWO\nthree \n").unwrap();
+    sh(&wt, &["commit", "-q", "-am", "edit a"]);
+    // まだコミットしていない変更
+    sh(&wt, &["mv", "old name.txt", "new name.txt"]);
+    fs::remove_file(wt.join("gone.txt")).unwrap();
+    fs::write(wt.join("日本語 ファイル.md"), "# 見出し\n").unwrap();
+    fs::write(wt.join("img.bin"), [0u8, 159, 146, 150, 0, 1]).unwrap();
+    // main が先に進んでも、比べる先は分岐点
+    fs::write(root.join("main-only.txt"), "x\n").unwrap();
+    sh(&root, &["add", "."]);
+    sh(&root, &["commit", "-q", "-m", "main moves on"]);
+
+    let path = wt.to_str().unwrap();
+    let changes = scm("scm.changes", json!({ "path": path, "base": "main" }));
+    assert_eq!(
+        kinds(&changes),
+        [
+            ("a.txt".into(), "M".into()),
+            ("gone.txt".into(), "D".into()),
+            ("img.bin".into(), "?".into()),
+            ("new name.txt".into(), "R".into()),
+            ("日本語 ファイル.md".into(), "?".into()),
+        ]
+    );
+    let renamed = changes.as_array().unwrap().iter().find(|c| c["kind"] == "R").unwrap();
+    assert_eq!(renamed["oldPath"], "old name.txt");
+
+    let a = scm("scm.diff", json!({ "path": path, "base": "main", "file": "a.txt" }));
+    let lines: Vec<(String, String)> = a["hunks"][0]["lines"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| (l["type"].as_str().unwrap().into(), l["text"].as_str().unwrap().into()))
+        .collect();
+    assert!(lines.contains(&("del".into(), "two".into())) && lines.contains(&("add".into(), "TWO".into())));
+    assert!(lines.contains(&("ctx".into(), "three ".into())), "行末の空白を残す: {lines:?}");
+
+    let new = scm("scm.diff", json!({ "path": path, "file": "日本語 ファイル.md", "untracked": true }));
+    assert_eq!(new["hunks"][0]["lines"][0], json!({ "type": "add", "text": "# 見出し" }));
+    let bin = scm("scm.diff", json!({ "path": path, "file": "img.bin", "untracked": true }));
+    assert_eq!(bin["binary"], true);
+    assert!(sh(&wt, &["status", "--porcelain"]).contains("?? img.bin"), "インデックスには足さない");
+
+    let status = scm("scm.status", json!({ "path": path, "base": "main" }));
+    assert_eq!(status["branch"], "asterism/fix");
+    assert_eq!((status["ahead"].as_u64(), status["behind"].as_u64()), (Some(1), Some(1)));
+    assert_eq!(status["commits"][0]["subject"], "edit a");
+    let staged: Vec<&Value> = status["changes"].as_array().unwrap().iter().filter(|c| c["staged"] == true).collect();
+    assert_eq!(staged.len(), 1, "git mv だけがステージ済み: {status}");
+}
+
+#[test]
+fn a_branch_without_commits_is_compared_with_the_empty_tree() {
+    let t = tempfile::tempdir().unwrap();
+    let root = t.path().join("empty");
+    fs::create_dir_all(&root).unwrap();
+    sh(&root, &["init", "-q", "-b", "main"]);
+    fs::write(root.join("staged.txt"), "s\n").unwrap();
+    fs::write(root.join("loose.txt"), "l\n").unwrap();
+    sh(&root, &["add", "staged.txt"]);
+    let path = root.to_str().unwrap();
+    let changes = scm("scm.changes", json!({ "path": path, "base": "origin/HEAD" }));
+    assert_eq!(kinds(&changes), [("loose.txt".into(), "?".into()), ("staged.txt".into(), "A".into())]);
+    let d = scm("scm.diff", json!({ "path": path, "file": "staged.txt" }));
+    assert_eq!(d["hunks"][0]["lines"][0], json!({ "type": "add", "text": "s" }));
+    let status = scm("scm.status", json!({ "path": path }));
+    assert_eq!(
+        (status["branch"].clone(), status["commits"].clone(), status["base"].clone()),
+        (json!("main"), json!([]), Value::Null)
+    );
+}
+
+#[test]
+fn commit_then_push_to_a_local_bare_remote() {
+    let t = tempfile::tempdir().unwrap();
+    let (root, wt) = repo_and_worktree(t.path());
+    let bare = t.path().join("remote.git");
+    sh(t.path(), &["init", "-q", "--bare", bare.to_str().unwrap()]);
+    sh(&root, &["remote", "add", "origin", bare.to_str().unwrap()]);
+    let path = wt.to_str().unwrap();
+
+    assert!(run(&git(), "scm.commit", json!({ "path": path, "message": "nothing" })).is_err(), "変更が無ければ失敗");
+    fs::write(wt.join("new.txt"), "n\n").unwrap();
+    let hash = scm("scm.commit", json!({ "path": path, "message": "add new" }))["hash"].as_str().unwrap().to_string();
+    assert_eq!(sh(&wt, &["log", "-1", "--format=%h %s"]), format!("{hash} add new"));
+    assert_eq!(sh(&wt, &["status", "--porcelain"]), "", "all はまだ追加していないファイルも含める");
+
+    scm("scm.push", json!({ "path": path }));
+    assert_eq!(sh(&bare, &["log", "-1", "--format=%s", "asterism/fix"]), "add new");
+    assert_eq!(sh(&wt, &["rev-parse", "--abbrev-ref", "@{upstream}"]), "origin/asterism/fix");
+    let err = run(&git(), "scm.push", json!({ "path": path, "remote": "nowhere" })).unwrap_err();
+    assert!(!err.message.is_empty());
+}
+
+#[test]
+fn a_folder_that_is_not_the_top_of_a_repository_is_refused() {
+    let t = tempfile::tempdir().unwrap();
+    let (_, wt) = repo_and_worktree(t.path());
+    let sub = wt.join("sub");
+    fs::create_dir_all(&sub).unwrap();
+    let err = run(&git(), "scm.changes", json!({ "path": sub.to_str().unwrap() })).unwrap_err();
+    assert!(err.message.contains("一番上"), "{}", err.message);
+}
+
+#[test]
+fn diff_follows_the_context_and_whitespace_settings() {
+    let t = tempfile::tempdir().unwrap();
+    let (_, wt) = repo_and_worktree(t.path());
+    fs::write(wt.join("a.txt"), "one\ntwo  \nthree \n").unwrap();
+    let path = wt.to_str().unwrap();
+    let d = scm("scm.diff", json!({ "path": path, "file": "a.txt", "context": 0 }));
+    let kinds: Vec<&str> =
+        d["hunks"][0]["lines"].as_array().unwrap().iter().map(|l| l["type"].as_str().unwrap()).collect();
+    assert_eq!(kinds, ["del", "add"], "前後の行を出さない");
+    let w = scm("scm.diff", json!({ "path": path, "file": "a.txt", "ignoreWhitespace": true }));
+    assert_eq!(w["hunks"], json!([]), "空白だけの違いは出さない");
+    assert!(w["from"].is_string());
+}

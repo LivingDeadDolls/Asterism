@@ -107,6 +107,20 @@ impl Core {
             let handler: Handler = Arc::new(move |args| worktrees.run(&id, args));
             registry.register(spec, handler).expect("asterism-worktree のコマンドは正しい ID を持つ");
         }
+        // ソース管理: git は長く走りうる（push はネットワーク）ので、呼ぶ側（ADE）は別スレッドで呼ぶ
+        let scm_git = Arc::new(GitCli::new());
+        for spec in asterism_scm::commands::specs() {
+            let (git, id) = (scm_git.clone(), spec.id.clone());
+            let handler: Handler = Arc::new(move |args| asterism_scm::commands::run(git.as_ref(), &id, args));
+            registry.register(spec, handler).expect("asterism-scm のコマンドは正しい ID を持つ");
+        }
+        // PR と Issue: gh を呼ぶ（ネットワーク）。呼ぶ側（ADE）は別スレッドで呼ぶ
+        let gh = Arc::new(asterism_adapter_gh::GhCli::new());
+        for spec in asterism_forge::commands::specs() {
+            let (gh, id) = (gh.clone(), spec.id.clone());
+            let handler: Handler = Arc::new(move |args| asterism_forge::commands::run(gh.as_ref(), &id, args));
+            registry.register(spec, handler).expect("asterism-forge のコマンドは正しい ID を持つ");
+        }
         Self { registry: RwLock::new(registry), dispatcher, terminals, conversations }
     }
 

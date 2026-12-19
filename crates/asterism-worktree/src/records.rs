@@ -11,6 +11,9 @@ pub struct WorktreeRecord {
     pub repo_root: String,
     pub path: String,
     pub branch: String,
+    /// 分岐元（ref の名前か、作ったときの HEAD のコミット）。差分はこれとの分岐点に対して取る。空のブランチ・版 6 までの記録は None
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<String>,
 }
 
 /// タスクの ID → ワークツリー。

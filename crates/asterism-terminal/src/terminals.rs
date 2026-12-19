@@ -182,7 +182,7 @@ struct Shared {
     launched_agent: Mutex<Option<String>>,
     /// シェルを起動したときの作業フォルダ（文脈の `cwd`）
     cwd: String,
-    /// エージェントとして起動したターミナルで、前面に出たエージェントの名前（`write_to_agent` が前面と比べる）
+    /// 前面に出たエージェントの名前（`write_to_agent` が前面と比べる）
     agent_front: Mutex<AgentFront>,
     /// シェルのコマンド名（前面がこれのときは、fork から exec までのあいだの古い名前かもしれないので覚えない）
     shell: String,
@@ -291,11 +291,9 @@ impl Shared {
         }
     }
 
-    /// 前面を見るたびに呼ぶ。エージェントとして起動したターミナルで、前面に出たエージェントの名前を覚える・忘れる（`AgentFront`）
+    /// 前面を見るたびに呼ぶ。前面に出たエージェントの名前を覚える・忘れる（`AgentFront`）。起動のコマンドなしで開いた
+    /// ターミナル（開き直した後・「再開」・手で起動）でも、エージェントが状態を知らせ始めたら覚える
     fn see_front(&self, now: Option<&str>, line_editor_ready: impl FnOnce() -> bool) {
-        if self.launched_agent.lock().unwrap_or_else(|e| e.into_inner()).is_none() {
-            return;
-        }
         let mut front = self.agent_front.lock().unwrap_or_else(|e| e.into_inner());
         if front.name.as_deref() != now {
             front.name = None;

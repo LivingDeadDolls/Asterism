@@ -898,3 +898,33 @@ fn agent_prompt_is_refused_while_the_agent_waits_for_approval() {
     t.report(&id, &crate::agent::Report::Prompt, None).unwrap();
     commands::run(&t, "agent.prompt", json!({ "terminal": id, "text": "next" })).unwrap();
 }
+
+#[test]
+fn agent_prompt_reaches_an_agent_restarted_in_a_terminal_opened_without_launching_one() {
+    // アプリを開き直したターミナルは起動のコマンドなしで開き、「再開」は動いているシェルに起動の行を書くだけ
+    let pty = Arc::new(FakePty::default());
+    let t = Terminals::new(pty.clone());
+    let (id, _) = t.open("web/a", "p", &spec(), None).unwrap();
+    let front = |f: Option<&str>| *pty.front.lock().unwrap() = f.map(String::from);
+    let prompt = || commands::run(&t, "agent.prompt", json!({ "terminal": id, "text": "x" }));
+    // エージェントだと分かる前の node の REPL・vim は覚えない
+    for f in ["node", "vim"] {
+        front(Some(f));
+        t.poll_status();
+        assert!(prompt().is_err(), "{f}");
+    }
+    front(None);
+    t.poll_status();
+    // 「再開」で起動したエージェント（npm の CLI は前面が node）が状態を知らせ始めたら、そのとき前面のものを覚える
+    t.write(&id, b"claude --resume s\r").unwrap();
+    front(Some("node"));
+    t.report(&id, &crate::agent::Report::Stop, None).unwrap();
+    prompt().unwrap();
+    // 終わってシェルに戻ったら忘れる。後から起動した vim・node は覚え直さない
+    front(None);
+    t.poll_status();
+    for f in ["vim", "node"] {
+        front(Some(f));
+        assert!(prompt().is_err(), "{f}");
+    }
+}

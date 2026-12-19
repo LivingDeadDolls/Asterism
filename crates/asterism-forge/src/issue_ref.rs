@@ -28,7 +28,11 @@ pub enum IssueRef {
 pub fn parse_issue_ref(input: &str) -> Result<IssueRef, String> {
     let s = input.trim();
     if let Ok(n) = s.trim_start_matches('#').parse::<u64>() {
-        return if n > 0 { Ok(IssueRef::Number(n)) } else { Err("Issue の番号は 1 からです".into()) };
+        return if n > 0 {
+            Ok(IssueRef::Number(n))
+        } else {
+            Err("Issue の番号は 1 以上を指定してください".into())
+        };
     }
     let rest = s.strip_prefix("https://").or_else(|| s.strip_prefix("http://")).ok_or_else(not_issue)?;
     // クエリとフラグメント（`?…`・`#issuecomment-…`）は捨てる
@@ -42,7 +46,7 @@ pub fn parse_issue_ref(input: &str) -> Result<IssueRef, String> {
                     repo: RepoId { host: host.to_string(), name: format!("{owner}/{name}") },
                     number,
                 }),
-                "pull" => Err("Pull Request の URL です。Issue の URL（…/issues/番号）を入れてください".into()),
+                "pull" => Err("PR の URL です。Issue の URL（…/issues/番号）を入力してください".into()),
                 _ => Err(not_issue()),
             }
         }
@@ -51,7 +55,7 @@ pub fn parse_issue_ref(input: &str) -> Result<IssueRef, String> {
 }
 
 fn not_issue() -> String {
-    "Issue の URL（https://github.com/owner/repo/issues/123）か番号を入れてください".into()
+    "Issue の URL（https://github.com/owner/repo/issues/123）か番号を入力してください".into()
 }
 
 /// 設定に書いたリポジトリ（`owner/name` か `host/owner/name`）を読む。host を省いたら `default_host`
@@ -108,7 +112,7 @@ mod tests {
             parse_issue_ref("https://github.com/octo/app/issues/42#issuecomment-1"),
             Ok(IssueRef::Url { repo: repo("github.com", "octo/app"), number: 42 })
         );
-        assert!(parse_issue_ref("https://github.com/octo/app/pull/5").unwrap_err().contains("Pull Request"));
+        assert!(parse_issue_ref("https://github.com/octo/app/pull/5").unwrap_err().contains("PR の URL"));
         assert!(parse_issue_ref("https://github.com/octo/app").is_err());
         assert!(parse_issue_ref("fix login").is_err());
         assert!(parse_issue_ref("0").is_err());

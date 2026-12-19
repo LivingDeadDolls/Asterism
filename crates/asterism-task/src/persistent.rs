@@ -41,7 +41,7 @@ impl PersistentBoard {
         let (value, events) = commands::run(&mut next, id, args)?;
         if let (true, Some(repo)) = (next != self.state, &self.repo) {
             repo.save(&next.rows())
-                .map_err(|e| CommandError::new(ErrorCode::Failed, format!("状態を保存できない: {e}")))?;
+                .map_err(|e| CommandError::new(ErrorCode::Failed, format!("状態を保存できません: {e}")))?;
         }
         self.state = next;
         Ok((value, events))

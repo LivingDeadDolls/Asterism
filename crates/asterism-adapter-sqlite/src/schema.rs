@@ -11,7 +11,9 @@ pub(crate) const VERSION: i64 = 7;
 pub(crate) fn migrate(conn: &Connection) -> Result<(), String> {
     let found: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).map_err(|e| e.to_string())?;
     if found > VERSION {
-        return Err(format!("この DB は新しい Asterism で作られています（版 {found}、この版は {VERSION} まで）"));
+        return Err(format!(
+            "このデータベースは新しいバージョンの Asterism で作成されています（スキーマ {found}。このバージョンは {VERSION} まで対応）"
+        ));
     }
     let steps: [(i64, &str); 7] = [
         (

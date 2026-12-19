@@ -22,8 +22,8 @@ impl std::fmt::Display for CallError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::NotRunning(p) => write!(f, "Asterism が起動していません（ソケット: {}）", p.display()),
-            Self::Io(e) => write!(f, "ソケットとのやり取りに失敗した: {e}"),
-            Self::Protocol(m) => write!(f, "答えを読めない: {m}"),
+            Self::Io(e) => write!(f, "ソケットとの通信に失敗しました: {e}"),
+            Self::Protocol(m) => write!(f, "応答を読み取れません: {m}"),
         }
     }
 }
@@ -43,14 +43,14 @@ pub fn call(path: &Path, request: Request) -> Result<Response, CallError> {
     // 答えはアプリから来るので、要求の 1 行の上限（MAX_LINE）は掛けない（大きな結果も読めるように）
     let mut line = String::new();
     if BufReader::new(stream).read_line(&mut line).map_err(CallError::Io)? == 0 {
-        return Err(CallError::Protocol("答えの前に接続が閉じた".into()));
+        return Err(CallError::Protocol("応答の前に接続が切れました".into()));
     }
     match serde_json::from_str::<Frame>(&line) {
         Ok(Frame::Response { v, response, .. }) if v == VERSION => Ok(response),
         Ok(Frame::Response { v, .. }) => {
-            Err(CallError::Protocol(format!("protocol の版が合わない（アプリ {v}、CLI {VERSION}）")))
+            Err(CallError::Protocol(format!("protocol のバージョンが合いません（アプリ {v}、CLI {VERSION}）")))
         }
-        Ok(_) => Err(CallError::Protocol("答え（kind = response）ではない".into())),
+        Ok(_) => Err(CallError::Protocol("応答（kind = response）ではありません".into())),
         Err(e) => Err(CallError::Protocol(e.to_string())),
     }
 }

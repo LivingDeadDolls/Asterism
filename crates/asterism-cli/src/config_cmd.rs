@@ -28,7 +28,9 @@ pub(crate) fn unknown_profile(paths: &ConfigPaths, scope: &Scope) -> Option<i32>
     if list_profiles(paths).iter().any(|n| n == name) {
         return None;
     }
-    eprintln!("asterism: 設定プロファイル {name} はありません（asterism config profile list で一覧を見られます）");
+    eprintln!(
+        "asterism: 設定プロファイル {name} が見つかりません（asterism config profile list で一覧を表示できます）"
+    );
     Some(exit::USAGE)
 }
 
@@ -46,7 +48,7 @@ pub fn get(paths: &ConfigPaths, key: &str, scope: &Scope) -> i32 {
             exit::OK
         }
         None => {
-            eprintln!("asterism: 設定に {key} はありません");
+            eprintln!("asterism: 設定に {key} は存在しません");
             exit::FAILED
         }
     }
@@ -59,7 +61,7 @@ pub fn set(paths: &ConfigPaths, key: &str, value: Option<&Value>, layer: Layer, 
     }
     let Some(file) = paths.file_for(layer, &context(scope)) else {
         eprintln!(
-            "asterism: この階層のファイルを決められません（repo は --repo、task は --repo と --task が要ります）"
+            "asterism: 保存先のファイルを決められません（repo には --repo、task には --repo と --task が必要です）"
         );
         return exit::USAGE;
     };
@@ -83,7 +85,7 @@ pub fn set(paths: &ConfigPaths, key: &str, value: Option<&Value>, layer: Layer, 
             if ignored.is_empty() { exit::OK } else { exit::FAILED }
         }
         Err(e) => {
-            eprintln!("asterism: {} に書けません: {e}", file.display());
+            eprintln!("asterism: {} に書き込めません: {e}", file.display());
             exit::FAILED
         }
     }

@@ -53,7 +53,7 @@ struct Handle {
 
 impl AgentHandle for Handle {
     fn prompt(&self, text: &str) -> Result<(), String> {
-        self.tx.unbounded_send(Cmd::Prompt(text.into())).map_err(|_| "エージェントはもう止まっています".to_string())
+        self.tx.unbounded_send(Cmd::Prompt(text.into())).map_err(|_| "エージェントはすでに停止しています".to_string())
     }
     fn cancel(&self) {
         let _ = self.tx.unbounded_send(Cmd::Cancel);
@@ -148,8 +148,8 @@ impl AgentRuntime for AcpRuntime {
             });
         }
         let reaped = Arc::new(AtomicBool::new(false));
-        let stdin = blocking::Unblock::new(child.stdin.take().ok_or("stdin を取れません")?);
-        let stdout = blocking::Unblock::new(child.stdout.take().ok_or("stdout を取れません")?);
+        let stdin = blocking::Unblock::new(child.stdin.take().ok_or("stdin を取得できません")?);
+        let stdout = blocking::Unblock::new(child.stdout.take().ok_or("stdout を取得できません")?);
         let (tx, rx) = mpsc::unbounded();
         let (cwd, load) = (spec.cwd.clone(), load.map(String::from));
         let mcp = mcp_servers(spec);

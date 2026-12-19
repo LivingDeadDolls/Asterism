@@ -89,7 +89,7 @@ export function registerReviewCommands(app: AppContext, showMenu: ShowMenu = sho
         .sort((a, b) => (a.tab < 0 ? tabs.length : a.tab) - (b.tab < 0 ? tabs.length : b.tab));
       const items: MenuItem[] = rows.map((t) => {
         // 同じ名前は、同じ名前の中の何番目かで見分ける。タブ名は前面のコマンドに追従して同じになるので、送り先でないタブも数える
-        // （数えるのはタブの並び。グループをまたぐと作成順で、見た目の左右とは限らない）
+        // （数えるのは tab.focus の並び＝画面の左から右、同じ列なら上から下）
         const same = t.tab >= 0 ? tabs.filter((p) => p.title === t.name).map((p) => p.value) : rows.filter((o) => o.name === t.name).map((o) => o.terminal);
         const n = same.indexOf(t.tab >= 0 ? t.panel : t.terminal) + 1;
         return {

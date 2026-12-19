@@ -6,6 +6,7 @@ import type { LayoutPreset, PanelKind } from '../../domain/config/types.gen';
 import type { Resolved } from '../../domain/config/resolved';
 import { inBulk } from './bulk';
 import { applyPreset, openAnotherPanel, openPanel } from './layout-ops';
+import { inScreenOrder } from './screen-order';
 import { busyReason } from './tab-busy';
 import { resumeLine } from '../../domain/agent-command-line';
 import { configContextOf } from '../../domain/task';
@@ -144,7 +145,13 @@ export function registerWorkspaceCommands(app: AppContext, dock: DockviewApi): (
     commands.register({
       id: 'tab.focus',
       title: 'タブに切り替える',
-      argChoices: { panel: () => dock.panels.map((p) => ({ value: p.id, title: p.title ?? p.id })) },
+      // 画面上の位置の順（メモの送り先のメニューの「同じ名前の N つ目」も、この順で数える）
+      argChoices: {
+        panel: () =>
+          inScreenOrder(dock.groups, (g) => g.element.getBoundingClientRect())
+            .flatMap((g) => g.panels)
+            .map((p) => ({ value: p.id, title: p.title ?? p.id })),
+      },
       args: objectArgs({ panel: { type: 'string', description: 'タブ（パネル）の ID' } }, ['panel']),
       run: (a) => panel(a)?.api.setActive(),
     }),

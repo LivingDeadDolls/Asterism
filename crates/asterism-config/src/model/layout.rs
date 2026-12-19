@@ -14,7 +14,7 @@ pub enum PanelKind {
     Diff,
     /// ターミナル
     Terminal,
-    /// 手元の開発サーバーのページ（子 WebView）
+    /// プレビュー（ローカルの開発サーバーのページ）
     Preview,
 }
 
@@ -28,20 +28,20 @@ pub enum SplitDirection {
     Below,
 }
 
-/// タスクを開いたときの初期レイアウト
+/// タスクを開いたときのレイアウトです。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct LayoutPreset {
     /// 主グループのタブ
     #[schemars(title = "主グループのタブ")]
     pub main: Vec<PanelKind>,
-    /// 分割した側のタブ（空なら分割しない）
+    /// 分割した側に開くタブです。空にすると分割しません。
     #[schemars(title = "分割した側のタブ")]
     pub side: Vec<PanelKind>,
-    /// 分割する向き
+    /// 分割の向き
     #[schemars(title = "分割の向き")]
     pub direction: SplitDirection,
-    /// 分割した側の大きさ（全体に対する割合）
+    /// 分割した側の大きさを、全体に対する割合で指定します。
     #[schemars(title = "分割した側の大きさ")]
     pub side_ratio: f64,
 }
@@ -57,11 +57,11 @@ impl Default for LayoutPreset {
     }
 }
 
-/// サイドバー（タスクの一覧）
+/// タスクの一覧を表示するサイドバーです。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Sidebar {
-    /// 幅の既定（px）。境目をつかんで 180〜480 の間で変えられ、ダブルクリックでこの幅に戻る
+    /// 既定の幅です（px）。境界をドラッグすると 180〜480 の範囲で変更でき、ダブルクリックするとこの幅に戻ります。
     #[schemars(range(min = 180, max = 480))]
     #[schemars(title = "幅")]
     pub width: u16,
@@ -85,11 +85,11 @@ pub enum RightView {
     Sidechat,
     /// サブエージェント
     Subagents,
-    /// ターミナルで動かしたエージェントの過去のセッション（再開・分岐）
+    /// セッション（ターミナルで動かしたエージェントの過去のセッション。再開・分岐できます）
     Sessions,
-    /// ファイルの中身の検索（全文検索）
+    /// 検索（ファイルの中身の全文検索）
     Search,
-    /// ターミナルで起動したサーバーが待ち受けているポート（押すとブラウザで開く）
+    /// ポート（ターミナルで起動したサーバーが待ち受けているポート。クリックするとブラウザで開きます）
     Ports,
 }
 
@@ -97,7 +97,7 @@ pub enum RightView {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct RightPanel {
-    /// 上に並べるビューと、その順。書かなかったビューは出さない
+    /// 上部に並べるビューと、その順番です。書かなかったビューは表示しません。
     #[schemars(title = "ビュー")]
     pub views: Vec<RightView>,
 }
@@ -122,16 +122,16 @@ impl Default for RightPanel {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Layout {
-    /// タスクを初めて開いたときに開くタブ（起動時に開くタブ）。既定は Terminal を 1 つ。
-    /// 空にしても、開いたときにタブが 1 つも無ければ Terminal を 1 つ開く。
+    /// タスクを最初に開いたときに開くタブです。既定は Terminal 1 つです。
+    /// 空にしても、タブが 1 つも無ければ Terminal を 1 つ開きます。
     /// 例: `main = ["chat"]`、`side = ["diff", "terminal"]`
     #[schemars(title = "最初に開くタブ")]
     pub default: LayoutPreset,
-    /// 名前付きのレイアウト。コマンド `layout.apply`（引数 `{ name = "<名前>" }`）で適用する
+    /// 名前付きのレイアウトです。コマンド `layout.apply`（引数 `{ name = "<名前>" }`）で適用します。
     #[schemars(title = "名前付きのレイアウト")]
     pub presets: BTreeMap<String, LayoutPreset>,
-    /// タスクごとに最後のレイアウトを覚える
-    #[schemars(title = "タスクごとにレイアウトを覚える")]
+    /// タスクごとに最後のレイアウトを記憶し、次に開いたときに元に戻します。
+    #[schemars(title = "タスクごとにレイアウトを記憶")]
     pub remember_per_task: bool,
     #[schemars(title = "サイドバー")]
     pub sidebar: Sidebar,

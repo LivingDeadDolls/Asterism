@@ -44,7 +44,7 @@ export async function createTask(
       await ports.worktrees.deleteBranch(unowned, true, true);
     } catch (cleanup) {
       const why = (x: unknown) => (x instanceof Error ? x.message : String(x));
-      throw new Error(`タスクを作れませんでした（${why(e)}）。作ったワークツリー ${path}（ブランチ ${launch.branch}）を消せなかったので、git worktree remove と git branch -D で消してからやり直してください: ${why(cleanup)}`);
+      throw new Error(`タスクを作成できませんでした（${why(e)}）。作成したワークツリー ${path}（ブランチ ${launch.branch}）を削除できなかったため、git worktree remove と git branch -D で削除してからやり直してください: ${why(cleanup)}`);
     }
     throw e;
   }
@@ -54,7 +54,7 @@ export async function createTask(
   if (launch.deferred) {
     await ports.config.set('task', configContextOf(task), ['approval', 'rules'], READ_ONLY_RULES).catch((e) => {
       // タスクはできているので、作れなかったとは言わない（チャットは作成の途中のまま止まり、「始める」でルールを書き直す）
-      throw new Error(`タスクは作りましたが、調査のためのファイル編集の禁止を書けなかったので起動していません（チャットはタブの「始める」、ターミナルはタブの ⌄ から始めてください）: ${e instanceof Error ? e.message : String(e)}`);
+      throw new Error(`タスクは作成しましたが、調査用のファイル編集の禁止を保存できなかったため起動していません。チャットは Chat タブの「開始」、ターミナルはタブの ⌄ から開始してください: ${e instanceof Error ? e.message : String(e)}`);
     });
   }
   return task;

@@ -12,7 +12,7 @@ export class StaticConfigAdapter implements ConfigPort {
       config: structuredClone(defaults) as unknown as ResolvedConfig,
       provenance: {},
       rules: [],
-      warnings: [{ layer: null, path: '-', message: 'ブラウザ版のモックです。既定値の表示だけで、保存はできません（Tauri で起動してください）' }],
+      warnings: [{ layer: null, path: '-', message: 'ブラウザ版のモックです。既定値を表示するだけで、保存はできません（Tauri で起動してください）' }],
     };
   }
 
@@ -37,7 +37,7 @@ export class StaticConfigAdapter implements ConfigPort {
   }
 
   async bindProfile(): Promise<void> {
-    throw new Error('ブラウザ版では設定プロファイルを結び付けられません');
+    throw new Error('ブラウザ版では設定プロファイルを関連付けられません');
   }
 
   async exportProfile(): Promise<string> {

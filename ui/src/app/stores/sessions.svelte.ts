@@ -66,7 +66,7 @@ export class SessionStore {
         // （別のウィンドウが送ってまだ動いているなら、動いているまま見せる）
         if (restored && !session.finished && !backend.running(task.id)) session.finished = 'done';
       },
-      (e) => void session.apply({ type: 'error', text: `会話の記録を読めない: ${e instanceof Error ? e.message : String(e)}` }),
+      (e) => void session.apply({ type: 'error', text: `会話の履歴を読み込めません: ${e instanceof Error ? e.message : String(e)}` }),
     );
   }
 

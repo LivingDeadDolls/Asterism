@@ -67,7 +67,7 @@ impl CommandRunner for Shell {
                     libc::killpg(child.id() as libc::pid_t, libc::SIGKILL);
                 }
                 let _ = child.wait();
-                return Err(format!("`{command}` が {} 秒で終わらないので止めました", limit.as_secs()));
+                return Err(format!("`{command}` が {} 秒で終了しないため停止しました", limit.as_secs()));
             }
             thread::sleep(Duration::from_millis(20));
         };
@@ -108,7 +108,7 @@ mod tests {
         assert!(err.contains("bad"), "{err}");
         let start = Instant::now();
         let err = run("sleep 30 & sleep 30", "", Duration::from_millis(300), 100).unwrap_err();
-        assert!(err.contains("止めました"), "{err}");
+        assert!(err.contains("停止しました"), "{err}");
         assert!(start.elapsed() < Duration::from_secs(5), "子のプロセスごと止める");
     }
 }

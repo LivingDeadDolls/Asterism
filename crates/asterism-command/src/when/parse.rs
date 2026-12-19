@@ -19,7 +19,7 @@ pub fn parse(src: &str) -> Result<Expr, ParseError> {
     let e = p.or()?;
     p.ws();
     if p.i < p.s.len() {
-        return Err(p.err("式の終わりに余分なものがある"));
+        return Err(p.err("式の終わりに余分な文字があります"));
     }
     Ok(e)
 }
@@ -92,7 +92,7 @@ impl Parser {
         if self.eat("(") {
             let e = self.or()?;
             if !self.eat(")") {
-                return Err(self.err("`)` が足りない"));
+                return Err(self.err("`)` がありません"));
             }
             return Ok(e);
         }
@@ -123,7 +123,7 @@ impl Parser {
         }
         if self.eat_word("not") {
             if !self.eat_word("in") {
-                return Err(self.err("`not` の後には `in` を書く"));
+                return Err(self.err("`not` の後には `in` が必要です"));
             }
             return Ok(Expr::In { key, container: self.key()?, negated: true });
         }
@@ -140,7 +140,7 @@ impl Parser {
             self.i += 1;
         }
         if self.i == start {
-            return Err(self.err("文脈のキーがない"));
+            return Err(self.err("文脈のキーがありません"));
         }
         Ok(self.s[start..self.i].iter().collect())
     }
@@ -155,7 +155,7 @@ impl Parser {
                 self.i += 1;
             }
             if self.i >= self.s.len() {
-                return Err(self.err("`'` が閉じていない"));
+                return Err(self.err("`'` が閉じていません"));
             }
             let v: String = self.s[start..self.i].iter().collect();
             self.i += 1;
@@ -170,7 +170,7 @@ impl Parser {
             self.i += 1;
         }
         if self.i == start {
-            return Err(self.err("比較の右辺の値がない"));
+            return Err(self.err("比較の右辺に値がありません"));
         }
         let v: String = self.s[start..self.i].iter().collect();
         Ok(match v.as_str() {
@@ -184,13 +184,13 @@ impl Parser {
     fn regex(&mut self) -> Result<(String, String), ParseError> {
         self.ws();
         if self.s.get(self.i) != Some(&'/') {
-            return Err(self.err("`=~` の右辺は /正規表現/ で書く"));
+            return Err(self.err("`=~` の右辺は /正規表現/ の形で指定してください"));
         }
         self.i += 1;
         let mut pattern = String::new();
         loop {
             match self.s.get(self.i) {
-                None => return Err(self.err("正規表現の `/` が閉じていない")),
+                None => return Err(self.err("正規表現の `/` が閉じていません")),
                 Some('\\') if self.s.get(self.i + 1).is_some() => {
                     pattern.push('\\');
                     pattern.push(self.s[self.i + 1]);
@@ -212,11 +212,11 @@ impl Parser {
         }
         let flags: String = self.s[start..self.i].iter().collect();
         if let Some(bad) = flags.chars().find(|c| !"imsugy".contains(*c)) {
-            return Err(self.err(&format!("正規表現のフラグ `{bad}` は使えない（i・m・s・u）")));
+            return Err(self.err(&format!("正規表現のフラグ `{bad}` は使用できません（使えるのは i・m・s・u）")));
         }
         // 同じフラグを 2 回書いたものは断る（TypeScript の RegExp と同じ）
         if let Some((_, dup)) = flags.char_indices().find(|&(i, c)| flags[..i].contains(c)) {
-            return Err(self.err(&format!("正規表現のフラグ `{dup}` が重なっている")));
+            return Err(self.err(&format!("正規表現のフラグ `{dup}` が重複しています")));
         }
         Ok((pattern, flags))
     }

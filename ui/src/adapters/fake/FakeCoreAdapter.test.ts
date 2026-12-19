@@ -91,12 +91,12 @@ test('Rust が書き出した core のコマンドを、偽の core がすべて
   for (const spec of await core.commands()) {
     assert.ok(args[spec.id], `${spec.id} の試し方をこのテストに足す`);
     // 答えを待つ権限が無いときの agent.answer は、失敗するのが正しい（Rust と同じ）
-    if (spec.id === 'agent.answer') await assert.rejects(core.run(spec.id, args[spec.id]), /ありません/);
+    if (spec.id === 'agent.answer') await assert.rejects(core.run(spec.id, args[spec.id]), /見つかりません/);
     // 偽の core の作業ツリーには変更が無いので、コミットは失敗するのが正しい（git と同じ）
     else if (spec.id === 'scm.commit' || spec.id === 'scm.commitMessage') await assert.rejects(core.run(spec.id, args[spec.id]), /変更がありません/);
-    else if (spec.id === 'forge.prCreate') await assert.rejects(core.run(spec.id, args[spec.id]), /GitHub がない/);
+    else if (spec.id === 'forge.prCreate') await assert.rejects(core.run(spec.id, args[spec.id]), /GitHub が無い/);
     // 衝突も途中の操作も無いので、解決・中止・続けるは断るのが正しい（git と同じ）
-    else if (spec.id === 'scm.resolve') await assert.rejects(core.run(spec.id, args[spec.id]), /衝突していません/);
+    else if (spec.id === 'scm.resolve') await assert.rejects(core.run(spec.id, args[spec.id]), /競合していません/);
     else if (spec.id === 'scm.abort' || spec.id === 'scm.continue') await assert.rejects(core.run(spec.id, args[spec.id]), /ありません/);
     else await assert.doesNotReject(core.run(spec.id, args[spec.id]), spec.id);
   }
@@ -119,10 +119,10 @@ test('Rust と同じ動き: seed は何度渡しても並びと対応済みを�
     { type: 'taskMarkedDone', task: 'p/b', cleanup: 'worktree' },
   ]);
   assert.deepEqual(await core.run('task.add', { project: 'p', title: 'x', slug: 'a' }), { id: 'p/a-2', project: 'p', title: 'x' });
-  await assert.rejects(core.run('task.add', { project: 'none', title: 'x' }), /がない/);
+  await assert.rejects(core.run('task.add', { project: 'none', title: 'x' }), /が見つかりません/);
   // ブラウザ版（プロジェクトを偽の core に載せない）では、一覧が空なので確かめない
   assert.deepEqual(await new FakeCoreAdapter().run('task.add', { project: 'web-app', title: 'x' }), { id: 'web-app/x', project: 'web-app', title: 'x' });
-  await assert.rejects(core.run('task.reopen', { task: 'p/none' }), /がない/);
+  await assert.rejects(core.run('task.reopen', { task: 'p/none' }), /が見つかりません/);
   for (const bad of ['a/b', '@repo', 'API', '']) await assert.rejects(core.run('task.add', { project: 'p', title: 'x', slug: bad }), /slug/, bad);
   // slug を省くとタイトルから作る。Rust と同じく NFKC をかけない（全角英数字は英数字にしない）
   assert.deepEqual(await core.run('task.add', { project: 'q', title: 'ＡＢＣ' }), { id: 'q/task', project: 'q', title: 'ＡＢＣ' });
@@ -150,9 +150,9 @@ test('Rust と同じ動き: プロジェクトの seed・add・remove（外し�
   await core.run('project.seed', demo);
   assert.deepEqual(((await core.run('project.list', {})) as { name: string }[]).map((p) => p.name), ['web-app', 'web-app-2']);
   assert.deepEqual(await core.run('project.add', { root: '/d/cli-tool' }), { name: 'cli-tool', root: '/d/cli-tool' });
-  await assert.rejects(core.run('project.remove', { project: 'nope' }), /がない/);
+  await assert.rejects(core.run('project.remove', { project: 'nope' }), /が見つかりません/);
   await assert.rejects(core.run('project.add', { root: 'relative' }), /絶対パス/);
-  await assert.rejects(core.run('project.seed', { projects: [{ name: 'a/b', root: '/x' }] }), /使えない/);
+  await assert.rejects(core.run('project.seed', { projects: [{ name: 'a/b', root: '/x' }] }), /使えません/);
 });
 
 test('Rust と同じ動き: プロジェクトの一覧が変わったときだけ projectsChanged を出す', async () => {

@@ -90,7 +90,7 @@ test('作業フォルダ: ワークツリーを持つタスクはそのワーク
   await worktrees.create(repo, launch, { base: 'HEAD', setup: {} });
   assert.equal(await t.cwd(task), '/ah/worktrees/web/fix');
   assert.equal(await t.cwd(demo), '/repos/web');
-  await assert.rejects(t.cwd({ ...demo, repo: { name: 'x', git: true } }), /フォルダが分かりません/);
+  await assert.rejects(t.cwd({ ...demo, repo: { name: 'x', git: true } }), /フォルダが見つかりません/);
 });
 
 test('タブ名: 前面でコマンドが動いていればテンプレートにその名前、無ければ元の名前', () => {
@@ -131,7 +131,7 @@ test('作業フォルダを調べている間に閉じたタブは開かない�
   const t = new CoreTerminalAdapter(core, new CoreWorktreeAdapter(core, resolve), fakeAttach().attach);
   const opening = t.open(demo, opts(), collect().sink);
   await t.close(demo, 'terminal-2');
-  await assert.rejects(opening, /閉じた/);
+  await assert.rejects(opening, /閉じられた/);
   assert.ok(!sent.includes('terminal.open'));
   await t.open(demo, opts('claude'), collect().sink);
   assert.ok(sent.includes('terminal.open'), '閉じた後に開き直したものは開く');

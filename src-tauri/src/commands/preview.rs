@@ -9,12 +9,12 @@ const OWN_DEV_PORT: u16 = 1420;
 
 /// 開いてよい URL か（手元の http・https だけ）。
 pub(crate) fn allowed(url: &str) -> Result<Url, String> {
-    let u = Url::parse(url).map_err(|e| format!("URL を読めません: {e}"))?;
+    let u = Url::parse(url).map_err(|e| format!("URL を読み取れません: {e}"))?;
     if !matches!(u.scheme(), "http" | "https") {
-        return Err(format!("Preview は http・https だけです: {url}"));
+        return Err(format!("Preview で開けるのは http・https の URL だけです: {url}"));
     }
     if !matches!(u.host_str(), Some("localhost" | "127.0.0.1" | "[::1]")) {
-        return Err(format!("Preview は手元の開発サーバー（localhost・127.0.0.1）だけです: {url}"));
+        return Err(format!("Preview で開けるのはローカルの開発サーバー（localhost・127.0.0.1）だけです: {url}"));
     }
     if u.port_or_known_default() == Some(OWN_DEV_PORT) {
         return Err(format!("Asterism 自身の開発サーバー（{OWN_DEV_PORT}）は開けません"));

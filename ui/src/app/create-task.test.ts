@@ -48,7 +48,7 @@ test('タスクを足せなかったら、作ったワークツリーとブラ�
 
 test('調査のルールを書けなくても、タスクはできているので「作りました」と伝える', async () => {
   const { app } = fakeApp({ set: async () => Promise.reject(new Error('書けない')) });
-  await assert.rejects(createTask(app, repo, 'A', 'claude', { ...launch, deferred: true }, 'a'), /タスクは作りましたが.*書けない/);
+  await assert.rejects(createTask(app, repo, 'A', 'claude', { ...launch, deferred: true }, 'a'), /タスクは作成しましたが.*書けない/);
 });
 
 test('前の試みのワークツリーの記録があっても、フォルダが消えていれば作り直す', async () => {

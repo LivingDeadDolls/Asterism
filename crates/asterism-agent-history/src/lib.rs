@@ -44,13 +44,13 @@ pub trait History: Send + Sync {
     }
 }
 
-/// `agentHistory.list` の引数。
+/// `agentHistory.list` の引数。その作業フォルダで動かしたエージェントの過去のセッションを、新しい順に返します。名前と中身で絞り込めます。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct ListArgs {
     /// 作業フォルダ（ワークツリーかリポジトリの絶対パス）
     cwd: String,
-    /// 名前と中身で絞る（空白で区切った語がすべて含まれるもの。大文字と小文字は区別しない）
+    /// 名前と中身で絞り込む（空白で区切った語がすべて含まれるもの。大文字と小文字は区別しない）
     #[serde(default)]
     query: String,
     /// 返す数の上限（新しい順）
@@ -62,7 +62,7 @@ fn default_limit() -> usize {
     200
 }
 
-/// `agentHistory.transcript` の引数。
+/// `agentHistory.transcript` の引数。セッションの発言（人とエージェント）を返します。長ければ終わりの方を返し、無ければ null です。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct TranscriptArgs {
@@ -72,18 +72,18 @@ struct TranscriptArgs {
     agent: String,
     /// セッション ID
     id: String,
-    /// 返す文字数の上限（多ければ終わりの方を返す）
+    /// 返す文字数の上限（多ければ終わりの方を返します）
     #[serde(default = "default_chars")]
     max_chars: usize,
 }
 
-/// `agentHistory.subagentTranscript` の引数。
+/// `agentHistory.subagentTranscript` の引数。サブエージェントの発言の履歴を返します。長ければ終わりの方を返し、読めなければ null です。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct SubagentTranscriptArgs {
-    /// 記録のファイルの絶対パス（ターミナルの一覧のサブエージェントの `transcript`）
+    /// 履歴のファイルの絶対パス（ターミナルの一覧のサブエージェントの `transcript`）
     path: String,
-    /// 返す文字数の上限（多ければ終わりの方を返す）
+    /// 返す文字数の上限（多ければ終わりの方を返します）
     #[serde(default = "default_chars")]
     max_chars: usize,
 }
@@ -96,21 +96,21 @@ pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec {
             id: "agentHistory.list".into(),
-            title: "その作業フォルダで動かしたエージェントの過去のセッション（新しい順。名前と中身で絞れる）".into(),
+            title: "過去のセッションの一覧".into(),
             args: schema_for!(ListArgs).to_value(),
             when: None,
             hidden: true,
         },
         CommandSpec {
             id: "agentHistory.transcript".into(),
-            title: "セッションの発言（人とエージェント）の文字。長ければ終わりの方。無ければ null".into(),
+            title: "セッションの履歴を読む".into(),
             args: schema_for!(TranscriptArgs).to_value(),
             when: None,
             hidden: true,
         },
         CommandSpec {
             id: "agentHistory.subagentTranscript".into(),
-            title: "サブエージェントの発言の記録の文字。長ければ終わりの方。読めなければ null".into(),
+            title: "サブエージェントの履歴を読む".into(),
             args: schema_for!(SubagentTranscriptArgs).to_value(),
             when: None,
             hidden: true,
@@ -124,7 +124,10 @@ pub fn run(history: &dyn History, id: &str, args: Value) -> Result<Value, Comman
             let a: ListArgs =
                 serde_json::from_value(args).map_err(|e| CommandError::new(ErrorCode::InvalidArgs, e.to_string()))?;
             if !Path::new(&a.cwd).is_absolute() {
-                return Err(CommandError::new(ErrorCode::InvalidArgs, format!("{} は絶対パスで書いてください", a.cwd)));
+                return Err(CommandError::new(
+                    ErrorCode::InvalidArgs,
+                    format!("{} には絶対パスを指定してください", a.cwd),
+                ));
             }
             Ok(json!(list(history.sessions(Path::new(&a.cwd)), &a.query, a.limit)))
         }
@@ -132,7 +135,10 @@ pub fn run(history: &dyn History, id: &str, args: Value) -> Result<Value, Comman
             let a: TranscriptArgs =
                 serde_json::from_value(args).map_err(|e| CommandError::new(ErrorCode::InvalidArgs, e.to_string()))?;
             if !Path::new(&a.cwd).is_absolute() {
-                return Err(CommandError::new(ErrorCode::InvalidArgs, format!("{} は絶対パスで書いてください", a.cwd)));
+                return Err(CommandError::new(
+                    ErrorCode::InvalidArgs,
+                    format!("{} には絶対パスを指定してください", a.cwd),
+                ));
             }
             let found = history
                 .sessions(Path::new(&a.cwd))
@@ -146,7 +152,7 @@ pub fn run(history: &dyn History, id: &str, args: Value) -> Result<Value, Comman
             if !Path::new(&a.path).is_absolute() {
                 return Err(CommandError::new(
                     ErrorCode::InvalidArgs,
-                    format!("{} は絶対パスで書いてください", a.path),
+                    format!("{} には絶対パスを指定してください", a.path),
                 ));
             }
             Ok(json!(history.subagent_transcript(Path::new(&a.path)).map(|t| tail(&t, a.max_chars))))

@@ -65,14 +65,11 @@ pub struct Sidebar {
     #[schemars(range(min = 180, max = 480))]
     #[schemars(title = "幅")]
     pub width: u16,
-    /// プロジェクトの「対応済み」の区画を初めは閉じておく
-    #[schemars(title = "対応済みを閉じておく")]
-    pub done_collapsed: bool,
 }
 
 impl Default for Sidebar {
     fn default() -> Self {
-        Self { width: 260, done_collapsed: true }
+        Self { width: 260 }
     }
 }
 

@@ -88,12 +88,13 @@ export function registerReviewCommands(app: AppContext, showMenu: ShowMenu = sho
         .map((t) => ({ ...t, tab: tabOf(t), name: tabs[tabOf(t)]?.title ?? t.agent }))
         .sort((a, b) => (a.tab < 0 ? tabs.length : a.tab) - (b.tab < 0 ? tabs.length : b.tab));
       const items: MenuItem[] = rows.map((t) => {
-        // タブ名は重ならない（付け直すときも番号を付ける）ので、そのまま見分けに使う。タブ名を引けない（開いていないタスク）ときだけ、
-        // 同じエージェントの中の開いた順の番号を添える
+        // タブ名は重ならない（付け直すときも番号を付ける）ので、そのまま見分けに使う。タブ名を引けないもの（開いていないタスク、
+        // 配置を作り直してタブから外れたもの）は、同じエージェントの中の開いた順の番号を添える
         const same = t.tab >= 0 ? [] : rows.filter((o) => o.tab < 0 && o.name === t.name).map((o) => o.terminal);
+        const kind = t.tab < 0 && focus ? 'タブの無いターミナル' : 'ターミナル';
         return {
           label: t.name,
-          detail: same.length < 2 ? 'ターミナル' : `ターミナル ${same.indexOf(t.terminal) + 1}`,
+          detail: same.length < 2 ? kind : `${kind} ${same.indexOf(t.terminal) + 1}`,
           disabled: t.reason !== null,
           title: t.reason ?? undefined,
           run: () => void sendTo(taskId, t.terminal),

@@ -131,7 +131,8 @@
             },
             status: (fg) => {
               ui.terminalForeground.set(panelId, fg);
-              tab?.setTitle(terminalTitle(base, fg, config.snapshot?.config.terminal.tab_title ?? '{command}', name));
+              // 起動項目のタブは起動項目の名前のまま（見出しと同じ名前で見分ける）
+              if (!launcher) tab?.setTitle(terminalTitle(base, fg, config.snapshot?.config.terminal.tab_title ?? '{command}', name));
             },
             // アプリを閉じる前・休止する前にエージェントが動いていたなら「再開」を出す（自分で続きを起動したときは出さない）
             resumable: (r) => {

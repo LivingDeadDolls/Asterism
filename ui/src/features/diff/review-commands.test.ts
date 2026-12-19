@@ -75,8 +75,8 @@ test('動いているエージェントのターミナルと本物のチャッ�
   const rows = menu()!;
   // タブ名を引けない（タブが無い）ときは、エージェントの名前と番号で見分ける
   assert.deepEqual(rows.map((m) => [m.label, m.detail, m.disabled]), [
-    ['claude', 'ターミナル 1', true],
-    ['claude', 'ターミナル 2', false],
+    ['claude', 'タブの無いターミナル 1', true],
+    ['claude', 'タブの無いターミナル 2', false],
     ['チャット', undefined, undefined],
   ]);
   assert.match(rows[0].title!, /承認待ち/);
@@ -97,6 +97,15 @@ test('行にはタブ名を出し、タブの並びに並べる（core は t10 �
   ]);
   await pick('claude 2');
   assert.deepEqual(calls.map(([, a]) => (a as { terminal: string }).terminal), ['t10'], 'タブ「claude 2」のターミナルに送る');
+});
+
+test('開いているタスクでタブから外れたターミナルは、タブのあるものと見分けられる名前にする', async () => {
+  const { send, menu } = appOf([at('t9', 'p-gone'), at('t10', 'p-impl')], { real: false }, undefined, [{ value: 'p-impl', title: 'claude' }]);
+  await send();
+  assert.deepEqual(menu()?.map((m) => [m.label, m.detail]), [
+    ['claude', 'ターミナル'],
+    ['claude', 'タブの無いターミナル'],
+  ]);
 });
 
 test('開いていないタスクのメモでは、開いているタスクのタブ名を使わない（パネルの ID はタスクをまたいで重なる）', async () => {

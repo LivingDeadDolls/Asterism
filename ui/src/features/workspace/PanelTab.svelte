@@ -35,7 +35,8 @@
   $effect(() => onTitle?.((t) => (current = t)));
   const { tasks, config, commands, ui } = useApp();
   const launched = $derived(launcher ? config.snapshot?.config.layout.menus.launchers.find((l) => l.id === launcher) : undefined);
-  const name = $derived(launched?.label || (kind === 'terminal' && current) || PANEL_TITLES[kind]);
+  // 起動項目のタブも、タブ名（起動項目の名前。重なれば番号付き）を出す。名前が無い古い配置は起動項目の名前
+  const name = $derived((kind === 'terminal' && current) || launched?.label || PANEL_TITLES[kind]);
   // × は今までどおり確認せずに閉じる（確認はタブ一覧・キー・パレットから閉じるとき）
   // 動いている途中のもの（シェルで何かが動いている・エージェントが応答中）は、閉じる前に確かめる（tab.close）
   const close = () => commands.run('tab.close', { panel: panelId });

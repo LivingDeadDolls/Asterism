@@ -10,7 +10,7 @@ impl Git for GitCli {
     fn add_worktree(&self, root: &Path, path: &Path, branch: &str, base: &str) -> Result<Base, String> {
         let root = self.check_top(root)?;
         if path.exists() {
-            return Err(format!("{} はもうあります", path.display()));
+            return Err(format!("{} はすでに存在します", path.display()));
         }
         // フォルダを手で消したワークツリーの登録が残っていると、同じ場所に作れない（missing but already registered）
         self.forget_missing(&root, |p, _| same_place(p, path));
@@ -32,7 +32,7 @@ impl Git for GitCli {
         self.run(&root, &args).map_err(|e| match resolved {
             // --orphan は git 2.42 から
             Base::Orphan => {
-                format!("{e}（コミットが 1 つも無いリポジトリでは空のブランチを作ります。git 2.42 以降が要ります）")
+                format!("{e}（コミットが 1 つも無いリポジトリでは空のブランチを作成します。git 2.42 以降が必要です）")
             }
             _ => e,
         })?;
@@ -67,7 +67,7 @@ impl Git for GitCli {
             let exclude = format!("--exclude={branch}");
             let count =
                 self.run(&root, &["rev-list", "--count", &head, "--not", &exclude, "--branches", "--remotes"])?;
-            count.parse().map_err(|_| format!("git rev-list の出力を読めません: {count}"))?
+            count.parse().map_err(|_| format!("git rev-list の出力を読み取れません: {count}"))?
         } else {
             0
         };
@@ -90,11 +90,11 @@ impl Git for GitCli {
             let n = self
                 .run(path, &["rev-list", "--count", "HEAD", "--not", "--branches", "--remotes", "--"])
                 .map_err(|e| {
-                    format!("どのブランチにも無いコミットがあるかを確かめられないので、ワークツリーを消しません: {e}")
+                    format!("どのブランチにも無いコミットがあるかを確認できないため、ワークツリーを削除しません: {e}")
                 })?;
             if n.trim() != "0" {
                 return Err(format!(
-                    "どのブランチにも無いコミットが {} 件あるので、ワークツリーを消しません（git branch <名前> で残してから消してください）",
+                    "どのブランチにも無いコミットが {} 件あるため、ワークツリーを削除しません。git branch <名前> で残してから削除してください",
                     n.trim()
                 ));
             }
@@ -108,7 +108,7 @@ impl Git for GitCli {
             let changes = self.run(path, &["status", "--porcelain", "--ignore-submodules=none"])?;
             if !changes.trim().is_empty() {
                 return Err(format!(
-                    "{path_s} にコミットしていない変更・新しいファイルがあるので、ワークツリーを消しません"
+                    "{path_s} にコミットしていない変更・新しいファイルがあるため、ワークツリーを削除しません"
                 ));
             }
             force_arg = true;
@@ -143,7 +143,7 @@ impl Git for GitCli {
             }
             let ignored = self
                 .exclude(path, &made)
-                .map_err(|e| format!("コピー・リンクしたものを git に無視させられません: {e}"))
+                .map_err(|e| format!("コピー・リンクしたものを git の無視の対象にできません: {e}"))
                 .and_then(|()| self.ensure_ignored(path, &made));
             // 無視させられた・確かめられたと言えないときは、置いたばかりの写しとリンクを全部取り除く（「全部コミット」に入らないように）
             if let Err(e) = ignored {
@@ -159,9 +159,9 @@ impl Git for GitCli {
                     .map(|r| r.as_str())
                     .collect();
                 return Err(if left.is_empty() {
-                    format!("{e}（置いたものは取り除きました）")
+                    format!("{e}（コピー・リンクしたものは削除しました）")
                 } else {
-                    format!("{e}（{} を取り除けませんでした。コミットに入れないよう消してください）", left.join("・"))
+                    format!("{e}（{} を削除できませんでした。コミットに含めないよう削除してください）", left.join("・"))
                 });
             }
             Ok(())
@@ -209,7 +209,7 @@ impl GitCli {
     fn exclude(&self, worktree: &Path, rels: &[&String]) -> Result<(), String> {
         // 改行を含む名前は 1 行に書けない（書くと別の名前の無視の行になる）ので、書かずに断る
         if let Some(bad) = rels.iter().find(|r| r.contains(['\n', '\r'])) {
-            return Err(format!("{bad:?} は名前に改行を含むので、無視の一覧に書けません"));
+            return Err(format!("{bad:?} は名前に改行を含むため、無視の一覧に追加できません"));
         }
         let lines: Vec<String> = rels.iter().map(|r| exclude::literal_line(r)).collect();
         let tag = worktree.to_string_lossy().into_owned();
@@ -235,7 +235,7 @@ impl GitCli {
         let old = match std::fs::read_to_string(file) {
             Ok(t) => t,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-            Err(e) => return Err(format!("{} を読めません: {e}", file.display())),
+            Err(e) => return Err(format!("{} を読み込めません: {e}", file.display())),
         };
         let new = change(&old);
         if new == old {

@@ -1679,6 +1679,14 @@
         "context": {
           "description": "設定の文脈（リポジトリ・タスク・エージェント）。エージェントの状態の通知に載せ、フックには `ASTERISM_CONTEXT` で渡します",
           "default": null
+        },
+        "agent": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "エージェントとして起動するときの、前面に出るコマンド名（例: `claude`）。agent.prompt は、前面がこれか claude・codex のときだけ送ります",
+          "default": null
         }
       },
       "required": [

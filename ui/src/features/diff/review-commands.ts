@@ -1,6 +1,5 @@
 import type { AppContext } from '../../app/context';
 import { objectArgs } from '../../domain/command.ts';
-import { bracketed } from '../../domain/bracketed-paste.ts';
 import { formatNotes } from '../../domain/review-notes.ts';
 
 /** 送り先を探すターミナルの一覧の形（core の terminal.list） */
@@ -37,10 +36,13 @@ export function registerReviewCommands(app: AppContext): () => void {
         return;
       }
       if (agent) {
-        await ports.core.run('terminal.write', { id: agent.id, data: bracketed(text) });
-        // 貼り付けを受け取ってから送る（同じ書き込みに Enter を含めると、貼り付けの途中として扱うエージェントがある）
-        await new Promise((r) => setTimeout(r, 150));
-        await ports.core.run('terminal.write', { id: agent.id, data: '\r' });
+        // core が前面がエージェントかを確かめてから書く（終わってシェルに戻っていると、メモがコマンドとして実行される）
+        try {
+          await ports.core.run('agent.prompt', { terminal: agent.id, text });
+        } catch (e) {
+          ui.notice = `ターミナルのエージェントに送信できませんでした（メモは残っています）: ${e instanceof Error ? e.message : String(e)}`;
+          return;
+        }
         ui.notice = `メモ ${notes.length} 件をターミナルのエージェントに送信しました`;
       } else if (sessions.get(taskId)) {
         // 送れなかったら、メモは消さずに残す

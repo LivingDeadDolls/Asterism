@@ -19,6 +19,8 @@ struct FakePty {
     written: Arc<Mutex<Vec<String>>>,
     hung: Arc<Mutex<Vec<u32>>>,
     front: Arc<Mutex<Option<String>>>,
+    /// 次に書かれたら、前面をこれに変える（書いている途中でエージェントが終わった、を起こす）
+    front_after_write: Arc<Mutex<Option<Option<String>>>>,
     outputs: Mutex<Vec<(OutputFn, ExitFn)>>,
 }
 
@@ -27,6 +29,7 @@ struct FakeProc {
     written: Arc<Mutex<Vec<String>>>,
     hung: Arc<Mutex<Vec<u32>>>,
     front: Arc<Mutex<Option<String>>>,
+    front_after_write: Arc<Mutex<Option<Option<String>>>>,
 }
 
 impl PtyProcess for FakeProc {
@@ -35,6 +38,9 @@ impl PtyProcess for FakeProc {
     }
     fn write(&mut self, data: &[u8]) -> Result<(), String> {
         self.written.lock().unwrap().push(String::from_utf8_lossy(data).into_owned());
+        if let Some(front) = self.front_after_write.lock().unwrap().take() {
+            *self.front.lock().unwrap() = front;
+        }
         Ok(())
     }
     fn resize(&mut self, _: u16, _: u16) -> Result<(), String> {
@@ -59,6 +65,7 @@ impl Pty for FakePty {
             written: self.written.clone(),
             hung: self.hung.clone(),
             front: self.front.clone(),
+            front_after_write: self.front_after_write.clone(),
         }))
     }
     fn which(&self, names: &[String]) -> Vec<String> {
@@ -676,4 +683,47 @@ fn a_pattern_pushed_out_of_the_tail_by_a_flood_is_still_seen() {
     out(b"NE\r\n");
     out(&vec![b'x'; TAIL_BYTES + 1024]);
     assert_eq!(h.join().unwrap().reason, crate::terminals::WaitReason::Pattern);
+}
+
+#[test]
+fn agent_prompt_writes_only_while_the_agent_is_in_front() {
+    let pty = Arc::new(FakePty::default());
+    let t = Terminals::new(pty.clone());
+    let (id, _) = t.open("web/a", "p", &spec(), None).unwrap();
+    let prompt = |text: &str| commands::run(&t, "agent.prompt", json!({ "terminal": id, "text": text }));
+    // エージェントが終わった後に開いたエディタやシェルには打ち込まない（Enter 付きで、中身がコマンドとして実行される）
+    for front in ["vim", "bash", "node"] {
+        *pty.front.lock().unwrap() = Some(front.into());
+        let refused = prompt("rm -rf x").unwrap_err();
+        assert!(refused.message.contains(front), "{}", refused.message);
+    }
+    assert!(pty.written.lock().unwrap().is_empty(), "断ったら何も書かない");
+    *pty.front.lock().unwrap() = Some("codex".into());
+    prompt("ok").unwrap();
+    // 貼り付けた後にエージェントが終わったら、Enter は送らない（貼り付けた文がシェルの行に残っても実行させない）
+    pty.written.lock().unwrap().clear();
+    *pty.front.lock().unwrap() = Some("claude".into());
+    *pty.front_after_write.lock().unwrap() = Some(None);
+    let refused = prompt("ls").unwrap_err();
+    assert!(refused.message.contains("Enter"), "{}", refused.message);
+    assert_eq!(pty.written.lock().unwrap().as_slice(), ["\u{1b}[200~ls\u{1b}[201~"]);
+}
+
+#[test]
+fn agent_prompt_accepts_the_launched_agent_and_drops_control_characters() {
+    let pty = Arc::new(FakePty::default());
+    let t = Terminals::new(pty.clone());
+    let opened = commands::run(
+        &t,
+        "terminal.open",
+        json!({ "task": "web/a", "panel": "p", "cwd": "/w", "program": "/bin/zsh", "run": "gemini x", "agent": "gemini" }),
+    )
+    .unwrap();
+    let id = opened["id"].as_str().unwrap();
+    pty.written.lock().unwrap().clear();
+    // claude・codex のほかのプロファイルも、起動したエージェントが前面なら送れる
+    *pty.front.lock().unwrap() = Some("gemini".into());
+    // 差分の行に貼り付けの終わりの合図があっても、残りを端末の入力にしない（改行とタブは残す）
+    commands::run(&t, "agent.prompt", json!({ "terminal": id, "text": "a\n\tb\u{1b}[201~rm -rf ~\r" })).unwrap();
+    assert_eq!(pty.written.lock().unwrap().as_slice(), ["\u{1b}[200~a\n\tb[201~rm -rf ~\u{1b}[201~", "\r"]);
 }

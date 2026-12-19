@@ -159,6 +159,8 @@ struct Shared {
     /// エージェントがいて、終わった（次にエージェントが現れるまで）
     agent_ended: AtomicBool,
     context: Mutex<serde_json::Value>,
+    /// エージェントとして起動したときの、前面に出るコマンド名（`write_to_agent` が前面と比べる）
+    launched_agent: Mutex<Option<String>>,
     observers: Observers,
     /// 一覧から外した（閉じた・休止した）。後から届く出力の合図で状態を生き返らせない
     closed: AtomicBool,
@@ -607,9 +609,36 @@ impl Terminals {
     }
 
     pub fn write(&self, id: &str, data: &[u8]) -> Result<(), String> {
+        self.write_if(id, data, |_| Ok(()))
+    }
+
+    /// エージェントの TUI に書く。前面がエージェント（起動したもの・claude・codex）でなければ書かずに Err
+    /// （終わってシェルやほかのプログラムに戻っていると、指示の文がコマンドとして実行されるため）。
+    /// 確認は一覧のロックの中で、書く口を取るのと一緒に行う（待たない）
+    pub fn write_to_agent(&self, id: &str, data: &[u8]) -> Result<(), String> {
+        self.write_if(id, data, |s| {
+            let foreground = if s.shared.exited.load(Ordering::SeqCst) { None } else { s.proc.foreground() };
+            let launched = s.shared.launched_agent.lock().unwrap_or_else(|e| e.into_inner()).clone();
+            match foreground {
+                None => Err(format!("ターミナル {id} ではエージェントが動いていません（シェルに戻っています）")),
+                Some(f) if launched.as_deref() == Some(f.as_str()) || RESUMABLE_AGENTS.contains(&f.as_str()) => Ok(()),
+                Some(f) => Err(format!("ターミナル {id} の前面ではエージェントではなく {f} が動いています")),
+            }
+        })
+    }
+
+    /// エージェントとして起動したときの、前面に出るコマンド名を覚える（`write_to_agent` が前面と比べる）
+    pub fn set_launched_agent(&self, id: &str, command: String) -> Result<(), String> {
+        let shared = self.shared(id)?;
+        *shared.launched_agent.lock().unwrap_or_else(|e| e.into_inner()) = Some(command);
+        Ok(())
+    }
+
+    fn write_if(&self, id: &str, data: &[u8], check: impl Fn(&Session) -> Result<(), String>) -> Result<(), String> {
         let input = {
             let mut sessions = self.sessions();
             let s = sessions.get_mut(id).ok_or_else(|| unknown(id))?;
+            check(s)?;
             // 入力待ちのエージェントに打ち始めたら、使っていない時間を数え直す（書きかけの指示ごと休止しないように）
             if let Some(since) = s.shared.idle_since.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
                 *since = Instant::now();

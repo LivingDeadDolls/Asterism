@@ -121,6 +121,9 @@ test('ユーザーコマンドの環境変数を足す。ASTERISM_ で始まる�
   assert.equal(env.ASTERISM_AGENT, undefined, 'エージェントを起動しないタブには付けない');
   await t.open(demo, { ...opts(), panel: 'p2', agent: 'haiku' }, collect().sink);
   assert.equal((sent[1].env as Record<string, string>).ASTERISM_AGENT, 'haiku', '起動したプロファイルのキーをフックに渡す');
+  assert.equal(sent[0].agent, undefined);
+  await t.open(demo, { ...opts('/opt/bin/claude --model x'), panel: 'p3', agent: 'haiku' }, collect().sink);
+  assert.equal(sent[2].agent, 'claude', 'agent.prompt が前面と比べる名前は、プロファイルのキーではなく起動したコマンドの名前');
 });
 
 test('作業フォルダを調べている間に閉じたタブは開かない（遅れて空のシェルがパネルを取らない）', async () => {

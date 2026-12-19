@@ -6,7 +6,7 @@
 
 ワークツリーとブランチの作成・状態・片付け（DESIGN §3.1）。コマンドは `worktree.create`（作って準備を流す）・`worktree.status`（消すと失われる変更を数える）・`worktree.teardown`（消す前の後片付け。準備と同じ流し方でコマンドだけを流す。無いワークツリーでは流さない）・`worktree.remove`・`worktree.deleteBranch`（このブランチにしかないコミットがあれば、`blockIfUnpushed` のとき force でも消さない。無ければ、マージしていなくても消す）。
 
-タスクとワークツリーの対応（`records`。`worktree.attach` で覚え、`worktree.get` で読む）を持ち、保存は port（`records::RecordStore`、実装は asterism-adapter-sqlite）越し。core から `TaskMarkedDone` を受けて片付ける（`service::Worktrees::cleanup`。失われる変更があるものは消さない）。
+タスクとワークツリーの対応（`records`。`worktree.attach` で覚え、`worktree.get` で読む）を持ち、保存は port（`records::RecordStore`、実装は asterism-adapter-sqlite）越し。core から `TaskMarkedDone` を受けて片付ける（`service::Worktrees::cleanup`。失われる変更があるものは消さない）。場所とブランチの持ち主は最後に結び付けたタスクで、`worktree.status`・`remove`・`teardown`・`deleteBranch` は `task` を渡されたら記録と照らし、別のタスクのものなら「無い」と返す・断る（記録の無いタスクは、ほかのタスクの記録が無い場所なら今までどおり扱える）。
 
 git は port（`git::Git`）越しに呼ぶ。実装は asterism-adapter-git。引数のパス（リポジトリ・ワークツリー）とブランチは呼ぶ側が明示で渡す（タスクの付帯情報は読まない）。
 

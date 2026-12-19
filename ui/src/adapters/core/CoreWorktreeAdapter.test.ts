@@ -75,6 +75,23 @@ test('後片付けはワークツリーのパスとコマンドを core に渡�
   await w.create(repo, launch, { base: 'origin/HEAD', setup: {} });
   await w.teardown(task(), []);
   await w.teardown(task(), ['make stop']);
-  // ブランチも渡す（同じ場所を別のタスクが使い直していたら、そちらで流さない）
-  assert.deepEqual(sent, [{ repoRoot: '/repos/web', path: '/ah/worktrees/web/fix', branch: 'asterism/fix', commands: ['make stop'] }]);
+  // ブランチとタスクも渡す（同じ場所を別のタスクが使い直していたら、そちらで流さない）
+  assert.deepEqual(sent, [{ repoRoot: '/repos/web', path: '/ah/worktrees/web/fix', branch: 'asterism/fix', task: 'web/fix', commands: ['make stop'] }]);
+});
+
+test('状態・削除・ブランチの削除・記録の無いタスクの場所は、タスクの ID を付けて core に聞く（別のタスクのワークツリーを自分のものとして扱わない）', async () => {
+  const core = new FakeCoreAdapter();
+  const sent: [string, unknown][] = [];
+  const run = core.run.bind(core);
+  core.run = async (id: string, args: Record<string, unknown> = {}) => (id.startsWith('worktree.') && sent.push([id, args.task]), run(id, args));
+  const w = new CoreWorktreeAdapter(core, resolve);
+  await w.create(repo, launch, { base: 'origin/HEAD', setup: {} });
+  await w.tree(task());
+  await w.status(task());
+  await w.removeWorktree(task(), false);
+  await w.deleteBranch(task(), true, true);
+  assert.deepEqual(
+    sent.filter(([id]) => !['worktree.create', 'worktree.get'].includes(id)),
+    [['worktree.status', 'web/fix'], ['worktree.status', 'web/fix'], ['worktree.remove', 'web/fix'], ['worktree.deleteBranch', 'web/fix']],
+  );
 });

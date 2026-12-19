@@ -58,7 +58,12 @@ impl Git for GitCli {
             .and_then(|p| self.run(p, &["symbolic-ref", "-q", "HEAD"]).ok())
             .and_then(|r| r.strip_prefix("refs/heads/").map(String::from));
         let uncommitted = match worktree {
-            Some(p) => self.run(p, &["status", "--porcelain"])?.lines().filter(|l| !l.is_empty()).count(),
+            // 未追跡のファイルは、利用者の設定（status.showUntrackedFiles=no）に関わらず数える（消すと失われるため）
+            Some(p) => self
+                .run(p, &["status", "--porcelain", "--untracked-files=all"])?
+                .lines()
+                .filter(|l| !l.is_empty())
+                .count(),
             None => 0,
         };
         // このブランチにしかないコミット（ほかのローカルブランチにもリモートにも無いもの）。ブランチを消すと失われる数
@@ -100,20 +105,26 @@ impl Git for GitCli {
             }
         }
         let path_s = path.to_string_lossy();
-        // force でなければ、変更が無いことを git と同じ見方（サブモジュールの中も見る）で先に確かめられたときだけ --force で消す
-        // （git はサブモジュールを初期化したワークツリーを、変更が無くても --force なしでは消さないため）。
+        // force でなければ、変更が無いことを git と同じ見方（サブモジュールの中も見る）で先に確かめる。未追跡のファイルは
+        // 利用者の設定（status.showUntrackedFiles=no）に関わらず見る。--force は、変更が無いと確かめたうえで、
+        // サブモジュールを初期化したワークツリーのときだけ付ける（git はそれを、変更が無くても --force なしでは消さないため）。
         // 確かめられない（ワークツリーの一番上として読めない）ときは --force を付けず、git 自身の確かめに任せる
         let mut force_arg = force;
         if !force && self.check_top(path).is_ok() {
-            let changes = self.run(path, &["status", "--porcelain", "--ignore-submodules=none"])?;
+            let changes =
+                self.run(path, &["status", "--porcelain", "--untracked-files=all", "--ignore-submodules=none"])?;
             if !changes.trim().is_empty() {
                 return Err(format!(
                     "{path_s} にコミットしていない変更・新しいファイルがあるため、ワークツリーを削除しません"
                 ));
             }
-            force_arg = true;
+            // 「-」で始まる行は初期化していないサブモジュール。読めなければ上げない（git が断る側に倒れる）
+            force_arg = self
+                .run(path, &["submodule", "status"])
+                .is_ok_and(|out| out.lines().any(|l| !l.is_empty() && !l.starts_with('-')));
         }
-        let mut args = vec!["worktree", "remove"];
+        // git 自身の変更の確かめ（--force なしのとき）も、未追跡のファイルを見るようにする
+        let mut args = vec!["-c", "status.showUntrackedFiles=all", "worktree", "remove"];
         if force_arg {
             args.push("--force");
         }

@@ -334,3 +334,44 @@ fn preparing_worktrees_at_once_keeps_every_ignore_block_and_an_unreadable_list_i
     assert_eq!(fs::read(root.join(".git/info/exclude")).unwrap(), [b'#', 0xff, b'\n']);
     assert!(!wt.join(".env.local").exists(), "無視させられなかった写しは取り除く");
 }
+
+#[test]
+fn untracked_files_are_counted_and_kept_even_when_git_hides_them() {
+    let t = tempfile::tempdir().unwrap();
+    let (root, wt) = (t.path().join("repo"), t.path().join("wts/fix"));
+    fs::create_dir_all(&root).unwrap();
+    repo_with_commit(&root);
+    // 利用者の設定で未追跡のファイルを status に出さない
+    sh(&root, &["config", "status.showUntrackedFiles", "no"]);
+    git().add_worktree(&root, &wt, "asterism/fix", "HEAD").unwrap();
+    fs::create_dir_all(wt.join("src")).unwrap();
+    fs::write(wt.join("src/new.rs"), "x\n").unwrap();
+    assert_eq!(git().status(&root, Some(&wt), "asterism/fix").unwrap().uncommitted, 1, "未追跡のファイルも数える");
+    let err = git().remove_worktree(&root, &wt, false).unwrap_err();
+    assert!(err.contains("新しいファイル"), "{err}");
+    assert!(wt.join("src/new.rs").exists(), "強制を選んでいなければ消さない");
+    git().remove_worktree(&root, &wt, true).unwrap();
+    assert!(!wt.exists());
+}
+
+#[test]
+fn a_clean_worktree_with_an_initialized_submodule_is_removed_without_force() {
+    let t = tempfile::tempdir().unwrap();
+    let (lib, root, wt) = (t.path().join("lib"), t.path().join("repo"), t.path().join("wt"));
+    fs::create_dir_all(&lib).unwrap();
+    sh(&lib, &["init", "-q", "-b", "main"]);
+    sh(&lib, &["commit", "-q", "--allow-empty", "-m", "first"]);
+    fs::create_dir_all(&root).unwrap();
+    repo_with_commit(&root);
+    sh(&root, &["-c", "protocol.file.allow=always", "submodule", "add", "-q", lib.to_str().unwrap(), "lib"]);
+    sh(&root, &["commit", "-q", "-m", "add lib"]);
+    git().add_worktree(&root, &wt, "asterism/sub", "HEAD").unwrap();
+    sh(&wt, &["-c", "protocol.file.allow=always", "submodule", "update", "-q", "--init"]);
+    // サブモジュールの中の新しいファイルは失われる変更なので、強制でなければ消さない
+    fs::write(wt.join("lib/new.txt"), "x\n").unwrap();
+    assert!(git().remove_worktree(&root, &wt, false).is_err());
+    assert!(wt.join("lib/new.txt").exists());
+    fs::remove_file(wt.join("lib/new.txt")).unwrap();
+    git().remove_worktree(&root, &wt, false).unwrap();
+    assert!(!wt.exists());
+}

@@ -41,6 +41,10 @@ struct StatusArgs {
     #[serde(default)]
     path: Option<String>,
     branch: String,
+    /// 見ているタスクの ID。渡すと、その場所が別のタスクのワークツリーなら「無い」と返します（`taken` が true）
+    #[serde(default)]
+    #[allow(dead_code)] // 読むのは service（記録と照らす）
+    task: Option<String>,
 }
 
 /// `worktree.remove` の引数。`git worktree remove` で削除します。
@@ -52,6 +56,10 @@ struct RemoveArgs {
     /// このタスクのブランチ。渡すと、その場所が別のブランチのワークツリー（同じ場所を使い直した別のタスク）なら削除しません
     #[serde(default)]
     branch: Option<String>,
+    /// このタスクの ID。渡すと、その場所が別のタスクのワークツリーなら削除しません
+    #[serde(default)]
+    #[allow(dead_code)] // 読むのは service（記録と照らす）
+    task: Option<String>,
     /// コミットしていない変更があっても削除する
     #[serde(default)]
     force: bool,
@@ -66,6 +74,10 @@ struct TeardownArgs {
     /// このタスクのブランチ。渡すと、その場所が別のブランチのワークツリーなら実行しません
     #[serde(default)]
     branch: Option<String>,
+    /// このタスクの ID。渡すと、その場所が別のタスクのワークツリーなら実行しません
+    #[serde(default)]
+    #[allow(dead_code)] // 読むのは service（記録と照らす）
+    task: Option<String>,
     /// ワークツリーの中で順に実行するコマンド（設定 `worktree.teardown.commands`）。失敗したらそこで停止します
     commands: Vec<String>,
 }
@@ -76,6 +88,10 @@ struct TeardownArgs {
 struct DeleteBranchArgs {
     repo_root: String,
     branch: String,
+    /// このタスクの ID。渡すと、同じ名前のブランチを別のタスクが使っていれば削除しません
+    #[serde(default)]
+    #[allow(dead_code)] // 読むのは service（記録と照らす）
+    task: Option<String>,
     /// マージしていなくても削除する（`git branch -D`）
     #[serde(default)]
     force: bool,

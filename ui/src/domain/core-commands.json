@@ -2022,6 +2022,14 @@
         "branch": {
           "type": "string"
         },
+        "task": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "このタスクの ID。渡すと、同じ名前のブランチを別のタスクが使っていれば削除しません",
+          "default": null
+        },
         "force": {
           "type": "boolean",
           "description": "マージしていなくても削除する（`git branch -D`）",
@@ -2084,6 +2092,14 @@
           "description": "このタスクのブランチ。渡すと、その場所が別のブランチのワークツリー（同じ場所を使い直した別のタスク）なら削除しません",
           "default": null
         },
+        "task": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "このタスクの ID。渡すと、その場所が別のタスクのワークツリーなら削除しません",
+          "default": null
+        },
         "force": {
           "type": "boolean",
           "description": "コミットしていない変更があっても削除する",
@@ -2120,6 +2136,14 @@
         },
         "branch": {
           "type": "string"
+        },
+        "task": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "見ているタスクの ID。渡すと、その場所が別のタスクのワークツリーなら「無い」と返します（`taken` が true）",
+          "default": null
         }
       },
       "required": [
@@ -2151,6 +2175,14 @@
             "null"
           ],
           "description": "このタスクのブランチ。渡すと、その場所が別のブランチのワークツリーなら実行しません",
+          "default": null
+        },
+        "task": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "このタスクの ID。渡すと、その場所が別のタスクのワークツリーなら実行しません",
           "default": null
         },
         "commands": {

@@ -35,6 +35,9 @@ pub struct StatusEntry {
     pub path: String,
     pub kind: ChangeKind,
     pub staged: bool,
+    /// 名前を変えた（R）ときの前の名前（ステージを外すとき、前の名前の削除も一緒に外すため。写した C では残さない）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub old_path: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -50,6 +53,8 @@ pub struct DiffOptions {
     pub context: Option<u32>,
     /// 空白だけの違いを無視する（`git diff -w`）
     pub ignore_whitespace: bool,
+    /// 名前を変えたファイルの前の名前（両方を渡して比べる。新しい名前だけだと全行が足したことになる）
+    pub old_file: Option<String>,
 }
 
 /// git を呼ぶ口。どの操作も、`dir` が git の作業ツリーの一番上でなければ失敗する

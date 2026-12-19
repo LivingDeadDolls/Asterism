@@ -96,6 +96,13 @@ fn changes_against_the_base_include_commits_edits_renames_deletes_and_untracked_
     assert!(lines.contains(&("del".into(), "two".into())) && lines.contains(&("add".into(), "TWO".into())));
     assert!(lines.contains(&("ctx".into(), "three ".into())), "行末の空白を残す: {lines:?}");
 
+    // 名前を変えたファイルは前の名前も渡すと、中身が同じなら差が出ない（新しい名前だけだと全行が足したことになる）
+    let renamed =
+        scm("scm.diff", json!({ "path": path, "base": "main", "file": "new name.txt", "oldFile": "old name.txt" }));
+    assert_eq!(renamed["hunks"].as_array().map_or(0, Vec::len), 0, "{renamed}");
+    let only_new = scm("scm.diff", json!({ "path": path, "base": "main", "file": "new name.txt" }));
+    assert_eq!(only_new["hunks"][0]["lines"][0], json!({ "type": "add", "text": "rename me" }), "比べ方の確かめ");
+
     let new = scm("scm.diff", json!({ "path": path, "file": "日本語 ファイル.md", "untracked": true }));
     assert_eq!(new["hunks"][0]["lines"][0], json!({ "type": "add", "text": "# 見出し" }));
     let bin = scm("scm.diff", json!({ "path": path, "file": "img.bin", "untracked": true }));
@@ -179,6 +186,44 @@ fn diff_follows_the_context_and_whitespace_settings() {
 }
 
 #[test]
+fn staging_a_file_replaced_by_a_folder_stages_only_its_deletion() {
+    let t = tempfile::tempdir().unwrap();
+    let dir = t.path().join("repo");
+    fs::create_dir_all(&dir).unwrap();
+    sh(&dir, &["init", "-q", "-b", "main"]);
+    fs::write(dir.join("foo"), "file\n").unwrap();
+    sh(&dir, &["add", "."]);
+    sh(&dir, &["commit", "-q", "-m", "first"]);
+    fs::remove_file(dir.join("foo")).unwrap();
+    fs::create_dir_all(dir.join("foo")).unwrap();
+    fs::write(dir.join("foo/extra"), "new\n").unwrap();
+    scm("scm.stage", json!({ "path": dir.to_str().unwrap(), "files": ["foo"] }));
+    let staged = sh(&dir, &["diff", "--cached", "--name-status"]);
+    assert_eq!(staged.trim(), "D\tfoo", "フォルダの中のファイルは足さない: {staged}");
+    // フォルダの中もステージした後で、ファイルの削除だけを外すことはできない（外すと中の変更まで外れる）
+    scm("scm.stage", json!({ "path": dir.to_str().unwrap(), "files": ["foo/extra"] }));
+    assert!(run(&git(), "scm.unstage", json!({ "path": dir.to_str().unwrap(), "files": ["foo"] })).is_err());
+    assert!(sh(&dir, &["diff", "--cached", "--name-only"]).contains("foo/extra"), "中の変更は残る");
+}
+
+#[test]
+fn staging_a_submodule_update_does_not_stage_its_removal() {
+    let t = tempfile::tempdir().unwrap();
+    let (lib, dir) = (t.path().join("lib"), t.path().join("repo"));
+    for d in [&lib, &dir] {
+        fs::create_dir_all(d).unwrap();
+        sh(d, &["init", "-q", "-b", "main"]);
+        sh(d, &["commit", "-q", "--allow-empty", "-m", "first"]);
+    }
+    sh(&dir, &["-c", "protocol.file.allow=always", "submodule", "add", "-q", lib.to_str().unwrap(), "lib"]);
+    sh(&dir, &["commit", "-q", "-m", "add lib"]);
+    sh(&dir.join("lib"), &["commit", "-q", "--allow-empty", "-m", "update"]);
+    scm("scm.stage", json!({ "path": dir.to_str().unwrap(), "files": ["lib"] }));
+    let staged = sh(&dir, &["diff", "--cached", "--name-status"]);
+    assert_eq!(staged.trim(), "M\tlib", "更新としてステージする（削除にしない）: {staged}");
+}
+
+#[test]
 fn stage_unstage_files_and_amend_even_before_the_first_commit() {
     let t = tempfile::tempdir().unwrap();
     let dir = t.path().join("fresh");
@@ -219,4 +264,36 @@ fn search_finds_tracked_and_untracked_text_but_not_ignored_or_binary_files() {
     // オプションに見える文字列もそのまま探す
     let dash = scm("scm.search", json!({ "path": wt.to_str().unwrap(), "query": "-v" }));
     assert_eq!(dash["matches"], json!([]));
+}
+
+#[test]
+fn unstaging_a_rename_puts_back_both_names_and_names_are_not_patterns() {
+    let t = tempfile::tempdir().unwrap();
+    let (root, _) = repo_and_worktree(t.path());
+    let path = root.to_str().unwrap();
+    sh(&root, &["mv", "old name.txt", "renamed.txt"]);
+    scm("scm.unstage", json!({ "path": path, "files": ["renamed.txt"] }));
+    assert_eq!(sh(&root, &["diff", "--cached", "--name-only"]).trim(), "", "前の名前の削除もステージから外れる");
+    // [ab].txt はパターンなら a.txt にも一致するが、名前のとおりのファイルだけを扱う
+    fs::write(root.join("[ab].txt"), "x\n").unwrap();
+    fs::write(root.join("a.txt"), "changed\n").unwrap();
+    scm("scm.stage", json!({ "path": path, "files": ["[ab].txt"] }));
+    assert_eq!(sh(&root, &["diff", "--cached", "--name-only"]).trim(), "[ab].txt");
+}
+
+#[test]
+fn an_untracked_diff_does_not_read_through_a_linked_folder() {
+    let t = tempfile::tempdir().unwrap();
+    let (root, _) = repo_and_worktree(t.path());
+    let outside = t.path().join("outside");
+    fs::create_dir_all(&outside).unwrap();
+    fs::write(outside.join("secret.txt"), "SECRET\n").unwrap();
+    std::os::unix::fs::symlink(&outside, root.join("link")).unwrap();
+    let err = run(
+        &git(),
+        "scm.diff",
+        json!({ "path": root.to_str().unwrap(), "file": "link/secret.txt", "untracked": true }),
+    )
+    .unwrap_err();
+    assert!(err.message.contains("リンク"), "{}", err.message);
 }

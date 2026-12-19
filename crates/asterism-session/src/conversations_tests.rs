@@ -382,3 +382,14 @@ fn two_windows_see_the_same_rows_and_an_answer_from_one_reaches_both() {
     assert_eq!(c.status()[0].listeners, 1);
     assert_eq!(a.lock().unwrap().last().unwrap(), "turn ");
 }
+
+#[test]
+fn a_late_exit_from_a_stopped_agent_does_not_end_the_restarted_one() {
+    let (c, rt, _) = setup();
+    c.start("web/a", &spec(), Value::Null).unwrap();
+    let old = rt.sinks.lock().unwrap()[0].clone();
+    c.stop("web/a").unwrap();
+    assert!(c.start("web/a", &spec(), Value::Null).unwrap());
+    old(AgentEvent::Exit);
+    assert!(!c.start("web/a", &spec(), Value::Null).unwrap(), "前のプロセスの終了で、起動し直した会話を終わりにしない");
+}

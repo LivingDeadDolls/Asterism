@@ -144,7 +144,8 @@
   // 「ターミナルで起動」で作ったタスクはチャットを始めない。1 つが壊れていても、ほかは始める
   $effect(() => {
     if (!ready) return;
-    const targets = tasks.list.filter((t) => (!windowTask || t.id === windowTask) && t.launch?.mode !== 'terminal');
+    // 作成の途中（権限をまだ書いていない）のタスクは始めない
+    const targets = tasks.list.filter((t) => (!windowTask || t.id === windowTask) && t.launch?.mode !== 'terminal' && !t.launch?.preparing);
     untrack(() => {
       for (const t of targets) {
         try {

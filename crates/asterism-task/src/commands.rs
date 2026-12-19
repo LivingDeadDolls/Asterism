@@ -245,11 +245,12 @@ mod tests {
         assert_eq!(events, [Event::TaskRemoved { task: TaskId("web/a".into()) }]);
         let (list, _) = run(&mut b, "task.list", json!({})).unwrap();
         assert_eq!(list.as_array().unwrap().iter().map(|t| t["id"].as_str().unwrap()).collect::<Vec<_>>(), ["web/b"]);
-        run(&mut b, "task.add", json!({"project": "web", "title": "a"})).unwrap();
+        let (again, _) = run(&mut b, "task.add", json!({"project": "web", "title": "a"})).unwrap();
+        assert_eq!(again["id"], "web/a-2", "消したタスクの ID は使い回さない（前の会話を引き継がない）");
         let (list, _) = run(&mut b, "task.list", json!({})).unwrap();
         assert!(
             list[1].get("meta").is_none() && list[1]["done"] == false,
-            "同じ ID で足し直しても前の付帯情報と対応済みは残らない"
+            "足し直しても前の付帯情報と対応済みは残らない"
         );
         assert!(run(&mut b, "task.remove", json!({"task": "web/zzz"})).is_err());
     }

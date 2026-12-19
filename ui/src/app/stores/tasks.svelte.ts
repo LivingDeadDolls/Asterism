@@ -186,13 +186,22 @@ export class TaskStore {
    * 重なりの解消は core が行い、返ってきた ID を使う。
    */
   // shortcut: 一覧に足すだけ。worktree を作る処理ができたら（P3）そのコマンドを通す
-  async add(repo: Task['repo'], title: string, agent: string, launch?: TaskLaunch, preferredSlug?: string, issues?: Task['issues']): Promise<Task> {
+  async add(
+    repo: Task['repo'],
+    title: string,
+    agent: string,
+    launch?: TaskLaunch,
+    preferredSlug?: string,
+    issues?: Task['issues'],
+    /** 作ったタスクを開く（定期実行のように裏で作るときは false。作業中の画面を切り替えない） */
+    focus = true,
+  ): Promise<Task> {
     const slug = preferredSlug || slugify(title) || undefined;
     // 付帯情報も core に保存し（再起動しても残る）、一覧は core から戻った値で組み立てる
     const meta: TaskMeta = JSON.parse(JSON.stringify({ agent, launch, issues }));
     const s = (await this.core.run('task.add', { project: repo.name, title, meta, ...(slug ? { slug } : {}) })) as TaskSummary;
     await this.refresh();
-    this.activeId = s.id;
+    if (focus) this.activeId = s.id;
     return this.byId(s.id) ?? { id: s.id, repo, slug: s.id.slice(repo.name.length + 1), title, agent, launch, issues };
   }
 

@@ -20,6 +20,8 @@ export interface ScmStatus {
   behind: number;
   changes: FileChange[];
   commits: Commit[];
+  /** 直前のコミットを直せるか（core が決める。無ければ commits があるかで決める） */
+  amendable?: boolean;
 }
 
 /** CI の結果（asterism-forge の `Check`。今のコミットの、ワークフローごとの最後の実行）。 */

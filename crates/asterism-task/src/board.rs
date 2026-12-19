@@ -16,6 +16,9 @@ pub struct TaskBoard {
     done: BTreeSet<TaskId>,
     /// 画面の付帯情報（エージェント・起動の条件・Issue など）。core は中身を見ない
     meta: BTreeMap<TaskId, Value>,
+    /// 新しいタスクに使い回さない ID（消したタスクと、会話の記録が残っているもの）。
+    /// 同じ ID だと、作り直したタスクが前の会話（記録とエージェントのセッション）を引き継ぐため。保存はしない（起動時に記録から作る）
+    retired: BTreeSet<TaskId>,
 }
 
 /// 一覧に出すタスク 1 件。
@@ -38,7 +41,7 @@ impl TaskBoard {
     pub fn from_list(list: Vec<TaskView>) -> Self {
         let done = list.iter().filter(|v| v.done).map(|v| v.task.id.clone()).collect();
         let meta = list.iter().filter(|v| !v.meta.is_null()).map(|v| (v.task.id.clone(), v.meta.clone())).collect();
-        Self { tasks: list.into_iter().map(|v| v.task).collect(), done, meta }
+        Self { tasks: list.into_iter().map(|v| v.task).collect(), done, meta, retired: BTreeSet::new() }
     }
 
     pub fn list(&self) -> Vec<TaskView> {
@@ -73,7 +76,10 @@ impl TaskBoard {
     /// `meta` は画面の付帯情報（null なら持たない）。
     pub fn add(&mut self, project: &str, title: &str, slug: Option<&str>, meta: Value) -> (TaskSummary, Event) {
         let prefix = format!("{project}/");
-        let taken: Vec<&str> = self.tasks.iter().filter_map(|t| t.id.as_str().strip_prefix(&prefix)).collect();
+        let taken: Vec<&str> = (self.tasks.iter().map(|t| &t.id))
+            .chain(&self.retired)
+            .filter_map(|id| id.as_str().strip_prefix(&prefix))
+            .collect();
         let base = slug.map_or_else(|| slugify(title), str::to_string);
         let slug = unique_slug(if base.is_empty() { "task" } else { &base }, &taken);
         let task =
@@ -116,7 +122,13 @@ impl TaskBoard {
         self.tasks.remove(at);
         self.done.remove(id);
         self.meta.remove(id);
+        self.retired.insert(id.clone());
         Ok(Event::TaskRemoved { task: id.clone() })
+    }
+
+    /// 使い回さない ID を足す（起動時に、会話の記録が残っているもの）
+    pub fn retire(&mut self, ids: impl IntoIterator<Item = TaskId>) {
+        self.retired.extend(ids);
     }
 
     pub fn reopen(&mut self, id: &TaskId) -> Result<Event, UnknownTask> {

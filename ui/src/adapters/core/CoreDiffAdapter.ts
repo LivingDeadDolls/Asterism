@@ -35,6 +35,8 @@ export class CoreDiffAdapter implements DiffPort {
       untracked: file.kind === '?',
       context: opts.context,
       ignoreWhitespace: opts.ignoreWhitespace,
+      // 名前を変えたものは前の名前も渡す（新しい名前だけだと全行が足したことになる）
+      ...(file.oldPath ? { oldFile: file.oldPath } : {}),
       ...(tree.base ? { base: tree.base } : {}),
     };
     return (await this.core.run('scm.diff', args)) as FileDiff;

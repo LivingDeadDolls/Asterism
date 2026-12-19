@@ -6,7 +6,11 @@ use std::{collections::BTreeMap, fs, io, path::PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{atomic::atomic_write, context::ConfigContext, paths::ConfigPaths};
+use crate::{
+    atomic::{atomic_write, with_lock},
+    context::ConfigContext,
+    paths::ConfigPaths,
+};
 
 pub const DEFAULT_PROFILE: &str = "default";
 
@@ -31,13 +35,14 @@ pub fn profile_file(paths: &ConfigPaths, name: &str) -> PathBuf {
     if name == DEFAULT_PROFILE { paths.global() } else { paths.profiles_dir().join(format!("{name}.toml")) }
 }
 
-/// プロファイルの一覧（default と、`profiles/` の `*.toml`。名前の順）。
+/// プロファイルの一覧（default と、`profiles/` の `*.toml` のうちファイルとして読めるもの。名前の順）。
 pub fn list_profiles(paths: &ConfigPaths) -> Vec<String> {
     let mut names: Vec<String> = fs::read_dir(paths.profiles_dir())
         .map(|dir| {
             dir.flatten()
                 .map(|e| e.path())
-                .filter(|p| p.extension().is_some_and(|e| e == "toml"))
+                // 読めるファイルだけ（先の無いリンクを一覧に出すと、--profile で選べるのに default に書かれる）
+                .filter(|p| p.extension().is_some_and(|e| e == "toml") && p.is_file())
                 .filter_map(|p| p.file_stem().map(|s| s.to_string_lossy().into_owned()))
                 .filter(|n| valid_name(n) && n != DEFAULT_PROFILE)
                 .collect()
@@ -51,6 +56,20 @@ pub fn list_profiles(paths: &ConfigPaths) -> Vec<String> {
 /// `profiles.toml` を読む。無い・壊れているときは何も選んでいない（default）。
 pub fn read_choice(paths: &ConfigPaths) -> ProfileChoice {
     fs::read_to_string(paths.profile_choice()).ok().and_then(|t| toml::from_str(&t).ok()).unwrap_or_default()
+}
+
+/// 書き換えるために読む。無いときだけ空から始め、読めない・壊れているときはエラーにする（今の結び付けを消さないように）
+fn read_choice_for_update(paths: &ConfigPaths) -> io::Result<ProfileChoice> {
+    match fs::read_to_string(paths.profile_choice()) {
+        Ok(t) => toml::from_str(&t).map_err(|e| {
+            io::Error::other(format!(
+                "{} を読めません（直してから、もう一度してください）: {e}",
+                paths.profile_choice().display()
+            ))
+        }),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(ProfileChoice::default()),
+        Err(e) => Err(e),
+    }
 }
 
 pub fn write_choice(paths: &ConfigPaths, choice: &ProfileChoice) -> io::Result<()> {
@@ -70,6 +89,26 @@ pub fn current_profile(paths: &ConfigPaths, ctx: &ConfigContext) -> String {
     }
 }
 
+/// プロファイルのファイルの中身（書き出し・共有用）。無いプロファイルはエラー。
+/// default のファイル（config.toml）がまだ無いときは空。ほかの読み取りの失敗（権限・文字コード）はエラーにする（空を成功として渡さない）
+pub fn export_profile(paths: &ConfigPaths, name: &str) -> io::Result<String> {
+    if !list_profiles(paths).iter().any(|n| n == name) {
+        return Err(io::Error::other(format!("プロファイル {name} はありません")));
+    }
+    let file = profile_file(paths, name);
+    match fs::read_to_string(&file) {
+        // 空にするのは、ファイルそのものがまだ無いときだけ（先の無いリンクは誤り。空を成功として渡さない）
+        Err(e)
+            if e.kind() == io::ErrorKind::NotFound
+                && name == DEFAULT_PROFILE
+                && fs::symlink_metadata(&file).is_err() =>
+        {
+            Ok(String::new())
+        }
+        r => r,
+    }
+}
+
 /// 今のプロファイルを変える。無いプロファイルは選べない。
 pub fn use_profile(paths: &ConfigPaths, name: &str) -> io::Result<()> {
     if !list_profiles(paths).iter().any(|n| n == name) {
@@ -78,24 +117,28 @@ pub fn use_profile(paths: &ConfigPaths, name: &str) -> io::Result<()> {
             profile_file(paths, name).display()
         )));
     }
-    let mut choice = read_choice(paths);
-    choice.active = (name != DEFAULT_PROFILE).then(|| name.to_string());
-    write_choice(paths, &choice)
+    with_lock(&paths.profile_choice(), || {
+        let mut choice = read_choice_for_update(paths)?;
+        choice.active = (name != DEFAULT_PROFILE).then(|| name.to_string());
+        write_choice(paths, &choice)
+    })
 }
 
 /// リポジトリにプロファイルを結び付ける（None で外す）。
 pub fn bind_repo(paths: &ConfigPaths, repo_root: &str, name: Option<&str>) -> io::Result<()> {
-    let mut choice = read_choice(paths);
-    match name {
-        Some(n) if list_profiles(paths).iter().any(|x| x == n) => {
-            choice.repos.insert(repo_root.to_string(), n.to_string());
+    with_lock(&paths.profile_choice(), || {
+        let mut choice = read_choice_for_update(paths)?;
+        match name {
+            Some(n) if list_profiles(paths).iter().any(|x| x == n) => {
+                choice.repos.insert(repo_root.to_string(), n.to_string());
+            }
+            Some(n) => return Err(io::Error::other(format!("プロファイル {n} はありません"))),
+            None => {
+                choice.repos.remove(repo_root);
+            }
         }
-        Some(n) => return Err(io::Error::other(format!("プロファイル {n} はありません"))),
-        None => {
-            choice.repos.remove(repo_root);
-        }
-    }
-    write_choice(paths, &choice)
+        write_choice(paths, &choice)
+    })
 }
 
 #[cfg(test)]
@@ -120,6 +163,8 @@ mod tests {
             fs::write(profile_file(&paths, n), "").unwrap();
         }
         fs::write(paths.profiles_dir().join("bad name.toml"), "").unwrap();
+        // 先の無いリンクは一覧に出さない（--profile で選べてしまうと、default に書かれる）
+        std::os::unix::fs::symlink(dir.path().join("missing.toml"), profile_file(&paths, "gone")).unwrap();
         assert_eq!(list_profiles(&paths), ["default", "home", "work"]);
 
         use_profile(&paths, "work").unwrap();
@@ -140,5 +185,31 @@ mod tests {
         use_profile(&paths, "default").unwrap();
         assert_eq!(read_choice(&paths), ProfileChoice::default());
         assert!(Path::new(&paths.profile_choice()).is_file());
+    }
+
+    #[test]
+    fn export_is_empty_for_an_unwritten_default_and_an_error_when_unreadable() {
+        let t = tempfile::tempdir().unwrap();
+        let paths = ConfigPaths::new(t.path());
+        assert_eq!(super::export_profile(&paths, DEFAULT_PROFILE).unwrap(), "");
+        assert!(super::export_profile(&paths, "nope").is_err());
+        fs::create_dir_all(paths.profiles_dir()).unwrap();
+        fs::write(profile_file(&paths, "bad"), [0xff, 0xfe]).unwrap();
+        assert!(super::export_profile(&paths, "bad").is_err(), "読めない中身を空として渡さない");
+        // 先の無いリンクは空にしない
+        std::os::unix::fs::symlink(t.path().join("gone.toml"), paths.global()).unwrap();
+        assert!(super::export_profile(&paths, "default").is_err(), "先の無いリンクは誤り");
+    }
+
+    #[test]
+    fn a_broken_choice_file_is_not_rewritten_from_scratch() {
+        let t = tempfile::tempdir().unwrap();
+        let paths = ConfigPaths::new(t.path());
+        fs::create_dir_all(paths.profiles_dir()).unwrap();
+        fs::write(profile_file(&paths, "work"), "").unwrap();
+        fs::write(paths.profile_choice(), "repos = { broken").unwrap();
+        assert!(use_profile(&paths, "work").is_err());
+        assert!(bind_repo(&paths, "/r", Some("work")).is_err());
+        assert_eq!(fs::read_to_string(paths.profile_choice()).unwrap(), "repos = { broken", "壊れたファイルを消さない");
     }
 }

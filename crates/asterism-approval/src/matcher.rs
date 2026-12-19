@@ -15,24 +15,26 @@ pub fn rule_matches(rule: &ApprovalRule, req: &PermissionRequest) -> bool {
 }
 
 fn command_matches(rule: &ApprovalRule, req: &PermissionRequest) -> bool {
-    let Some(pattern) = &rule.command else { return true };
-    let Some(command) = &req.command else { return false };
-    if rule.action == RuleAction::Allow && is_compound_command(command) {
+    // allow は、制御記号を含むコマンドには一致しない（command を省いた「種類ごと許可」のルールでも。DESIGN §5）
+    if rule.action == RuleAction::Allow && req.command.as_deref().is_some_and(is_compound_command) {
         return false;
     }
+    let Some(pattern) = &rule.command else { return true };
+    let Some(command) = &req.command else { return false };
     text_glob(pattern).is_some_and(|g| g.is_match(command.trim()))
 }
 
 fn paths_match(rule: &ApprovalRule, req: &PermissionRequest) -> bool {
+    // allow は、作業フォルダの外のパスに一致しない: `..` を含むもの（`src/../../x` が `src/**` に一致して外へ出るのを防ぐ）と、
+    // 絶対パスのまま残ったもの（作業フォルダの外。`**` は絶対パスにも一致するので、ここで除く）。paths を省いた allow も同じ
+    let escapes = |path: &String| path.starts_with('/') || path.split(['/', '\\']).any(|seg| seg == "..");
     if rule.paths.is_empty() {
-        return true;
+        return rule.action != RuleAction::Allow || !req.paths.iter().any(escapes);
     }
     let Some(globs) = rule.paths.iter().map(|p| path_glob(p)).collect::<Option<Vec<_>>>() else {
         return false;
     };
     let hit = |path: &String| globs.iter().any(|g| g.is_match(path));
-    // allow は `..` を含むパスに一致しない（`src/../../x` が `src/**` に一致して外へ出るのを防ぐ）
-    let escapes = |path: &String| path.split(['/', '\\']).any(|seg| seg == "..");
     match rule.action {
         RuleAction::Allow => !req.paths.is_empty() && req.paths.iter().all(|p| hit(p) && !escapes(p)),
         RuleAction::Deny | RuleAction::Ask => req.paths.iter().any(hit),

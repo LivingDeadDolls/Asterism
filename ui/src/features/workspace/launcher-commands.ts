@@ -1,7 +1,8 @@
 import type { DockviewApi, DockviewGroupPanel } from 'dockview-core';
 import type { AppContext } from '../../app/context';
-import { agentLaunchLine } from '../../domain/agent-command-line';
+import { agentLaunchLine, canStartReadOnly, commandName } from '../../domain/agent-command-line';
 import { objectArgs } from '../../domain/command';
+import { configContextOf } from '../../domain/task';
 import type { Launcher } from '../../domain/config/types.gen';
 import { openAnotherPanel, openPanel } from './layout-ops';
 
@@ -22,13 +23,29 @@ export function registerLauncherCommands(app: AppContext, dock: DockviewApi, lau
         title: `起動: ${l.label}`,
         when: 'activeTask',
         args: objectArgs({ group: { type: 'string', description: 'タブを開くグループの ID。省略すると今のグループ' } }),
-        run: (a) => {
+        run: async (a) => {
           const taskId = tasks.activeId;
           if (!taskId) return;
           const group = typeof a.group === 'string' ? (dock.getGroup(a.group) as DockviewGroupPanel | undefined) : undefined;
           const cfg = config.snapshot?.config;
           if (l.kind === 'diff') return openPanel(dock, 'diff', taskId, group);
-          const command = l.kind === 'command' ? agentLaunchLine(l.command!, cfg?.approval.mode ?? 'supervised') : undefined;
+          const deferred = !!tasks.byId(taskId)?.launch?.deferred;
+          // 調査中（リポジトリ本体）は、読み取りだけで起動できないエージェントを起動しない
+          if (deferred && l.kind === 'command' && !canStartReadOnly(l.command!)) {
+            ui.notice = `調査中のタスクでは ${l.label} を起動できません（ファイルの書き換えを止められないため）`;
+            return;
+          }
+          let command: string | undefined;
+          if (l.kind === 'command') {
+            try {
+              // 起動するエージェント（タスクのエージェントと違うことがある）の上書きで読む
+              const mode = await config.approvalModeOf({ ...configContextOf(tasks.byId(taskId)), agent: commandName(l.command!) });
+              command = agentLaunchLine(l.command!, mode, deferred);
+            } catch (e) {
+              ui.notice = `設定を読めないので ${l.label} を起動しません: ${e instanceof Error ? e.message : String(e)}`;
+              return;
+            }
+          }
           openAnotherPanel(dock, 'terminal', taskId, {
             group,
             extra: { profile: cfg?.terminal.default_profile, ...(command ? { command, launcher: l.id } : {}) },

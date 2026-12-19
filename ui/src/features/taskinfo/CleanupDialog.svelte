@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { useApp } from '../../app/context';
+  import { configContextOf } from '../../domain/task';
   import { teardownWorktree } from '../../app/worktree-teardown';
   import Icon from '../../components/icons/Icon.svelte';
   import type { Task } from '../../domain/task';
@@ -19,7 +20,7 @@
     onDone,
     onClose,
   }: { task: Task; target: 'worktree' | 'branch'; info: TaskInfo; status: WorktreeStatus; onDone: () => void; onClose: () => void } = $props();
-  const { ports, config } = useApp();
+  const { ports } = useApp();
 
   let dialog: HTMLDialogElement;
   let busy = $state(false);
@@ -30,7 +31,11 @@
   // ワークツリーで使っているブランチは git が消させない
   const inUse = $derived(!isWorktree && status.worktreeExists);
   // 設定 worktree.block_if_unpushed: このブランチにしかないコミットがあれば消さない（core も止める）
-  const block = $derived(config.snapshot?.config.worktree.block_if_unpushed ?? true);
+  // 設定 worktree.block_if_unpushed: このブランチにしかないコミットがあれば、ブランチは消さない（core も止める）。
+  // 開いているタスクではなく、このタスクの設定で決める（読めるまでは止める側）
+  let block = $state(true);
+  // svelte-ignore state_referenced_locally （開いたときのタスクで一度だけ読む）
+  void ports.config.snapshot(configContextOf(task)).then((s) => (block = s.config.worktree.block_if_unpushed ?? true), () => {});
   const unpushedBlocked = $derived(!isWorktree && block && status.unpushed > 0);
   const blocked = $derived(inUse || unpushedBlocked);
 
@@ -45,7 +50,9 @@
       if (isWorktree) await teardownWorktree(ports, task);
       if (isWorktree) await ports.terminal.closeTask(task);
       if (isWorktree) await ports.conversations?.stop(task.id);
-      if (isWorktree) await ports.worktrees.removeWorktree(task, force);
+      // 消してよいと知らせたのは、開いた時点のコミットしていない変更だけ。無かったなら force にしない
+      // （確かめている間や後片付けのコマンドで新しく書かれた変更を、知らせずに消さないように。あれば git が断る）
+      if (isWorktree) await ports.worktrees.removeWorktree(task, status.uncommitted > 0);
       else await ports.worktrees.deleteBranch(task, force, block);
       onDone();
       dialog.close();

@@ -7,6 +7,7 @@ import { inBulk } from './bulk';
 import { applyPreset, openAnotherPanel, openPanel } from './layout-ops';
 import { busyReason } from './tab-busy';
 import { resumeLine } from '../../domain/agent-command-line';
+import { configContextOf } from '../../domain/task';
 
 const groupArg: Record<string, ArgSchema> = { group: { type: 'string', description: 'タブを開くグループの ID。省略すると今のグループ' } };
 const panelArg: Record<string, ArgSchema> = { panel: { type: 'string', description: 'タブ（パネル）の ID。省略すると今のタブ' } };
@@ -90,10 +91,20 @@ export function registerWorkspaceCommands(app: AppContext, dock: DockviewApi): (
         ['agent', 'id'],
       ),
       when: 'activeTask',
-      run: (a) => {
-        const line = resumeLine(String(a.agent), String(a.id), a.fork === true, config.snapshot?.config.approval.mode ?? 'supervised');
+      run: async (a) => {
+        const task = tasks.active;
         const taskId = tasks.activeId;
-        if (!line || !taskId) return;
+        if (!taskId) return;
+        let mode;
+        try {
+          // 再開するエージェント（タスクのエージェントと違うことがある）の上書きで読む
+          mode = await config.approvalModeOf({ ...configContextOf(task), agent: String(a.agent) });
+        } catch (e) {
+          ui.notice = `設定を読めないので再開しません: ${e instanceof Error ? e.message : String(e)}`;
+          return;
+        }
+        const line = resumeLine(String(a.agent), String(a.id), a.fork === true, mode, !!task?.launch?.deferred);
+        if (!line) return;
         const terminal = config.snapshot?.config.terminal;
         openAnotherPanel(dock, 'terminal', taskId, {
           group: group(a),

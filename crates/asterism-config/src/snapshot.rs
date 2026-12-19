@@ -1,3 +1,6 @@
+use std::collections::BTreeMap;
+
+use asterism_kernel::layer::Layer;
 use serde::Serialize;
 
 use crate::{
@@ -20,6 +23,9 @@ pub struct ConfigSnapshot {
     pub provenance: Provenance,
     pub rules: Vec<ScopedRule>,
     pub warnings: Vec<ConfigWarning>,
+    /// 書き込める階層ごとの、読んだときのファイルの版（中身のハッシュ）。画面が位置（\`[[配列]]\` の番号）で書くときに渡し、
+    /// 書く側が今のファイルと照合する（古い画面から、別の要素を書き換え・削除しないように）。読む側（adapter）が入れる
+    pub versions: BTreeMap<Layer, String>,
 }
 
 impl ConfigSnapshot {
@@ -42,6 +48,6 @@ impl ConfigSnapshot {
         let mut warnings = resolved.warnings;
         warnings.extend(rule_warnings);
         warnings.extend(override_warnings);
-        Self { config: resolved.config, provenance: resolved.provenance, rules, warnings }
+        Self { config: resolved.config, provenance: resolved.provenance, rules, warnings, versions: BTreeMap::new() }
     }
 }

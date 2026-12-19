@@ -49,6 +49,9 @@ struct StatusArgs {
 struct RemoveArgs {
     repo_root: String,
     path: String,
+    /// このタスクのブランチ。渡すと、その場所が別のブランチのワークツリー（同じ場所を使い直した別のタスク）なら消さない
+    #[serde(default)]
+    branch: Option<String>,
     /// コミットしていない変更があっても消す
     #[serde(default)]
     force: bool,
@@ -60,6 +63,9 @@ struct RemoveArgs {
 struct TeardownArgs {
     repo_root: String,
     path: String,
+    /// このタスクのブランチ。渡すと、その場所が別のブランチのワークツリーなら流さない
+    #[serde(default)]
+    branch: Option<String>,
     /// ワークツリーの中で順に実行するコマンド（設定 `worktree.teardown.commands`）。失敗したらそこで止める
     commands: Vec<String>,
 }
@@ -123,7 +129,9 @@ pub fn run(git: &dyn Git, id: &str, args: Value) -> Result<Value, CommandError> 
         }
         "worktree.remove" => {
             let a: RemoveArgs = parse(args)?;
-            git.remove_worktree(&absolute(&a.repo_root)?, &absolute(&a.path)?, a.force).map_err(failed)?;
+            let (root, path) = (absolute(&a.repo_root)?, absolute(&a.path)?);
+            ensure_own(git, &root, &path, a.branch.as_deref())?;
+            git.remove_worktree(&root, &path, a.force).map_err(failed)?;
             Ok(Value::Null)
         }
         "worktree.teardown" => {
@@ -132,6 +140,7 @@ pub fn run(git: &dyn Git, id: &str, args: Value) -> Result<Value, CommandError> 
             if !path.is_dir() {
                 return Ok(json!(crate::git::SetupReport::default()));
             }
+            ensure_own(git, &root, &path, a.branch.as_deref())?;
             // 準備（setup）と同じ流し方で、コマンドだけを流す
             let only = Setup { copy: vec![], symlink: vec![], commands: a.commands };
             Ok(json!(git.setup(&root, &path, &only)))
@@ -154,6 +163,19 @@ pub fn run(git: &dyn Git, id: &str, args: Value) -> Result<Value, CommandError> 
     }
 }
 
+/// その場所が、このタスク（`branch`）のワークツリーか。別のブランチのワークツリーなら断る（同じ場所を使い直した別のタスクのものを消さない）
+fn ensure_own(git: &dyn Git, root: &Path, path: &Path, branch: Option<&str>) -> Result<(), CommandError> {
+    let Some(b) = branch else { return Ok(()) };
+    let status = git.status(root, Some(path), self::branch(b)?).map_err(failed)?;
+    if path.exists() && !status.worktree_exists {
+        return Err(failed(format!(
+            "{} はこのタスク（ブランチ {b}）のワークツリーではないので触りません",
+            path.display()
+        )));
+    }
+    Ok(())
+}
+
 fn parse<A: DeserializeOwned>(args: Value) -> Result<A, CommandError> {
     serde_json::from_value(args).map_err(|e| CommandError::new(ErrorCode::InvalidArgs, e.to_string()))
 }
@@ -174,7 +196,18 @@ fn absolute(s: &str) -> Result<PathBuf, CommandError> {
 
 /// ブランチ名の最低限の検査（`-` で始まると git のオプションになる）。細かい規則は git に任せる。
 fn branch(s: &str) -> Result<&str, CommandError> {
-    if s.is_empty() || s.starts_with('-') || s.chars().any(char::is_whitespace) {
+    // git の ref の名前の決まり（git check-ref-format）のうち、省略表記（`@{-1}`・`@`）と範囲の記法を断るのに要るもの
+    let bad = s.is_empty()
+        || s.starts_with('-')
+        || s == "@"
+        || s.contains("@{")
+        || s.contains("..")
+        || s.ends_with('.')
+        || s.ends_with('/')
+        || s.ends_with(".lock")
+        || s.split('/').any(|part| part.is_empty() || part.starts_with('.'))
+        || s.chars().any(|c| c.is_whitespace() || c.is_control() || "~^:?*[\\".contains(c));
+    if bad {
         Err(CommandError::new(ErrorCode::InvalidArgs, format!("ブランチ名にできません: {s:?}")))
     } else {
         Ok(s)
@@ -186,6 +219,18 @@ mod tests {
     use std::sync::Mutex;
 
     use super::*;
+
+    #[test]
+    fn branch_names_reject_git_shorthands() {
+        for bad in
+            ["@{-1}", "@", "main@{1}", "a..b", "-d", "x y", "a/", "a.lock", ".hidden", "a//b", "a~1", "a^", "a:b"]
+        {
+            assert!(branch(bad).is_err(), "{bad}");
+        }
+        for ok in ["asterism/fix-login", "feature/日本語", "v1.2"] {
+            assert!(branch(ok).is_ok(), "{ok}");
+        }
+    }
     use crate::git::{Base, SetupReport, WorktreeStatus};
 
     /// 呼ばれた操作を覚えるだけの git。

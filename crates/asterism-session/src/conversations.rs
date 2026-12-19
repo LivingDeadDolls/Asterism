@@ -90,6 +90,8 @@ struct Conversation {
     text_kind: &'static str,
     /// `session/load` で戻している途中（エージェントが流し直す過去の会話は、記録にもうあるので書かない）
     replaying: bool,
+    /// 起動ごとの番号（止めた直後に同じ名前で起動し直したとき、前のプロセスの遅れたイベントを新しい会話に当てない）
+    generation: u64,
 }
 
 struct Pending {
@@ -107,6 +109,8 @@ pub struct Conversations {
     pending: Mutex<BTreeMap<u64, Pending>>,
     listeners: Mutex<Vec<(u64, ConvListener)>>,
     next: AtomicU64,
+    /// 会話を起動するたびの番号（権限の番号 `next` とは別に数える。権限の番号は同じ会話の中で続けて振るため）
+    generations: AtomicU64,
     me: Weak<Conversations>,
 }
 
@@ -126,6 +130,7 @@ impl Conversations {
             pending: Mutex::default(),
             listeners: Mutex::default(),
             next: AtomicU64::new(1),
+            generations: AtomicU64::new(0),
             me: me.clone(),
         })
     }
@@ -268,9 +273,13 @@ impl Conversations {
             rows.last().and_then(|r| r.entry.get("agentSession")).and_then(Value::as_str).map(String::from)
         };
         let (me, key) = (self.me.clone(), session.to_string());
+        let generation = self.generations.fetch_add(1, Ordering::SeqCst);
         let sink = Arc::new(move |ev: AgentEvent| {
-            if let Some(me) = me.upgrade() {
-                me.on_event(&key, ev);
+            let Some(me) = me.upgrade() else { return };
+            // 起動し直した後の会話には当てない（まだ一覧に入れる前の最初のイベントは、今までどおり通す）
+            let stale = me.items().get(&key).is_some_and(|c| c.generation != generation);
+            if !stale {
+                me.on_event(&key, generation, ev);
             }
         });
         let handle = match self.runtime.start(spec, load.as_deref(), sink) {
@@ -291,6 +300,7 @@ impl Conversations {
                 exited: false,
                 text: String::new(),
                 text_kind: "agent",
+                generation,
             },
         );
         Ok(true)
@@ -406,10 +416,12 @@ impl Conversations {
         self.write(session, "resolve", json!({ "id": id, "request": ask, "allow": allow, "reason": reason, "by": by }));
     }
 
-    fn on_event(&self, session: &str, ev: AgentEvent) {
+    /// `generation` は、そのイベントを送ったプロセスの起動の番号。会話の状態を変えるときは、ロックの中で今の番号と照らす
+    /// （照らしてから変えるまでの間に起動し直されても、前のプロセスのイベントで新しい会話を変えない）
+    fn on_event(&self, session: &str, generation: u64, ev: AgentEvent) {
         match ev {
             AgentEvent::Ready { agent_session, loaded } => {
-                let changed = self.items().get_mut(session).is_some_and(|c| {
+                let changed = self.items().get_mut(session).filter(|c| c.generation == generation).is_some_and(|c| {
                     let changed = c.agent_session.as_deref() != Some(agent_session.as_str());
                     c.agent_session = Some(agent_session.clone());
                     c.replaying = false;
@@ -444,7 +456,7 @@ impl Conversations {
             }
             AgentEvent::TurnEnd { stop_reason } => {
                 self.flush_text(session);
-                if let Some(c) = self.items().get_mut(session) {
+                if let Some(c) = self.items().get_mut(session).filter(|c| c.generation == generation) {
                     c.running = false;
                 }
                 self.write(session, "turn", json!({ "stopReason": stop_reason }));
@@ -457,7 +469,7 @@ impl Conversations {
             }
             AgentEvent::Exit => {
                 self.flush_text(session);
-                if let Some(c) = self.items().get_mut(session) {
+                if let Some(c) = self.items().get_mut(session).filter(|c| c.generation == generation) {
                     c.exited = true;
                     c.running = false;
                 }

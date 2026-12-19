@@ -54,6 +54,30 @@ fn failures_and_timeouts_carry_the_reason() {
     let bad_url =
         run_hook(&hook(None, Some("file:///etc/passwd".into()), 1), "{}", t.path()).webhook.unwrap().unwrap_err();
     assert!(bad_url.contains("http"), "{bad_url}");
+    // 失敗の理由に URL のパス・クエリ（秘密の文字）を出さない
+    let refused =
+        run_hook(&hook(None, Some("http://127.0.0.1:1/hook/SECRET?token=SECRET[x]".into()), 2), "{}", t.path())
+            .webhook
+            .unwrap()
+            .unwrap_err();
+    assert!(!refused.contains("SECRET") && refused.contains("127.0.0.1"), "{refused}");
+}
+
+#[test]
+fn a_hook_with_a_lot_of_stderr_finishes_and_keeps_the_end_of_it() {
+    let t = tempfile::tempdir().unwrap();
+    // パイプの容量（64KB 前後）を超える量を書いても止まらない。失敗の理由には終わりの方が出る
+    let ok = run_hook(&hook(Some("head -c 300000 /dev/zero | tr '\\0' x >&2"), None, 5), "{}", t.path());
+    assert_eq!(ok.run, Some(Ok(())));
+    let failed = run_hook(
+        &hook(Some("head -c 300000 /dev/zero | tr '\\0' x >&2; echo LAST >&2; exit 1"), None, 5),
+        "{}",
+        t.path(),
+    )
+    .run
+    .unwrap()
+    .unwrap_err();
+    assert!(failed.ends_with("LAST"), "{failed}");
 }
 
 #[test]

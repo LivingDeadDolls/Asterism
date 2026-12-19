@@ -72,17 +72,48 @@ impl ConfigPaths {
             // グローバル階層は、文脈で選んだ設定プロファイルのファイル（既定は config.toml）
             Layer::Global => Some(profile_file(self, &current_profile(self, ctx))),
             Layer::Repo => ctx.repo_root.as_ref().map(|root| root.join(".asterism.toml")),
+            // リポジトリ名とタスクは 1 つのパスの要素に限る（`..`・`/`・絶対パスで tasks の外を指さないように）
             Layer::Task => match (&ctx.repo_name, &ctx.task) {
-                (Some(repo), Some(task)) => Some(self.tasks_dir().join(repo).join(format!("{task}.toml"))),
+                (Some(repo), Some(task)) if single_component(repo) && single_component(task) => {
+                    Some(self.tasks_dir().join(repo).join(format!("{task}.toml")))
+                }
                 _ => None,
             },
         }
     }
 }
 
+/// 1 つの普通のパスの要素か（空・`.`・`..`・区切りを含むもの・絶対パスは違う）
+fn single_component(s: &str) -> bool {
+    let mut parts = Path::new(s).components();
+    matches!((parts.next(), parts.next()), (Some(std::path::Component::Normal(_)), None)) && !s.contains(['/', '\\'])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_task_file_stays_under_the_tasks_folder() {
+        let paths = ConfigPaths::new("/tmp/ah");
+        let ctx = |repo: &str, task: &str| ConfigContext {
+            repo_name: Some(repo.into()),
+            task: Some(task.into()),
+            ..ConfigContext::default()
+        };
+        assert_eq!(paths.file_for(Layer::Task, &ctx("web", "fix")), Some(PathBuf::from("/tmp/ah/tasks/web/fix.toml")));
+        for (repo, task) in [
+            ("web", "../../x"),
+            ("web", "/etc/x"),
+            ("..", "fix"),
+            ("web", "a/b"),
+            ("web", ""),
+            ("web", "."),
+            ("web", "a/"),
+        ] {
+            assert_eq!(paths.file_for(Layer::Task, &ctx(repo, task)), None, "{repo} {task}");
+        }
+    }
 
     #[test]
     fn expand_user_path_maps_dot_asterism_to_the_asterism_home() {

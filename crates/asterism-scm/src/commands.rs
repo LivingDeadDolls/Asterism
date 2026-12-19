@@ -278,10 +278,12 @@ fn from(git: &dyn ScmGit, dir: &Path, base: Option<&str>) -> Result<String, Comm
     Ok(git.merge_base(dir, "HEAD").map_err(failed)?.unwrap_or_else(|| EMPTY_TREE.into()))
 }
 
-/// ステージ済みの中身（HEAD からの差の、パス・モード・blob）を縮めた印。比べるだけなので、同じ core の中で同じ値になれば足りる
+/// ステージ済みの中身（HEAD からの差の、パス・モード・blob）と HEAD を縮めた印。比べるだけなので、同じ core の中で同じ値になれば足りる。
+/// HEAD も入れるのは、差が空のままターミナルでコミットされたときの amend を断るため
 fn staged_id(git: &dyn ScmGit, dir: &Path) -> Result<String, CommandError> {
-    use std::hash::{DefaultHasher, Hasher};
+    use std::hash::{DefaultHasher, Hash, Hasher};
     let mut h = DefaultHasher::new();
+    git.merge_base(dir, "HEAD").map_err(failed)?.hash(&mut h);
     h.write(&git.staged_raw(dir).map_err(failed)?);
     Ok(format!("{:016x}", h.finish()))
 }

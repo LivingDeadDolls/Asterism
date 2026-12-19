@@ -444,6 +444,15 @@ fn commit_refuses_when_the_staged_files_changed_since_the_screen_read_them() {
     let args = json!({ "path": path, "message": "", "all": false, "amend": true, "stagedId": seen });
     assert!(run(&git(), "scm.commit", args).is_err());
     assert_eq!(head(), after);
+
+    // ステージ済みが 0 件のまま、ターミナルで git commit -am されたあとの amend（差分はどちらも空）
+    let seen = staged_id(path);
+    fs::write(dir.join("c.ts"), "c2\n").unwrap();
+    sh(&dir, &["commit", "-q", "-am", "z"]);
+    let after = head();
+    let args = json!({ "path": path, "message": "", "all": true, "amend": true, "stagedId": seen });
+    assert!(run(&git(), "scm.commit", args).is_err());
+    assert_eq!(head(), after);
 }
 
 /// パスの一覧が同じでも、名前の変更の検出で増えた削除や、同じパスの中身の入れ替えは表示と違うので断る

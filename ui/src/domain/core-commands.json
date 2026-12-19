@@ -97,6 +97,7 @@
         "session",
         "text"
       ],
+      "description": "`agent.send` の引数。エージェントにメッセージを送信します。ターンの終了は待ちません。",
       "title": "SendArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
@@ -483,6 +484,7 @@
         "path",
         "title"
       ],
+      "description": "`forge.prCreate` の引数。今のブランチから PR を作成します。",
       "title": "CreateArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
@@ -733,6 +735,7 @@
         "path",
         "message"
       ],
+      "description": "`scm.commit` の引数。amend で直前のコミットを修正できます。",
       "title": "CommitArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
@@ -766,6 +769,7 @@
         "path",
         "command"
       ],
+      "description": "`scm.commitMessage` の引数。ステージ済みの変更（無ければすべての変更）からコミットメッセージを生成します。コミットはしません。",
       "title": "MessageArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
@@ -816,6 +820,7 @@
         "path",
         "file"
       ],
+      "description": "`scm.create` の引数。作業ツリーに空のファイルかフォルダを作成します（すでにあれば失敗します）。",
       "title": "CreateArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
@@ -895,6 +900,7 @@
       "required": [
         "path"
       ],
+      "description": "`scm.files` の引数。作業ツリーのファイルを名前順に返します（.gitignore の対象を除き、中にファイルの無いフォルダは末尾に / を付けます）。",
       "title": "PathArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
@@ -918,6 +924,7 @@
       "required": [
         "path"
       ],
+      "description": "`scm.push` の引数。今のブランチを push し、追跡するブランチに設定します。",
       "title": "PushArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
@@ -947,6 +954,7 @@
         "from",
         "to"
       ],
+      "description": "`scm.rename` の引数。作業ツリーのファイルかフォルダの名前を変更します（移動先にすでにあれば失敗します）。",
       "title": "RenameArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
@@ -1603,6 +1611,7 @@
     "title": "ターミナルの一覧",
     "args": {
       "type": "object",
+      "description": "開いているターミナルを、前面のコマンドと動いている途中かを添えて返します。",
       "additionalProperties": false
     },
     "hidden": true

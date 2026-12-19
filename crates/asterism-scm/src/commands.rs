@@ -48,6 +48,7 @@ struct DiffArgs {
     old_file: Option<String>,
 }
 
+/// `scm.files` の引数。作業ツリーのファイルを名前順に返します（.gitignore の対象を除き、中にファイルの無いフォルダは末尾に / を付けます）。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct PathArgs {
@@ -55,6 +56,7 @@ struct PathArgs {
     path: String,
 }
 
+/// `scm.commit` の引数。amend で直前のコミットを修正できます。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct CommitArgs {
@@ -89,6 +91,7 @@ struct SearchArgs {
     limit: Option<usize>,
 }
 
+/// `scm.push` の引数。今のブランチを push し、追跡するブランチに設定します。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct PushArgs {

@@ -42,6 +42,7 @@ pub fn register(core: &Arc<Core>, app: AppHandle) {
         title: "エージェントを起動".into(),
         args: json!({
             "type": "object",
+            "description": "タスクのターミナルの新しいタブで、エージェントの TUI を起動します。返る terminal と turn を agent.wait に渡します。",
             "additionalProperties": false,
             "required": ["task", "agent"],
             "properties": {

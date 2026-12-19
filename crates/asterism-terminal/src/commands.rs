@@ -195,7 +195,11 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec {
             id: "terminal.list".into(),
             title: "ターミナルの一覧".into(),
-            args: json!({ "type": "object", "additionalProperties": false }),
+            args: json!({
+                "type": "object",
+                "description": "開いているターミナルを、前面のコマンドと動いている途中かを添えて返します。",
+                "additionalProperties": false
+            }),
             when: None,
             hidden: true,
         },

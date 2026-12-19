@@ -60,6 +60,7 @@ const SECRET_FILES: &[&str] = &[
     "**/credentials*",
 ];
 
+/// `scm.commitMessage` の引数。ステージ済みの変更（無ければすべての変更）からコミットメッセージを生成します。コミットはしません。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct MessageArgs {

@@ -22,6 +22,7 @@ pub trait TreeFiles: Send + Sync {
     fn rename(&self, dir: &Path, from: &str, to: &str) -> Result<(), String>;
 }
 
+/// `scm.create` の引数。作業ツリーに空のファイルかフォルダを作成します（すでにあれば失敗します）。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct CreateArgs {
@@ -34,6 +35,7 @@ struct CreateArgs {
     folder: bool,
 }
 
+/// `scm.rename` の引数。作業ツリーのファイルかフォルダの名前を変更します（移動先にすでにあれば失敗します）。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct RenameArgs {

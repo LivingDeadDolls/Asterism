@@ -22,6 +22,7 @@ struct DirArgs {
     path: String,
 }
 
+/// `forge.prCreate` の引数。今のブランチから PR を作成します。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct CreateArgs {

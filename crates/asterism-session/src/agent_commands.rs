@@ -34,6 +34,7 @@ struct StartArgs {
     mcp_servers: Vec<McpServerSpec>,
 }
 
+/// `agent.send` の引数。エージェントにメッセージを送信します。ターンの終了は待ちません。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct SendArgs {

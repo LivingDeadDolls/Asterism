@@ -38,6 +38,9 @@ export class CoreConversationAdapter implements ConversationPort {
       env: agent.env,
       mcpServers: agent.mcpServers,
       cwd: await this.cwd(task),
+      // タスクを作るときに選んだもの（null はエージェントの既定）。エージェントの選択肢に無ければ、core が会話に理由を出す
+      model: task.launch?.model ?? null,
+      effort: task.launch?.effort ?? null,
       // 承認ルールの判定に渡す文脈（ADE が設定を読む）
       context: { repoRoot: ctx.repoRoot, repoName: ctx.repoName, task: ctx.task, agent: ctx.agent },
     })) as { started: boolean };

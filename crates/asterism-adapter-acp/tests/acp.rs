@@ -43,6 +43,8 @@ fn a_fake_agent_talks_asks_for_permission_and_is_loaded_again_after_a_restart() 
         env: vec![],
         cwd: dir.path().to_path_buf(),
         mcp_servers: vec![],
+        model: None,
+        effort: None,
     };
     let log: Arc<Mutex<Box<dyn SessionLog>>> = Arc::new(Mutex::new(Box::new(MemorySessionLog::default())));
     let c = Conversations::new(Arc::new(AcpRuntime::default()), log.clone());
@@ -118,6 +120,8 @@ fn mcp_servers_are_handed_to_the_agent_when_the_session_is_made() {
         env: vec![],
         cwd: dir.path().to_path_buf(),
         mcp_servers: vec![server("playwright"), server("docs")],
+        model: None,
+        effort: None,
     };
     let log: Arc<Mutex<Box<dyn SessionLog>>> = Arc::new(Mutex::new(Box::new(MemorySessionLog::default())));
     let c = Conversations::new(Arc::new(AcpRuntime::default()), log.clone());
@@ -127,6 +131,39 @@ fn mcp_servers_are_handed_to_the_agent_when_the_session_is_made() {
     eventually("ターンが終わる", || rows(&log).iter().any(|(k, _)| k == "turn"));
     assert_eq!(agent_texts(&log), ["受け取りました: mcp / MCP: playwright,docs"]);
     c.stop("web/a").unwrap();
+}
+
+#[test]
+fn the_chosen_model_and_effort_are_set_and_values_the_agent_does_not_offer_are_reported() {
+    let dir = tempfile::tempdir().unwrap();
+    let run = |model: &str, effort: &str| {
+        let spec = AgentSpec {
+            program: fake_agent(),
+            args: vec![],
+            env: vec![],
+            cwd: dir.path().to_path_buf(),
+            mcp_servers: vec![],
+            model: Some(model.into()),
+            effort: Some(effort.into()),
+        };
+        let log: Arc<Mutex<Box<dyn SessionLog>>> = Arc::new(Mutex::new(Box::new(MemorySessionLog::default())));
+        let c = Conversations::new(Arc::new(AcpRuntime), log.clone());
+        c.start("web/a", &spec, json!({})).unwrap();
+        eventually("セッションができる", || rows(&log).iter().any(|(k, _)| k == "acp"));
+        c.send("web/a", "config").unwrap();
+        eventually("ターンが終わる", || rows(&log).iter().any(|(k, _)| k == "turn"));
+        c.stop("web/a").unwrap();
+        let errors: Vec<String> =
+            rows(&log).into_iter().filter(|(k, _)| k == "error").map(|(_, e)| e["message"].to_string()).collect();
+        (agent_texts(&log), errors)
+    };
+    let (texts, errors) = run("fake-large", "high");
+    assert_eq!(texts, ["受け取りました: config / model=fake-large effort=high"], "最初の発言より先に当てる");
+    assert!(errors.is_empty(), "{errors:?}");
+    let (texts, errors) = run("gpt-x", "xhigh");
+    assert_eq!(texts, ["受け取りました: config / model=fake-small effort=low"], "選択肢に無い値は送らない");
+    assert_eq!(errors.len(), 2, "黙って既定で動かさない: {errors:?}");
+    assert!(errors[0].contains("gpt-x") && errors[1].contains("xhigh"), "{errors:?}");
 }
 
 #[test]
@@ -143,6 +180,8 @@ fn an_agent_that_fails_session_new_and_keeps_running_is_reported() {
         env: vec![],
         cwd: dir.path().to_path_buf(),
         mcp_servers: vec![],
+        model: None,
+        effort: None,
     };
     let log: Arc<Mutex<Box<dyn SessionLog>>> = Arc::new(Mutex::new(Box::new(MemorySessionLog::default())));
     let c = Conversations::new(Arc::new(AcpRuntime::default()), log.clone());
@@ -189,6 +228,8 @@ fn cancel_stops_a_slow_turn() {
         env: vec![],
         cwd: dir.path().to_path_buf(),
         mcp_servers: vec![],
+        model: None,
+        effort: None,
     };
     let log: Arc<Mutex<Box<dyn SessionLog>>> = Arc::new(Mutex::new(Box::new(MemorySessionLog::default())));
     let c = Conversations::new(Arc::new(AcpRuntime::default()), log.clone());

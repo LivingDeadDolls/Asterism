@@ -479,6 +479,10 @@ impl Conversations {
                 self.error(session, message, None);
                 self.notify_status(session);
             }
+            AgentEvent::Notice(message) => {
+                self.flush_text(session);
+                self.write(session, "error", json!({ "message": message }));
+            }
             AgentEvent::Exit => {
                 self.flush_text(session);
                 let current = self.items().get_mut(session).filter(|c| c.generation == generation).map(|c| {

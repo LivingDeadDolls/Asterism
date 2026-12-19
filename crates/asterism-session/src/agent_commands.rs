@@ -32,6 +32,12 @@ struct StartArgs {
     /// セッションを作成するときにエージェントへ渡す MCP サーバー（設定 `mcp.servers` のうち、このエージェントに渡すもの）
     #[serde(default, rename = "mcpServers")]
     mcp_servers: Vec<McpServerSpec>,
+    /// モデル（ACP の `session/set_config_option`。エージェントの選択肢に無ければ当てずに、会話に理由を出します）。省略するとエージェントの既定
+    #[serde(default)]
+    model: Option<String>,
+    /// 推論の強さ（`low` など。エージェントの選択肢に無ければ当てずに、会話に理由を出します）。省略するとエージェントの既定
+    #[serde(default)]
+    effort: Option<String>,
 }
 
 /// `agent.send` の引数。エージェントにメッセージを送信します。ターンの終了は待ちません。
@@ -106,6 +112,8 @@ pub fn run(c: &Conversations, id: &str, args: Value) -> Result<Value, CommandErr
                 env: a.env.into_iter().collect(),
                 cwd: a.cwd.into(),
                 mcp_servers: a.mcp_servers,
+                model: a.model,
+                effort: a.effort,
             };
             let started = c.start(&a.session, &spec, context).map_err(failed)?;
             Ok(json!({ "started": started }))

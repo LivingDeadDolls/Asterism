@@ -11,6 +11,7 @@ ACP（Agent Client Protocol v1）の公式 Rust SDK（`agent-client-protocol`）
 - SDK は非同期なので、この adapter の中のスレッドで `futures::executor::block_on` で動かす（tokio は使わない。責務の crate にランタイムを持ち込まない）。
 - 受け手の中で返事を待たない（SDK の dispatch loop が止まる）。権限の答えは oneshot で受け取り、`spawn` した中で返す。
 - `fs/*` と `terminal/*` の能力は宣言しない（DESIGN §2）。
+- 選んだモデルと推論の強さは、セッションを作った返事の `configOptions`（カテゴリ `model`・`thought_level`）に値があるときだけ `session/set_config_option` で当てる（`config.rs`）。無ければ送らずに、会話に理由を出す
 - `src/bin/fake-acp-agent.rs` はテストと手での確認に使う偽のエージェント（.app には入れない。入るのは本体と CLI だけ）。
 
 ## 持ってよい依存

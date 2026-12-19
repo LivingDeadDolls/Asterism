@@ -47,7 +47,15 @@ impl AgentRuntime for FakeRuntime {
 }
 
 fn spec() -> AgentSpec {
-    AgentSpec { program: "fake".into(), args: vec![], env: vec![], cwd: "/w".into(), mcp_servers: vec![] }
+    AgentSpec {
+        program: "fake".into(),
+        args: vec![],
+        env: vec![],
+        cwd: "/w".into(),
+        mcp_servers: vec![],
+        model: None,
+        effort: None,
+    }
 }
 
 fn ask(command: &str) -> PermissionAsk {

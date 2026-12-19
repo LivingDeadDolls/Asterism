@@ -147,6 +147,22 @@
             "$ref": "#/$defs/McpServerSpec"
           },
           "description": "セッションを作成するときにエージェントへ渡す MCP サーバー（設定 `mcp.servers` のうち、このエージェントに渡すもの）"
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "モデル（ACP の `session/set_config_option`。エージェントの選択肢に無ければ当てずに、会話に理由を出します）。省略するとエージェントの既定",
+          "default": null
+        },
+        "effort": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "推論の強さ（`low` など。エージェントの選択肢に無ければ当てずに、会話に理由を出します）。省略するとエージェントの既定",
+          "default": null
         }
       },
       "required": [

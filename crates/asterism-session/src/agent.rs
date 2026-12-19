@@ -16,6 +16,9 @@ pub struct AgentSpec {
     pub cwd: PathBuf,
     /// セッションを作るときにエージェントへ渡す MCP サーバー（設定 `mcp.servers`）
     pub mcp_servers: Vec<McpServerSpec>,
+    /// 選んだモデルと推論の強さ（None はエージェントの既定）。エージェントが出した設定の選択肢（ACP の `configOptions`）に当てる
+    pub model: Option<String>,
+    pub effort: Option<String>,
 }
 
 /// stdio で動く MCP サーバー（ACP の `session/new`・`session/load` の `mcpServers`）。
@@ -72,6 +75,8 @@ pub enum AgentEvent {
     TurnEnd { stop_reason: String },
     /// 失敗（起動・送信・プロトコル）
     Failed(String),
+    /// 会話は続く知らせ（選んだモデルを当てられなかったなど）。記録に誤りの行を書くだけで、ターンの状態は変えない
+    Notice(String),
     /// エージェントのプロセスが終わった
     Exit,
 }

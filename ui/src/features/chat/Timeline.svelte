@@ -10,6 +10,8 @@
   const { config } = useApp();
 
   const timeline = $derived(config.snapshot?.config.timeline);
+  // ⌘⏎・⌘⌫ で答えるのは、いちばん古い承認待ちのカードだけ（見えているときに限る。app/approval-visible.ts）
+  const keyed = $derived(session.events.find((e) => e.type === 'permission' && !e.outcome)?.id);
   let scroller: HTMLDivElement;
   let stick = true;
 
@@ -39,7 +41,7 @@
       {:else if ev.type === 'tool'}
         <ToolCallCard event={ev} detailed={timeline?.tool_calls === 'detailed'} />
       {:else if ev.type === 'permission'}
-        <ApprovalCard event={ev} {taskId} />
+        <ApprovalCard event={ev} {taskId} keyed={ev.id === keyed} />
       {:else if ev.type === 'turn_end'}
         <div class="text-center text-xs text-muted">― 応答完了 ―</div>
       {:else if ev.type === 'error'}

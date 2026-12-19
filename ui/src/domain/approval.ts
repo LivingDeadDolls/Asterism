@@ -70,7 +70,7 @@ export function insideView(card: Box, view: Box): boolean {
  * 入力欄は、カードと同じ Chat パネルの入力欄（Composer）が空のときだけ例外にする（カードの「許可 ⌘⏎」を、入力欄にいても使えるように）。
  * 入力欄に文字があれば ⌘⏎ は送信だけになる（Composer は空のとき送らないので、送信と承認は両方は走らない）。
  * - `approvalPending`: 開いているタスクに承認待ちがある
- * - `approvalVisible`: そのタスクの承認待ちのカードが画面に見えている
+ * - `approvalVisible`: そのタスクの ⌘⏎ で答える承認待ちのカード（いちばん古いもの）が画面に見えている（app/approval-visible.ts）
  * - `approvalChatFocus`: フォーカスが、そのタスクの見えている承認待ちのカードと同じ Chat パネルの中にある（body は数えない）
  * - `inputFocus`: フォーカスが入力欄・ターミナルにある / `dialogOpen`: 開いているダイアログがある
  * - `approvalComposerFocus`: フォーカスが、そのタスクの見えている承認待ちのカードと同じ Chat パネルの、空の入力欄にある

@@ -15,6 +15,7 @@
   import { registerLauncherCommands } from './launcher-commands';
   import { registerUserCommands } from './user-commands';
   import { registerWorkspaceCommands } from './workspace-commands';
+  import { LayoutGate } from './layout-gate';
   import { PANELS } from './panel-registry';
   import { keepActiveTabVisible } from './scroll-active-tab';
   import { SvelteHeaderActions } from './SvelteHeaderActions';
@@ -32,6 +33,8 @@
   let api = $state<DockviewApi | null>(null);
   /** 配置を出しているタスク。タブを足す effect は、これが開いているタスクになるまで待つ（前のタスクの配置に足さない） */
   let shownTask = $state<string | null>(null);
+  // タブを足すコマンドは、shownTask がそのタスクになるまで後回しにする（前のタスクの設定で開かない）
+  const gate = new LayoutGate();
 
   const layoutConfig = () => config.snapshot?.config.layout;
 
@@ -45,6 +48,7 @@
   function show(taskId: string) {
     if (!api) return;
     inBulk(() => showLayout(taskId));
+    gate.show(taskId);
   }
 
   function showLayout(taskId: string) {
@@ -68,6 +72,7 @@
     if (!api || !shownTask) return;
     if (layoutConfig()?.remember_per_task ?? true) save(api, shownTask);
     shownTask = null;
+    gate.show(null);
     inBulk(() => api!.clear());
   }
 
@@ -104,7 +109,7 @@
       const task = tasks.byId(params.taskId);
       if (task) void ports.terminal.close(task, panel.id);
     });
-    const offs = registerWorkspaceCommands(app, dock);
+    const offs = registerWorkspaceCommands(app, dock, gate);
     return () => {
       closed.dispose();
       saveSoon.dispose();
@@ -120,7 +125,7 @@
   $effect(() => {
     const defs = JSON.parse(userCommandsKey);
     const dock = api;
-    if (dock) return untrack(() => registerUserCommands(app, dock, defs));
+    if (dock) return untrack(() => registerUserCommands(app, dock, defs, gate));
   });
 
   // 起動項目（設定 layout.menus.launchers）。中身が変わったときだけ外して登録し直す
@@ -128,7 +133,7 @@
   $effect(() => {
     const defs = JSON.parse(launchersKey);
     const dock = api;
-    if (dock) return untrack(() => registerLauncherCommands(app, dock, defs));
+    if (dock) return untrack(() => registerLauncherCommands(app, dock, defs, gate));
   });
 
   // CLI から起動したエージェント（agent.launch）のターミナルを、そのタスクを開いているときにタブにする（開いていなければ次に開いたとき）

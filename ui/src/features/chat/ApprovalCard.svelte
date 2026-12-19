@@ -1,12 +1,14 @@
 <script lang="ts">
   import { tick } from 'svelte';
+  import { onScreen } from '../../app/approval-visible';
   import { useApp } from '../../app/context';
   import { ACTION_LABELS, describeReason } from '../../domain/approval';
   import { toolKindLabel } from '../../domain/tool-kind';
   import Icon from '../../components/icons/Icon.svelte';
   import type { SessionEvent } from '../../domain/session-event';
 
-  let { event, taskId }: { event: Extract<SessionEvent, { type: 'permission' }>; taskId: string } = $props();
+  /** keyed: ⌘⏎・⌘⌫ で答えるカード（いちばん古い承認待ち）。ショートカットの表示もこのカードだけ */
+  let { event, taskId, keyed }: { event: Extract<SessionEvent, { type: 'permission' }>; taskId: string; keyed: boolean } = $props();
   const { commands } = useApp();
 
   const subject = $derived(event.request.command ?? event.request.paths.join(', '));
@@ -19,11 +21,16 @@
   // カードが出たら「許可」にフォーカスを移す。操作中の場所が同じ Chat パネルの中の、文字を打つ欄以外にあるときだけ
   // （ほかの場所での作業のキーを奪わない）。body は数えない（when の approvalChatFocus と同じ）
   // 入力欄は空でも移さない: 次の指示を打ち始めた「ok 」や変換の Space・Enter で許可になるため（入力欄からは ⌘⏎・⌘⌫ で答えられる）
+  // 画面の外（履歴をさかのぼって読んでいる）のカードには移さない（見えないボタンを Enter・Space で押せてしまう）。Timeline が一番下へ追従してから見る
   $effect(() => {
     if (!pending || !allow) return;
-    const active = document.activeElement;
-    const typing = active instanceof HTMLTextAreaElement || active instanceof HTMLInputElement || (active instanceof HTMLElement && active.isContentEditable);
-    if (active && active !== document.body && !typing && card.closest('[data-chat]')?.contains(active)) allow.focus({ preventScroll: true });
+    const take = () => {
+      const active = document.activeElement;
+      const typing = active instanceof HTMLTextAreaElement || active instanceof HTMLInputElement || (active instanceof HTMLElement && active.isContentEditable);
+      if (active && active !== document.body && !typing && card.closest('[data-chat]')?.contains(active) && onScreen(card)) allow?.focus({ preventScroll: true });
+    };
+    let frame = requestAnimationFrame(() => (frame = requestAnimationFrame(take)));
+    return () => cancelAnimationFrame(frame);
   });
   // カードの中にフォーカスがあるまま答えたら、ボタンが消える前に入力欄へ戻す（body に落ちると Chat パネルの外とみなされ、⌘⏎・⌘⌫ が効かない）
   $effect.pre(() => {
@@ -49,7 +56,8 @@
   bind:this={card}
   class="rounded-md border px-3 py-2 {pending ? 'border-warn bg-warn/10' : 'border-line'}"
   role={pending ? 'alert' : undefined}
-  data-approval={pending ? taskId : undefined}
+  data-approval={pending && keyed ? taskId : undefined}
+  data-request={event.id}
 >
   <div class="flex items-center gap-2">
     <span class="flex items-center gap-1 text-xs font-semibold {pending ? 'text-warn' : 'text-muted'}">
@@ -71,13 +79,13 @@
         class="rounded bg-accent px-3 py-1 text-xs font-semibold text-bg"
         onkeydown={guardDown}
         onkeyup={guardUp}
-        onclick={() => commands.run('approval.allow', { session: taskId, request: event.id })}>許可 ⌘⏎</button
+        onclick={() => commands.run('approval.allow', { session: taskId, request: event.id })}>許可{keyed ? ' ⌘⏎' : ''}</button
       >
       <button
         class="rounded border border-line px-3 py-1 text-xs"
         onkeydown={guardDown}
         onkeyup={guardUp}
-        onclick={() => commands.run('approval.deny', { session: taskId, request: event.id })}>拒否 ⌘⌫</button
+        onclick={() => commands.run('approval.deny', { session: taskId, request: event.id })}>拒否{keyed ? ' ⌘⌫' : ''}</button
       >
     </div>
   {/if}

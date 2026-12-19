@@ -41,14 +41,18 @@ export class CoreWorktreeAdapter implements WorktreePort {
   }
 
   /**
-   * 差分・ソース管理・ファイル一覧に使う、タスクのフォルダと分岐元。ワークツリーを持つタスクはそのワークツリー、
-   * プロジェクトそのもの（リポジトリ本体で作業する）はリポジトリのフォルダ（分岐元なし = HEAD と比べる。K67）。
-   * それ以外（見本のタスクなど）は null。分岐元は結び付けたときの記録から読む（記録が無い・古い記録なら null）。
+   * 差分・ソース管理・ファイル一覧に使う、タスクのフォルダと分岐元。ワークツリーを持つタスクはそのワークツリー。
+   * それ以外（プロジェクトそのもの・あとで作るタスク・CLI で付帯情報なしに足したタスク）はリポジトリ本体（分岐元なし = HEAD と比べる。K67）で、
+   * ターミナルの作業フォルダ（CoreTerminalAdapter.cwd）と同じ場所。分岐元は結び付けたときの記録から読む（記録が無い・古い記録なら null）。
+   * 見本の表示はブラウザの偽の core だけ（composition.ts）。ここでは偽物に逃がさず、git でない・フォルダの分からないプロジェクトは断る
    */
-  async tree(task: Task): Promise<{ path: string; base: string | null } | null> {
+  async tree(task: Task): Promise<{ path: string; base: string | null }> {
     const l = worktreeLaunch(task);
-    // ブランチとワークツリーをあとで作るタスクは、作るまでリポジトリ本体で調査する
-    if (!l) return (task.kind === 'repo' || task.launch?.deferred) && task.repo.root ? { path: task.repo.root, base: null } : null;
+    if (!l) {
+      if (task.repo.git === false) throw new Error(`プロジェクト ${task.repo.name} は git で管理されていません`);
+      if (!task.repo.root) throw new Error(`プロジェクト ${task.repo.name} のフォルダが見つかりません`);
+      return { path: task.repo.root, base: null };
+    }
     const record = (await this.core.run('worktree.get', { task: task.id })) as { path: string; base?: string } | null;
     if (record) return { path: record.path, base: record.base ?? null };
     // 記録が無い（結び付ける前の古いタスク・同じ場所を別のタスクが使い直して外れた）: 別のタスクが持っている場所は使わない

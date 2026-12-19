@@ -1,6 +1,7 @@
 import { APPROVAL_WHEN } from '../domain/approval';
 import { objectArgs } from '../domain/command';
 import { scheduleProblem } from '../domain/schedule-due';
+import { visibleApproval } from './approval-visible';
 import type { AppContext } from './context';
 import { runScheduleNow } from './scheduler';
 
@@ -136,8 +137,9 @@ export function registerAppCommands(app: AppContext): () => void {
   function resolve(a: Record<string, unknown>, allow: boolean) {
     const session = (a.session as string | undefined) ?? tasks.activeId;
     if (!session) return;
-    if (typeof a.request === 'string') sessions.resolve(session, a.request, allow);
-    else sessions.resolveOldest(session, allow);
+    // キーからは ID が来ない: 画面に見えているカードの承認要求に答える（見えていなければ答えない。見ていない承認を通さない）
+    const request = typeof a.request === 'string' ? a.request : visibleApproval(document.activeElement?.closest('[data-chat]') ?? document, session);
+    if (request) sessions.resolve(session, request, allow);
   }
 
   return () => offs.forEach((off) => off());

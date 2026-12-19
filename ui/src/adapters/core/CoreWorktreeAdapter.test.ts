@@ -59,11 +59,16 @@ test('状態を読めないときと、ワークツリーを持たないタス�
   assert.equal(fresh.branch, 'develop', 'プロジェクトのブランチをまだ読んでいなければ、その場で git に聞く');
 });
 
-test('tree: ワークツリーのタスクはワークツリー、プロジェクトそのものはリポジトリ本体（HEAD と比べる）、見本は null', async () => {
+test('tree: ワークツリーのタスクはワークツリー、それ以外はリポジトリ本体（HEAD と比べる）。git でない・フォルダの分からないプロジェクトは断る', async () => {
   const w = new CoreWorktreeAdapter(new FakeCoreAdapter(), resolve);
   assert.deepEqual(await w.tree(task()), { path: '/ah/worktrees/web/fix', base: null });
   assert.deepEqual(await w.tree(task({ kind: 'repo', launch: undefined })), { path: '/repos/web', base: null });
-  assert.equal(await w.tree(task({ launch: undefined })), null);
+  // CLI の task.add で付帯情報なしに足したタスク: ターミナルの作業フォルダと同じリポジトリ本体（見本の表示にしない）
+  assert.deepEqual(await w.tree(task({ launch: undefined })), { path: '/repos/web', base: null });
+  assert.deepEqual(await w.tree(task({ launch: undefined, repo: { name: 'web', root: '/repos/web' } })), { path: '/repos/web', base: null }, 'git か調べていないプロジェクト');
+  await assert.rejects(w.tree(task({ repo: { ...repo, git: false } })), /git で管理されていません/);
+  await assert.rejects(w.tree(task({ kind: 'repo', launch: undefined, repo: { ...repo, git: false } })), /git で管理されていません/);
+  await assert.rejects(w.tree(task({ launch: undefined, repo: { name: 'web', git: true } })), /フォルダが見つかりません/);
 });
 
 test('後片付けはワークツリーのパスとコマンドを core に渡し、コマンドが無ければ呼ばない', async () => {

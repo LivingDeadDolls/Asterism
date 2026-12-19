@@ -155,12 +155,6 @@ export class SessionStore {
     this.agents.get(taskId)?.respond(requestId, allow);
   }
 
-  /** いちばん古い承認待ちに答える（キーバインド approval.allow / deny）。 */
-  resolveOldest(taskId: string, allow: boolean) {
-    const ev = this.get(taskId)?.events.find((e) => e.type === 'permission' && !e.outcome);
-    if (ev) this.resolve(taskId, ev.id, allow);
-  }
-
   /** 今のターンを止められるか（本物のエージェントとの会話で、応答中か承認待ちのとき。偽のエージェントの台本は止めない） */
   canCancel(taskId: string): boolean {
     const status = this.get(taskId)?.status;

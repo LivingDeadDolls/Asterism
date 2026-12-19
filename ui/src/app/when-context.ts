@@ -1,6 +1,6 @@
-import { insideView } from '../domain/approval';
 import { flattenConfig } from '../domain/flatten-config';
 import type { WhenContext, WhenValue } from '../domain/when';
+import { visibleApproval } from './approval-visible.ts';
 import type { AppContext } from './context';
 
 /** 今フォーカスがどこにあるか（when 式の `focus`）。 */
@@ -12,20 +12,6 @@ function focusArea(el: Element | null): string {
   return 'other';
 }
 
-/**
- * `root` の中に、そのタスクの承認待ちのカードが見えているか。Chat が裏のタブにあると、カードは DOM に無いか矩形が 0。
- * スクロールで外れたカードも見えていないとみなす（タイムラインのスクロール領域 `[data-chat-scroll]` の見える範囲で判定）
- */
-function approvalCardIn(root: ParentNode | null | undefined, taskId: string): boolean {
-  return (
-    !!root &&
-    [...root.querySelectorAll<HTMLElement>('[data-approval]')].some((c) => {
-      const view = c.closest('[data-chat-scroll]');
-      return c.dataset.approval === taskId && insideView(c.getBoundingClientRect(), (view ?? c).getBoundingClientRect());
-    })
-  );
-}
-
 let lastConfig: unknown = null;
 let lastFlat: Record<string, WhenValue> = {};
 
@@ -33,7 +19,7 @@ let lastFlat: Record<string, WhenValue> = {};
  * when 式の文脈を作る。キー:
  * - `focus`（terminal / dialog / sidebar / workspace / rightPanel / palette / other / none）、`terminalFocus`、`inputFocus`
  * - `activeTask`、`taskKind`（task / repo）、`taskDone`、`taskDeferred`（ブランチとワークツリーをまだ作っていない）、`taskStatus`（idle / running / waiting / done / error）、`agent`
- * - `approvalPending`、`approvalVisible`（そのタスクの承認待ちのカードが画面に見えている）、`approvalChatFocus`（フォーカスが、
+ * - `approvalPending`、`approvalVisible`（そのタスクの ⌘⏎ で答える承認待ちのカード（いちばん古いもの）が画面に見えている）、`approvalChatFocus`（フォーカスが、
  *   そのカードと同じ Chat パネルの中にある）、`approvalComposerFocus`（フォーカスが、そのカードと同じ Chat パネルの空の入力欄にある）、`taskWindow`（タスク専用の別ウィンドウ）、`settingsOpen`、`paletteOpen`、`dialogOpen`（開いているダイアログがある）
  * - `config.<設定のパス>`（例: `config.appearance.theme`）
  *
@@ -61,16 +47,16 @@ export function whenContext(app: Pick<AppContext, 'tasks' | 'sessions' | 'ui' | 
     taskStatus: session?.status ?? null,
     agent: task?.agent ?? null,
     approvalPending: !!session?.pending,
-    approvalVisible: !!task && approvalCardIn(document, task.id),
+    approvalVisible: !!task && visibleApproval(document, task.id) !== null,
     // body は数えない（WebKit ではボタンのクリックでフォーカスが乗らず body に落ちるため、サイドバーなどを押した後と見分けられない）
-    approvalChatFocus: !!task && approvalCardIn(el?.closest('[data-chat]'), task.id),
+    approvalChatFocus: !!task && visibleApproval(el?.closest('[data-chat]'), task.id) !== null,
     // 空かどうかは Composer の submit と同じ見方（空白だけなら送らない）
     approvalComposerFocus:
       !!task &&
       el instanceof HTMLTextAreaElement &&
       el.dataset.composer !== undefined &&
       !el.value.trim() &&
-      approvalCardIn(el.closest('[data-chat]'), task.id),
+      visibleApproval(el.closest('[data-chat]'), task.id) !== null,
     taskWindow: ui.taskWindow,
     settingsOpen: ui.settingsOpen,
     paletteOpen: ui.palette !== null,

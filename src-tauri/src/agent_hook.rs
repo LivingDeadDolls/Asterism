@@ -1,4 +1,4 @@
-//! ターミナルで動くエージェントの TUI のフック（CLI の `asterism hook claude <イベント>`）を受けるコマンド `agent.hook` を、
+//! ターミナルで動くエージェントの TUI のフック（CLI の `asterism hook claude|codex <イベント>`）を受けるコマンド `agent.hook` を、
 //! core に登録する（組み立てだけ。判定は asterism-core の `approval::decide`、ツールの読み取りは asterism-approval の `claude`）。
 //! - PermissionRequest: 承認ルールで allow / deny が決まれば、その答え（Claude Code のフックの出力）を返す。決まらなければ何も返さず
 //!   （Claude Code が人に聞く）、ターミナルの状態を承認待ちにする。
@@ -6,6 +6,7 @@
 //! - UserPromptSubmit / Stop / SessionEnd: ターミナルの状態を、作業中 / 入力待ち / いない にする。
 //! - SubagentStart / SubagentStop と Agent ツールの PreToolUse / PostToolUse: サブエージェントの一覧（asterism-terminal の `subagents`）。
 //! - Notification の idle_prompt（入力待ちが続いた）: 入力待ちにする（TUI の確認で人が断ったときは、ほかのフックが来ないため）。
+//! - Codex（SessionStart だけ）: セッション ID を覚えるだけ。
 
 use std::{path::Path, sync::Arc};
 
@@ -35,10 +36,13 @@ pub fn register(core: &Arc<Core>, paths: ConfigPaths) {
                 let _ = terminals.report(id, &r, message);
             }
         };
-        // どのフックにもセッション ID が載っている。覚えておき、再開・休止・アプリを閉じたときの「再開」に使う
-        if let (Some(id), Some(session)) = (terminal, args["input"]["session_id"].as_str()) {
-            let session = AgentSession { agent: "claude".into(), id: Some(session.into()) };
+        // どのフックにもセッション ID が載っている。覚えておき、再開・休止・アプリを閉じたときの「再開」・ワークツリーへの引き継ぎに使う
+        if let (Some(id), Some(session)) = (terminal, agent_session(&args)) {
             let _ = terminals.set_agent_session(id, session);
+        }
+        // Codex は SessionStart だけを渡している（承認と状態の分岐は Claude Code の入力の形。Codex の状態は端末の通知で分かる）
+        if args["tui"] == "codex" {
+            return Ok(json!({ "stdout": "" }));
         }
         // サブエージェントの一覧（SubagentStart・SubagentStop・Agent ツールの呼び出し・SessionEnd を読む）
         if let Some(id) = terminal {
@@ -82,6 +86,13 @@ pub fn register(core: &Arc<Core>, paths: ConfigPaths) {
     if let Err(e) = core.register(spec, handler) {
         eprintln!("asterism: agent.hook を登録できません: {e:?}");
     }
+}
+
+/// フックが知らせたセッション（エージェントはコマンド名。前の版の CLI は tui を送らず、Claude Code だけが呼んでいた）
+fn agent_session(args: &Value) -> Option<AgentSession> {
+    let agent = if args["tui"] == "codex" { "codex" } else { "claude" };
+    let id = args["input"]["session_id"].as_str().filter(|s| !s.is_empty())?;
+    Some(AgentSession { agent: agent.into(), id: Some(id.into()) })
 }
 
 /// 承認ルールで決まれば、Claude Code の PermissionRequest のフックの出力（JSON の文字列）。決まらなければ None。
@@ -165,6 +176,15 @@ fn ask_title(input: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_session_is_recorded_under_the_tui_not_the_profile() {
+        let session =
+            |tui: Value| agent_session(&json!({ "agent": "codex-fast", "tui": tui, "input": { "session_id": "s1" } }));
+        assert_eq!(session(json!("codex")), Some(AgentSession { agent: "codex".into(), id: Some("s1".into()) }));
+        assert_eq!(session(Value::Null).unwrap().agent, "claude", "前の版の CLI（tui を送らない）は Claude Code");
+        assert_eq!(agent_session(&json!({ "tui": "codex", "input": {} })), None);
+    }
 
     #[test]
     fn ask_titles_are_short_and_relative() {

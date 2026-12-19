@@ -6,6 +6,7 @@ mod agent_skill;
 mod approval_decider;
 mod approval_paths;
 mod claude_settings;
+mod codex_hook;
 mod commands;
 mod core_events;
 mod home_lock;
@@ -79,12 +80,16 @@ pub fn run() {
             terminal_agents::start(app.handle().clone(), &state.core.terminals(), happened);
             // メニューバーのアイコン（承認待ちの数と一覧。設定 appearance.tray で隠せる）
             tray::start(app.handle(), paths.clone(), conversations.clone(), state.core.terminals());
-            // Claude Code の TUI のフック（--settings で渡す設定ファイルと、それが呼ぶ agent.hook）
+            // エージェントの TUI のフック（Claude Code の --settings・Codex の -c hooks.… と、それが呼ぶ agent.hook）
             agent_hook::register(&state.core, paths.clone());
             // CLI の agent.launch（エージェントがほかのエージェントに仕事を割り振る）。起動は画面に頼む
             agent_launch::register(&state.core, app.handle().clone());
             if let Err(e) = claude_settings::write(&paths.home) {
                 eprintln!("asterism: Claude Code のフックの設定を書けません: {e}");
+            }
+            // Codex の TUI のフック（起動の引数 -c hooks.… が呼ぶ入口。セッション ID を受ける）
+            if let Err(e) = codex_hook::write(&paths.home) {
+                eprintln!("asterism: Codex のフックの入口を書けません: {e}");
             }
             // MCP サーバー・エージェントの環境変数の keychain: を、起動するときに読む入口
             if let Err(e) = secret_exec::write(&paths.home) {

@@ -104,8 +104,9 @@ export async function createWorktreeLater(app: App, task: Task, where: Pick<Task
 /**
  * 調査の会話。ターミナルの Claude Code ならそのセッション ID（分岐して続きから始める）、
  * チャットならその会話の文字、ほかのターミナルのエージェント（Codex）はセッションの記録の文字
+ * （Codex は別のフォルダへの fork を断る: Cannot verify saved permissions when forking into another directory。codex-cli 0.178.0）
  */
-async function researchOf(app: App, task: Task): Promise<{ claudeSession?: string; transcript: string | null }> {
+export async function researchOf(app: App, task: Task): Promise<{ claudeSession?: string; transcript: string | null }> {
   if (task.launch?.mode === 'chat') {
     const events = app.sessions.get(task.id)?.events ?? [];
     return { transcript: events.length ? chatTranscript(events) : null };
@@ -118,8 +119,10 @@ async function researchOf(app: App, task: Task): Promise<{ claudeSession?: strin
   const cwd = task.repo.root;
   if (!cwd) return { transcript: null };
   if (s?.id && s.agent === 'claude') return { claudeSession: s.id, transcript: null };
-  // Asterism は Codex にフックを渡していないので、ターミナルにセッション ID が残らない。リポジトリのフォルダの履歴から、調査の最初の指示で始めたものを引く
-  // shortcut: 指示なしで起動した・同じ指示の調査が複数あると引けず、同じ指示の古いセッションだけが残っていればそれを引く。Codex のフックで session_id を受けるようにしたら、記録した ID を使う
+  // Codex のセッション ID は、起動の引数で渡したフック（SessionStart）がターミナルに記録する。
+  // 記録が無いとき（Codex が古い・フックを切っている・信頼の印の数え方が変わった・再開した後にまだ送っていない）だけ、
+  // リポジトリのフォルダの履歴から、調査の最初の指示で始めたものが 1 つだけなら引く
+  // shortcut: 予備は、指示なしで起動した・同じ指示の調査が複数あると引けず、同じ指示の古いセッションだけが残っていればそれを引く
   const id = s?.id ?? (agent === 'codex' ? codexSessionOf((await app.ports.core.run('agentHistory.list', { cwd })) as HistorySession[], task.launch?.prompt ?? '') : undefined);
   if (!id) return { transcript: null };
   return { transcript: (await app.ports.core.run('agentHistory.transcript', { cwd, agent: s?.agent ?? agent, id })) as string | null };

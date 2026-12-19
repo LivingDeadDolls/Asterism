@@ -12,9 +12,25 @@ const CLAUDE_MODE: Record<ApprovalModeName, string> = { supervised: 'manual', au
 const CLAUDE_SETTINGS = '"${ASTERISM_HOME:-$HOME/.asterism}/agent-hooks/claude.json"';
 
 /**
+ * Codex に起動のたびに渡すフック（利用者の Codex の設定ファイルは書き換えない）。SessionStart でセッション ID を受け、
+ * 再開・休止・ワークツリーへの引き継ぎに使う（Codex は最初のターンの始まりと、resume・fork・/clear の後に送る）。
+ * 入口のスクリプトは Asterism が起動時に書く（src-tauri の codex_hook.rs）。シェルが ASTERISM_HOME を展開する
+ */
+const CODEX_HOOK = '"${ASTERISM_HOME:-$HOME/.asterism}/agent-hooks/codex-hook" SessionStart';
+const CODEX_HOOKS = `hooks.SessionStart=[{hooks=[{type="command",command=${JSON.stringify(CODEX_HOOK)},timeout=15}]}]`;
+/**
+ * Codex は確認していないフックを飛ばす。確認済みの印（フックの中身のハッシュ。-c で渡したフックのキーは /<session-flags>/…）も一緒に渡す。
+ * 利用者の設定の hooks.state とは混ざり、利用者のフックの印は消えない（codex-cli 0.178.0 で確認）。
+ * shortcut: ハッシュの数え方は Codex の中の作り（codex-rs/hooks の hook_hash）。変わると黙って飛ばされ、Codex のセッションは
+ * 記録されない（ワークツリーへの引き継ぎは create-worktree-later.ts の履歴から引く予備に落ちる）。変わったら数え直す
+ */
+const CODEX_TRUST =
+  'hooks.state={"/<session-flags>/config.toml:session_start:0:0"={trusted_hash="sha256:34671d9c219a337c82ca9d092d7ee6bbefd43e2f6f3c52885deedca452db3a1d"}}';
+
+/**
  * ターミナルで起動するときのコマンド行（P9: エージェントの TUI）。コマンド名でエージェントを見分け、その CLI の引数を付ける:
  * - claude: MCP サーバー（--mcp-config）、フックの設定（承認ルール・状態の知らせ）、権限のモード（調査なら plan）、モデル、エフォート
- * - codex: MCP サーバー（-c mcp_servers.<名前>）、承認待ちとターンの終わりを端末の通知（OSC 9）で出させる、モデル、エフォート、全許可（調査なら読み取りだけのサンドボックス）
+ * - codex: MCP サーバー（-c mcp_servers.<名前>）、承認待ちとターンの終わりを端末の通知（OSC 9）で出させる、セッション ID を受けるフック、モデル、エフォート、全許可（調査なら読み取りだけのサンドボックス）
  * - ほか: 最初の指示だけ
  * 最初の指示は、シェルで展開されない 1 語にする。
  * shortcut: エージェントの見分けはコマンド名。プロファイルの設定で選べるようにするときは、agents.profiles に項目を足す
@@ -60,6 +76,7 @@ export function agentCommandLine(command: string, launch: TaskLaunch, mode: Appr
   } else if (name === 'codex') {
     for (const s of mcp) if (CODEX_KEY.test(s.name)) parts.push('-c', shellQuote(codexMcpServer(s)));
     parts.push('-c', 'tui.notification_method=osc9', '-c', shellQuote('tui.notifications=["agent-turn-complete","approval-requested"]'), '-c', 'tui.notification_condition=always');
+    parts.push('-c', shellQuote(CODEX_HOOKS), '-c', shellQuote(CODEX_TRUST));
     if (launch.model) parts.push('-m', shellQuote(launch.model));
     if (launch.effort) parts.push('-c', shellQuote(`model_reasoning_effort=${launch.effort}`));
     if (launch.deferred) parts.push('--sandbox', 'read-only');

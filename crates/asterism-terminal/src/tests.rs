@@ -518,6 +518,32 @@ fn only_idle_agents_with_a_known_session_in_the_foreground_are_hibernated() {
 }
 
 #[test]
+fn an_idle_codex_whose_session_the_hook_told_is_hibernated_like_claude() {
+    let pty = Arc::new(FakePty::default());
+    let t = Terminals::new(pty.clone());
+    t.set_store(Arc::new(MemoryStore::default()));
+    let (id, _) = t.open("web/a", "p", &spec(), None).unwrap();
+    *pty.front.lock().unwrap() = Some("codex".into());
+    // Codex の入力待ちはフックではなく端末の合図（OSC 7501）で分かる
+    let out = pty.outputs.lock().unwrap()[0].0.clone();
+    out(b"\x1b]7501;state=working:app=codex\x1b\\\x1b]7501;state=idle:app=codex\x1b\\");
+    let zero = std::time::Duration::ZERO;
+    assert!(t.hibernate_idle(zero).is_empty(), "セッションが分からなければ止めない");
+    let codex = crate::saved::AgentSession { agent: "codex".into(), id: Some("019a-1".into()) };
+    t.set_agent_session(&id, codex.clone()).unwrap();
+    assert_eq!(t.hibernate_idle(zero), std::slice::from_ref(&id));
+    assert_eq!(t.saved("web/a", "p").unwrap().agent, Some(codex), "codex resume <ID> で戻す");
+}
+
+#[test]
+fn a_saved_agent_without_a_session_id_from_an_older_version_still_reads() {
+    let old: crate::saved::Saved =
+        serde_json::from_value(json!({ "text": "x", "agent": { "agent": "codex" } })).unwrap();
+    assert_eq!(old.agent, Some(crate::saved::AgentSession { agent: "codex".into(), id: None }));
+    assert!(!old.hibernated);
+}
+
+#[test]
 fn an_idle_agent_with_a_running_subagent_is_not_hibernated() {
     let pty = Arc::new(FakePty::default());
     let t = Terminals::new(pty.clone());

@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { agentCommandLine, agentLaunchLine, canStartReadOnly, forkCommand, resumeLine } from './agent-command-line.ts';
 import type { TaskLaunch } from './task.ts';
@@ -29,6 +31,21 @@ test('codex: 端末の通知（OSC 9）を出させ、モデルとエフォー�
   const line = agentCommandLine('codex', launch({ model: 'gpt-5', effort: 'high', permission: 'full' }), 'supervised');
   assert.match(line, /^codex -c tui\.notification_method=osc9 /);
   assert.match(line, / -m 'gpt-5' -c 'model_reasoning_effort=high' --dangerously-bypass-approvals-and-sandbox$/);
+});
+
+test('codex: セッション ID を受けるフック（SessionStart）を -c で渡し、その信頼の印（Codex が数えるハッシュ）も渡す', () => {
+  // シェルが引用を外した後に Codex が受け取る引数（ASTERISM_HOME はここでは展開せず、フックを動かすときに Codex のシェルが展開する）
+  const words = (line: string) => execFileSync('/bin/sh', ['-c', `printf '%s\\n' ${line.replace(/^codex /, '')}`], { encoding: 'utf8' }).split('\n');
+  const command = '"${ASTERISM_HOME:-$HOME/.asterism}/agent-hooks/codex-hook" SessionStart';
+  // Codex の信頼の印: フックの中身（キーを並べた JSON）の sha256。コマンドと timeout が変わると、利用者に確認を求めて飛ばされる
+  const identity = { event_name: 'session_start', hooks: [{ async: false, command, timeout: 15, type: 'command' }] };
+  const hash = `sha256:${createHash('sha256').update(JSON.stringify(identity)).digest('hex')}`;
+  for (const line of [agentLaunchLine('codex', 'supervised'), resumeLine('codex', 'u-1', false, 'supervised')!]) {
+    const argv = words(line);
+    assert.ok(argv.includes(`hooks.SessionStart=[{hooks=[{type="command",command=${JSON.stringify(command)},timeout=15}]}]`), line);
+    assert.ok(argv.includes(`hooks.state={"/<session-flags>/config.toml:session_start:0:0"={trusted_hash="${hash}"}}`), line);
+  }
+  assert.doesNotMatch(agentLaunchLine('claude', 'supervised'), /hooks\./);
 });
 
 test('MCP サーバーを、claude は --mcp-config の JSON で（ほかのオプションの前に）、codex は -c で渡す。ほかのコマンドには渡さない', () => {

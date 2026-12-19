@@ -16,9 +16,12 @@ export class LayoutGate {
     if (w?.task === task) void Promise.resolve().then(w.run).catch((e) => console.error('後回しにしたタブの操作が失敗しました', e));
   }
 
-  /** そのタスクの配置が出ていれば今流す（戻り値を返す）。まだなら出したときに流す。覚えるのは 1 件で、ほかのタスクの配置を出したら捨てる */
-  run(task: string, run: () => unknown): unknown {
-    if (this.shown === task) return run();
-    this.waiting = { task, run };
+  /**
+   * そのタスクの配置が出ていれば `now` を今流す（戻り値を返す）。まだなら出したときに `later`（省略すると `now`）を流す。覚えるのは 1 件で、ほかのタスクの配置を出したら捨てる。
+   * 設定から作ったコマンド（ユーザーコマンド・起動項目）は `later` でコマンドを呼び直す（前のタスクの設定で登録した定義のまま流さない）
+   */
+  run(task: string, now: () => unknown, later: () => unknown = now): unknown {
+    if (this.shown === task) return now();
+    this.waiting = { task, run: later };
   }
 }

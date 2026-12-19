@@ -20,16 +20,20 @@ export function registerUserCommands(app: AppContext, dock: DockviewApi, defs: R
         const taskId = tasks.activeId;
         if (!taskId) return;
         // そのタスクの配置を出し終えてから開く（切り替えた直後は config.snapshot が前のタスクの設定のまま）
-        return gate.run(taskId, () => {
-          const group = typeof a.group === 'string' ? (dock.getGroup(a.group) as DockviewGroupPanel | undefined) : undefined;
-          const terminal = config.snapshot?.config.terminal;
-          openAnotherPanel(dock, 'terminal', taskId, {
-            group,
-            extra: { profile: profile ?? terminal?.default_profile, command: line },
-            titleTemplate: terminal?.tab_title,
-            beforeAdd: (id) => ui.freshTerminals.add(`${taskId}\n${id}`),
-          });
-        });
+        return gate.run(
+          taskId,
+          () => {
+            const group = typeof a.group === 'string' ? (dock.getGroup(a.group) as DockviewGroupPanel | undefined) : undefined;
+            const terminal = config.snapshot?.config.terminal;
+            openAnotherPanel(dock, 'terminal', taskId, {
+              group,
+              extra: { profile: profile ?? terminal?.default_profile, command: line },
+              titleTemplate: terminal?.tab_title,
+              beforeAdd: (id) => ui.freshTerminals.add(`${taskId}\n${id}`),
+            });
+          },
+          () => commands.run(info.id, a),
+        );
       },
     }),
   );

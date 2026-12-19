@@ -50,7 +50,11 @@ test('ワークツリーを持たないタスクは、リポジトリ本体で c
   await scm.stage(bare, ['README.md'], true);
   await assert.rejects(scm.commit(bare, 'docs'), /変更がありません/);
   await scm.push(bare);
+  await assert.rejects(scm.resolve(bare, 'a.ts', 'ours'), /競合していません/);
+  await assert.rejects(scm.finishOperation(bare, true), /途中の/);
   await files.tree(bare);
+  await files.create(bare, 'notes.md', false);
+  await files.rename(bare, 'notes.md', 'docs/notes.md');
   assert.equal(await files.root(bare), '/repos/web');
   const root = { path: '/repos/web' };
   assert.deepEqual(seen, [
@@ -59,7 +63,11 @@ test('ワークツリーを持たないタスクは、リポジトリ本体で c
     ['scm.stage', { ...root, files: ['README.md'] }],
     ['scm.commit', { ...root, message: 'docs', all: true, amend: false }],
     ['scm.push', root],
+    ['scm.resolve', { ...root, file: 'a.ts', take: 'ours' }],
+    ['scm.abort', root],
     ['scm.files', root],
+    ['scm.create', { ...root, file: 'notes.md', folder: false }],
+    ['scm.rename', { ...root, from: 'notes.md', to: 'docs/notes.md' }],
   ]);
 });
 

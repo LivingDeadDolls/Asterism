@@ -40,3 +40,12 @@ test('後回しの操作は 1 件だけ覚え、ほかのタスクの配置を�
   gate.run('web-app/b', () => ran.push('b3'));
   assert.deepEqual(ran, ['b3']);
 });
+
+test('後回しにしたときは later を流す（設定から作ったコマンドは、切り替え先の設定で登録し直したものを呼び直す）', async () => {
+  const gate = new LayoutGate();
+  const ran: string[] = [];
+  gate.run('web-app/b', () => ran.push('a の定義'), () => ran.push('呼び直し'));
+  gate.show('web-app/b');
+  await tick();
+  assert.deepEqual(ran, ['呼び直し']);
+});

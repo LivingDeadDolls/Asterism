@@ -28,7 +28,7 @@ export function registerLauncherCommands(app: AppContext, dock: DockviewApi, lau
         run: (a) => {
           const taskId = tasks.activeId;
           // そのタスクの配置を出し終えてから開く（切り替えた直後は config.snapshot が前のタスクの設定のまま）
-          if (taskId) return gate.run(taskId, () => launch(l, a, taskId));
+          if (taskId) return gate.run(taskId, () => launch(l, a, taskId), () => commands.run(`launch.${l.id}`, a));
         },
       }),
     );

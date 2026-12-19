@@ -1,90 +1,23 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { AppContext } from '../../app/context';
+import type { MenuAction, MenuItem } from '../../components/Menu.svelte';
 import { registerReviewCommands } from './review-commands.ts';
 
-test('ターミナルのエージェントが承認を待っていれば、メモを送らずに残す', async () => {
-  let run: ((a: Record<string, unknown>) => Promise<void>) | undefined;
-  const writes: unknown[] = [];
-  let cleared = false;
-  const ui = { notice: '' };
-  const app = {
-    commands: { register: (c: { run: typeof run }) => ((run = c.run), () => {}) },
-    tasks: { activeId: 't1' },
-    reviewNotes: {
-      list: () => [{ id: 'n1', path: 'a.ts', side: 'new', line: 1, excerpt: 'x', text: '直す' }],
-      remove: async () => void (cleared = true),
-    },
-    ports: {
-      core: {
-        run: async (id: string, args: unknown) => {
-          if (id === 'terminal.list') return [{ id: 'term', task: 't1', foreground: 'claude', agent: { state: 'waiting' } }];
-          writes.push(args);
-        },
-      },
-    },
-    sessions: { get: () => undefined, isReal: () => false },
-    ui,
-  } as unknown as AppContext;
-  registerReviewCommands(app);
-  await run!({});
-  assert.deepEqual(writes, [], '貼り付けも Enter も送らない');
-  assert.ok(!cleared, 'メモは消さない');
-  assert.match(ui.notice, /承認を待っている/);
-});
+interface Target {
+  terminal: string;
+  panel: string;
+  agent: string;
+  reason: string | null;
+}
 
-const appWith = (agentPrompt: (args: unknown) => unknown) => {
+/** 送り先の候補（core の agent.targets）とチャットを選べる app。send で review.sendNotes を流し、出たメニューの行を menu に残す */
+const appOf = (targets: Target[], chat: { real: boolean }, agentPrompt: (args: unknown) => unknown = () => ({ turn: 0 })) => {
   let run: ((a: Record<string, unknown>) => Promise<void>) | undefined;
   const calls: [string, unknown][] = [];
-  const state = { cleared: false };
+  const state = { removed: null as string[] | null, chatSent: 0, real: chat.real, at: undefined as unknown };
   const ui = { notice: '' };
-  const app = {
-    commands: { register: (c: { run: typeof run }) => ((run = c.run), () => {}) },
-    tasks: { activeId: 't1' },
-    reviewNotes: {
-      list: () => [{ id: 'n1', path: 'a.ts', side: 'new', line: 1, excerpt: 'x', text: '直す' }],
-      remove: async () => void (state.cleared = true),
-    },
-    ports: {
-      core: {
-        run: async (id: string, args: unknown) => {
-          if (id === 'terminal.list') return [{ id: 'term', task: 't1', foreground: 'claude', agent: { state: 'idle' } }];
-          calls.push([id, args]);
-          if (id === 'agent.prompt') return agentPrompt(args);
-        },
-      },
-    },
-    sessions: { get: () => undefined, isReal: () => false },
-    ui,
-  } as unknown as AppContext;
-  registerReviewCommands(app);
-  return { send: () => run!({}), calls, state, ui };
-};
-
-test('ターミナルのエージェントへは、前面を確かめる agent.prompt で送る（terminal.write で直接打ち込まない）', async () => {
-  const { send, calls, state } = appWith(() => ({ turn: 0 }));
-  await send();
-  assert.deepEqual(calls.map(([id]) => id), ['agent.prompt']);
-  assert.equal((calls[0][1] as { terminal: string }).terminal, 'term');
-  assert.ok(state.cleared);
-});
-
-test('agent.prompt に断られたら（前面がエージェントでない）、メモを残して理由を出す', async () => {
-  const { send, state, ui } = appWith(() => {
-    throw new Error('ターミナル term の前面ではエージェントではなく vim が動いています。送信していません');
-  });
-  await send();
-  assert.ok(!state.cleared, 'メモは消さない');
-  assert.match(ui.notice, /vim が動いています/);
-  assert.match(ui.notice, /メモは残っています/);
-});
-
-/** ターミナルの一覧とチャットを選べる app。send で review.sendNotes を流す */
-const appOf = (terminals: unknown[], chat: { real: boolean }) => {
-  let run: ((a: Record<string, unknown>) => Promise<void>) | undefined;
-  const calls: [string, unknown][] = [];
-  const state = { removed: null as string[] | null, chatSent: 0 };
-  const ui = { notice: '' };
+  let menu: MenuAction[] | null = null;
   const app = {
     commands: { register: (c: { run: typeof run }) => ((run = c.run), () => {}) },
     tasks: { activeId: 't1' },
@@ -95,60 +28,106 @@ const appOf = (terminals: unknown[], chat: { real: boolean }) => {
     ports: {
       core: {
         run: async (id: string, args: unknown) => {
-          if (id === 'terminal.list') return terminals;
+          if (id === 'agent.targets') return targets;
           calls.push([id, args]);
+          if (id === 'agent.prompt') return agentPrompt(args);
         },
       },
     },
     // 偽のエージェントのセッションも get では返り、送れば true になる
-    sessions: { get: () => ({}), isReal: () => chat.real, send: async () => (state.chatSent++, true) },
+    sessions: { get: () => ({}), isReal: () => state.real, send: async () => (state.chatSent++, true) },
     ui,
   } as unknown as AppContext;
-  registerReviewCommands(app);
-  return { send: () => run!({}), calls, state, ui };
+  registerReviewCommands(app, (items: MenuItem[], at) => {
+    const [group] = items as MenuAction[];
+    assert.equal(group.label, 'メモの送り先');
+    menu = group.submenu as MenuAction[];
+    state.at = at;
+  });
+  /** メニューの行を押す（押せない行は押せない） */
+  const pick = async (label: string) => {
+    const row = menu?.find((m) => m.label === label);
+    assert.ok(row && !row.disabled, `${label} は押せる`);
+    row.run!();
+    await new Promise((r) => setTimeout(r, 0));
+  };
+  return { send: (a: Record<string, unknown> = {}) => run!(a), calls, state, ui, menu: () => menu, pick };
 };
 
-test('ターミナルのエージェントが複数（調査のエージェントと実装のエージェント）なら、どちらにも送らずメモを残す', async () => {
-  const { send, calls, state, ui } = appOf(
-    [
-      { id: 't10', task: 't1', panel: 'terminal', foreground: 'claude', agent: { state: 'idle' } },
-      { id: 't2', task: 't1', panel: 'agent-1-w', foreground: 'claude', agent: { state: 'idle' } },
-    ],
-    { real: false },
-  );
-  await send();
-  assert.deepEqual(calls, [], '先に見つかった調査のエージェントに送らない');
-  assert.equal(state.removed, null, 'メモは消さない');
-  assert.match(ui.notice, /送り先を決められない/);
+const claude = (terminal: string, reason: string | null = null): Target => ({ terminal, panel: 'agent-1', agent: 'claude', reason });
+
+test('送り先が 1 つでもメニューを出し、選ぶまで送らない', async () => {
+  const { send, calls, menu, state } = appOf([claude('t3')], { real: false });
+  await send({ at: { x: 10, y: 20 } });
+  assert.deepEqual(calls, [], '自動で送らない');
+  assert.deepEqual(menu()?.map((m) => [m.label, m.disabled]), [['claude', false]]);
+  assert.deepEqual(state.at, { x: 10, y: 20 }, 'ボタンの下に出す');
+  assert.equal(state.removed, null);
 });
 
-test('終わったターミナルは送り先の候補に数えない', async () => {
-  const { send, calls, state } = appOf(
-    [
-      { id: 't2', task: 't1', panel: 'terminal', foreground: 'claude', exited: true, agent: { state: 'idle' } },
-      { id: 't3', task: 't1', panel: 'agent-1-w', foreground: 'claude', agent: { state: 'idle' } },
-    ],
-    { real: false },
-  );
+test('動いているエージェントのターミナルと本物のチャットを並べ、送れないものは理由を添えて押せなくする', async () => {
+  const { send, menu } = appOf([claude('t2', 'ターミナル t2 のエージェントは承認待ちです'), claude('t3')], { real: true });
   await send();
+  const rows = menu()!;
+  assert.deepEqual(rows.map((m) => [m.label, m.detail, m.disabled]), [
+    ['claude', 'ターミナル 1', true],
+    ['claude', 'ターミナル 2', false],
+    ['チャット', undefined, undefined],
+  ]);
+  assert.match(rows[0].title!, /承認待ち/);
+});
+
+test('ターミナルを選ぶと、前面と承認待ちを確かめる agent.prompt で送り、送ったメモを消す', async () => {
+  const { send, pick, calls, state, ui } = appOf([claude('t3')], { real: false });
+  await send();
+  await pick('claude');
   assert.deepEqual(calls.map(([id, a]) => [id, (a as { terminal: string }).terminal]), [['agent.prompt', 't3']]);
   assert.deepEqual(state.removed, ['n1']);
+  assert.match(ui.notice, /ターミナルのエージェントに送信しました/);
 });
 
-test('本物のエージェントがいない（偽のエージェントのチャットしかない）なら、チャットに送らずクリップボードに写し、メモを残す', async () => {
+test('選んだ時点で agent.prompt に断られたら（承認待ちになった・確かめられない）、メモを残して理由を出す', async () => {
+  const { send, pick, state, ui } = appOf([claude('t3')], { real: false }, () => {
+    throw new Error('ターミナル t3 のエージェントは承認待ちかどうかを確かめられないため送りません。送信していません');
+  });
+  await send();
+  await pick('claude');
+  assert.equal(state.removed, null, 'メモは消さない');
+  assert.match(ui.notice, /確かめられないため送りません/);
+  assert.match(ui.notice, /メモは残っています/);
+});
+
+test('チャットを選ぶと本物のエージェントに送る。選ぶまでにチャットが終わっていたら送らずにメモを残す', async () => {
+  const ok = appOf([], { real: true });
+  await ok.send();
+  await ok.pick('チャット');
+  assert.equal(ok.state.chatSent, 1);
+  assert.deepEqual(ok.state.removed, ['n1']);
+
+  const gone = appOf([], { real: true });
+  await gone.send();
+  gone.state.real = false;
+  await gone.pick('チャット');
+  assert.equal(gone.state.chatSent, 0);
+  assert.equal(gone.state.removed, null);
+  assert.match(gone.ui.notice, /メモは残っています/);
+});
+
+test('送り先を渡せば、メニューを出さずにそこへ送る（パレットやキーから）', async () => {
+  const { send, calls, menu } = appOf([claude('t3')], { real: false });
+  await send({ target: 't3' });
+  assert.equal(menu(), null);
+  assert.deepEqual(calls.map(([id]) => id), ['agent.prompt']);
+});
+
+test('送り先が 1 つも無い（偽のエージェントのチャットしかない）なら、クリップボードに写し、メモを残す', async () => {
   const copied: string[] = [];
   Object.defineProperty(globalThis, 'navigator', { value: { clipboard: { writeText: async (t: string) => void copied.push(t) } }, configurable: true });
-  const { send, state, ui } = appOf([], { real: false });
+  const { send, state, ui, menu } = appOf([], { real: false });
   await send();
+  assert.equal(menu(), null);
   assert.equal(state.chatSent, 0, '偽のエージェントに送って成功扱いにしない');
   assert.equal(state.removed, null, 'メモは消さない');
   assert.equal(copied.length, 1);
   assert.match(ui.notice, /クリップボード/);
-});
-
-test('本物のエージェントとのチャットには送り、送った分のメモだけを消す', async () => {
-  const { send, state } = appOf([], { real: true });
-  await send();
-  assert.equal(state.chatSent, 1);
-  assert.deepEqual(state.removed, ['n1']);
 });

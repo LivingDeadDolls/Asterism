@@ -355,6 +355,10 @@ export class FakeCoreAdapter implements CorePort {
       case 'agent.prompt':
         this.terminal(a.terminal);
         return { turn: 0 };
+      // 偽のターミナルではエージェントが動かないので、送り先の候補も無い
+      case 'agent.targets':
+        if (typeof a.task !== 'string') throw new Error('task には文字列を指定してください');
+        return [];
       case 'agent.wait':
         this.terminal(a.terminal);
         if (typeof a.timeoutMs !== 'number') throw new Error('timeoutMs を指定してください');

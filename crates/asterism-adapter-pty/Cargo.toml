@@ -9,6 +9,7 @@ asterism-terminal.workspace = true
 libc = "0.2.191"
 serde_json.workspace = true
 portable-pty = "0.9.0"
+vt100 = "0.18.1"
 
 [dev-dependencies]
 tempfile.workspace = true

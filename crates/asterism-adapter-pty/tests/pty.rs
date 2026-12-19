@@ -111,7 +111,10 @@ fn a_launched_agent_is_learned_by_the_first_program_in_front_even_when_watched_c
         assert!(start.elapsed() < Duration::from_secs(5), "前面が sleep にならない");
         t.poll_status();
     }
-    if let Err(e) = t.write_to_agent(&id, b"") {
+    // フックが届いた（承認待ちが分かる）ことにする。前面を覚えたかだけを見る
+    let session = asterism_terminal::saved::AgentSession { agent: "my-agent".into(), id: Some("s".into()) };
+    t.set_agent_session(&id, session).unwrap();
+    if let Err(e) = t.write_to_agent(&id, b"", true) {
         panic!("{e}");
     }
     t.close(&id).unwrap();
@@ -264,4 +267,16 @@ fn the_last_output_of_a_short_command_arrives_before_the_exit() {
         eventually("終わる", || got.lock().unwrap().1);
         assert!(got.lock().unwrap().0.contains(&format!("END{i}")), "終了の知らせより前に、最後の出力が届く");
     }
+}
+
+#[test]
+fn the_screen_shows_what_is_painted_now_without_lines_the_program_erased() {
+    use asterism_terminal::pty::Pty;
+    let dir = tempfile::tempdir().unwrap();
+    let mut spec = spec(dir.path());
+    // 承認の画面を出してから、その行を消して描き直す（Claude Code が答えた後に画面を描き直すのと同じ）
+    spec.args = vec!["-c".into(), r"printf 'Do you want to proceed?\n\033[1A\033[2Kdone\n'; sleep 5".into()];
+    let proc = NativePty.spawn(&spec, Arc::new(|_: &[u8]| {}), Arc::new(|| {})).unwrap();
+    eventually("描き直した画面", || proc.screen().is_some_and(|s| s.contains("done")));
+    assert!(!proc.screen().unwrap().contains("Do you want"), "{:?}", proc.screen());
 }

@@ -238,6 +238,26 @@
     "hidden": true
   },
   {
+    "id": "agent.targets",
+    "title": "指示を送れるエージェントの一覧",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "task": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "task"
+      ],
+      "description": "`agent.targets` の引数。そのタスクでエージェントを起動した・エージェントが動いているターミナルを、送れないならその理由（承認待ち・承認待ちかを確かめられない・前面がエージェントでない）を添えて返します。",
+      "title": "TargetsArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
     "id": "agent.wait",
     "title": "エージェントを待つ",
     "args": {

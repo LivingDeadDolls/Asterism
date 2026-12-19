@@ -52,10 +52,16 @@ struct Proc {
     shell: std::cell::RefCell<Option<String>>,
     /// シェルを回収した（pid はもう別のプロセスに使い回されうるので、シグナルを送らない）
     reaped: Arc<std::sync::atomic::AtomicBool>,
+    /// 出力を流し込んだ画面（`screen`。エージェントの承認の画面を見分けるため。消された行は残らない）
+    screen: Arc<Mutex<vt100::Parser>>,
 }
 
 fn lock(p: &Mutex<Pending>) -> std::sync::MutexGuard<'_, Pending> {
     p.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn screen_size(n: u16) -> std::num::NonZeroU16 {
+    std::num::NonZeroU16::new(n).unwrap_or(std::num::NonZeroU16::MIN)
 }
 
 fn size(cols: u16, rows: u16) -> PtySize {
@@ -100,6 +106,8 @@ impl Pty for NativePty {
         let mut reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
         let writer = pair.master.take_writer().map_err(|e| e.to_string())?;
         let pending = Arc::new((Mutex::new(Pending::default()), Condvar::new()));
+        let screen = Arc::new(Mutex::new(vt100::Parser::new(screen_size(spec.rows), screen_size(spec.cols), 0)));
+        let painted = screen.clone();
         let p = pending.clone();
         std::thread::spawn(move || {
             let mut buf = vec![0u8; READ_CHUNK];
@@ -165,6 +173,7 @@ impl Pty for NativePty {
                         g.closed = true;
                     }
                     drop(g);
+                    painted.lock().unwrap_or_else(|e| e.into_inner()).process(&chunk);
                     on_output(&chunk);
                     if !done {
                         continue;
@@ -184,6 +193,7 @@ impl Pty for NativePty {
             front: Default::default(),
             shell: Default::default(),
             reaped,
+            screen,
         }))
     }
 }
@@ -218,7 +228,12 @@ impl PtyProcess for Proc {
     }
 
     fn resize(&mut self, cols: u16, rows: u16) -> Result<(), String> {
+        self.screen.lock().unwrap_or_else(|e| e.into_inner()).set_size(screen_size(rows), screen_size(cols));
         self.master.resize(size(cols, rows)).map_err(|e| e.to_string())
+    }
+
+    fn screen(&self) -> Option<String> {
+        Some(self.screen.lock().unwrap_or_else(|e| e.into_inner()).screen().contents())
     }
 
     fn foreground(&self) -> Option<String> {

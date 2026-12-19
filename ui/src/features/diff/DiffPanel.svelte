@@ -82,7 +82,15 @@
     {#if noteCount}
       <div class="sticky top-0 z-10 mb-2 flex items-center gap-2 rounded-md border border-warn/40 bg-raised px-2.5 py-1.5 text-xs">
         <span class="flex-1">メモ {noteCount} 件</span>
-        <button class="rounded bg-accent px-2 py-0.5 font-semibold text-bg" onclick={() => commands.run('review.sendNotes', { task: taskId })}>エージェントに送信</button>
+        <!-- 送り先はボタンの下に出すメニューで選ぶ -->
+        <button
+          class="rounded bg-accent px-2 py-0.5 font-semibold text-bg"
+          aria-haspopup="menu"
+          onclick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            commands.run('review.sendNotes', { task: taskId, at: { x: r.left, y: r.bottom + 4 } });
+          }}>エージェントに送信</button
+        >
         <button class="rounded border border-line px-2 py-0.5" onclick={() => void reviewNotes.remove(taskId, reviewNotes.list(taskId).map((n) => n.id))}>すべて削除</button>
       </div>
     {/if}

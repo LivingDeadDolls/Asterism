@@ -24,6 +24,8 @@ struct FakePty {
     outputs: Mutex<Vec<(OutputFn, ExitFn)>>,
     /// シェルの行エディタが入力を待っているか（`line_editor_ready`）
     ready: Arc<std::sync::atomic::AtomicBool>,
+    /// 今の画面の文字（`screen`）
+    screen: Arc<Mutex<Option<String>>>,
 }
 
 struct FakeProc {
@@ -33,9 +35,13 @@ struct FakeProc {
     front: Arc<Mutex<Option<String>>>,
     front_after_write: Arc<Mutex<Option<Option<String>>>>,
     ready: Arc<std::sync::atomic::AtomicBool>,
+    screen: Arc<Mutex<Option<String>>>,
 }
 
 impl PtyProcess for FakeProc {
+    fn screen(&self) -> Option<String> {
+        self.screen.lock().unwrap().clone()
+    }
     fn line_editor_ready(&self) -> Option<crate::pty::ReadyFn> {
         let ready = self.ready.clone();
         Some(Arc::new(move || ready.load(std::sync::atomic::Ordering::SeqCst)))
@@ -45,6 +51,10 @@ impl PtyProcess for FakeProc {
     }
     fn write(&mut self, data: &[u8]) -> Result<(), String> {
         self.written.lock().unwrap().push(String::from_utf8_lossy(data).into_owned());
+        // 画面があれば、書いたものを映す（貼り付けた文が入力欄に出る）
+        if let Some(screen) = self.screen.lock().unwrap().as_mut() {
+            screen.push_str(&String::from_utf8_lossy(data));
+        }
         if let Some(front) = self.front_after_write.lock().unwrap().take() {
             *self.front.lock().unwrap() = front;
         }
@@ -74,6 +84,7 @@ impl Pty for FakePty {
             front: self.front.clone(),
             front_after_write: self.front_after_write.clone(),
             ready: self.ready.clone(),
+            screen: self.screen.clone(),
         }))
     }
     fn which(&self, names: &[String]) -> Vec<String> {
@@ -111,6 +122,11 @@ fn which_returns_only_the_commands_the_pty_can_start() {
     let t = Terminals::new(Arc::new(FakePty::default()));
     let found = commands::run(&t, "terminal.which", json!({ "commands": ["claude", "gemini"] })).unwrap();
     assert_eq!(found, json!(["claude"]));
+}
+
+/// エージェントのフックが届いた（承認待ちが分かる。`agent.prompt` は、これか OSC 7501 が無いと送らない）
+fn hooked(t: &Terminals, id: &str, agent: &str) {
+    t.set_agent_session(id, crate::saved::AgentSession { agent: agent.into(), id: Some("s".into()) }).unwrap();
 }
 
 fn spec() -> SpawnSpec {
@@ -775,6 +791,7 @@ fn agent_prompt_writes_only_while_the_agent_is_in_front() {
     let pty = Arc::new(FakePty::default());
     let t = Terminals::new(pty.clone());
     let (id, _) = t.open("web/a", "p", &spec(), None).unwrap();
+    hooked(&t, &id, "codex");
     let prompt = |text: &str| commands::run(&t, "agent.prompt", json!({ "terminal": id, "text": text }));
     // エージェントが終わった後に開いたエディタやシェルには打ち込まない（Enter 付きで、中身がコマンドとして実行される）
     for front in ["vim", "bash", "node"] {
@@ -806,8 +823,9 @@ fn agent_prompt_accepts_the_launched_agent_and_drops_control_characters() {
     .unwrap();
     let id = opened["id"].as_str().unwrap();
     pty.written.lock().unwrap().clear();
-    // claude・codex のほかのプロファイルも、起動したエージェントが前面なら送れる
+    // claude・codex のほかのプロファイルも、起動したエージェントが前面で、承認待ちが分かれば送れる
     *pty.front.lock().unwrap() = Some("gemini".into());
+    hooked(&t, id, "gemini");
     // 差分の行に貼り付けの終わりの合図があっても、残りを端末の入力にしない（改行とタブは残す）
     commands::run(&t, "agent.prompt", json!({ "terminal": id, "text": "a\n\tb\u{1b}[201~rm -rf ~\r" })).unwrap();
     assert_eq!(pty.written.lock().unwrap().as_slice(), ["\u{1b}[200~a\n\tb[201~rm -rf ~\u{1b}[201~", "\r"]);
@@ -825,6 +843,7 @@ fn agent_prompt_learns_the_first_program_in_front_of_a_launched_agent_and_forget
     .unwrap();
     let id = opened["id"].as_str().unwrap();
     let front = |f: Option<&str>| *pty.front.lock().unwrap() = f.map(String::from);
+    hooked(&t, id, "my-agent");
     let prompt = |text: &str| commands::run(&t, "agent.prompt", json!({ "terminal": id, "text": text }));
     // fork から exec までのあいだはシェルの名前が見える。覚えない
     front(Some("zsh"));
@@ -843,6 +862,7 @@ fn agent_prompt_learns_the_first_program_in_front_of_a_launched_agent_and_forget
     // シェルに戻ったのを見ないまま別のものが前面に出ても忘れる
     let (b, _) = t.open("web/a", "q", &spec(), None).unwrap();
     t.set_launched_agent(&b, "my-agent".into()).unwrap();
+    hooked(&t, &b, "my-agent");
     front(Some("node"));
     commands::run(&t, "agent.prompt", json!({ "terminal": b, "text": "ok" })).unwrap();
     front(Some("vim"));
@@ -867,6 +887,7 @@ fn a_launched_agent_that_never_came_to_the_front_is_not_replaced_by_what_the_use
     pty.ready.store(true, std::sync::atomic::Ordering::SeqCst);
     t.poll_status();
     *pty.front.lock().unwrap() = Some("node".into());
+    hooked(&t, &id, "my-agent");
     commands::run(&t, "agent.prompt", json!({ "terminal": id, "text": "ok" })).unwrap();
     pty.written.lock().unwrap().clear();
 
@@ -927,4 +948,73 @@ fn agent_prompt_reaches_an_agent_restarted_in_a_terminal_opened_without_launchin
         front(Some(f));
         assert!(prompt().is_err(), "{f}");
     }
+}
+
+#[test]
+fn agent_prompt_is_refused_when_nothing_can_tell_whether_the_agent_waits_for_approval() {
+    let pty = Arc::new(FakePty::default());
+    let t = Terminals::new(pty.clone());
+    let (id, _) = t.open("web/a", "p", &spec(), None).unwrap();
+    let out = pty.outputs.lock().unwrap()[0].0.clone();
+    let prompt = || commands::run(&t, "agent.prompt", json!({ "terminal": id, "text": "x" }));
+    // 手で起動した claude（フック無し）。題名の印では承認待ちが分からない（確認を出している間も ✳）
+    *pty.front.lock().unwrap() = Some("claude".into());
+    t.poll_status();
+    out("\x1b]0;✳ claude\x07".as_bytes());
+    let refused = prompt().unwrap_err();
+    assert!(refused.message.contains("承認待ちかどうかを確かめられない"), "{}", refused.message);
+    assert!(pty.written.lock().unwrap().is_empty(), "承認の画面に貼り付けと Enter を届けない");
+    // Codex が自分から送る OSC 7501 を見たら、承認待ちが分かる
+    out(b"\x1b]7501;state=idle:app=codex\x1b\\");
+    prompt().unwrap();
+    // エージェントが終わってシェルに戻ったら、次に手で起動したものの分は分からない
+    *pty.front.lock().unwrap() = None;
+    t.poll_status();
+    *pty.front.lock().unwrap() = Some("claude".into());
+    assert!(prompt().unwrap_err().message.contains("確かめられない"));
+    // フック（Asterism が付けて起動した Claude Code）が届けば分かる。最初の発言の前でも SessionStart で届く
+    hooked(&t, &id, "claude");
+    prompt().unwrap();
+}
+
+#[test]
+fn agent_prompt_is_refused_while_the_screen_shows_an_approval_prompt_but_a_pasted_note_quoting_one_is_sent() {
+    let pty = Arc::new(FakePty::default());
+    let t = Terminals::new(pty.clone());
+    let (id, _) = t.open("web/a", "p", &spec(), None).unwrap();
+    *pty.front.lock().unwrap() = Some("claude".into());
+    t.report(&id, &crate::agent::Report::Stop, None).unwrap();
+    let dialog = "Bash command\n  rm -rf build\nDo you want to proceed?\n❯ 1. Yes\n  2. No, and tell Claude what to do differently (esc)\n";
+    // フックが承認待ちを知らせる前（取りこぼし）でも、画面に承認の画面が出ていれば送らない
+    *pty.screen.lock().unwrap() = Some(dialog.into());
+    let refused = commands::run(&t, "agent.prompt", json!({ "terminal": id, "text": "x" })).unwrap_err();
+    assert!(refused.message.contains("承認の画面"), "{}", refused.message);
+    assert!(pty.written.lock().unwrap().is_empty());
+    // 貼り付けた文が承認の画面の文を引用していても、Enter は送る（貼り付けた後の画面には自分の文が出ている）
+    *pty.screen.lock().unwrap() = Some("> ".into());
+    commands::run(&t, "agent.prompt", json!({ "terminal": id, "text": dialog })).unwrap();
+    assert_eq!(pty.written.lock().unwrap().last().map(String::as_str), Some("\r"));
+}
+
+#[test]
+fn agent_targets_lists_the_tasks_agent_terminals_with_the_reason_each_cannot_be_sent_to() {
+    let pty = Arc::new(FakePty::default());
+    let t = Terminals::new(pty.clone());
+    let (a, _) = t.open("web/a", "agent-1", &spec(), None).unwrap();
+    t.set_launched_agent(&a, "claude".into()).unwrap();
+    // エージェントを起動していないシェルと、別のタスクのターミナルは並べない
+    t.open("web/a", "terminal", &spec(), None).unwrap();
+    let (other, _) = t.open("web/b", "agent-1", &spec(), None).unwrap();
+    t.set_launched_agent(&other, "claude".into()).unwrap();
+    let targets = || commands::run(&t, "agent.targets", json!({ "task": "web/a" })).unwrap();
+    let got = targets();
+    assert_eq!(got.as_array().unwrap().len(), 1, "{got}");
+    assert_eq!((got[0]["terminal"].as_str(), got[0]["agent"].as_str()), (Some(a.as_str()), Some("claude")));
+    assert!(got[0]["reason"].as_str().unwrap().contains("シェルに戻っています"), "{got}");
+    *pty.front.lock().unwrap() = Some("claude".into());
+    assert!(targets()[0]["reason"].as_str().unwrap().contains("確かめられない"));
+    t.report(&a, &crate::agent::Report::Stop, None).unwrap();
+    assert_eq!(targets()[0]["reason"], serde_json::Value::Null, "送れる");
+    t.report(&a, &crate::agent::Report::Permission, None).unwrap();
+    assert!(targets()[0]["reason"].as_str().unwrap().contains("承認待ち"));
 }

@@ -709,7 +709,7 @@ impl Terminals {
     /// `read_screen` なら画面の文字でも承認の画面を見分ける（貼り付けた後の Enter では渡さない。画面に出た自分の文で断らないように）。
     /// 確認は一覧のロックの中で、書く口を取るのと一緒に行う（待たない）
     pub fn write_to_agent(&self, id: &str, data: &[u8], read_screen: bool) -> Result<(), String> {
-        self.write_if(id, data, |s| match prompt_refusal(id, s, read_screen) {
+        self.write_if(id, data, |s| match prompt_refusal(s, read_screen) {
             Some(reason) => Err(reason),
             None => Ok(()),
         })
@@ -717,7 +717,8 @@ impl Terminals {
 
     /// そのタスクで、エージェントを起動した・エージェントが動いているターミナルと、送れないならその理由（`agent.targets`。画面の送り先の一覧）
     pub fn prompt_targets(&self, task: &str) -> Vec<PromptTarget> {
-        self.sessions()
+        let mut targets = self
+            .sessions()
             .iter()
             .filter(|(_, s)| s.task == task && !s.shared.exited.load(Ordering::SeqCst))
             .filter_map(|(id, s)| {
@@ -733,10 +734,13 @@ impl Terminals {
                     terminal: id.clone(),
                     panel: s.panel.clone(),
                     agent,
-                    reason: prompt_refusal(id, s, true),
+                    reason: prompt_refusal(s, true),
                 })
             })
-            .collect()
+            .collect::<Vec<_>>();
+        // 開いた順（t9 → t10）に並べる。一覧は ID の文字列の順で t10 が t9 より前に来る
+        targets.sort_by_key(|t| (t.terminal.len(), t.terminal.clone()));
+        targets
     }
 
     /// エージェントとして起動したときの、前面に出るコマンド名を覚える（`write_to_agent` が前面と比べる）。
@@ -979,7 +983,9 @@ impl Terminals {
 ///   指示の文がコマンドとして実行されるため）
 /// - 承認待ちかどうかを確かめられない（フックも OSC 7501 も届いていない。手で起動した claude・gemini など）、承認待ち、
 ///   `read_screen` なら画面に承認の画面が出ている（貼り付けて Enter を送ると、選んでいる答えで答えてしまう）
-fn prompt_refusal(id: &str, s: &Session, read_screen: bool) -> Option<String> {
+///
+/// 文は送り先のメニューの小さい欄に出すので短くし、内部の ID は入れない
+fn prompt_refusal(s: &Session, read_screen: bool) -> Option<String> {
     let foreground = if s.shared.exited.load(Ordering::SeqCst) { None } else { s.proc.foreground() };
     s.shared.see_front(foreground.as_deref(), || s.proc.line_editor_ready().is_some_and(|r| r()));
     let launched = s.shared.launched_agent.lock().unwrap_or_else(|e| e.into_inner()).clone();
@@ -987,23 +993,21 @@ fn prompt_refusal(id: &str, s: &Session, read_screen: bool) -> Option<String> {
     let reason = match foreground {
         None => {
             s.shared.status_known.store(false, Ordering::SeqCst);
-            format!("ターミナル {id} ではエージェントが動いていません（シェルに戻っています）")
+            "エージェントが終了し、シェルに戻っています".to_string()
         }
         Some(f)
             if !(launched.as_deref() == Some(f.as_str())
                 || learned.as_deref() == Some(f.as_str())
                 || RESUMABLE_AGENTS.contains(&f.as_str())) =>
         {
-            format!("ターミナル {id} の前面ではエージェントではなく {f} が動いています")
+            format!("前面で {f} が実行中です")
         }
-        _ if !s.shared.status_known.load(Ordering::SeqCst) => format!(
-            "ターミナル {id} のエージェントは承認待ちかどうかを確認できないため、送信しません（Asterism から起動した Claude Code・Codex に送信できます）"
-        ),
-        _ if matches!(s.shared.agent(), Some(AgentState::Waiting { .. })) => {
-            format!("ターミナル {id} のエージェントは承認待ちです。承認に答えてから送ってください")
+        _ if !s.shared.status_known.load(Ordering::SeqCst) => {
+            "承認待ちかどうかを確認できないため、送信しません".to_string()
         }
+        _ if matches!(s.shared.agent(), Some(AgentState::Waiting { .. })) => "承認待ちのため、送信しません".to_string(),
         _ if read_screen && s.proc.screen().is_some_and(|t| shows_approval(&t)) => {
-            format!("ターミナル {id} に承認の画面が表示されているため、送信しません。承認に答えてから送信してください")
+            "承認の画面が表示されているため、送信しません".to_string()
         }
         _ => return None,
     };

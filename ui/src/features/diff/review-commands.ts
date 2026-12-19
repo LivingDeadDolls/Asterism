@@ -1,6 +1,7 @@
 import type { AppContext } from '../../app/context';
 import type { MenuItem } from '../../components/Menu.svelte';
 import { objectArgs } from '../../domain/command.ts';
+import { argChoices } from '../../domain/palette.ts';
 import { formatNotes } from '../../domain/review-notes.ts';
 
 /** 送り先の候補の 1 行（core の agent.targets）。reason があれば送れない */
@@ -79,14 +80,25 @@ export function registerReviewCommands(app: AppContext, showMenu: ShowMenu = sho
         ui.notice = 'このタスクで実行中のエージェントがないため、メモをクリップボードにコピーしました';
         return;
       }
-      const items: MenuItem[] = terminals.map((t, i) => ({
-        label: t.agent,
-        // 同じエージェントが複数あれば番号で見分ける
-        detail: terminals.some((o, j) => j !== i && o.agent === t.agent) ? `ターミナル ${i + 1}` : 'ターミナル',
-        disabled: t.reason !== null,
-        title: t.reason ?? undefined,
-        run: () => void sendTo(taskId, t.terminal),
-      }));
+      // 行はタブ名で、タブの並びに出す。dock にあるのは開いているタスクのタブだけ（パネルの ID はタスクをまたいで重なる）
+      const focus = taskId === tasks.activeId ? commands.get('tab.focus') : undefined;
+      const tabs = (focus && argChoices(focus, 'panel')) || [];
+      const tabOf = (t: AgentTarget) => tabs.findIndex((p) => p.value === t.panel);
+      const rows = terminals
+        .map((t) => ({ ...t, tab: tabOf(t), name: tabs[tabOf(t)]?.title ?? t.agent }))
+        .sort((a, b) => (a.tab < 0 ? tabs.length : a.tab) - (b.tab < 0 ? tabs.length : b.tab));
+      const items: MenuItem[] = rows.map((t) => {
+        // 同じ名前（タブ名は前面のコマンドに追従して同じになる。タブ名を引けなければエージェントの名前）は並びの何番目かで見分ける
+        const same = rows.filter((o) => o.name === t.name);
+        const n = same.indexOf(t) + 1;
+        return {
+          label: t.name,
+          detail: same.length < 2 ? 'ターミナル' : t.tab >= 0 ? `${n} 番目のタブ` : `ターミナル ${n}`,
+          disabled: t.reason !== null,
+          title: t.reason ?? undefined,
+          run: () => void sendTo(taskId, t.terminal),
+        };
+      });
       if (chat) items.push({ label: 'チャット', run: () => void sendTo(taskId, CHAT) });
       // どれにも送れない（エージェントが終わった・承認待ちかを確認できない）ときも、メニューで行き止まりにしない
       if (!chat && terminals.every((t) => t.reason !== null)) items.push('separator', { label: 'クリップボードにコピー', run: () => void copy() });

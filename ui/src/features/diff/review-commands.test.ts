@@ -12,14 +12,18 @@ interface Target {
 }
 
 /** 送り先の候補（core の agent.targets）とチャットを選べる app。send で review.sendNotes を流し、出たメニューの行を menu に残す */
-const appOf = (targets: Target[], chat: { real: boolean }, agentPrompt: (args: unknown) => unknown = () => ({ turn: 0 })) => {
+const appOf = (targets: Target[], chat: { real: boolean }, agentPrompt: (args: unknown) => unknown = () => ({ turn: 0 }), tabs: { value: string; title: string }[] = []) => {
   let run: ((a: Record<string, unknown>) => Promise<void>) | undefined;
   const calls: [string, unknown][] = [];
   const state = { removed: null as string[] | null, chatSent: 0, real: chat.real, at: undefined as unknown };
   const ui = { notice: '' };
   let menu: MenuAction[] | null = null;
   const app = {
-    commands: { register: (c: { run: typeof run }) => ((run = c.run), () => {}) },
+    commands: {
+      register: (c: { run: typeof run }) => ((run = c.run), () => {}),
+      // 開いているタスクのタブ（パネルの ID とタブ名。タブの並び）
+      get: (id: string) => (id === 'tab.focus' ? { id, argChoices: { panel: () => tabs } } : undefined),
+    },
     tasks: { activeId: 't1' },
     reviewNotes: {
       list: () => [{ id: 'n1', path: 'a.ts', side: 'new', line: 1, excerpt: 'x', text: '直す' }],
@@ -66,15 +70,52 @@ test('送り先が 1 つでもメニューを出し、選ぶまで送らない',
 });
 
 test('動いているエージェントのターミナルと本物のチャットを並べ、送れないものは理由を添えて押せなくする', async () => {
-  const { send, menu } = appOf([claude('t2', 'ターミナル t2 のエージェントは承認待ちです'), claude('t3')], { real: true });
+  const { send, menu } = appOf([claude('t2', '承認待ちのため、送信しません'), claude('t3')], { real: true });
   await send();
   const rows = menu()!;
+  // タブ名を引けない（タブが無い）ときは、エージェントの名前と番号で見分ける
   assert.deepEqual(rows.map((m) => [m.label, m.detail, m.disabled]), [
     ['claude', 'ターミナル 1', true],
     ['claude', 'ターミナル 2', false],
     ['チャット', undefined, undefined],
   ]);
   assert.match(rows[0].title!, /承認待ち/);
+});
+
+const at = (terminal: string, panel: string): Target => ({ terminal, panel, agent: 'claude', reason: null });
+
+test('行にはタブ名を出し、タブの並びに並べる（core は t10 を t9 より前に返すことがある）', async () => {
+  const tabs = [
+    { value: 'p-research', title: 'claude' },
+    { value: 'p-impl', title: 'claude 2' },
+  ];
+  const { send, menu, pick, calls } = appOf([at('t10', 'p-impl'), at('t9', 'p-research')], { real: false }, undefined, tabs);
+  await send();
+  assert.deepEqual(menu()?.map((m) => [m.label, m.detail]), [
+    ['claude', 'ターミナル'],
+    ['claude 2', 'ターミナル'],
+  ]);
+  await pick('claude 2');
+  assert.deepEqual(calls.map(([, a]) => (a as { terminal: string }).terminal), ['t10'], 'タブ「claude 2」のターミナルに送る');
+});
+
+test('前面のコマンドに追従してタブ名が同じになったら、タブの並びの何番目かを添える', async () => {
+  const tabs = [
+    { value: 'p-research', title: 'claude' },
+    { value: 'p-impl', title: 'claude' },
+  ];
+  const { send, menu } = appOf([at('t10', 'p-impl'), at('t9', 'p-research')], { real: false }, undefined, tabs);
+  await send();
+  assert.deepEqual(menu()?.map((m) => [m.label, m.detail]), [
+    ['claude', '1 番目のタブ'],
+    ['claude', '2 番目のタブ'],
+  ]);
+});
+
+test('開いていないタスクのメモでは、開いているタスクのタブ名を使わない（パネルの ID はタスクをまたいで重なる）', async () => {
+  const { send, menu } = appOf([at('t9', 'p-research')], { real: false }, undefined, [{ value: 'p-research', title: 'shell' }]);
+  await send({ task: 't2' });
+  assert.deepEqual(menu()?.map((m) => [m.label, m.detail]), [['claude', 'ターミナル']]);
 });
 
 test('ターミナルを選ぶと、前面と承認待ちを確かめる agent.prompt で送り、送ったメモを消す', async () => {

@@ -16,12 +16,14 @@
   let allow = $state<HTMLButtonElement>();
   const composerOf = () => card.closest('[data-chat]')?.querySelector<HTMLTextAreaElement>('textarea[data-composer]');
 
-  // カードが出たら「許可」にフォーカスを移す。操作中の場所が同じ Chat パネルの中にあり、入力欄に下書きが無いときだけ
-  // （ほかの場所での作業や、書きかけの文字のキーを奪わない）。body は数えない（when の approvalChatFocus と同じ）
+  // カードが出たら「許可」にフォーカスを移す。操作中の場所が同じ Chat パネルの中の、文字を打つ欄以外にあるときだけ
+  // （ほかの場所での作業のキーを奪わない）。body は数えない（when の approvalChatFocus と同じ）
+  // 入力欄は空でも移さない: 次の指示を打ち始めた「ok 」や変換の Space・Enter で許可になるため（入力欄からは ⌘⏎・⌘⌫ で答えられる）
   $effect(() => {
     if (!pending || !allow) return;
     const active = document.activeElement;
-    if (active && active !== document.body && card.closest('[data-chat]')?.contains(active) && !composerOf()?.value.trim()) allow.focus();
+    const typing = active instanceof HTMLTextAreaElement || active instanceof HTMLInputElement || (active instanceof HTMLElement && active.isContentEditable);
+    if (active && active !== document.body && !typing && card.closest('[data-chat]')?.contains(active)) allow.focus({ preventScroll: true });
   });
   // カードの中にフォーカスがあるまま答えたら、ボタンが消える前に入力欄へ戻す（body に落ちると、次のカードにフォーカスが移らない）
   $effect.pre(() => {

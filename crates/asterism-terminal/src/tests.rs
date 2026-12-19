@@ -1020,10 +1020,27 @@ fn agent_targets_lists_the_tasks_agent_terminals_with_the_reason_each_cannot_be_
     assert_eq!(got.as_array().unwrap().len(), 1, "{got}");
     assert_eq!((got[0]["terminal"].as_str(), got[0]["agent"].as_str()), (Some(a.as_str()), Some("claude")));
     assert!(got[0]["reason"].as_str().unwrap().contains("シェルに戻っています"), "{got}");
+    assert!(!got[0]["reason"].as_str().unwrap().contains(a.as_str()), "メニューの欄に内部の ID を出さない: {got}");
     *pty.front.lock().unwrap() = Some("claude".into());
     assert!(targets()[0]["reason"].as_str().unwrap().contains("確認できない"));
     t.report(&a, &crate::agent::Report::Stop, None).unwrap();
     assert_eq!(targets()[0]["reason"], serde_json::Value::Null, "送れる");
     t.report(&a, &crate::agent::Report::Permission, None).unwrap();
     assert!(targets()[0]["reason"].as_str().unwrap().contains("承認待ち"));
+}
+
+#[test]
+fn agent_targets_are_listed_in_the_order_the_terminals_were_opened() {
+    let pty = Arc::new(FakePty::default());
+    let t = Terminals::new(pty.clone());
+    // 文字列の順だと t10 が t2 より前に来る
+    let ids: Vec<String> = (1..=10)
+        .map(|n| {
+            let (id, _) = t.open("web/a", &format!("agent-{n}"), &spec(), None).unwrap();
+            t.set_launched_agent(&id, "claude".into()).unwrap();
+            id
+        })
+        .collect();
+    let got: Vec<String> = t.prompt_targets("web/a").into_iter().map(|p| p.terminal).collect();
+    assert_eq!(got, ids);
 }

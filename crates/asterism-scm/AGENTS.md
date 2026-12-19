@@ -4,7 +4,7 @@
 
 ## 責務
 
-ソース管理: ワークツリーのベースに対する差分（`scm.changes`・`scm.diff`）、状態（`scm.status`）、ファイルごとのステージ（`scm.stage`・`scm.unstage`。作業ツリーの外を指すパスは断る）、コミット（`scm.commit`。`amend` で直前のコミットを直す。`stagedId`（呼ぶ側が `scm.status` で読んだステージ済みの中身の印。`git diff-index --cached --raw` と HEAD を縮めたもの）が今と違えば断る）、push（`scm.push`）、作業ツリーのファイルの一覧（`scm.files`。空のフォルダは末尾に `/` を付ける。エクスプローラー）と、ファイル・フォルダの作成と名前の変更（`scm.create`・`scm.rename`。`files.rs` の port `TreeFiles`。上書きせず、作業ツリーの外・`.git` を指すパスは断る）（PLAN P6）。git の出力の読み取り（`parse`: `-z` の名前の一覧・`status --porcelain=v1 -z`・unified diff）もここで持つ。
+ソース管理: ワークツリーのベースに対する差分（`scm.changes`・`scm.diff`）、状態（`scm.status`）、ファイルごとのステージ（`scm.stage`・`scm.unstage`。作業ツリーの外を指すパスは断る）、コミット（`scm.commit`。`amend` で直前のコミットを直す。`stagedId`（呼ぶ側が `scm.status` で読んだステージ済みの中身の印。`git diff-index --cached --raw`・HEAD・場所・ブランチを縮めたもの。status は一覧を読む前後で印を比べ、変わっていれば読み直す）が今と違えば断る）、push（`scm.push`）、作業ツリーのファイルの一覧（`scm.files`。空のフォルダは末尾に `/` を付ける。エクスプローラー）と、ファイル・フォルダの作成と名前の変更（`scm.create`・`scm.rename`。`files.rs` の port `TreeFiles`。上書きせず、作業ツリーの外・`.git` を指すパスは断る）（PLAN P6）。git の出力の読み取り（`parse`: `-z` の名前の一覧・`status --porcelain=v1 -z`・unified diff）もここで持つ。
 
 比べる先は「ベース（ワークツリーを作ったときの分岐元）と HEAD の分岐点」→ HEAD → 空のツリー（コミットが無いブランチ）の順。まだ git に追加していないファイル（エージェントが作ったばかりのもの）も変更として出す（インデックスは触らない）。
 

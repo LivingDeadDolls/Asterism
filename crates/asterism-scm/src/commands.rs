@@ -165,7 +165,7 @@ pub fn run(git: &dyn ScmGit, id: &str, args: Value) -> Result<Value, CommandErro
             // 直前のコミットを直せるか: ベースがあれば、このブランチで足したコミットがあるとき（分岐元のコミットは直させない）。
             // ベースが無い（リポジトリ本体）なら、HEAD があるとき（HEAD..HEAD の一覧は空なので、一覧では決めない）
             let amendable = if base.is_some() { !commits.is_empty() } else { from != EMPTY_TREE };
-            let raw = git.status(&dir).map_err(failed)?;
+            let (raw, staged) = status_with_id(git, &dir)?;
             Ok(json!({
                 "amendable": amendable,
                 "branch": git.branch(&dir).map_err(failed)?,
@@ -178,7 +178,7 @@ pub fn run(git: &dyn ScmGit, id: &str, args: Value) -> Result<Value, CommandErro
                 "operation": git.operation(&dir).map_err(failed)?,
                 "commits": commits,
                 // ステージ済みの中身の印（scm.commit に渡すと、読んだあとに変わっていれば断る）
-                "stagedId": staged_id(git, &dir)?,
+                "stagedId": staged,
             }))
         }
         "scm.commit" => {
@@ -279,13 +279,32 @@ fn from(git: &dyn ScmGit, dir: &Path, base: Option<&str>) -> Result<String, Comm
 }
 
 /// ステージ済みの中身（HEAD からの差の、パス・モード・blob）と HEAD を縮めた印。比べるだけなので、同じ core の中で同じ値になれば足りる。
-/// HEAD も入れるのは、差が空のままターミナルでコミットされたときの amend を断るため
+/// HEAD も入れるのは、差が空のままターミナルでコミットされたときの amend を断るため。場所とブランチも入れるのは、
+/// 画面が読んだあとにタスクの場所が別のワークツリーに替わった・ブランチを切り替えたとき、同じ HEAD・同じステージでも断るため
 fn staged_id(git: &dyn ScmGit, dir: &Path) -> Result<String, CommandError> {
     use std::hash::{DefaultHasher, Hash, Hasher};
     let mut h = DefaultHasher::new();
+    dir.hash(&mut h);
+    git.branch(dir).map_err(failed)?.hash(&mut h);
     git.merge_base(dir, "HEAD").map_err(failed)?.hash(&mut h);
     h.write(&git.staged_raw(dir).map_err(failed)?);
     Ok(format!("{:016x}", h.finish()))
+}
+
+/// git status の一覧と、同じ時点のステージ済みの印。読む前後で印が変わった（読んでいる間にステージされた）ら読み直す。
+/// 変わり続けるときは断る（古い一覧に新しい印を付けると、表示に無いファイルまで全部コミットが通る）
+fn status_with_id(git: &dyn ScmGit, dir: &Path) -> Result<(Vec<u8>, String), CommandError> {
+    for _ in 0..3 {
+        let before = staged_id(git, dir)?;
+        let raw = git.status(dir).map_err(failed)?;
+        if staged_id(git, dir)? == before {
+            return Ok((raw, before));
+        }
+    }
+    Err(CommandError::new(
+        ErrorCode::Failed,
+        "ステージ済みのファイルが変わり続けているため、状態を読めません。少し待ってから読み直してください",
+    ))
 }
 
 /// ベースからの変更と、まだ追加していないファイル（エージェントが作ったばかりのものは、ここにしか出ない）。
@@ -345,6 +364,8 @@ mod tests {
         /// status に衝突したファイル（c.ts。あちらでは消えた）を足す
         conflicted: bool,
         op: Option<Operation>,
+        /// staged_raw が順に返す中身（空になったら決まった中身）。読んでいる間にステージされたことを模す
+        staged_seq: Mutex<Vec<&'static [u8]>>,
     }
 
     impl ScmGit for FakeGit {
@@ -386,6 +407,10 @@ mod tests {
             Ok(if self.conflicted { b"M  a.ts\0UD c.ts\0".to_vec() } else { b"M  a.ts\0".to_vec() })
         }
         fn staged_raw(&self, _: &Path) -> Result<Vec<u8>, String> {
+            let mut seq = self.staged_seq.lock().unwrap();
+            if !seq.is_empty() {
+                return Ok(seq.remove(0).to_vec());
+            }
             Ok(b":100644 100644 1111 2222 M\0a.ts\0".to_vec())
         }
         fn log(&self, _: &Path, from: Option<&str>) -> Result<Vec<Commit>, String> {
@@ -625,6 +650,24 @@ mod tests {
         calls(&g);
         run(&g, "scm.commit", json!({ "path": "/w", "message": "x", "all": false, "stagedId": id })).unwrap();
         assert_eq!(calls(&g), ["commit x false false"]);
+    }
+
+    #[test]
+    fn status_rereads_when_the_stage_changes_while_reading_and_the_id_depends_on_the_place() {
+        // 1 回目は読む前が空・後が a.ts（読んでいる間に git add）→ 読み直し、2 回目は前後とも a.ts
+        let g = FakeGit { staged_seq: Mutex::new(vec![b"", b"x", b"x", b"x"]), ..Default::default() };
+        let id = run(&g, "scm.status", json!({ "path": "/w" })).unwrap()["stagedId"].clone();
+        let steady = FakeGit { staged_seq: Mutex::new(vec![b"x", b"x", b"x"]), ..Default::default() };
+        assert_eq!(id, run(&steady, "scm.status", json!({ "path": "/w" })).unwrap()["stagedId"], "後の印を付ける");
+        // 変わり続けるなら断る
+        let busy =
+            FakeGit { staged_seq: Mutex::new(vec![b"1", b"2", b"3", b"4", b"5", b"6", b"7"]), ..Default::default() };
+        assert_eq!(run(&busy, "scm.status", json!({ "path": "/w" })).unwrap_err().code, ErrorCode::Failed);
+        // 同じ HEAD・同じステージでも、別の場所の印では断る
+        let g = FakeGit::default();
+        let other = run(&g, "scm.status", json!({ "path": "/other" })).unwrap()["stagedId"].clone();
+        let err = run(&g, "scm.commit", json!({ "path": "/w", "message": "x", "stagedId": other })).unwrap_err();
+        assert_eq!(err.code, ErrorCode::Failed);
     }
 
     #[test]

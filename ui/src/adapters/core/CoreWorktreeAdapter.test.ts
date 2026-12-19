@@ -41,6 +41,33 @@ test('作る → 結び付ける → 状態 → ワークツリーを消す → 
   assert.equal((await info.info(task())).branch, 'asterism/fix（削除済み）');
 });
 
+test('CLI で別のワークツリーを結び付け直したタスクは、状態・後片付け・削除・ブランチの削除も、情報の欄と同じ結び付けた場所に届く', async () => {
+  const core = new FakeCoreAdapter();
+  const w = new CoreWorktreeAdapter(core, resolve);
+  const other = { ...launch, branch: 'asterism/other', worktreeName: 'other' };
+  await w.create(repo, launch, { base: 'origin/HEAD', setup: {} });
+  await w.create(repo, other, { base: 'origin/HEAD', setup: {} });
+  await core.run('worktree.attach', { task: 'web/fix', repoRoot: '/repos/web', path: '/ah/worktrees/web/other', branch: 'asterism/other' });
+  assert.equal((await new CoreTaskInfoAdapter(w, git).info(task())).location, '/ah/worktrees/web/other');
+  const seen: [string, unknown][] = [];
+  const run = core.run.bind(core);
+  core.run = async (id: string, args: unknown) => {
+    seen.push([id, args]);
+    return run(id, args);
+  };
+  await w.status(task());
+  await w.teardown(task(), ['make clean']);
+  await w.removeWorktree(task(), true);
+  await w.deleteBranch(task(), true, false);
+  const at = seen.filter(([id]) => id !== 'worktree.get').map(([id, a]) => [id, (a as { path?: string }).path, (a as { branch: string }).branch]);
+  assert.deepEqual(at, [
+    ['worktree.status', '/ah/worktrees/web/other', 'asterism/other'],
+    ['worktree.teardown', '/ah/worktrees/web/other', 'asterism/other'],
+    ['worktree.remove', '/ah/worktrees/web/other', 'asterism/other'],
+    ['worktree.deleteBranch', undefined, 'asterism/other'],
+  ]);
+});
+
 test('状態を読めないときと、ワークツリーを持たないタスクは「無い」を返し、失敗させない', async () => {
   const w = new CoreWorktreeAdapter(new FakeCoreAdapter(), resolve);
   const quiet = console.error;

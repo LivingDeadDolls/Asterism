@@ -43,11 +43,14 @@ export class CoreWorktreeAdapter implements WorktreePort {
   /**
    * タスクが動くワークツリー。保存済みの記録（worktree.get。CLI で付帯情報なしに worktree.attach したタスクも）→ 付帯情報（launch）の順に決め、
    * どちらも無ければ null（リポジトリ本体で動く）。差分・ソース管理・ファイル一覧（tree）・ターミナル（CoreTerminalAdapter.cwd）・情報の欄が同じ場所を使う。
-   * 記録の持ち主は core が確かめる（同じ場所をほかのタスクも記録していたら worktree.get が断る）。ここでは握りつぶさない
+   * 記録の持ち主は core が確かめる（同じ場所をほかのタスクも記録していたら worktree.get が断る）。ここでは握りつぶさない。
+   * 状態・後片付け・削除（cleanup が true）も同じ場所を使う（情報の欄に出した場所と、消す場所を食い違わせない）
    */
-  async locate(task: Task): Promise<{ repoRoot: string; path: string; branch: string; base: string | null; recorded: boolean } | null> {
-    // 調査中のタスクは、ワークツリーに移るまでリポジトリ本体で動く（移す途中で失敗して記録だけ残っても、本体のまま）
-    if (task.kind === 'repo' || task.repo.git === false || task.launch?.deferred) return null;
+  async locate(task: Task, cleanup = false): Promise<{ repoRoot: string; path: string; branch: string; base: string | null; recorded: boolean } | null> {
+    if (task.kind === 'repo' || task.repo.git === false) return null;
+    // 調査中のタスクは、ワークツリーに移るまでリポジトリ本体で動く（移す途中で失敗して記録だけ残っても、本体のまま）。
+    // 片付けでは、移す途中で残ったワークツリーも見る（今までどおり付帯情報の場所）
+    if (task.launch?.deferred && !cleanup) return null;
     const record = (await this.core.run('worktree.get', { task: task.id })) as { repoRoot: string; path: string; branch: string; base?: string } | null;
     if (record) return { repoRoot: record.repoRoot, path: record.path, branch: record.branch, base: record.base ?? null, recorded: true };
     const l = worktreeLaunch(task);
@@ -98,10 +101,10 @@ export class CoreWorktreeAdapter implements WorktreePort {
    * 失敗させない: 呼ぶ側（対応済みにする）が止まって、タスクを対応済みにできなくなるため。
    */
   async status(task: Task): Promise<WorktreeStatus> {
-    const l = worktreeLaunch(task);
-    if (!l) return NO_WORKTREE;
     try {
-      return (await this.core.run('worktree.status', { ...(await this.where(task.repo, l)), task: task.id })) as WorktreeStatus;
+      const at = await this.locate(task, true);
+      if (!at) return NO_WORKTREE;
+      return (await this.core.run('worktree.status', { repoRoot: at.repoRoot, path: at.path, branch: at.branch, task: task.id })) as WorktreeStatus;
     } catch (e) {
       console.error(`タスク ${task.id} のワークツリーの状態を読めません`, e);
       return NO_WORKTREE;
@@ -109,10 +112,11 @@ export class CoreWorktreeAdapter implements WorktreePort {
   }
 
   async teardown(task: Task, commands: string[]): Promise<void> {
-    const l = worktreeLaunch(task);
-    if (!l || !commands.length) return;
-    const { repoRoot, path, branch } = await this.where(task.repo, l);
+    if (!commands.length) return;
     try {
+      const at = await this.locate(task, true);
+      if (!at) return;
+      const { repoRoot, path, branch } = at;
       // ブランチとタスクも渡す（同じ場所を別のタスクが使い直していたら、そちらで流さない）
       const report = (await this.core.run('worktree.teardown', { repoRoot, path, branch, task: task.id, commands })) as { error?: string | null };
       if (report.error) console.warn(`タスク ${task.id} の後片付け（worktree.teardown）が途中で止まりました`, report.error);
@@ -122,17 +126,16 @@ export class CoreWorktreeAdapter implements WorktreePort {
   }
 
   async removeWorktree(task: Task, force: boolean, dropSubmoduleCommits = false): Promise<void> {
-    const l = worktreeLaunch(task);
-    if (!l) return;
-    const { repoRoot, path, branch } = await this.where(task.repo, l);
+    const at = await this.locate(task, true);
+    if (!at) return;
+    const { repoRoot, path, branch } = at;
     // ブランチとタスクも渡す（同じ場所を別のタスクが使い直していたら、そちらを消さない）
     await this.core.run('worktree.remove', { repoRoot, path, branch, task: task.id, force, dropSubmoduleCommits });
   }
 
   async deleteBranch(task: Task, force: boolean, blockIfUnpushed: boolean): Promise<void> {
-    const l = worktreeLaunch(task);
-    if (!l) return;
-    const { repoRoot, branch } = await this.where(task.repo, l);
-    await this.core.run('worktree.deleteBranch', { repoRoot, branch, task: task.id, force, blockIfUnpushed });
+    const at = await this.locate(task, true);
+    if (!at) return;
+    await this.core.run('worktree.deleteBranch', { repoRoot: at.repoRoot, branch: at.branch, task: task.id, force, blockIfUnpushed });
   }
 }

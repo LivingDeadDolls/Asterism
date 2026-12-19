@@ -44,12 +44,11 @@
   async function saveNote() {
     const e = editing;
     if (!e || !e.text.trim()) return;
-    const all = reviewNotes.list(taskId);
     const note: ReviewNote = { id: e.id ?? crypto.randomUUID(), path: file.path, side: e.side, line: e.line, excerpt: e.excerpt, text: e.text.trim() };
     editing = null;
-    await reviewNotes.set(taskId, e.id ? all.map((n) => (n.id === e.id ? note : n)) : [...all, note]);
+    await reviewNotes.put(taskId, note);
   }
-  const removeNote = (id: string) => reviewNotes.set(taskId, reviewNotes.list(taskId).filter((n) => n.id !== id));
+  const removeNote = (id: string) => reviewNotes.remove(taskId, [id]);
   // 外部の diff ツールは、そのタスクのターミナル（作業フォルダはワークツリー）で動かす
   const openExternal = (tool: string) => (ui.pendingTerminal = { taskId, command: externalDiffCommand(tool, file, diff?.from ?? null) });
   const tone = (t: DiffLine['type']) => (t === 'add' ? 'bg-ok/10 text-ok' : t === 'del' ? 'bg-err/10 text-err' : '');

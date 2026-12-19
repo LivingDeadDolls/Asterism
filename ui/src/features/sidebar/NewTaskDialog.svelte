@@ -17,6 +17,7 @@
   import { dateStamp } from '../../domain/template';
   import GithubIssueImport from './GithubIssueImport.svelte';
   import { IMPORT_SOURCES, type ImportSource } from './import-sources';
+  import { initialAgent } from './initial-agent';
   import ModelPicker from './ModelPicker.svelte';
   import WorktreeFields from './WorktreeFields.svelte';
 
@@ -75,7 +76,8 @@
   // ブランチ名とワークツリー名が両方空なら、ブランチとワークツリーは作らずに調査から始める（片方だけは作れない）
   const deferred = $derived(!noGit && !branch.trim() && !worktreeName.trim());
   const half = $derived(!noGit && !branch.trim() !== !worktreeName.trim());
-  const ready = $derived(!!repoConfig && !!title.trim() && !half && (noGit || deferred || !!location.trim()));
+  // 起動できるエージェントを選んでいるときだけ作れる（止めたエージェントは一覧に出ないが、選んだままにはなり得る）
+  const ready = $derived(!!repoConfig && !!profile?.enabled && !!title.trim() && !half && (noGit || deferred || !!location.trim()));
   /** 調査から始めるのに、ターミナルでは読み取りだけを守れないエージェント（Claude Code・Codex 以外）。チャットなら承認ルールで編集を止められる */
   const terminalUnsafe = $derived(deferred && !canStartReadOnly(terminalCommandOf(profile, agent)));
   /** 取り込んだ Issue が、このプロジェクトの Issue のリポジトリのものでないか */
@@ -99,7 +101,8 @@
         issueRepo = s.config.project.issue_repo ?? null;
         issueRepoError = null;
         // 初期値も、このプロジェクトの設定から決め直す
-        agent = s.config.agents.default ?? agent;
+        // 止めてある既定のエージェントは選ばない（Enter の起動は欄を見ずに、選んでいるものをそのまま起動するため）
+        agent = initialAgent(s.config.agents.profiles, s.config.agents.default) ?? agent;
         effort = s.config.agents.default_effort ?? effort;
         permission = s.config.approval.mode === 'full_access' ? 'full' : 'normal';
         repoConfig = s.config;

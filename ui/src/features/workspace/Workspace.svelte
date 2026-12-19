@@ -7,7 +7,10 @@
   import { addExistingTerminal, applyPreset, hasPanels, openAnotherPanel, openPanel, retarget } from './layout-ops';
   import { LAUNCHED_PANEL_PREFIX } from '../../domain/terminal-saved';
   import type { PanelParams } from '../../domain/panel';
+  import { configContextOf } from '../../domain/task';
   import { inBulk, isBulk } from './bulk';
+  import { terminalAppears } from './launched-terminal';
+  import { layoutStep } from './layout-switch';
   import { DOCK_MESSAGES } from './dock-messages';
   import { registerLauncherCommands } from './launcher-commands';
   import { registerUserCommands } from './user-commands';
@@ -27,7 +30,8 @@
 
   let host: HTMLDivElement;
   let api = $state<DockviewApi | null>(null);
-  let shownTask: string | null = null;
+  /** 配置を出しているタスク。タブを足す effect は、これが開いているタスクになるまで待つ（前のタスクの配置に足さない） */
+  let shownTask = $state<string | null>(null);
 
   const layoutConfig = () => config.snapshot?.config.layout;
 
@@ -132,7 +136,7 @@
     const id = tasks.activeId;
     void ui.launchedPanels;
     const dock = api;
-    if (!id || !dock) return;
+    if (!id || !dock || shownTask !== id) return;
     let stale = false;
     void ports.core.run('terminal.list', {}).then((list) => {
       if (stale || tasks.activeId !== id) return;
@@ -142,19 +146,30 @@
     return () => (stale = true);
   });
 
-  // 設定の読み直しでは配置を作り直さない（ターミナルが消えるため）。タスクが変わったときだけ
+  // 別ウィンドウ: CLI の agent.launch を起動するのはメインのウィンドウ（両方で起動すると 2 つになる）。こちらは頼みを見て、core にターミナルができたらタブにする
+  $effect(() => {
+    if (!ui.taskWindow) return;
+    return ports.terminal.onLaunchRequest((r) => {
+      if (r.task !== tasks.activeId) return;
+      const list = () => ports.core.run('terminal.list', {}) as Promise<{ task: string; panel: string; exited: boolean }[]>;
+      void terminalAppears(list, r.task, r.panel).then((ok) => ok && ui.launchedPanels++);
+    });
+  });
+
+  // 設定の読み直しでは配置を作り直さない（ターミナルが消えるため）。タスクが変わったときだけ。
+  // 新しいタスクの配置は、そのタスクの文脈で設定を読み終えてから出す（前のタスクの設定で初期配置のターミナルを起動しない）
   $effect(() => {
     const id = tasks.activeId;
-    const ready = api && config.snapshot;
-    if (id && ready && id !== shownTask) untrack(() => show(id));
-    // タスクを選んでいない（別ウィンドウに出した直後など）ときは、前のタスクの表示を残さない
-    if (!id && api && shownTask) untrack(() => hide());
+    const step = api ? layoutStep(id, shownTask, config.isLoadedFor(configContextOf(tasks.active))) : null;
+    if (step === 'show') untrack(() => show(id!));
+    // 読み終えるまでと、タスクを選んでいない（別ウィンドウに出した直後など）ときは、前のタスクの表示を残さない
+    if (step === 'hide') untrack(() => hide());
   });
 
   // 「ターミナルで起動」で作ったタスク: そのタスクを開いたら、エージェントの CLI を動かすターミナルを足す
   $effect(() => {
     const pending = ui.pendingTerminal;
-    if (!api || !pending || tasks.activeId !== pending.taskId) return;
+    if (!api || !pending || tasks.activeId !== pending.taskId || shownTask !== pending.taskId) return;
     untrack(() => {
       ui.pendingTerminal = null;
       // 作ったばかりのタスクには初期配置の Terminal だけがある。エージェントのターミナルに置き換える（空のシェルを残さない）

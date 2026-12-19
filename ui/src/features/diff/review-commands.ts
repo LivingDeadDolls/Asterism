@@ -7,14 +7,15 @@ interface TerminalRow {
   id: string;
   task: string;
   foreground: string | null;
+  exited?: boolean;
   agent?: { state: string } | null;
 }
 
-
 /**
  * 差分のメモのコマンド。`review.sendNotes` はメモをまとめて、そのタスクのエージェントに送る:
- * ターミナルでエージェント（claude・codex）が動いていればそこに貼り付けて送り、無ければチャット、どちらも無ければクリップボードに写す。
- * 送ったら（クリップボードのときは残す）メモを消す。戻り値でまとめて外す。
+ * ターミナルでエージェント（claude・codex）が 1 つだけ動いていればそこに貼り付けて送り、無ければ本物のエージェントとのチャット、どちらも無ければクリップボードに写す。
+ * ターミナルのエージェントが複数（ワークツリーを後から作ったときの調査のエージェントと実装のエージェントなど）なら、どれが実装の担当か分からないので送らない。
+ * 送ったらその分のメモを消す（クリップボードのときは残す）。戻り値でまとめて外す。
  */
 export function registerReviewCommands(app: AppContext): () => void {
   const { commands, tasks, reviewNotes, ports, sessions, ui } = app;
@@ -29,7 +30,12 @@ export function registerReviewCommands(app: AppContext): () => void {
       if (!taskId || !notes.length) return;
       const text = formatNotes(notes);
       const terminals = (await ports.core.run('terminal.list', {})) as TerminalRow[];
-      const agent = terminals.find((t) => t.task === taskId && (t.agent || ['claude', 'codex'].includes(t.foreground ?? '')));
+      const agents = terminals.filter((t) => t.task === taskId && !t.exited && (t.agent || ['claude', 'codex'].includes(t.foreground ?? '')));
+      if (agents.length > 1) {
+        ui.notice = `このタスクのターミナルでエージェントが ${agents.length} つ動いていて送り先を決められないため、送信しませんでした（メモは残っています）。使わないエージェント（調査のエージェントなど）を終了してから送信してください`;
+        return;
+      }
+      const [agent] = agents;
       if (agent?.agent?.state === 'waiting') {
         // 承認を待っている画面に貼り付けと Enter を送ると、選んでいる答え（許可など）で答えてしまう
         ui.notice = 'ターミナルのエージェントが承認を待っているため、送信しませんでした（メモは残っています）';
@@ -44,7 +50,7 @@ export function registerReviewCommands(app: AppContext): () => void {
           return;
         }
         ui.notice = `メモ ${notes.length} 件をターミナルのエージェントに送信しました`;
-      } else if (sessions.get(taskId)) {
+      } else if (sessions.isReal(taskId)) {
         // 送れなかったら、メモは消さずに残す
         if (!(await sessions.send(taskId, text))) {
           ui.notice = 'チャットのエージェントに送信できませんでした（メモは残っています）';
@@ -52,11 +58,13 @@ export function registerReviewCommands(app: AppContext): () => void {
         }
         ui.notice = `メモ ${notes.length} 件をチャットのエージェントに送信しました`;
       } else {
+        // 偽のエージェント（launch の無いタスクのチャット）にも送らない。送ったことになってメモが消えるため
         await navigator.clipboard.writeText(text);
         ui.notice = 'このタスクで実行中のエージェントがないため、メモをクリップボードにコピーしました';
         return;
       }
-      await reviewNotes.set(taskId, []);
+      // 送った分だけ消す（送っている間にほかのウィンドウで足されたメモは残す）
+      await reviewNotes.remove(taskId, notes.map((n) => n.id));
     },
   });
   return off;

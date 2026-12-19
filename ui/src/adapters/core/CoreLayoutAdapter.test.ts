@@ -68,3 +68,27 @@ test('前の既定（Chat・Diff・Terminal）で保存した配置は 1 回だ�
   await again.init();
   assert.deepEqual(again.load('web-app/fix-login'), { grid: 2 });
 });
+
+test('別のウィンドウで消した配置（最後のタブを閉じた）は、読み直したら手元の写しからも消す', async () => {
+  const core = await clearedCore();
+  const storage = () => memoryStorage({ 'asterism.layout.importedToCore': '1' });
+  const mine = new CoreLayoutAdapter(core, storage());
+  const other = new CoreLayoutAdapter(core, storage());
+  await core.run('layout.save', { key: 'web-app/a', layout: { grid: 1 } });
+  await Promise.all([mine.init(), other.init()]);
+  other.forget('web-app/a');
+  await wait(700);
+  // 窓に戻ったとき（focus）の読み直し
+  await mine['refresh']();
+  assert.equal(mine.load('web-app/a'), null, '古い配置を戻さない');
+});
+
+test('読み直しても、まだ書いていない手元の配置は消さない', async () => {
+  const core = await clearedCore();
+  const layouts = new CoreLayoutAdapter(core, memoryStorage({ 'asterism.layout.importedToCore': '1' }));
+  await layouts.init();
+  layouts.save('web-app/new', { grid: 1 });
+  await layouts['refresh']();
+  assert.deepEqual(layouts.load('web-app/new'), { grid: 1 });
+  await wait(700);
+});

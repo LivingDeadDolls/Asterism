@@ -164,7 +164,12 @@ export class SessionStore {
   /** 今のターンを止められるか（本物のエージェントとの会話で、応答中か承認待ちのとき。偽のエージェントの台本は止めない） */
   canCancel(taskId: string): boolean {
     const status = this.get(taskId)?.status;
-    return !!this.backend?.has(taskId) && (status === 'running' || status === 'waiting');
+    return this.isReal(taskId) && (status === 'running' || status === 'waiting');
+  }
+
+  /** 本物のエージェントとの会話か（launch の無いタスクは偽のエージェントの台本で動き、送っても誰にも届かない） */
+  isReal(taskId: string): boolean {
+    return !!this.backend?.has(taskId);
   }
 
   /** 今のターンを止める（ACP の session/cancel。止まると、エージェントがターンの終わりを返す） */

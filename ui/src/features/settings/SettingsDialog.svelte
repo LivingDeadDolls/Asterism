@@ -249,7 +249,7 @@
             onclick={resetPage}
             {disabled}
             title={project ? 'このプロジェクトで設定した値を削除して、グローバルの値に戻す' : 'グローバルの設定ファイルからこの画面の値を削除して、既定値に戻す'}
-            ><Icon name="reset" size={13} />{resetArmed ? `もう一度クリックすると「${pageTitle}」${sub.length ? '' : (RESET_ALSO[category] ?? '')}を戻します` : '既定に戻す'}</button
+            ><Icon name="reset" size={13} />{resetArmed ? `もう一度クリックで「${pageTitle}」${sub.length ? '' : (RESET_ALSO[category] ?? '')}を戻します` : '既定に戻す'}</button
           >
         {/if}
         <button class="grid size-7 place-items-center rounded-md text-muted hover:bg-raised hover:text-fg" aria-label="閉じる" onclick={() => dialog.close()}><Icon name="close" size={16} /></button>

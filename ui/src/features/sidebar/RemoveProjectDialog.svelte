@@ -46,7 +46,7 @@
     <div id="remove-project-desc" class="flex flex-col gap-2 leading-relaxed">
       <p><b>一覧から削除</b>: サイドバーから削除するだけです。フォルダとファイルはそのまま残ります。{count ? `このプロジェクトのタスク ${count} 件も一覧から削除されます。` : ''}</p>
       {#if repo.root}
-        <p><b class="text-err">フォルダごと削除</b>: 次のフォルダをゴミ箱に移します（Finder のゴミ箱から戻せます）。</p>
+        <p><b class="text-err">フォルダごと削除</b>: 次のフォルダをゴミ箱に移動します（Finder のゴミ箱から元に戻せます）。</p>
         <code class="rounded-md border border-err/40 bg-err/10 px-2.5 py-1.5 font-mono break-all text-err">{repo.root}</code>
       {/if}
     </div>

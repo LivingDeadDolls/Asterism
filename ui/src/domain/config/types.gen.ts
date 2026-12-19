@@ -625,7 +625,7 @@ export interface Project {
   initial_commit?: boolean;
   /**
    * Issue のあるリポジトリです（`owner/name`。GitHub Enterprise なら `host/owner/name`）。タスク作成で Issue を番号だけで取り込むときはここから読み込み、
-   * ほかのリポジトリの Issue を取り込んだときは通知します。省略すると git の origin のリポジトリを使います。
+   * ほかのリポジトリの Issue を取り込んだときは警告を表示します。省略すると git の origin のリポジトリを使います。
    */
   issue_repo?: string | null;
   /**
@@ -807,7 +807,7 @@ export interface Worktree {
    */
   branch_template?: string;
   /**
-   * merge 後や対応済みにしたときの、ワークツリーとローカルブランチの削除の扱いです。
+   * マージ後や対応済みにしたときの、ワークツリーとローカルブランチの削除の扱いです。
    */
   cleanup?: 'ask' | 'never' | 'auto';
   /**

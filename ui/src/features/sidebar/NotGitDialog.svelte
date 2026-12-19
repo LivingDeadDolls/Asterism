@@ -36,9 +36,9 @@
   class="m-auto w-[min(460px,92vw)] rounded-xl border border-line bg-panel p-0 text-fg shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm"
 >
   <div class="flex flex-col gap-3 p-5 text-xs">
-    <h2 id="not-git-title" class="text-sm font-semibold">git で管理されていないフォルダです</h2>
+    <h2 id="not-git-title" class="text-sm font-semibold">Git で管理されていないフォルダです</h2>
     <div id="not-git-desc" class="flex flex-col gap-2 leading-relaxed">
-      <p>このフォルダは git で管理されていません。このままではブランチとワークツリーを使用できません。</p>
+      <p>このフォルダは Git で管理されていません。このままではブランチとワークツリーを使用できません。</p>
       {#if gitAvailable}
         <p>「Git リポジトリを初期化」を選ぶと、このフォルダで <code class="font-mono">git init</code> を実行してから追加します。ワークツリーを作成するには、そのあと最初のコミットが必要です。</p>
       {/if}

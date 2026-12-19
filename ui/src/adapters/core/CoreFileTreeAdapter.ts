@@ -42,7 +42,7 @@ export class CoreFileTreeAdapter implements FileTreePort {
 
   private async need(task: Task): Promise<string> {
     const root = await this.root(task);
-    if (!root) throw new Error('見本のタスクのファイルは変更できません');
+    if (!root) throw new Error('サンプルのタスクのファイルは変更できません');
     return root;
   }
 }

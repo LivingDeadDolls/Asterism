@@ -1763,7 +1763,7 @@
           "x-project": true
         },
         "issue_repo": {
-          "description": "Issue のあるリポジトリです（`owner/name`。GitHub Enterprise なら `host/owner/name`）。タスク作成で Issue を番号だけで取り込むときはここから読み込み、\nほかのリポジトリの Issue を取り込んだときは通知します。省略すると git の origin のリポジトリを使います。",
+          "description": "Issue のあるリポジトリです（`owner/name`。GitHub Enterprise なら `host/owner/name`）。タスク作成で Issue を番号だけで取り込むときはここから読み込み、\nほかのリポジトリの Issue を取り込んだときは警告を表示します。省略すると git の origin のリポジトリを使います。",
           "pattern": "^([A-Za-z0-9.-]+/)?[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
           "title": "Issue のリポジトリ",
           "type": [
@@ -2440,7 +2440,7 @@
         "cleanup": {
           "$ref": "#/$defs/CleanupPolicy",
           "default": "ask",
-          "description": "merge 後や対応済みにしたときの、ワークツリーとローカルブランチの削除の扱いです。",
+          "description": "マージ後や対応済みにしたときの、ワークツリーとローカルブランチの削除の扱いです。",
           "title": "クリーンアップ"
         },
         "name_template": {

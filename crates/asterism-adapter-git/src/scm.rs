@@ -215,7 +215,7 @@ impl ScmGit for GitCli {
                 self.run_bytes(&dir, &["--literal-pathspecs", "ls-files", "-z", "--cached", "--", f.as_str()], &[0])?;
             if nul_list(&inside).iter().any(|l| l.starts_with(&format!("{f}/"))) {
                 return Err(format!(
-                    "{f} の削除は、{f}/ の中のステージ済みの変更と一緒にしかステージを解除できません。{f}/ の中も選択してください"
+                    "{f} の削除は、{f}/ の中のステージ済みの変更と一緒にしかステージングを解除できません。{f}/ の中も選択してください"
                 ));
             }
         }

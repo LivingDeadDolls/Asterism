@@ -214,7 +214,7 @@ export class FakeCoreAdapter implements CorePort {
       case 'scm.resolve': {
         abs(a.path);
         if (!['ours', 'theirs', 'mark'].includes(String(a.take))) throw new Error('take には ours・theirs・mark のどれかを指定してください');
-        throw new Error(`${String(a.file ?? '')} は衝突していません`);
+        throw new Error(`${String(a.file ?? '')} は競合していません`);
       }
       // コミットのメッセージ（Rust の asterism-scm の commit_message と同じ引数の検査）。変更が無いので作れない
       case 'scm.commitMessage':
@@ -239,7 +239,7 @@ export class FakeCoreAdapter implements CorePort {
         abs(a.path);
         if (!String(a.ref ?? '').trim()) throw new Error('Issue の URL か番号を入力してください');
         // GitHub に触らず、番号だけを返す見本
-        return { number: 1, title: '見本の Issue', body: '', state: 'open', url: 'https://example.invalid/issues/1', repo: 'example/repo', projectRepo: 'example/repo' };
+        return { number: 1, title: 'サンプルの Issue', body: '', state: 'open', url: 'https://example.invalid/issues/1', repo: 'example/repo', projectRepo: 'example/repo' };
       // 偽の core には gh が無い
       case 'forge.authStatus':
         return { installed: false, path: null, version: null, accounts: [] };

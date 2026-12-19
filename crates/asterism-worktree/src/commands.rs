@@ -57,7 +57,7 @@ struct RemoveArgs {
     force: bool,
 }
 
-/// `worktree.teardown` の引数。ワークツリーを削除する前のクリーンアップ（worktree.teardown）を、ワークツリーの中で実行します。
+/// `worktree.teardown` の引数。ワークツリーを削除する前のコマンド（worktree.teardown）を、ワークツリーの中で実行します。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct TeardownArgs {
@@ -98,7 +98,7 @@ pub fn specs() -> Vec<CommandSpec> {
         spec::<CreateArgs>("worktree.create", "ワークツリーを作成"),
         spec::<StatusArgs>("worktree.status", "失われる変更を数える"),
         spec::<RemoveArgs>("worktree.remove", "ワークツリーを削除"),
-        spec::<TeardownArgs>("worktree.teardown", "クリーンアップを実行"),
+        spec::<TeardownArgs>("worktree.teardown", "削除前のコマンドを実行"),
         spec::<DeleteBranchArgs>("worktree.deleteBranch", "ローカルブランチを削除"),
         spec::<crate::service::AttachArgs>("worktree.attach", "ワークツリーを関連付ける"),
         spec::<crate::service::GetArgs>("worktree.get", "関連付けたワークツリー"),

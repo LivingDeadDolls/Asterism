@@ -120,7 +120,7 @@ pub fn specs() -> Vec<CommandSpec> {
         spec::<TreeArgs>("scm.status", "作業ツリーの状態"),
         spec::<CommitArgs>("scm.commit", "コミット"),
         spec::<StageArgs>("scm.stage", "変更をステージ"),
-        spec::<StageArgs>("scm.unstage", "変更のステージを解除"),
+        spec::<StageArgs>("scm.unstage", "変更のステージング解除"),
         spec::<PushArgs>("scm.push", "今のブランチを push"),
         spec::<SearchArgs>("scm.search", "ファイルの中身を検索"),
         spec::<PathArgs>("scm.files", "ファイルの一覧"),
@@ -186,7 +186,7 @@ pub fn run(git: &dyn ScmGit, id: &str, args: Value) -> Result<Value, CommandErro
             if a.all && !parse::conflicts(&git.status(&dir).map_err(failed)?).is_empty() {
                 return Err(CommandError::new(
                     ErrorCode::InvalidArgs,
-                    "衝突しているファイルがあります。先に解決してください",
+                    "競合しているファイルがあります。先に解決してください",
                 ));
             }
             let hash = git.commit(&dir, &a.message, a.all, a.amend).map_err(failed)?;

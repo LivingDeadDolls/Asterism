@@ -58,7 +58,7 @@ pub struct Worktree {
     /// ワークツリーを削除する前に実行するコマンドです（例: 動かしているサーバーの停止、一時ファイルの削除）。
     #[schemars(title = "削除前のコマンド", extend("x-project" = true))]
     pub teardown: Teardown,
-    /// merge 後や対応済みにしたときの、ワークツリーとローカルブランチの削除の扱いです。
+    /// マージ後や対応済みにしたときの、ワークツリーとローカルブランチの削除の扱いです。
     #[schemars(title = "クリーンアップ")]
     pub cleanup: CleanupPolicy,
     /// push していないコミットがあるときは削除しません。

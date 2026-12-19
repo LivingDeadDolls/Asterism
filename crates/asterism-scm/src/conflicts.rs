@@ -14,13 +14,13 @@ use crate::{
     parse,
 };
 
-/// 衝突したファイルの解決のしかた。
+/// 競合したファイルの解決のしかた。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 enum Take {
-    /// こちら（ours）のバージョンにする（もう片方の変更は失われる）
+    /// 現在（ours）のバージョンにする（もう片方の変更は失われる）
     Ours,
-    /// あちら（theirs）のバージョンにする（もう片方の変更は失われる）
+    /// 入力側（theirs）のバージョンにする（もう片方の変更は失われる）
     Theirs,
     /// 今の作業ツリーのファイルを解決済みにする（`git add`）
     Mark,
@@ -31,7 +31,7 @@ enum Take {
 struct ResolveArgs {
     /// 作業ツリーの一番上の絶対パス
     path: String,
-    /// 衝突しているファイル（作業ツリーからの相対パス）
+    /// 競合しているファイル（作業ツリーからの相対パス）
     file: String,
     take: Take,
 }
@@ -49,7 +49,7 @@ fn spec<A: JsonSchema>(id: &str, title: &str) -> CommandSpec {
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        spec::<ResolveArgs>("scm.resolve", "衝突を解決"),
+        spec::<ResolveArgs>("scm.resolve", "競合を解決"),
         spec::<OperationArgs>("scm.abort", "merge・rebase などを中止"),
         spec::<OperationArgs>("scm.continue", "merge・rebase などを続行"),
     ]
@@ -64,7 +64,7 @@ pub fn run(git: &dyn ScmGit, id: &str, args: Value) -> Result<Value, CommandErro
             // 衝突していないファイルを片方の版で上書きしない
             let conflict = parse::conflicts(&git.status(&dir).map_err(failed)?).into_iter().find(|c| c.path == file);
             let Some(conflict) = conflict else {
-                return Err(CommandError::new(ErrorCode::InvalidArgs, format!("{file} は衝突していません")));
+                return Err(CommandError::new(ErrorCode::InvalidArgs, format!("{file} は競合していません")));
             };
             match a.take {
                 Take::Mark => git.stage(&dir, &[conflict.path], true),
@@ -86,6 +86,6 @@ pub fn run(git: &dyn ScmGit, id: &str, args: Value) -> Result<Value, CommandErro
             git.finish(&dir, op, id == "scm.abort").map_err(failed)?;
             Ok(json!({ "operation": op }))
         }
-        _ => Err(CommandError::new(ErrorCode::NotFound, format!("{id} は衝突の解決のコマンドではありません"))),
+        _ => Err(CommandError::new(ErrorCode::NotFound, format!("{id} は競合の解決のコマンドではありません"))),
     }
 }

@@ -43,8 +43,7 @@ pub fn collect_rules(layers: &[LayerSource]) -> (Vec<ScopedRule>, Vec<ConfigWarn
                 continue;
             }
             if rule.locked && (src.layer != Layer::Global || rule.action != RuleAction::Deny) {
-                warnings
-                    .push(warn(path, "locked はグローバルの deny にだけ指定できます。locked を外して扱います".into()));
+                warnings.push(warn(path, "locked はグローバルの deny にだけ指定できます。locked を無視します".into()));
                 rule.locked = false;
             }
             rules.push(ScopedRule { layer: src.layer, index, rule });

@@ -28,23 +28,23 @@ export class FakeScmAdapter implements ScmPort {
   }
 
   async commit(): Promise<string> {
-    throw new Error('見本のタスクにはワークツリーがないため、コミットできません');
+    throw new Error('サンプルのタスクにはワークツリーがないため、コミットできません');
   }
 
   async stage(): Promise<void> {
-    throw new Error('見本のタスクにはワークツリーがないため、ステージできません');
+    throw new Error('サンプルのタスクにはワークツリーがないため、ステージできません');
   }
 
   async commitMessage(): Promise<string> {
-    throw new Error('見本のタスクにはワークツリーがないため、メッセージを生成できません');
+    throw new Error('サンプルのタスクにはワークツリーがないため、メッセージを生成できません');
   }
 
   async resolve(): Promise<void> {
-    throw new Error('見本のタスクにはワークツリーがないため、競合を解決できません');
+    throw new Error('サンプルのタスクにはワークツリーがないため、競合を解決できません');
   }
 
   async finishOperation(): Promise<void> {
-    throw new Error('見本のタスクにはワークツリーがないため、途中の操作を完了できません');
+    throw new Error('サンプルのタスクにはワークツリーがないため、途中の操作を完了できません');
   }
 
   async checks(): Promise<CiCheck[]> {
@@ -52,7 +52,7 @@ export class FakeScmAdapter implements ScmPort {
   }
 
   async push(): Promise<void> {
-    throw new Error('見本のタスクにはワークツリーがないため、push できません');
+    throw new Error('サンプルのタスクにはワークツリーがないため、push できません');
   }
 
   async pr(): Promise<PullRequest | null> {
@@ -60,6 +60,6 @@ export class FakeScmAdapter implements ScmPort {
   }
 
   async createPr(): Promise<PullRequest> {
-    throw new Error('見本のタスクにはワークツリーがないため、PR を作成できません');
+    throw new Error('サンプルのタスクにはワークツリーがないため、PR を作成できません');
   }
 }

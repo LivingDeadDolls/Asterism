@@ -19,7 +19,7 @@ export function registerExplorerCommands(app: AppContext): () => void {
   async function worktree() {
     const task = tasks.active;
     const root = task ? await ports.files.root(task) : null;
-    if (!task || !root) throw new Error('見本のタスクのファイルは扱えません');
+    if (!task || !root) throw new Error('サンプルのタスクのファイルは扱えません');
     return { task, root };
   }
   const rel = (a: CommandArgs) => String(a.path ?? a.dir ?? '');

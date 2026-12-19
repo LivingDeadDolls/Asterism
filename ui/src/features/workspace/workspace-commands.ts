@@ -127,7 +127,7 @@ export function registerWorkspaceCommands(app: AppContext, dock: DockviewApi): (
     }),
     commands.register({
       id: 'tab.closeOthers',
-      title: 'ほかのタブをすべて閉じる',
+      title: 'その他を閉じる',
       args: objectArgs({ ...panelArg, force: { type: 'boolean', description: '実行中のタブがあっても確認せずに閉じる' } }),
       when: 'activeTask',
       run: (a) => {

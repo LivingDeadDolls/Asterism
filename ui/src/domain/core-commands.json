@@ -962,7 +962,7 @@
   },
   {
     "id": "scm.resolve",
-    "title": "衝突を解決",
+    "title": "競合を解決",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -973,7 +973,7 @@
         },
         "file": {
           "type": "string",
-          "description": "衝突しているファイル（作業ツリーからの相対パス）"
+          "description": "競合しているファイル（作業ツリーからの相対パス）"
         },
         "take": {
           "$ref": "#/$defs/Take"
@@ -992,12 +992,12 @@
             {
               "type": "string",
               "const": "ours",
-              "description": "こちら（ours）のバージョンにする（もう片方の変更は失われる）"
+              "description": "現在（ours）のバージョンにする（もう片方の変更は失われる）"
             },
             {
               "type": "string",
               "const": "theirs",
-              "description": "あちら（theirs）のバージョンにする（もう片方の変更は失われる）"
+              "description": "入力側（theirs）のバージョンにする（もう片方の変更は失われる）"
             },
             {
               "type": "string",
@@ -1005,7 +1005,7 @@
               "description": "今の作業ツリーのファイルを解決済みにする（`git add`）"
             }
           ],
-          "description": "衝突したファイルの解決のしかた。"
+          "description": "競合したファイルの解決のしかた。"
         }
       }
     },
@@ -1105,7 +1105,7 @@
   },
   {
     "id": "scm.unstage",
-    "title": "変更のステージを解除",
+    "title": "変更のステージング解除",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -2134,7 +2134,7 @@
   },
   {
     "id": "worktree.teardown",
-    "title": "クリーンアップを実行",
+    "title": "削除前のコマンドを実行",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -2166,7 +2166,7 @@
         "path",
         "commands"
       ],
-      "description": "`worktree.teardown` の引数。ワークツリーを削除する前のクリーンアップ（worktree.teardown）を、ワークツリーの中で実行します。",
+      "description": "`worktree.teardown` の引数。ワークツリーを削除する前のコマンド（worktree.teardown）を、ワークツリーの中で実行します。",
       "title": "TeardownArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },

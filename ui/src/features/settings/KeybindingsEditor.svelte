@@ -132,7 +132,7 @@
     <span class="text-[11px] text-muted">{shown.length} / {bindings.length} 件</span>
   </div>
   <table class="w-full text-left text-xs">
-    <thead class="text-[11px] text-muted"><tr><th>キー</th><th>コマンド</th><th>when</th><th>階層</th><th>競合</th><th></th></tr></thead>
+    <thead class="text-[11px] text-muted"><tr><th>キー</th><th>コマンド</th><th>条件</th><th>階層</th><th>競合</th><th></th></tr></thead>
     <tbody>
       {#each shown as { b, i } (i)}
         {@const from = fromOf(i)}

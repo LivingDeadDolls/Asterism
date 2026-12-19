@@ -96,7 +96,7 @@ test('Rust が書き出した core のコマンドを、偽の core がすべて
     else if (spec.id === 'scm.commit' || spec.id === 'scm.commitMessage') await assert.rejects(core.run(spec.id, args[spec.id]), /変更がありません/);
     else if (spec.id === 'forge.prCreate') await assert.rejects(core.run(spec.id, args[spec.id]), /GitHub が無い/);
     // 衝突も途中の操作も無いので、解決・中止・続けるは断るのが正しい（git と同じ）
-    else if (spec.id === 'scm.resolve') await assert.rejects(core.run(spec.id, args[spec.id]), /衝突していません/);
+    else if (spec.id === 'scm.resolve') await assert.rejects(core.run(spec.id, args[spec.id]), /競合していません/);
     else if (spec.id === 'scm.abort' || spec.id === 'scm.continue') await assert.rejects(core.run(spec.id, args[spec.id]), /ありません/);
     else await assert.doesNotReject(core.run(spec.id, args[spec.id]), spec.id);
   }

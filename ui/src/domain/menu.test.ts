@@ -11,7 +11,7 @@ const cmds: CommandInfo[] = [
     id: 'terminal.new',
     title: 'ターミナル',
     args: { type: 'object', properties: { group: { type: 'string' }, profile: { type: 'string' } } },
-    argChoices: { profile: () => [{ value: 'zsh', title: 'zsh' }, { value: 'tmux', title: 'tmux' }] },
+    argChoices: { profile: () => [{ value: 'zsh', title: 'zsh', detail: '既定' }, { value: 'tmux', title: 'tmux' }] },
   },
 ];
 const find = (id: string) => cmds.find((c) => c.id === id);
@@ -41,14 +41,21 @@ test('fill はその引数を持つコマンドにだけ入り、行の args が
   );
 });
 
-test('expand は選べる値ごとの横のメニューになり、値が無ければ行ごと出さない', () => {
-  const [row] = menuRows([{ command: 'terminal.new', expand: 'profile' }, { command: 'settings.open', expand: 'category' }], find, {}, { group: 'g1' });
+test('expand は選べる値ごとの行（行のアイコンと値の補足付き）になり、値が無ければ行ごと出さない', () => {
+  const [row] = menuRows([{ command: 'terminal.new', icon: 'terminal', expand: 'profile' }, { command: 'settings.open', expand: 'category' }], find, {}, { group: 'g1' });
   assert.ok(row !== 'separator' && row.submenu);
   assert.deepEqual(
     row.submenu.map((r) => r !== 'separator' && r.args),
     [
       { group: 'g1', profile: 'zsh' },
       { group: 'g1', profile: 'tmux' },
+    ],
+  );
+  assert.deepEqual(
+    row.submenu.map((r) => r !== 'separator' && [r.icon, r.detail]),
+    [
+      ['terminal', '既定'],
+      ['terminal', undefined],
     ],
   );
   assert.equal(menuRows([{ command: 'settings.open', expand: 'category' }], find, {}).length, 0);

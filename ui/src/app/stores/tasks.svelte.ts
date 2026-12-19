@@ -29,8 +29,8 @@ export class TaskStore {
   active = $derived(this.byId(this.activeId ?? ''));
   /** この PC で git が使えるか（git init を勧めてよいか）。 */
   gitAvailable = $state(false);
-  /** タスクとワークツリーの関連付けが変わるたびに増やす（CLI の worktree.attach でも）。情報の欄とソース管理が場所を読み直す */
-  worktreeEpoch = $state(0);
+  /** タスクごとに、ワークツリーとの関連付けが変わるたびに増やす（CLI の worktree.attach でも）。情報の欄とソース管理が場所を読み直す */
+  worktreeEpochs = $state<Record<string, number>>({});
   /** 対応済みではないタスク（⌘1〜⌘9 の番号はこの順に付く） */
   openTasks = $derived(this.list.filter((t) => !this.doneIds.includes(t.id)));
 
@@ -50,7 +50,7 @@ export class TaskStore {
     this.repos = repos;
     this.details = Object.fromEntries(known.map((t) => [t.id, t]));
     this.stop ??= this.core.onEvent((e) => {
-      if (e.type === 'worktreeChanged') this.worktreeEpoch++;
+      if (e.type === 'worktreeChanged') this.worktreeEpochs[e.task] = (this.worktreeEpochs[e.task] ?? 0) + 1;
       void (e.type === 'projectsChanged' ? this.syncRepos() : this.refresh());
     });
     // 手持ちのタスクを core に載せる（知らないものだけが足される。ウィンドウごとに呼んでも並びと対応済みは変わらない）

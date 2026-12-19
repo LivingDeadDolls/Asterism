@@ -46,7 +46,7 @@
   });
   // 最新の状態を取れた読み直しの回。round++ した瞬間に今の回とずれ、取れるまで（失敗したらそのまま）コミットさせない
   // 関連付け直したら（CLI の worktree.attach でも）読み直す。読み直すまでは古い場所でコミットさせない
-  const wanted = $derived(`${round}:${place}:${tasks.worktreeEpoch}`);
+  const wanted = $derived(`${round}:${place}:${tasks.worktreeEpochs[taskId] ?? 0}`);
   let loaded = $state<string | null>(null);
   $effect(() => {
     const key = wanted;

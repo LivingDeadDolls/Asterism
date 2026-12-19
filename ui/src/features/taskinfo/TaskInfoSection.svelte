@@ -29,7 +29,7 @@
   }
   $effect(() => {
     void ui.worktreeEpoch; // 削除したら読み直す
-    void tasks.worktreeEpoch; // 関連付け直したら（CLI の worktree.attach でも）読み直す
+    void tasks.worktreeEpochs[taskId]; // 関連付け直したら（CLI の worktree.attach でも）読み直す
     void load();
   });
 

@@ -19,6 +19,8 @@ struct FakePty {
     written: Arc<Mutex<Vec<String>>>,
     hung: Arc<Mutex<Vec<u32>>>,
     front: Arc<Mutex<Option<String>>>,
+    /// 前面のプロセスグループ（`foreground_group`）
+    group: Arc<Mutex<Option<u32>>>,
     /// 次に書かれたら、前面をこれに変える（書いている途中でエージェントが終わった、を起こす）
     front_after_write: Arc<Mutex<Option<Option<String>>>>,
     outputs: Mutex<Vec<(OutputFn, ExitFn)>>,
@@ -33,6 +35,7 @@ struct FakeProc {
     written: Arc<Mutex<Vec<String>>>,
     hung: Arc<Mutex<Vec<u32>>>,
     front: Arc<Mutex<Option<String>>>,
+    group: Arc<Mutex<Option<u32>>>,
     front_after_write: Arc<Mutex<Option<Option<String>>>>,
     ready: Arc<std::sync::atomic::AtomicBool>,
     screen: Arc<Mutex<Option<String>>>,
@@ -66,6 +69,9 @@ impl PtyProcess for FakeProc {
     fn foreground(&self) -> Option<String> {
         self.front.lock().unwrap().clone()
     }
+    fn foreground_group(&self) -> Option<u32> {
+        *self.group.lock().unwrap()
+    }
     fn hangup(&mut self) {
         self.hung.lock().unwrap().push(self.pid);
     }
@@ -82,6 +88,7 @@ impl Pty for FakePty {
             written: self.written.clone(),
             hung: self.hung.clone(),
             front: self.front.clone(),
+            group: self.group.clone(),
             front_after_write: self.front_after_write.clone(),
             ready: self.ready.clone(),
             screen: self.screen.clone(),
@@ -356,6 +363,26 @@ fn the_context_of_agent_changes_carries_the_folder_the_shell_started_in() {
     open("/w/web-app", None);
     t.report(&id, &crate::agent::Report::Stop, None).unwrap();
     assert_eq!(seen.lock().unwrap()[2].context["repoName"], "web");
+}
+
+#[test]
+fn reattaching_keeps_the_agent_the_terminal_was_launched_with_in_its_context() {
+    let pty = Arc::new(FakePty::default());
+    let t = Terminals::new(pty.clone());
+    let seen: Arc<Mutex<Vec<AgentChange>>> = Arc::default();
+    let s = seen.clone();
+    t.observe(Arc::new(move |c: &AgentChange| s.lock().unwrap().push(c.clone())));
+    let open = |context: serde_json::Value| {
+        let a = json!({ "task": "web/a", "panel": "agent-1", "cwd": "/w", "program": "/bin/sh", "context": context });
+        commands::run(&t, "terminal.open", a).unwrap()["id"].as_str().unwrap().to_string()
+    };
+    // CLI の agent.launch で、タスクのエージェント（claude）と違う codex を起動した
+    let id = open(json!({ "repoName": "web", "agent": "codex" }));
+    // 付け直すタブは起動したプロファイルを知らず、タスクのエージェントを渡す。ほかの値は新しいものにする
+    open(json!({ "repoName": "web-2", "agent": "claude" }));
+    t.report(&id, &crate::agent::Report::Stop, None).unwrap();
+    let c = seen.lock().unwrap()[0].context.clone();
+    assert_eq!((c["agent"].as_str(), c["repoName"].as_str()), (Some("codex"), Some("web-2")));
 }
 
 #[test]
@@ -877,6 +904,42 @@ fn agent_prompt_learns_the_first_program_in_front_of_a_launched_agent_and_forget
 }
 
 #[test]
+fn agent_prompt_forgets_the_launched_agent_once_its_process_leaves_even_if_one_of_the_same_name_follows() {
+    let pty = Arc::new(FakePty::default());
+    let t = Terminals::new(pty.clone());
+    let open = |panel: &str| {
+        let a = json!({ "task": "web/a", "panel": panel, "cwd": "/w", "program": "/bin/zsh", "run": "node agent.js", "agent": "node" });
+        commands::run(&t, "terminal.open", a).unwrap()["id"].as_str().unwrap().to_string()
+    };
+    let front = |f: Option<&str>, g: Option<u32>| {
+        *pty.front.lock().unwrap() = f.map(String::from);
+        *pty.group.lock().unwrap() = g;
+    };
+    let prompt = |id: &str| commands::run(&t, "agent.prompt", json!({ "terminal": id, "text": "rm -rf x" }));
+    // node agent.js で起動したエージェント（グループ 7）には送れる
+    let id = open("p");
+    front(Some("node"), Some(7));
+    hooked(&t, &id, "node");
+    prompt(&id).unwrap();
+    // 終わり、前面の見回り（poll_status）より先に同じタブで node の REPL（グループ 8）を開いた。遅れたフックで承認待ちが分かっても送らない
+    front(Some("node"), Some(8));
+    hooked(&t, &id, "node");
+    let refused = prompt(&id).unwrap_err();
+    assert!(refused.message.contains("前面で node が実行中です"), "{}", refused.message);
+    // グループの番号が分からない PTY でも、シェルに戻ったのを見たら忘れる
+    let id = open("q");
+    front(Some("node"), None);
+    hooked(&t, &id, "node");
+    prompt(&id).unwrap();
+    front(None, None);
+    t.poll_status();
+    front(Some("node"), None);
+    hooked(&t, &id, "node");
+    assert!(prompt(&id).is_err());
+    assert_eq!(pty.written.lock().unwrap().iter().filter(|w| w.contains("rm -rf x")).count(), 2, "送れたのは 2 回だけ");
+}
+
+#[test]
 fn a_launched_agent_that_never_came_to_the_front_is_not_replaced_by_what_the_user_starts_next() {
     let pty = Arc::new(FakePty::default());
     let t = Terminals::new(pty.clone());
@@ -902,6 +965,10 @@ fn a_launched_agent_that_never_came_to_the_front_is_not_replaced_by_what_the_use
     t.poll_status();
     *pty.front.lock().unwrap() = Some("vim".into());
     t.poll_status();
+    assert!(prompt().is_err());
+    // 起動したものと同じ名前のもの（node agent.js が落ちた後の node の REPL など）を後から開き、遅れたフックが届いても送らない
+    *pty.front.lock().unwrap() = Some("my-agent".into());
+    hooked(&t, &id, "my-agent");
     assert!(prompt().is_err());
     assert!(pty.written.lock().unwrap().iter().all(|w| w == "my-agent\r"), "起動のコマンドのほかは何も書かない");
 }

@@ -144,9 +144,12 @@ type SubagentObservers = Arc<Mutex<Vec<SubagentObserver>>>;
 /// 前面に出たエージェントの名前（npm で入れた CLI や Node で書いたエージェントは、起動したコマンドの名前ではなく node になる）。
 /// 覚えるのは、起動した後と、エージェントの TUI が状態を知らせ始めた（起動し直した）後に、最初に前面に出たシェル以外のもの。
 /// 前面が別のものに変わったら（シェルに戻った・別のものが出た）忘れ、後から起動した node の REPL や vim は覚え直さない。
-/// 覚える前にシェルがプロンプトで待ち続けたら（起動できなかった・すぐ終わった。`PROMPT_SETTLE`）、覚えるのをやめる。
-// shortcut: `env X=1 node …` のように exec を重ねるものや、rc の中で前面に出たものを先に覚えると、エージェントの名前と合わずに断る側に倒れる。
-// 困るようならプロセスグループの番号で比べる
+/// 覚える前にシェルがプロンプトで待ち続けたら（起動できなかった・すぐ終わった。`PROMPT_SETTLE`）、覚えるのをやめ、起動したもの（`launched`）も忘れる。
+/// 起動したものと覚えたものは、初めて前面に出たときのプロセス（名前とプロセスグループ、`bound`）に結び付け、
+/// それが前面から去ったら（Ctrl-Z でシェルに戻ったときも）両方とも忘れる（前面を見ない間に終わり、同じ名前の node の REPL に替わっていても送らない）。
+/// 忘れた後は、エージェントが状態を知らせ始めたら覚え直す（`set_agent`）。
+// shortcut: `env X=1 node …` のように exec を重ねるものや、rc の中で前面に出たものを先に覚えると、エージェントの名前と合わずに断る側に倒れる
+// （先に覚えたものが去ると、起動したものも一緒に忘れる）。困るようなら、起動の行を書いた後に最初に前面に出たグループだけを見る
 #[derive(Default)]
 struct AgentFront {
     name: Option<String>,
@@ -154,6 +157,10 @@ struct AgentFront {
     armed: bool,
     /// 覚える前に、シェルがプロンプトで待っているのを見始めた時刻
     prompt_since: Option<Instant>,
+    /// エージェントとして起動したときの、前面に出るコマンド名（`terminal.open` の `agent`）。そのプロセスが終わったら None
+    launched: Option<String>,
+    /// 起動したもの・覚えたものが前面に出たときの、名前とプロセスグループ（グループが分からない PTY では None）
+    bound: Option<(String, Option<u32>)>,
 }
 
 /// シェルがプロンプトで待つのがこれだけ続いたら、起動したものは終わったとみなす（起動した直後の、プロンプトが起動のコマンドを
@@ -190,7 +197,7 @@ struct Shared {
     /// エージェントがいて、終わった（次にエージェントが現れるまで）
     agent_ended: AtomicBool,
     context: Mutex<serde_json::Value>,
-    /// エージェントとして起動したときの、前面に出るコマンド名（`write_to_agent` が前面と比べる）
+    /// エージェントとして起動したときの、前面に出るコマンド名（送り先の一覧に出す。前面と比べるのは `AgentFront::launched`）
     launched_agent: Mutex<Option<String>>,
     /// シェルを起動したときの作業フォルダ（文脈の `cwd`）
     cwd: String,
@@ -276,7 +283,8 @@ impl Shared {
         if before.is_none() && state.is_some() {
             let mut front = self.agent_front.lock().unwrap_or_else(|e| e.into_inner());
             if front.name.is_none() {
-                *front = AgentFront { armed: true, ..AgentFront::default() };
+                front.armed = true;
+                front.prompt_since = None;
             }
         }
         if state.is_none() {
@@ -315,8 +323,14 @@ impl Shared {
 
     /// 前面を見るたびに呼ぶ。前面に出たエージェントの名前を覚える・忘れる（`AgentFront`）。起動のコマンドなしで開いた
     /// ターミナル（開き直した後・「再開」・手で起動）でも、エージェントが状態を知らせ始めたら覚える
-    fn see_front(&self, now: Option<&str>, line_editor_ready: impl FnOnce() -> bool) {
+    fn see_front(&self, now: Option<&str>, group: Option<u32>, line_editor_ready: impl FnOnce() -> bool) {
         let mut front = self.agent_front.lock().unwrap_or_else(|e| e.into_inner());
+        // 結び付けたプロセスが前面から去った（シェルに戻った・別のものが出た・同じ名前の別のプロセスに替わった）
+        if front.bound.as_ref().is_some_and(|(name, g)| now != Some(name.as_str()) || group != *g) {
+            front.bound = None;
+            front.launched = None;
+            front.name = None;
+        }
         if front.name.as_deref() != now {
             front.name = None;
         }
@@ -326,6 +340,7 @@ impl Shared {
                 let since = *front.prompt_since.get_or_insert_with(Instant::now);
                 if since.elapsed() >= PROMPT_SETTLE {
                     front.armed = false;
+                    front.launched = None;
                 }
                 return;
             }
@@ -334,6 +349,12 @@ impl Shared {
                 front.armed = false;
             }
             _ => {}
+        }
+        if let Some(now) = now
+            && front.bound.is_none()
+            && (front.name.as_deref() == Some(now) || front.launched.as_deref() == Some(now))
+        {
+            front.bound = Some((now.to_string(), group));
         }
         front.prompt_since = None;
     }
@@ -747,9 +768,10 @@ impl Terminals {
     /// 起動した後に最初に前面に出たシェル以外のものも、エージェントの名前として覚える（`AgentFront`）
     pub fn set_launched_agent(&self, id: &str, command: String) -> Result<(), String> {
         let shared = self.shared(id)?;
-        *shared.launched_agent.lock().unwrap_or_else(|e| e.into_inner()) = Some(command);
+        *shared.launched_agent.lock().unwrap_or_else(|e| e.into_inner()) = Some(command.clone());
+        // この時点ではまだシェルが前面（起動の行を書いただけ）。プロセスには初めて前面に出たときに結び付ける（`see_front`）
         *shared.agent_front.lock().unwrap_or_else(|e| e.into_inner()) =
-            AgentFront { armed: true, ..AgentFront::default() };
+            AgentFront { armed: true, launched: Some(command), ..AgentFront::default() };
         Ok(())
     }
 
@@ -853,7 +875,9 @@ impl Terminals {
     pub fn poll_status(&self) {
         for s in self.sessions().values().filter(|s| !s.shared.exited.load(Ordering::SeqCst)) {
             let now = s.proc.foreground();
-            s.shared.see_front(now.as_deref(), || s.proc.line_editor_ready().is_some_and(|r| r()));
+            s.shared.see_front(now.as_deref(), s.proc.foreground_group(), || {
+                s.proc.line_editor_ready().is_some_and(|r| r())
+            });
             // シェルが前面なら、承認待ちを知らせる手段はもう無い（前面が変わるのを見た後に届いた SessionEnd のフックで立っても下ろす）
             // shortcut: 終わってからこの間隔（1 秒）の間に手で起動し直したものは、前のフックの印を受け継ぐ。困ったらフックの pid と前面を比べる
             if now.is_none() {
@@ -890,16 +914,21 @@ impl Terminals {
     }
 
     /// 設定の文脈を覚える。エージェントの状態を知らせるときに一緒に渡す（フックはその `cwd` で動く）。
-    /// `cwd` はシェルを起動したときの作業フォルダにする（付け直しで渡ってくるフォルダは、タスクをワークツリーへ移した後なら違う）
+    /// `cwd` はシェルを起動したときの作業フォルダにする（付け直しで渡ってくるフォルダは、タスクをワークツリーへ移した後なら違う）。
+    /// `agent` は最初に渡されたもの（起動したプロファイル）のまま（付け直すタブは、CLI の agent.launch で別のプロファイルを起動したことを知らない）
     pub fn set_context(&self, id: &str, mut context: serde_json::Value) -> Result<(), String> {
         let shared = self.sessions().get(id).ok_or_else(|| unknown(id))?.shared.clone();
         if context.is_null() {
             context = serde_json::json!({});
         }
+        let mut current = shared.context.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(c) = context.as_object_mut() {
             c.insert("cwd".into(), shared.cwd.clone().into());
+            if let Some(agent) = current.get("agent").filter(|a| !a.is_null()) {
+                c.insert("agent".into(), agent.clone());
+            }
         }
-        *shared.context.lock().unwrap_or_else(|e| e.into_inner()) = context;
+        *current = context;
         Ok(())
     }
 
@@ -987,9 +1016,13 @@ impl Terminals {
 /// 文は送り先のメニューの小さい欄に出すので短くし、内部の ID は入れない
 fn prompt_refusal(s: &Session, read_screen: bool) -> Option<String> {
     let foreground = if s.shared.exited.load(Ordering::SeqCst) { None } else { s.proc.foreground() };
-    s.shared.see_front(foreground.as_deref(), || s.proc.line_editor_ready().is_some_and(|r| r()));
-    let launched = s.shared.launched_agent.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    let learned = s.shared.agent_front.lock().unwrap_or_else(|e| e.into_inner()).name.clone();
+    s.shared.see_front(foreground.as_deref(), s.proc.foreground_group(), || {
+        s.proc.line_editor_ready().is_some_and(|r| r())
+    });
+    let (launched, learned) = {
+        let front = s.shared.agent_front.lock().unwrap_or_else(|e| e.into_inner());
+        (front.launched.clone(), front.name.clone())
+    };
     let reason = match foreground {
         None => {
             s.shared.status_known.store(false, Ordering::SeqCst);

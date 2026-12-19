@@ -236,6 +236,11 @@ impl PtyProcess for Proc {
         Some(self.screen.lock().unwrap_or_else(|e| e.into_inner()).screen().contents())
     }
 
+    fn foreground_group(&self) -> Option<u32> {
+        let group = self.master.process_group_leader()? as u32;
+        (Some(group) != self.pid).then_some(group)
+    }
+
     fn foreground(&self) -> Option<String> {
         let group = self.master.process_group_leader()?;
         let mut front = self.front.borrow_mut();

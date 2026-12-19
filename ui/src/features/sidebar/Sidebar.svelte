@@ -84,7 +84,7 @@
   {#if warnings}
     <div class="border-t border-line p-2 text-xs">
       <button class="flex items-center gap-1 rounded px-2 py-1 text-warn hover:bg-raised" onclick={() => commands.run('settings.open')}>
-        <Icon name="warning" size={14} />無視された設定 {warnings} 件
+        <Icon name="warning" size={14} />設定の誤り {warnings} 件
       </button>
     </div>
   {/if}

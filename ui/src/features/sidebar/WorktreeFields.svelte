@@ -98,7 +98,7 @@
     </button>
   </div>
   {#if none}
-    <span class="text-[11px] text-muted">空欄の場合、ブランチとワークツリーを作成せずに調査から始めます</span>
+    <span class="text-[11px] text-muted">ブランチ名とワークツリー名が空のときは、ワークツリーを作成せずに調査から始めます</span>
   {:else}
     <span class="text-[11px] text-muted">ワークツリー: <code class="font-mono">{location}/{worktreeName}</code></span>
   {/if}

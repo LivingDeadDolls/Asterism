@@ -38,7 +38,7 @@
         running = new Map(terminals.filter((t) => t.task === taskId && t.agentSession?.id).map((t) => [t.agentSession!.id!, t.panel]));
         error = null;
       } catch (e) {
-        if (!stale) error = String(e);
+        if (!stale) error = e instanceof Error ? e.message : String(e);
       }
     }, q ? 200 : 0);
     return () => {
@@ -63,7 +63,7 @@
       placeholder="名前・内容で検索"
       aria-label="セッションを検索"
     />
-    <button class="rounded p-1 text-muted hover:bg-raised hover:text-fg" aria-label="最新の情報に更新" title="最新の情報に更新" onclick={() => round++}>
+    <button class="rounded p-1 text-muted hover:bg-raised hover:text-fg" aria-label="更新" title="更新" onclick={() => round++}>
       <Icon name="history" size={14} />
     </button>
   </div>

@@ -48,7 +48,7 @@
   {:else if task?.launch?.preparing}
     <!-- 作成の途中で権限を書けなかったタスク。確かめてから利用者が始める（自動では始めない） -->
     <div class="flex flex-col items-start gap-2 p-4 text-xs text-muted">
-      <p>権限の設定が完了していないため、このチャットはまだ開始していません。タスクの設定で承認モードを確認してから開始してください。</p>
+      <p>承認の設定が完了していないため、このチャットはまだ開始していません。設定の「承認の方法」を確認してから開始してください。</p>
       <button class="rounded border border-line px-2 py-0.5 text-fg" onclick={() => void startPreparing()}>開始</button>
       {#if startError}<p class="text-warn">{startError}</p>{/if}
     </div>

@@ -42,6 +42,9 @@
     const cfg = config.snapshot?.config;
     if (!task || !cfg || !panelId) return;
     const cssVar = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || undefined;
+    // 読み上げの文（xterm の既定は英語）。全ターミナルで共通の値
+    Terminal.strings.promptLabel = 'ターミナルの入力';
+    Terminal.strings.tooMuchOutput = '出力が多いため読み上げません。行に移動して読んでください';
     const term = new Terminal({
       // 日本語はいつも Asterism CJK（ヒラギノを 2 マスちょうどの幅にしたもの）で
       fontFamily: `${cfg.terminal.font_family ?? cfg.appearance.font_mono}, 'Asterism CJK'`,

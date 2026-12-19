@@ -51,7 +51,7 @@ fn spec<A: JsonSchema>(id: &str, title: &str) -> CommandSpec {
 }
 
 pub fn specs() -> Vec<CommandSpec> {
-    vec![spec::<CreateArgs>("scm.create", "ファイル・フォルダを作成"), spec::<RenameArgs>("scm.rename", "名前を変更")]
+    vec![spec::<CreateArgs>("scm.create", "ファイル・フォルダを作成"), spec::<RenameArgs>("scm.rename", "名前の変更")]
 }
 
 pub fn run(files: &dyn TreeFiles, id: &str, args: Value) -> Result<Value, CommandError> {

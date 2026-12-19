@@ -78,11 +78,11 @@ fn spec<A: JsonSchema>(id: &str, title: &str) -> CommandSpec {
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         spec::<CreateArgs>("forge.prCreate", "PR を作成"),
-        spec::<DirArgs>("forge.prStatus", "今のブランチの PR"),
+        spec::<DirArgs>("forge.prStatus", "現在のブランチの PR"),
         spec::<IssuesArgs>("forge.issues", "開いている Issue"),
         spec::<IssueArgs>("forge.issue", "Issue を取得"),
         spec::<NoArgs>("forge.authStatus", "GitHub CLI のログイン状態"),
-        spec::<DirArgs>("forge.checks", "今のコミットの CI の結果"),
+        spec::<DirArgs>("forge.checks", "現在のコミットの CI の結果"),
     ]
 }
 
@@ -186,7 +186,7 @@ fn absolute(s: &str) -> Result<PathBuf, CommandError> {
     if p.is_absolute() {
         Ok(p.to_path_buf())
     } else {
-        Err(CommandError::new(ErrorCode::InvalidArgs, format!("{s} には絶対パスを指定してください")))
+        Err(CommandError::new(ErrorCode::InvalidArgs, format!("絶対パスで指定してください: {s}")))
     }
 }
 

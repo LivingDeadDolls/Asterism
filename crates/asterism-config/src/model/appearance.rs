@@ -36,17 +36,17 @@ pub enum TitleOverflow {
     Slide,
 }
 
-/// タスクのカードの 2 行目に表示する項目
+/// タスクカードの 2 行目に表示する項目
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CardMeta {
-    /// 関連付けた Issue
+    /// Issue（関連付けた Issue）
     Issue,
-    /// Issue に関連付けたブランチ
+    /// ブランチ（Issue に関連付けたブランチ）
     Branch,
-    /// 現在のブランチの PR の状態（ソース管理ビューで取得・作成したもの）
+    /// PR（現在のブランチの PR の状態。ソース管理ビューで取得・作成したもの）
     Pr,
-    /// 承認待ちのマーク
+    /// 承認待ち（承認待ちのマーク）
     Approval,
 }
 
@@ -83,11 +83,13 @@ pub struct Translucency {
     #[schemars(range(min = 0.0, max = 1.0))]
     #[schemars(title = "透明度")]
     pub opacity: f64,
-    /// 背景に表示する画像です（Asterism のホームの `backgrounds/` にあるファイル名）。空にすると画像を表示しません。半透明がオンのときだけ使います。
+    /// 背景に表示する画像です。「半透明にする」がオンのときに使います。
+    /// Asterism のホームの `backgrounds/` にあるファイル名です。空にすると画像を表示しません。
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(title = "背景画像")]
     pub image: Option<String>,
-    /// 画像の濃さです（0 で非表示、1 で元の濃さ）。
+    /// 0% で非表示、100% で元の濃さです。
+    /// 設定ファイルには 0〜1 で書きます。
     #[schemars(range(min = 0.0, max = 1.0))]
     #[schemars(title = "画像の濃さ")]
     pub image_opacity: f64,
@@ -107,8 +109,7 @@ impl Default for Translucency {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Appearance {
-    /// テーマ
-    #[schemars(title = "テーマ")]
+    #[schemars(title = "外観モード")]
     pub theme: ThemeMode,
     /// CSS の色で指定します。
     #[schemars(title = "アクセント色")]
@@ -122,33 +123,35 @@ pub struct Appearance {
     /// 等幅フォント
     #[schemars(title = "等幅フォント")]
     pub font_mono: String,
-    /// 基本の文字サイズです（px）。
-    #[schemars(title = "文字サイズ")]
+    #[schemars(title = "文字サイズ", extend("x-unit" = "px"))]
     pub font_size: u8,
-    /// UI 全体の拡大率です。
     #[schemars(title = "拡大率")]
     pub ui_zoom: f64,
     /// サイドバーで 1 行に収まらないタスク名の表示方法です。
     #[schemars(title = "長いタスク名")]
     pub task_title_overflow: TitleOverflow,
-    /// タスクのカードの 2 行目に表示する項目と、その順番です。空にすると 2 行目を表示しません。
-    #[schemars(title = "タスクのカードの 2 行目")]
+    /// タスクカードの 2 行目に、オンにした項目をこの順に表示します。すべてオフにすると 2 行目を表示しません。
+    #[schemars(title = "タスクカードの表示項目", extend("x-ordered" = true))]
     pub task_card_meta: Vec<CardMeta>,
-    /// `~/.asterism/themes/<名前>.toml` の名前で指定します。省略すると組み込みの配色を使います。
+    /// 空にすると組み込みの配色を使います。
+    /// `~/.asterism/themes/<名前>.toml` の名前で指定します。
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(title = "配色テーマ")]
     pub color_theme: Option<String>,
-    /// キーはテーマの名前です。例: `[appearance.theme_overrides.solarized.colors]`
+    /// 配色テーマごとに色を上書きします。
+    /// 名前には配色テーマの名前を指定します。例: `[appearance.theme_overrides.solarized.colors]`
     #[schemars(title = "テーマごとの上書き")]
     pub theme_overrides: BTreeMap<String, ThemeOverride>,
     /// エクスプローラーに表示するファイルアイコンです。
     #[schemars(title = "ファイルアイコン")]
     pub file_icons: FileIcons,
-    /// CSS 変数を上書きします。どのテーマにも適用され、テーマとテーマごとの上書きより優先します。例: `{ "--a-bg" = "#101418" }`。
+    /// CSS 変数を上書きします。配色テーマより優先されます。
+    /// テーマごとの上書きよりも優先されます。例: `--a-bg=#101418`
     /// 変数: `--a-bg`・`--a-panel`・`--a-raised`・`--a-fg`・`--a-muted`・`--a-border`・`--a-warn`・`--a-ok`・`--a-err`・`--a-info`
     #[schemars(title = "色の上書き")]
     pub colors: BTreeMap<String, String>,
-    /// 追加で読み込むユーザー CSS のパスです（拡張子は .css）。`~/` で始めるとホームから、相対パスは ASTERISM_HOME から探します。
+    /// 追加で読み込む CSS ファイル（.css）のパスです。
+    /// 相対パスは Asterism のホームから、`~/` で始めるとホームフォルダから探します。
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(title = "ユーザー CSS")]
     pub custom_css: Option<String>,

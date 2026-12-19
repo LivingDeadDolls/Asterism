@@ -227,7 +227,7 @@ fn the_user_row_comes_first_a_busy_turn_refuses_and_thoughts_and_tools_are_recor
     let sink = rt.sinks.lock().unwrap()[0].clone();
     sink(AgentEvent::Ready { agent_session: "s-1".into(), loaded: false });
     c.send("web/a", "do it").unwrap();
-    assert!(c.send("web/a", "again").unwrap_err().contains("ターンの途中"));
+    assert!(c.send("web/a", "again").unwrap_err().contains("応答の途中"));
     sink(AgentEvent::Thought("考え".into()));
     sink(AgentEvent::Thought("中".into()));
     sink(AgentEvent::Text("やります".into()));

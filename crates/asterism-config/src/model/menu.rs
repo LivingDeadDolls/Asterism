@@ -8,10 +8,12 @@ use serde_json::{Value, json};
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct MenuEntry {
-    /// 実行するコマンド ID です（例: `"terminal.new"`）。`"-"` は区切り線になります。
+    /// 実行するコマンドの ID です。`-` にすると区切り線になります。
+    /// 例: `terminal.new`
     #[schemars(title = "コマンド")]
     pub command: String,
-    /// コマンドに渡す引数です。例: `{ direction = "right" }`
+    /// コマンドに渡す引数です。
+    /// 例: `{ direction = "right" }`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(title = "引数")]
     pub args: Option<Value>,
@@ -27,10 +29,10 @@ pub struct MenuEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(title = "条件")]
     pub when: Option<String>,
-    /// この引数の値ごとに行を作ります（例: `"profile"`）。メニューでは名前を見出しにしてその下に並べ、
-    /// ツールバーではクリックするとそれらの行のメニューを開きます。
+    /// この引数の候補を 1 つずつ項目にします。
+    /// 例: `profile`。メニューでは名前を見出しにしてその下に並べ、ツールバーではクリックすると候補のメニューを開きます。
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[schemars(title = "値ごとに並べる引数")]
+    #[schemars(title = "展開する引数")]
     pub expand: Option<String>,
 }
 
@@ -38,29 +40,34 @@ pub struct MenuEntry {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Menus {
-    /// タブ列の ⌄ のメニューです。引数 `group` にはそのタブ列が入ります。
+    /// タブ列の ⌄ のメニューです。
+    /// 引数 `group` にはそのタブ列が入ります。
     #[schemars(title = "タブの新規作成")]
     pub tab_new: Vec<MenuEntry>,
     /// タブ列の ⌄ の一番上に、この順番でアイコンを横 1 列に並べます（「起動項目のカスタマイズ…」で変更できます）。
     /// それぞれコマンド `launch.<id>` になり、パレットとキー割り当てから実行できます。既定では空です。
     #[schemars(title = "起動項目")]
     pub launchers: Vec<Launcher>,
-    /// タブを右クリックしたときのメニューです。引数 `group` にはそのタブのタブ列、`panel` にはそのタブが入ります。
+    /// タブを右クリックしたときのメニューです。
+    /// 引数 `group` にはそのタブのタブ列、`panel` にはそのタブが入ります。
     #[schemars(title = "タブの右クリックメニュー")]
     pub tab_context: Vec<MenuEntry>,
-    /// タスクのカードを右クリックしたときのメニューです。引数 `task` と when 式の文脈には、そのカードのタスクが入ります。
+    /// タスクカードを右クリックしたときのメニューです。
+    /// 引数 `task` と when 式の文脈には、そのカードのタスクが入ります。
     #[schemars(title = "タスクの右クリックメニュー")]
     pub task_context: Vec<MenuEntry>,
-    /// プロジェクトの見出しの ⋯ のメニューです。引数 `project` にはそのプロジェクトが入り、when 式の文脈に
-    /// `projectTasksOpen`（タスク一覧を開いている）・`projectHasRoot`（フォルダがある）・`projectIsGit`・`gitAvailable` が入ります。
-    /// 先頭には、ここに書かなくても「対応済み (件数)」が付きます。
-    #[schemars(title = "プロジェクトの ⋯")]
+    /// プロジェクトの見出しの ⋯ のメニューです。先頭には「対応済み (件数)」が付きます。
+    /// 引数 `project` にはそのプロジェクトが入ります。
+    /// when 式の文脈には `projectTasksOpen`（タスク一覧を展開している）・`projectHasRoot`（フォルダがある）・`projectIsGit`・`gitAvailable` が入ります。
+    #[schemars(title = "プロジェクトのメニュー")]
     pub project_context: Vec<MenuEntry>,
-    /// エクスプローラーの行を右クリックしたときのメニューです。引数 `path` にはその行（作業ツリーからの相対パス）が入り、when 式の文脈に
-    /// `explorerFolder`（フォルダの行）・`explorerWritable`（実際の作業ツリー。サンプルのタスクとブラウザ版では false）が入ります。
+    /// エクスプローラーの行を右クリックしたときのメニューです。
+    /// 引数 `path` にはその行（ワークツリーからの相対パス）が入ります。
+    /// when 式の文脈には `explorerFolder`（フォルダの行）・`explorerWritable`（実際のワークツリー。サンプルのタスクとブラウザ版では false）が入ります。
     #[schemars(title = "エクスプローラーの右クリックメニュー")]
     pub explorer_context: Vec<MenuEntry>,
-    /// ウィンドウ右上のパネル切り替えアイコンの左に並べるボタンです（アイコンがあればアイコン、なければ名前を表示します）。`expand` の行はクリックするとメニューを開きます。
+    /// ウィンドウ右上のパネル切り替えアイコンの左に並べるボタンです。
+    /// アイコンがあればアイコン、なければ名前を表示します。「展開する引数」を指定した行は、クリックするとメニューを開きます。
     #[schemars(title = "ツールバー")]
     pub toolbar: Vec<MenuEntry>,
 }
@@ -71,7 +78,7 @@ pub struct Menus {
 pub enum LauncherKind {
     /// コマンド（新しいターミナルのタブで `command` を実行します。タブにはこの項目のロゴと名前を表示します）
     Command,
-    /// 新しいターミナル（terminal.default_profile）
+    /// 新しいターミナル（既定のプロファイルで開きます）
     Terminal,
     /// Diff タブ
     Diff,
@@ -172,7 +179,7 @@ impl Default for Menus {
                 plain("project.toggleTasks", "タスク一覧を折りたたむ")
                     .args(json!({ "open": false }))
                     .when("projectTasksOpen"),
-                plain("project.toggleTasks", "タスク一覧を展開する")
+                plain("project.toggleTasks", "タスク一覧を展開")
                     .args(json!({ "open": true }))
                     .when("!projectTasksOpen"),
                 entry("project.openSettings", "プロジェクトの設定…", "gear").when("projectHasRoot"),

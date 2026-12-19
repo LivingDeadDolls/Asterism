@@ -88,6 +88,15 @@
         "key": "cmd+,"
       },
       {
+        "command": "palette.commands",
+        "key": "cmd+shift+p"
+      },
+      {
+        "command": "palette.tasks",
+        "key": "cmd+p",
+        "when": "!taskWindow"
+      },
+      {
         "command": "panel.openChat",
         "key": "cmd+t"
       },
@@ -114,40 +123,83 @@
         "key": "cmd+shift+l"
       },
       {
-        "command": "task.focus.1",
-        "key": "cmd+1"
+        "args": {
+          "category": "keybindings"
+        },
+        "command": "settings.open",
+        "key": "cmd+k cmd+s"
       },
       {
-        "command": "task.focus.2",
-        "key": "cmd+2"
+        "args": {
+          "index": 1
+        },
+        "command": "task.focus",
+        "key": "cmd+1",
+        "when": "!taskWindow"
       },
       {
-        "command": "task.focus.3",
-        "key": "cmd+3"
+        "args": {
+          "index": 2
+        },
+        "command": "task.focus",
+        "key": "cmd+2",
+        "when": "!taskWindow"
       },
       {
-        "command": "task.focus.4",
-        "key": "cmd+4"
+        "args": {
+          "index": 3
+        },
+        "command": "task.focus",
+        "key": "cmd+3",
+        "when": "!taskWindow"
       },
       {
-        "command": "task.focus.5",
-        "key": "cmd+5"
+        "args": {
+          "index": 4
+        },
+        "command": "task.focus",
+        "key": "cmd+4",
+        "when": "!taskWindow"
       },
       {
-        "command": "task.focus.6",
-        "key": "cmd+6"
+        "args": {
+          "index": 5
+        },
+        "command": "task.focus",
+        "key": "cmd+5",
+        "when": "!taskWindow"
       },
       {
-        "command": "task.focus.7",
-        "key": "cmd+7"
+        "args": {
+          "index": 6
+        },
+        "command": "task.focus",
+        "key": "cmd+6",
+        "when": "!taskWindow"
       },
       {
-        "command": "task.focus.8",
-        "key": "cmd+8"
+        "args": {
+          "index": 7
+        },
+        "command": "task.focus",
+        "key": "cmd+7",
+        "when": "!taskWindow"
       },
       {
-        "command": "task.focus.9",
-        "key": "cmd+9"
+        "args": {
+          "index": 8
+        },
+        "command": "task.focus",
+        "key": "cmd+8",
+        "when": "!taskWindow"
+      },
+      {
+        "args": {
+          "index": 9
+        },
+        "command": "task.focus",
+        "key": "cmd+9",
+        "when": "!taskWindow"
       }
     ]
   },

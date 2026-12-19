@@ -1,6 +1,7 @@
 import { getContext, setContext } from 'svelte';
 import type { Ports } from '../ports';
 import type { CommandRegistry } from './commands';
+import type { FileOpeners } from './file-openers';
 import type { ConfigStore } from './stores/config.svelte';
 import type { SessionStore } from './stores/sessions.svelte';
 import type { TaskStore } from './stores/tasks.svelte';
@@ -14,6 +15,8 @@ export interface AppContext {
   tasks: TaskStore;
   sessions: SessionStore;
   commands: CommandRegistry;
+  /** file.open の開く先 */
+  files: FileOpeners;
   ui: UiStore;
   windows: WindowStore;
 }

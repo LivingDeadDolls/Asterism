@@ -8,6 +8,7 @@ import { BrowserWindowAdapter } from '../adapters/browser/BrowserWindowAdapter';
 import { UnknownRepoGitAdapter } from '../adapters/browser/UnknownRepoGitAdapter';
 import { EchoTerminalAdapter } from '../adapters/fake/EchoTerminalAdapter';
 import { FakeAgentAdapter } from '../adapters/fake/FakeAgentAdapter';
+import { FakeCoreAdapter } from '../adapters/fake/FakeCoreAdapter';
 import { FakeDiffAdapter } from '../adapters/fake/FakeDiffAdapter';
 import { FakeFileTreeAdapter } from '../adapters/fake/FakeFileTreeAdapter';
 import { FakeIssueAdapter } from '../adapters/fake/FakeIssueAdapter';
@@ -20,6 +21,7 @@ import { LocalStorageLayoutAdapter } from '../adapters/local/LocalStorageLayoutA
 import { LocalStorageProjectAdapter } from '../adapters/local/LocalStorageProjectAdapter';
 import { TauriApprovalAdapter } from '../adapters/tauri/TauriApprovalAdapter';
 import { TauriConfigAdapter } from '../adapters/tauri/TauriConfigAdapter';
+import { TauriCoreAdapter } from '../adapters/tauri/TauriCoreAdapter';
 import { TauriDemoRepoAdapter } from '../adapters/tauri/TauriDemoRepoAdapter';
 import { TauriFolderPickerAdapter } from '../adapters/tauri/TauriFolderPickerAdapter';
 import { TauriRepoGitAdapter } from '../adapters/tauri/TauriRepoGitAdapter';
@@ -38,6 +40,7 @@ export function createPorts(): Ports {
   const repos = tauri ? new TauriDemoRepoAdapter() : new StaticRepoAdapter();
   return {
     config: tauri ? new TauriConfigAdapter() : new StaticConfigAdapter(),
+    core: tauri ? new TauriCoreAdapter() : new FakeCoreAdapter(),
     approval: tauri ? new TauriApprovalAdapter() : new AskAlwaysApprovalAdapter(),
     tasks: new FakeTaskAdapter(repos),
     agent: new FakeAgentAdapter(),

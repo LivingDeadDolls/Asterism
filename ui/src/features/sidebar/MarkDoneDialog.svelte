@@ -44,7 +44,7 @@
       // 知らせた上で押されたので、失われる変更があっても消す
       if (worktree && status.worktreeExists) await ports.worktrees.removeWorktree(task, true);
       if (deleteBranch) await ports.worktrees.deleteBranch(task, true);
-      tasks.setDone(task.id, true);
+      await tasks.setDone(task.id, true, choice === 'all' ? 'worktreeAndBranch' : choice);
       dialog.close();
     } catch (e) {
       error = String(e);

@@ -2,7 +2,7 @@
 
 use std::{io, path::PathBuf};
 
-use asterism_config_fs::{atomic::atomic_write, paths::ConfigPaths, seed::seed_if_missing};
+use asterism_adapter_config_fs::{atomic::atomic_write, paths::ConfigPaths, seed::seed_if_missing};
 
 pub const REPOS: [&str; 2] = ["web-app", "cli-tool"];
 

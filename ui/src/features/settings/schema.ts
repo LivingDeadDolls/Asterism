@@ -23,6 +23,8 @@ export type FieldKind =
   | 'integer'
   | 'number'
   | 'string'
+  /** 型の決まっていない値（キー割り当ての args など）。JSON で書く */
+  | 'json'
   | 'unknown';
 
 export function deref(s: Schema | undefined, root: Schema): Schema {
@@ -60,5 +62,6 @@ export function kindOf(raw: Schema, root: Schema): FieldKind {
   }
   if (t.includes('array')) return kindOf(s.items ?? {}, root) === 'object' ? 'object-list' : 'string-list';
   for (const k of ['boolean', 'integer', 'number', 'string'] as const) if (t.includes(k)) return k;
+  if (!t.length && !s.$ref && !s.oneOf) return 'json';
   return 'unknown';
 }

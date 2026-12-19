@@ -5,6 +5,8 @@ pub mod config_open;
 pub mod config_schema;
 pub mod config_set;
 pub mod config_snapshot;
+pub mod core_commands;
+pub mod core_run;
 pub mod demo_repos;
 pub mod git_available;
 pub mod project_trash;

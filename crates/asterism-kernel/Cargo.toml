@@ -1,0 +1,10 @@
+[package]
+name = "asterism-kernel"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+serde.workspace = true
+schemars.workspace = true
+serde_json.workspace = true

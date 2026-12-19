@@ -9,7 +9,7 @@
   import TaskInfoSection from '../taskinfo/TaskInfoSection.svelte';
   import PanelToggles from './PanelToggles.svelte';
 
-  const { ui, tasks } = useApp();
+  const { ui, tasks, commands } = useApp();
 
   const VIEWS: { id: RightView; label: string; icon: IconName }[] = [
     { id: 'explorer', label: 'エクスプローラー', icon: 'files' },
@@ -32,7 +32,7 @@
           aria-label={v.label}
           title={v.label}
           class="{btn} {ui.rightView === v.id ? 'bg-raised text-fg' : 'text-muted'}"
-          onclick={() => (ui.rightView = v.id)}
+          onclick={() => commands.run('rightPanel.show', { view: v.id })}
         >
           <Icon name={v.icon} />
         </button>

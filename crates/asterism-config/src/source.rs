@@ -1,4 +1,4 @@
-use asterism_domain::layer::Layer;
+use asterism_kernel::layer::Layer;
 use toml::Table;
 
 use crate::model::Config;

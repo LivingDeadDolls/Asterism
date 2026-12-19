@@ -50,7 +50,7 @@ impl Default for LayoutPreset {
 pub struct Layout {
     /// 新しいタスクの初期レイアウト
     pub default: LayoutPreset,
-    /// 名前付きのレイアウト。コマンド `layout.apply.<名前>` で適用する
+    /// 名前付きのレイアウト。コマンド `layout.apply`（引数 `{ name = "<名前>" }`）で適用する
     pub presets: BTreeMap<String, LayoutPreset>,
     /// タスクごとに最後のレイアウトを覚える
     pub remember_per_task: bool,

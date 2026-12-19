@@ -10,7 +10,7 @@
     "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "depcruise": "depcruise src --config .dependency-cruiser.cjs",
     "gen:config-types": "node scripts/gen-config-types.mjs",
-    "tauri": "cd .. && tauri"
+    "tauri": "node scripts/tauri.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.13.0",

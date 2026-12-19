@@ -5,7 +5,7 @@
   import type { SessionEvent } from '../../domain/session-event';
 
   let { event, taskId }: { event: Extract<SessionEvent, { type: 'permission' }>; taskId: string } = $props();
-  const { sessions } = useApp();
+  const { commands } = useApp();
 
   const subject = $derived(event.request.command ?? event.request.paths.join(', '));
   const pending = $derived(!event.outcome);
@@ -30,8 +30,8 @@
   {/if}
   {#if pending}
     <div class="mt-2 flex gap-2">
-      <button class="rounded bg-accent px-3 py-1 text-xs font-semibold text-bg" onclick={() => sessions.resolve(taskId, event.id, true)}>許可 ⌘⏎</button>
-      <button class="rounded border border-line px-3 py-1 text-xs" onclick={() => sessions.resolve(taskId, event.id, false)}>拒否 ⌘⌫</button>
+      <button class="rounded bg-accent px-3 py-1 text-xs font-semibold text-bg" onclick={() => commands.run('approval.allow', { session: taskId, request: event.id })}>許可 ⌘⏎</button>
+      <button class="rounded border border-line px-3 py-1 text-xs" onclick={() => commands.run('approval.deny', { session: taskId, request: event.id })}>拒否 ⌘⌫</button>
     </div>
   {/if}
 </div>

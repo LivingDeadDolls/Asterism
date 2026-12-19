@@ -1,0 +1,91 @@
+import { objectArgs } from '../domain/command';
+import type { AppContext } from './context';
+
+const approvalArgs = objectArgs({
+  session: { type: 'string', description: 'セッション（タスクの ID かサイドチャット）。省略すると今開いているタスク' },
+  request: { type: 'string', description: '承認待ちの ID。省略すると一番古いもの' },
+});
+
+/**
+ * 画面全体のコマンド（どの feature にも属さないもの）を登録する。戻り値で外す。
+ * 画面の部品に属するコマンド（タブを開くなど）は、その部品が自分で登録する。
+ */
+export function registerAppCommands(app: AppContext): () => void {
+  const { commands, ui, tasks, sessions, windows, files, config } = app;
+  const offs = [
+    commands.register({
+      id: 'settings.open',
+      title: '設定を開く',
+      args: objectArgs({ category: { type: 'string', description: '最初に出すカテゴリ（例: keybindings）' } }),
+      run: (a) => ui.openSettings((a.category as string | undefined) ?? null),
+    }),
+    commands.register({ id: 'palette.commands', title: 'コマンドパレットを開く', run: () => (ui.palette = 'commands') }),
+    commands.register({ id: 'palette.tasks', title: 'タスクを切り替える…', when: '!taskWindow', run: () => (ui.palette = 'tasks') }),
+    commands.register({
+      id: 'settings.openFile',
+      title: '設定ファイル（TOML）を開く',
+      args: objectArgs({
+        layer: {
+          type: 'string',
+          oneOf: [
+            { const: 'global', title: 'グローバル' },
+            { const: 'repo', title: 'リポジトリ' },
+            { const: 'task', title: 'タスク' },
+          ],
+          description: '階層。省略するとグローバル',
+        },
+      }),
+      run: (a) => config.open((a.layer as 'global' | 'repo' | 'task' | undefined) ?? 'global'),
+    }),
+    commands.register({
+      id: 'task.focus',
+      title: 'タスクを開く',
+      args: objectArgs({
+        index: { type: 'integer', minimum: 1, description: '対応済みでないタスクの何番目か（⌘1〜⌘9）' },
+        task: { type: 'string', description: 'タスクの ID（index より優先）' },
+      }),
+      when: '!taskWindow',
+      hidden: true, // パレットからはタスクの切り替え（⌘P）で選ぶ
+      run: (a) => {
+        const id = (a.task as string | undefined) ?? tasks.openTasks[Number(a.index) - 1]?.id;
+        if (id) return windows.select(id);
+      },
+    }),
+    commands.register({
+      id: 'approval.allow',
+      title: '承認待ちを許可する',
+      args: approvalArgs,
+      when: 'approvalPending',
+      run: (a) => resolve(a, true),
+    }),
+    commands.register({
+      id: 'approval.deny',
+      title: '承認待ちを拒否する',
+      args: approvalArgs,
+      when: 'approvalPending',
+      run: (a) => resolve(a, false),
+    }),
+    commands.register({
+      id: 'file.open',
+      title: 'ファイルを開く',
+      args: objectArgs(
+        {
+          path: { type: 'string', description: 'ワークツリーからの相対パス' },
+          line: { type: 'integer', minimum: 1, description: '行（1 から）' },
+        },
+        ['path'],
+      ),
+      // 開く先は差し替えられる（app/file-openers.ts）。今の既定は Diff タブ
+      run: (a) => files.open({ path: String(a.path), line: typeof a.line === 'number' ? a.line : undefined }),
+    }),
+  ];
+
+  function resolve(a: Record<string, unknown>, allow: boolean) {
+    const session = (a.session as string | undefined) ?? tasks.activeId;
+    if (!session) return;
+    if (typeof a.request === 'string') sessions.resolve(session, a.request, allow);
+    else sessions.resolveOldest(session, allow);
+  }
+
+  return () => offs.forEach((off) => off());
+}

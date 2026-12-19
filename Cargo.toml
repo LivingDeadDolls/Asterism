@@ -8,10 +8,15 @@ license = "MIT"
 version = "0.1.0"
 
 [workspace.dependencies]
-asterism-domain = { path = "crates/asterism-domain" }
+asterism-kernel = { path = "crates/asterism-kernel" }
+asterism-approval = { path = "crates/asterism-approval" }
+asterism-command = { path = "crates/asterism-command" }
+asterism-task = { path = "crates/asterism-task" }
+asterism-core = { path = "crates/asterism-core" }
+asterism-protocol = { path = "crates/asterism-protocol" }
 asterism-config = { path = "crates/asterism-config" }
-asterism-config-fs = { path = "crates/asterism-config-fs" }
-asterism-repo-fs = { path = "crates/asterism-repo-fs" }
+asterism-adapter-config-fs = { path = "crates/asterism-adapter-config-fs" }
+asterism-adapter-repo-fs = { path = "crates/asterism-adapter-repo-fs" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 schemars = "1.2"

@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use asterism_repo_fs::git::is_git_work_tree;
+use asterism_adapter_repo_fs::git::is_git_work_tree;
 
 /// プロジェクトのフォルダが git で管理されているか。
 #[tauri::command]

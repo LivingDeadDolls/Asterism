@@ -1,0 +1,11 @@
+[package]
+name = "asterism-core"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+asterism-kernel.workspace = true
+asterism-command.workspace = true
+asterism-task.workspace = true
+serde_json.workspace = true

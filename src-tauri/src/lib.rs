@@ -1,11 +1,14 @@
 //! 組み立て（composition root）。ロジックは crates/ 側に置く。
 
 mod commands;
+mod core_events;
 mod demo;
+mod socket;
+mod socket_handler;
 mod state;
 mod watcher;
 
-use asterism_config_fs::paths::ConfigPaths;
+use asterism_adapter_config_fs::paths::ConfigPaths;
 use tauri::Manager;
 
 pub fn run() {
@@ -15,6 +18,8 @@ pub fn run() {
         .setup(move |app| {
             demo::seed(&paths)?;
             let state = state::AppState::new(paths.clone());
+            core_events::forward(app.handle().clone(), &state.core);
+            state.keep_socket(socket::start(&paths.home, state.core.clone()));
             let w = watcher::start(app.handle().clone(), &state)?;
             state.keep_watcher(w);
             app.manage(state);
@@ -25,6 +30,8 @@ pub fn run() {
             commands::config_schema::config_schema,
             commands::config_set::config_set,
             commands::config_open::config_open,
+            commands::core_commands::core_commands,
+            commands::core_run::core_run,
             commands::approval_decide::approval_decide,
             commands::demo_repos::demo_repos,
             commands::project_trash::project_trash,

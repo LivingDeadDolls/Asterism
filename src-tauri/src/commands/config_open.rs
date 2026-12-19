@@ -1,5 +1,5 @@
-use asterism_config_fs::{atomic::atomic_write, context::ConfigContext};
-use asterism_domain::layer::Layer;
+use asterism_adapter_config_fs::{atomic::atomic_write, context::ConfigContext};
+use asterism_kernel::layer::Layer;
 use tauri::State;
 
 use crate::state::AppState;

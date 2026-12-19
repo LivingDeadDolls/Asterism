@@ -1,0 +1,83 @@
+import specs from '../../domain/core-commands.json' with { type: 'json' };
+import type { CommandArgs, CommandInfo } from '../../domain/command';
+import type { Cleanup, CoreEvent, TaskSummary, TaskView } from '../../domain/core-event';
+import { moveItem } from '../../domain/reorder.ts';
+import { slugify, uniqueSlug } from '../../domain/slug.ts';
+import type { CorePort } from '../../ports/CorePort';
+
+/**
+ * ブラウザで開いたとき用の偽の core。Rust の asterism-task と同じ動きをする（並べ替えは moveItem、対応済みは集合）。
+ * コマンドの説明は Rust が書き出した core-commands.json を使い、全 ID を実装していることをテストで確かめる。
+ */
+export class FakeCoreAdapter implements CorePort {
+  private tasks: TaskSummary[] = [];
+  private done = new Set<string>();
+  private listeners = new Set<(e: CoreEvent) => void>();
+
+  async commands(): Promise<CommandInfo[]> {
+    return specs as CommandInfo[];
+  }
+
+  async run(id: string, args: CommandArgs): Promise<unknown> {
+    const events: CoreEvent[] = [];
+    const result = this.exec(id, args ?? {}, events);
+    events.forEach((e) => this.listeners.forEach((l) => l(e)));
+    return result;
+  }
+
+  onEvent(listener: (e: CoreEvent) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  private find(id: unknown): TaskSummary {
+    const t = this.tasks.find((x) => x.id === id);
+    if (!t) throw new Error(`タスク \`${String(id)}\` がない`);
+    return t;
+  }
+
+  private exec(id: string, a: CommandArgs, events: CoreEvent[]): unknown {
+    switch (id) {
+      case 'task.list':
+        return this.tasks.map((t): TaskView => ({ ...t, done: this.done.has(t.id) }));
+      case 'task.seed':
+        for (const t of a.tasks as TaskSummary[]) {
+          if (this.tasks.some((x) => x.id === t.id)) continue;
+          this.tasks.push(t);
+          events.push({ type: 'taskAdded', task: t });
+        }
+        return null;
+      case 'task.add': {
+        // Rust（asterism-task）と同じ検査: slug は英小文字・数字・- だけ
+        if (a.slug !== undefined && !/^[a-z0-9-]+$/.test(String(a.slug))) throw new Error(`slug \`${String(a.slug)}\` には英小文字・数字・- だけを使う`);
+        const project = String(a.project);
+        const taken = this.tasks.filter((t) => t.id.startsWith(`${project}/`)).map((t) => t.id.slice(project.length + 1));
+        const base = (a.slug as string | undefined) || slugify(String(a.title)) || 'task';
+        const task = { id: `${project}/${uniqueSlug(base, taken)}`, project, title: String(a.title) };
+        this.tasks.push(task);
+        events.push({ type: 'taskAdded', task });
+        return task;
+      }
+      case 'task.markDone':
+        this.find(a.task);
+        this.done.add(String(a.task));
+        events.push({ type: 'taskMarkedDone', task: String(a.task), cleanup: (a.cleanup as Cleanup) ?? 'none' });
+        return null;
+      case 'task.reopen':
+        this.find(a.task);
+        this.done.delete(String(a.task));
+        events.push({ type: 'taskReopened', task: String(a.task) });
+        return null;
+      case 'task.move': {
+        const from = this.find(a.task);
+        const to = this.find(a.to);
+        if (from === to) return null;
+        this.tasks = moveItem(this.tasks, from, to);
+        events.push({ type: 'taskOrderChanged', order: this.tasks.map((t) => t.id) });
+        return null;
+      }
+      default:
+        throw new Error(`コマンド \`${id}\` は登録されていない`);
+    }
+  }
+}

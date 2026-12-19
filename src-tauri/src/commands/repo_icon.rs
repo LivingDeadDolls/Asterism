@@ -1,5 +1,5 @@
-use asterism_config_fs::{context::ConfigContext, load::load_snapshot};
-use asterism_repo_fs::icon::find_icon;
+use asterism_adapter_config_fs::{context::ConfigContext, load::load_snapshot};
+use asterism_adapter_repo_fs::icon::find_icon;
 use tauri::State;
 
 use crate::state::AppState;

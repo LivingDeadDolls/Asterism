@@ -1,9 +1,13 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import { CommandRegistry } from './app/commands';
+  import { FileOpeners } from './app/file-openers';
   import { createPorts } from './app/composition';
   import { provideApp } from './app/context';
+  import { registerAppCommands } from './app/app-commands';
+  import { registerCoreCommands } from './app/core-commands';
   import { installKeybindings } from './app/keyboard';
+  import { whenContext } from './app/when-context';
   import { ConfigStore } from './app/stores/config.svelte';
   import { SessionStore } from './app/stores/sessions.svelte';
   import { TaskStore } from './app/stores/tasks.svelte';
@@ -16,12 +20,14 @@
   // 組み立て: ports（adapter の選択）→ store → 画面
   const ports = createPorts();
   const config = new ConfigStore(ports.config);
-  const tasks = new TaskStore(ports.tasks, ports.projects, ports.repoGit);
+  const tasks = new TaskStore(ports.tasks, ports.projects, ports.repoGit, ports.core, () => config.snapshot?.config.agents.default ?? 'claude');
   const sessions = new SessionStore(ports, () => config.snapshot?.config.timeline.max_events_in_memory ?? 500);
   const commands = new CommandRegistry();
+  const files = new FileOpeners();
   const ui = new UiStore();
   const windows = new WindowStore(ports.windows, tasks);
-  provideApp({ ports, config, tasks, sessions, commands, ui, windows });
+  const app = { ports, config, tasks, sessions, commands, files, ui, windows };
+  provideApp(app);
 
   // タスク専用の別ウィンドウなら、サイドバーを出さずにそのタスクだけを開く
   const windowTask = ports.windows.currentTask();
@@ -31,32 +37,23 @@
   let ready = $state(false);
 
   onMount(() => {
+    let unregisterCore = () => {};
     void (async () => {
-      await Promise.all([config.init(), tasks.init()]);
+      const [, , off] = await Promise.all([config.init(), tasks.init(), registerCoreCommands(commands, ports.core, () => tasks.activeId)]);
+      unregisterCore = off;
       if (windowTask) tasks.activeId = tasks.byId(windowTask)?.id ?? null;
       tasks.list.filter((t) => !windowTask || t.id === windowTask).forEach((t) => sessions.start(t));
       ready = true;
     })();
-    // 別ウィンドウはタスクを切り替えない
-    if (!windowTask)
-      commands.registerPrefix('task.focus.', (n) => {
-        const t = tasks.openTasks[Number(n) - 1];
-        if (t) void windows.select(t.id);
-      });
     const unwatch = windows.watch();
-    commands.register('settings.open', () => ui.openSettings());
-    commands.register('approval.allow', () => tasks.activeId && sessions.resolveOldest(tasks.activeId, true));
-    commands.register('approval.deny', () => tasks.activeId && sessions.resolveOldest(tasks.activeId, false));
-    const uninstall = installKeybindings(
-      () => config.snapshot?.config.keybindings.bindings ?? [],
-      () => ({
-        approvalPending: !!(tasks.activeId && sessions.get(tasks.activeId)?.pending),
-        terminalFocus: !!document.activeElement?.closest('.xterm'),
-      }),
-      commands,
-    );
+    commands.setContext(() => whenContext(app));
+    const unregister = registerAppCommands(app);
+    const uninstall = installKeybindings(() => config.snapshot?.config.keybindings.bindings ?? [], commands);
     return () => {
       uninstall();
+      unregister();
+      unregisterCore();
+      tasks.dispose();
       unwatch();
     };
   });

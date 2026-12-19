@@ -128,3 +128,24 @@ fn checks_in_a_repository_without_commits_do_not_ask_gh() {
     assert!(fake(t.path()).checks(t.path()).unwrap().is_empty());
     assert!(log(t.path()).is_empty(), "HEAD という名前のコミットを gh に渡さない");
 }
+
+#[test]
+fn an_issue_by_number_in_a_folder_that_is_not_a_repository_does_not_read_the_parent_origin() {
+    let t = tempfile::tempdir().unwrap();
+    let dir = t.path();
+    let git = |args: &[&str]| {
+        assert!(std::process::Command::new("git").arg("-C").arg(dir).args(args).output().unwrap().status.success())
+    };
+    git(&["init", "-q"]);
+    git(&["remote", "add", "origin", "git@github.com:octo/app.git"]);
+    let sub = dir.join("web-app");
+    fs::create_dir(&sub).unwrap();
+    let gh = fake(dir);
+    let path = sub.to_str().unwrap();
+    let err = run(&gh, "forge.issue", json!({ "path": path, "ref": "123" })).unwrap_err();
+    assert!(err.message.contains("origin"), "{}", err.message);
+    assert!(log(dir).iter().all(|l| !l.starts_with("issue view")), "親のリポジトリの Issue を取らない");
+    let url =
+        run(&gh, "forge.issue", json!({ "path": path, "ref": "https://github.com/octo/app/issues/123" })).unwrap();
+    assert_eq!(url["projectRepo"], json!(null), "URL なら読める。プロジェクトのリポジトリは無い");
+}

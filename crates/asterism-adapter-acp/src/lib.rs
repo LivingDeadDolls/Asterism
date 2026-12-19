@@ -4,6 +4,7 @@
 //! - `fs/*` と `terminal/*` の能力は宣言しない（DESIGN §2。ファイル操作とコマンドの実行はエージェント自身に任せる）
 
 use std::{
+    ffi::OsString,
     io::Read,
     os::unix::process::CommandExt,
     process::{Command, Stdio},
@@ -35,7 +36,19 @@ const STDERR_TAIL: usize = 4096;
 
 /// 本物のエージェントの起動。
 #[derive(Default)]
-pub struct AcpRuntime;
+pub struct AcpRuntime {
+    /// エージェントを探し、エージェントに渡す PATH（起動のたびに呼ぶ）。None なら Asterism の PATH のまま
+    path: Option<PathFn>,
+}
+
+type PathFn = Box<dyn Fn() -> Option<OsString> + Send + Sync>;
+
+impl AcpRuntime {
+    /// 探すフォルダを渡す（Finder から起動した .app の PATH には Homebrew の npx・node が無いため。組み立て側がターミナルと同じものを渡す）
+    pub fn with_path(path: impl Fn() -> Option<OsString> + Send + Sync + 'static) -> Self {
+        Self { path: Some(Box::new(path)) }
+    }
+}
 
 enum Cmd {
     Prompt(String),
@@ -119,7 +132,13 @@ impl AgentRuntime for AcpRuntime {
         if !spec.cwd.is_dir() {
             return Err(format!("{} はフォルダではありません", spec.cwd.display()));
         }
-        let mut child = Command::new(&spec.program)
+        let mut cmd = Command::new(&spec.program);
+        // 名前だけの program は子の PATH で探される。npx の中の node も、エージェントが起こす MCP サーバーも同じ PATH を使う
+        // （プロファイルの env に PATH があれば、そちらが勝つ）
+        if let Some(path) = self.path.as_ref().and_then(|f| f()) {
+            cmd.env("PATH", path);
+        }
+        let mut child = cmd
             .args(&spec.args)
             .current_dir(&spec.cwd)
             .envs(spec.env.iter().map(|(k, v)| (k, v)))

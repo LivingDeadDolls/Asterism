@@ -22,6 +22,13 @@ pub(crate) fn allowed(url: &str) -> Result<Url, String> {
     Ok(u)
 }
 
+/// Preview の中で移ってよいか（リンク・リダイレクト・フォームの送信。WebKit は iframe の読み込みもここに通す）。
+/// about・blob は開いたページの中で作るもの（出どころはそのページのまま）なので通す。
+/// shortcut: 開発中のページの中の外部の iframe（地図・動画の埋め込みなど）も止まる。困る声があれば、メインフレームだけを見る方法を探す
+fn navigable(url: &Url) -> bool {
+    matches!(url.scheme(), "about" | "blob") || allowed(url.as_str()).is_ok()
+}
+
 /// 子 WebView を出す（無ければ作る。あれば URL・場所・大きさを合わせて見せる）。場所はウィンドウの中の論理ピクセル。
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
@@ -53,7 +60,8 @@ pub fn preview_show(
         None => {
             requested().insert(label.clone(), url.to_string());
             window
-                .add_child(WebviewBuilder::new(&label, WebviewUrl::External(url)), pos, size)
+                // 最初の URL だけでなく、ページの中で移るときも同じ制限で確かめる
+                .add_child(WebviewBuilder::new(&label, WebviewUrl::External(url)).on_navigation(navigable), pos, size)
                 .map(drop)
                 .map_err(|e| e.to_string())
         }
@@ -88,7 +96,18 @@ pub fn preview_close(window: Window, label: String) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::allowed;
+    use super::{allowed, navigable};
+
+    #[test]
+    fn links_and_redirects_inside_the_preview_follow_the_same_rule() {
+        let ok = |u: &str| navigable(&u.parse().unwrap());
+        assert!(ok("http://localhost:3000/next"));
+        assert!(!ok("http://localhost:1420/"), "Asterism 自身へは移らない（IPC を呼べてしまう）");
+        assert!(!ok("https://example.com/"));
+        assert!(!ok("file:///etc/passwd"));
+        assert!(ok("about:blank"), "ページの中の空の iframe");
+        assert!(ok("blob:http://localhost:3000/0a1b"));
+    }
 
     #[test]
     fn only_local_dev_servers_other_than_asterism_itself() {

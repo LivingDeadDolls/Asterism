@@ -45,7 +45,7 @@ fn a_fake_agent_talks_asks_for_permission_and_is_loaded_again_after_a_restart() 
         mcp_servers: vec![],
     };
     let log: Arc<Mutex<Box<dyn SessionLog>>> = Arc::new(Mutex::new(Box::new(MemorySessionLog::default())));
-    let c = Conversations::new(Arc::new(AcpRuntime), log.clone());
+    let c = Conversations::new(Arc::new(AcpRuntime::default()), log.clone());
     c.set_decider(Arc::new(|_: &Value, a: &PermissionAsk| {
         let cmd = a.raw_input.as_ref().and_then(|r| r["command"].as_str()).unwrap_or("");
         if cmd.starts_with("rm -rf") && a.title.as_deref().is_some_and(|t| t.contains("deny-me")) {
@@ -84,7 +84,7 @@ fn a_fake_agent_talks_asks_for_permission_and_is_loaded_again_after_a_restart() 
     // 止めて、同じ記録で始め直すと、前のエージェントのセッションを session/load で戻す
     let agent_session = rows(&log).into_iter().find(|(k, _)| k == "acp").unwrap().1["agentSession"].clone();
     c.stop("web/a").unwrap();
-    let again = Conversations::new(Arc::new(AcpRuntime), log.clone());
+    let again = Conversations::new(Arc::new(AcpRuntime::default()), log.clone());
     again.start("web/a", &spec, Value::Null).unwrap();
     eventually("戻した", || again.status().first().is_some_and(|s| s.agent_session.is_some()));
     again.send("web/a", "after restart").unwrap();
@@ -120,7 +120,7 @@ fn mcp_servers_are_handed_to_the_agent_when_the_session_is_made() {
         mcp_servers: vec![server("playwright"), server("docs")],
     };
     let log: Arc<Mutex<Box<dyn SessionLog>>> = Arc::new(Mutex::new(Box::new(MemorySessionLog::default())));
-    let c = Conversations::new(Arc::new(AcpRuntime), log.clone());
+    let c = Conversations::new(Arc::new(AcpRuntime::default()), log.clone());
     c.start("web/a", &spec, json!({})).unwrap();
     eventually("セッションができる", || rows(&log).iter().any(|(k, _)| k == "acp"));
     c.send("web/a", "mcp").unwrap();
@@ -145,12 +145,39 @@ fn an_agent_that_fails_session_new_and_keeps_running_is_reported() {
         mcp_servers: vec![],
     };
     let log: Arc<Mutex<Box<dyn SessionLog>>> = Arc::new(Mutex::new(Box::new(MemorySessionLog::default())));
-    let c = Conversations::new(Arc::new(AcpRuntime), log.clone());
+    let c = Conversations::new(Arc::new(AcpRuntime::default()), log.clone());
     c.start("web/a", &spec, json!({})).unwrap();
     eventually("失敗が記録される", || {
         rows(&log).iter().any(|(k, e)| k == "error" && e.to_string().contains("no session"))
     });
     eventually("終わった", || c.status()[0].exited);
+}
+
+/// Finder から起動した .app の PATH には Homebrew の npx も node も無い。探すフォルダを渡せば、名前だけの program も、
+/// その中で名前で呼ぶもの（npx の `#!/usr/bin/env node`）も見つかる
+#[test]
+fn a_program_by_name_is_found_in_the_given_search_dirs_and_its_children_see_them_too() {
+    use std::os::unix::fs::PermissionsExt;
+    let bin = tempfile::tempdir().unwrap();
+    std::os::unix::fs::symlink(fake_agent(), bin.path().join("fake-node")).unwrap();
+    let npx = bin.path().join("fake-npx");
+    std::fs::write(&npx, "#!/bin/sh\nexec fake-node \"$@\"\n").unwrap();
+    std::fs::set_permissions(&npx, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let spec = AgentSpec {
+        program: "fake-npx".into(),
+        args: vec![],
+        env: vec![],
+        cwd: dir.path().to_path_buf(),
+        mcp_servers: vec![],
+    };
+    let path = std::env::join_paths([bin.path().to_path_buf(), "/usr/bin".into(), "/bin".into()]).unwrap();
+    let runtime = AcpRuntime::with_path(move || Some(path.clone()));
+    let log: Arc<Mutex<Box<dyn SessionLog>>> = Arc::new(Mutex::new(Box::new(MemorySessionLog::default())));
+    let c = Conversations::new(Arc::new(runtime), log.clone());
+    c.start("web/a", &spec, json!({})).unwrap();
+    eventually("セッションができる", || rows(&log).iter().any(|(k, _)| k == "acp"));
+    c.stop("web/a").unwrap();
 }
 
 #[test]
@@ -164,7 +191,7 @@ fn cancel_stops_a_slow_turn() {
         mcp_servers: vec![],
     };
     let log: Arc<Mutex<Box<dyn SessionLog>>> = Arc::new(Mutex::new(Box::new(MemorySessionLog::default())));
-    let c = Conversations::new(Arc::new(AcpRuntime), log.clone());
+    let c = Conversations::new(Arc::new(AcpRuntime::default()), log.clone());
     c.start("web/a", &spec, json!({})).unwrap();
     eventually("セッションができる", || rows(&log).iter().any(|(k, _)| k == "acp"));
     c.send("web/a", "slow").unwrap();

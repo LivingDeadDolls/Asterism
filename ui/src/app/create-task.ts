@@ -40,7 +40,7 @@ export async function createTask(
     // 持ち主のいないワークツリーを残さない（やり直すと同じ名前で作れない）。作ったばかりなので、消して失うものは無い
     const unowned = { repo, launch } as Task;
     try {
-      await ports.worktrees.removeWorktree(unowned, true);
+      await ports.worktrees.removeWorktree(unowned, true, true);
       await ports.worktrees.deleteBranch(unowned, true, true);
     } catch (cleanup) {
       const why = (x: unknown) => (x instanceof Error ? x.message : String(x));

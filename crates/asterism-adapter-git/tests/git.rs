@@ -455,6 +455,9 @@ fn an_embedded_repository_missing_from_gitmodules_does_not_break_the_status_but_
     assert!(git().remove_worktree(&root, &wt, false, false).unwrap_err().contains("サブモジュール"));
     assert!(git().remove_worktree(&root, &wt, true, false).unwrap_err().contains("サブモジュール"));
     assert!(wt.join("inner/.git").exists());
+    // 確かめられないと知らせたうえで押されたら消す（git も中の .git を理由に断らない）
+    git().remove_worktree(&root, &wt, false, true).unwrap();
+    assert!(!wt.exists());
 }
 
 /// コミット A・B（main は B）を持つ lib を、file:// でサブモジュールにしたリポジトリ。`pin` で親が記録する lib のコミットを選ぶ
@@ -534,7 +537,7 @@ fn commits_made_in_a_submodule_are_counted_on_a_detached_head_and_on_a_branch() 
     sh(&wt.join("lib"), &["commit", "-q", "--allow-empty", "-m", "detached"]);
     sh(&wt.join("lib"), &["checkout", "-q", "-b", "work"]);
     sh(&wt.join("lib"), &["commit", "-q", "--allow-empty", "-m", "on branch"]);
-    // 親で gitlink をコミットしても、親のコミットはこのブランチにしか無いので、サブモジュールのコミットは数えたまま
+    // 親で gitlink をコミットしても、サブモジュールのコミットは数えたまま
     sh(&wt, &["add", "lib"]);
     sh(&wt, &["commit", "-q", "-m", "bump lib"]);
     let s = git().status(&root, Some(&wt), "asterism/sub").unwrap();
@@ -543,5 +546,15 @@ fn commits_made_in_a_submodule_are_counted_on_a_detached_head_and_on_a_branch() 
         (0, 1, 2),
         "親のコミット 1 件と、サブモジュールのコミット 2 件"
     );
+    assert!(git().remove_worktree(&root, &wt, false, false).unwrap_err().contains("サブモジュール"));
+
+    // 親のブランチを push しても（ほかのブランチから辿れても）、サブモジュールのコミットはこのワークツリーにしか無い
+    let remote = t.path().join("remote.git");
+    sh(t.path(), &["init", "-q", "--bare", remote.to_str().unwrap()]);
+    sh(&wt, &["push", "-q", remote.to_str().unwrap(), "asterism/sub:refs/heads/asterism/sub"]);
+    sh(&wt, &["fetch", "-q", remote.to_str().unwrap(), "+refs/heads/*:refs/remotes/origin/*"]);
+    sh(&wt, &["branch", "-q", "keep"]);
+    let s = git().status(&root, Some(&wt), "asterism/sub").unwrap();
+    assert_eq!((s.unpushed, s.submodule_unpushed), (0, 2));
     assert!(git().remove_worktree(&root, &wt, false, false).unwrap_err().contains("サブモジュール"));
 }

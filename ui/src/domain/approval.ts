@@ -22,7 +22,7 @@ export interface Decision {
 export function describeReason(r: DecisionReason): string {
   switch (r.type) {
     case 'locked':
-      return `グローバルの locked ルール #${r.index + 1}`;
+      return `グローバルの固定ルール #${r.index + 1}`;
     case 'rule':
       return `${r.layer} のルール #${r.index + 1}`;
     case 'mode':

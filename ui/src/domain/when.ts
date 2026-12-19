@@ -58,14 +58,14 @@ export function parseWhen(src: string): Expr {
     ws();
     const start = i;
     while (isKeyChar(s[i])) i++;
-    if (i === start) throw err('文脈のキーがない');
+    if (i === start) throw err('文脈のキーがありません');
     return s.slice(start, i).join('');
   };
   const value = (): Lit => {
     ws();
     if (s[i] === "'") {
       const end = s.indexOf("'", i + 1);
-      if (end === -1) throw err('`\'` が閉じていない');
+      if (end === -1) throw err('`\'` が閉じていません');
       const v = s.slice(i + 1, end).join('');
       i = end + 1;
       return { str: v };
@@ -76,17 +76,17 @@ export function parseWhen(src: string): Expr {
       if (/\s/.test(s[i]) || s[i] === ')' || two === '&&' || two === '||') break;
       i++;
     }
-    if (i === start) throw err('比較の右辺の値がない');
+    if (i === start) throw err('比較の右辺に値がありません');
     const v = s.slice(start, i).join('');
     return v === 'true' ? { bool: true } : v === 'false' ? { bool: false } : { str: v };
   };
   const regex = (): RegExp => {
     ws();
-    if (s[i] !== '/') throw err('`=~` の右辺は /正規表現/ で書く');
+    if (s[i] !== '/') throw err('`=~` の右辺は /正規表現/ の形で指定してください');
     i++;
     let pattern = '';
     for (;;) {
-      if (i >= s.length) throw err('正規表現の `/` が閉じていない');
+      if (i >= s.length) throw err('正規表現の `/` が閉じていません');
       if (s[i] === '\\' && i + 1 < s.length) {
         pattern += s[i] + s[i + 1];
         i += 2;
@@ -99,21 +99,21 @@ export function parseWhen(src: string): Expr {
     while (/[a-zA-Z]/.test(s[i] ?? '')) i++;
     const flags = s.slice(start, i).join('');
     const bad = [...flags].find((c) => !'imsugy'.includes(c));
-    if (bad) throw err(`正規表現のフラグ \`${bad}\` は使えない（i・m・s・u）`);
+    if (bad) throw err(`正規表現のフラグ \`${bad}\` は使用できません（使えるのは i・m・s・u）`);
     // 同じフラグを 2 回書いたものは断る（g・y を除いた後の RegExp では気付けず、Rust とも合わせる）
     const dup = [...flags].find((c, n) => flags.indexOf(c) !== n);
-    if (dup) throw err(`正規表現のフラグ \`${dup}\` が重なっている`);
+    if (dup) throw err(`正規表現のフラグ \`${dup}\` が重複しています`);
     try {
       // g・y は VS Code と同じく無視する
       return new RegExp(pattern, flags.replace(/[gy]/g, ''));
     } catch {
-      throw err(`正規表現 /${pattern}/ を読めない`);
+      throw err(`正規表現 /${pattern}/ を解析できません`);
     }
   };
   const primary = (): Expr => {
     if (eat('(')) {
       const e = or();
-      if (!eat(')')) throw err('`)` が足りない');
+      if (!eat(')')) throw err('`)` がありません');
       return e;
     }
     const k = key();
@@ -122,7 +122,7 @@ export function parseWhen(src: string): Expr {
     for (const [tok, op] of COMPARE) if (eat(tok)) return { t: 'cmp', key: k, op, value: value() };
     if (eat('=~')) return { t: 'match', key: k, re: regex() };
     if (eatWord('not')) {
-      if (!eatWord('in')) throw err('`not` の後には `in` を書く');
+      if (!eatWord('in')) throw err('`not` の後には `in` が必要です');
       return { t: 'in', key: k, container: key(), negated: true };
     }
     if (eatWord('in')) return { t: 'in', key: k, container: key(), negated: false };
@@ -148,7 +148,7 @@ export function parseWhen(src: string): Expr {
   };
   const e = or();
   ws();
-  if (i < s.length) throw err('式の終わりに余分なものがある');
+  if (i < s.length) throw err('式の終わりに余分な文字があります');
   return e;
 }
 

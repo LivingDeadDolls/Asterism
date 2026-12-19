@@ -253,22 +253,22 @@
         },
         {
           "command": "explorer.newFile",
-          "label": "新しいファイル..."
+          "label": "新しいファイル…"
         },
         {
           "command": "explorer.newFolder",
           "icon": "folder-plus",
-          "label": "新しいフォルダ..."
+          "label": "新しいフォルダ…"
         },
         {
           "command": "explorer.rename",
           "icon": "edit",
-          "label": "名前の変更..."
+          "label": "名前の変更…"
         },
         {
           "command": "explorer.confirmTrash",
           "icon": "trash",
-          "label": "削除..."
+          "label": "削除…"
         },
         {
           "command": "-"
@@ -289,7 +289,7 @@
             "open": false
           },
           "command": "project.toggleTasks",
-          "label": "タスク一覧を閉じる",
+          "label": "タスク一覧を折りたたむ",
           "when": "projectTasksOpen"
         },
         {
@@ -297,13 +297,13 @@
             "open": true
           },
           "command": "project.toggleTasks",
-          "label": "タスク一覧を開く",
+          "label": "タスク一覧を展開する",
           "when": "!projectTasksOpen"
         },
         {
           "command": "project.openSettings",
           "icon": "gear",
-          "label": "プロジェクトの設定...",
+          "label": "プロジェクトの設定…",
           "when": "projectHasRoot"
         },
         {
@@ -314,7 +314,7 @@
         {
           "command": "project.gitInit",
           "icon": "git",
-          "label": "git で管理を始める（git init）",
+          "label": "Git リポジトリを初期化",
           "when": "!projectIsGit && gitAvailable"
         },
         {
@@ -323,7 +323,7 @@
         {
           "command": "project.confirmRemove",
           "icon": "trash",
-          "label": "削除..."
+          "label": "削除…"
         }
       ],
       "tab_context": [
@@ -352,7 +352,7 @@
         },
         {
           "command": "tab.closeOthers",
-          "label": "ほかのタブをすべて閉じる"
+          "label": "その他を閉じる"
         }
       ],
       "tab_new": [
@@ -376,7 +376,7 @@
         {
           "command": "launchers.customize",
           "icon": "edit",
-          "label": "起動項目のカスタマイズ..."
+          "label": "起動項目のカスタマイズ…"
         },
         {
           "args": {
@@ -384,7 +384,7 @@
           },
           "command": "settings.open",
           "icon": "gear",
-          "label": "ターミナルの設定..."
+          "label": "ターミナルの設定…"
         }
       ],
       "task_context": [
@@ -396,7 +396,7 @@
         {
           "command": "task.createWorktree",
           "icon": "tree",
-          "label": "ブランチとワークツリーを作る...",
+          "label": "ブランチとワークツリーを作成…",
           "when": "taskDeferred"
         },
         {
@@ -411,7 +411,7 @@
         {
           "command": "task.reopen",
           "icon": "undo",
-          "label": "元に戻す",
+          "label": "未対応に戻す",
           "when": "taskDone"
         }
       ],

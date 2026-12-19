@@ -3,7 +3,7 @@ import type { TaskInfo } from '../../domain/task-info';
 import type { TaskInfoPort } from '../../ports/TaskInfoPort';
 import { removedBranches, removedWorktrees } from './fake-worktree-state';
 
-const NO_GIT = 'なし（git 管理外）';
+const NO_GIT = 'なし（Git 管理外）';
 
 /**
  * プロジェクトそのものなら、今のブランチ・リポジトリ本体（main ワークツリー）・リポジトリのフォルダ。

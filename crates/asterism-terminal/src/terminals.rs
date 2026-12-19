@@ -355,6 +355,7 @@ impl Terminals {
                 !s.shared.exited.load(Ordering::SeqCst)
                     && s.shared.agent() == Some(AgentState::Idle)
                     && since.is_some_and(|t| t.elapsed() >= after)
+                    // shortcut: 裏の子の SubagentStop が来ないままだと、SessionEnd まで休止しない。困ったら子に期限を付ける
                     && !s.shared.subagents.lock().unwrap_or_else(|e| e.into_inner()).running()
                     && session
                         .is_some_and(|a| a.id.is_some() && s.proc.foreground().as_deref() == Some(a.agent.as_str()))
@@ -417,6 +418,8 @@ impl Terminals {
             task: task.into(),
             panel: panel.into(),
             cwd: spec.cwd.to_string_lossy().into_owned(),
+            // 文脈を渡されない開き方（CLI）でも、フックは作業フォルダで動かす
+            context: Mutex::new(serde_json::json!({ "cwd": spec.cwd.to_string_lossy() })),
             observers: self.observers.clone(),
             subagent_observers: self.subagent_observers.clone(),
             ..Shared::default()

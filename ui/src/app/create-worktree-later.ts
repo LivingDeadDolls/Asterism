@@ -118,8 +118,8 @@ async function researchOf(app: App, task: Task): Promise<{ claudeSession?: strin
   const cwd = task.repo.root;
   if (!cwd) return { transcript: null };
   if (s?.id && s.agent === 'claude') return { claudeSession: s.id, transcript: null };
-  // Codex はフックが無く、ターミナルにセッション ID が残らない。リポジトリのフォルダの履歴から、調査の最初の指示で始めたものを引く
-  // shortcut: 指示なしで起動した・同じ指示の調査が複数あると引けない。Codex のフックで session_id を受けるようにしたら、記録した ID を使う
+  // Asterism は Codex にフックを渡していないので、ターミナルにセッション ID が残らない。リポジトリのフォルダの履歴から、調査の最初の指示で始めたものを引く
+  // shortcut: 指示なしで起動した・同じ指示の調査が複数あると引けず、同じ指示の古いセッションだけが残っていればそれを引く。Codex のフックで session_id を受けるようにしたら、記録した ID を使う
   const id = s?.id ?? (agent === 'codex' ? codexSessionOf((await app.ports.core.run('agentHistory.list', { cwd })) as HistorySession[], task.launch?.prompt ?? '') : undefined);
   if (!id) return { transcript: null };
   return { transcript: (await app.ports.core.run('agentHistory.transcript', { cwd, agent: s?.agent ?? agent, id })) as string | null };

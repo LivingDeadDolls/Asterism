@@ -328,6 +328,10 @@ fn the_context_of_agent_changes_carries_the_folder_the_shell_started_in() {
     t.report(&id, &crate::agent::Report::Prompt, None).unwrap();
     let c = seen.lock().unwrap()[1].context.clone();
     assert_eq!((c["cwd"].as_str(), c["agent"].as_str()), (Some("/w/web-app"), Some("codex")));
+    // 文脈を渡さずに付け直しても（CLI）、覚えている文脈は消さない
+    open("/w/web-app", None);
+    t.report(&id, &crate::agent::Report::Stop, None).unwrap();
+    assert_eq!(seen.lock().unwrap()[2].context["repoName"], "web");
 }
 
 #[test]
@@ -521,9 +525,9 @@ fn an_idle_agent_with_a_running_subagent_is_not_hibernated() {
     t.report(&id, &crate::agent::Report::Stop, None).unwrap();
     let ms = std::time::Duration::from_millis;
     assert!(t.hibernate_idle(ms(0)).is_empty(), "子が作業中なら、親が入力待ちでも止めない");
-    std::thread::sleep(ms(60));
+    std::thread::sleep(ms(300));
     t.subagent_hook(&id, "SubagentStop", &json!({ "agent_id": "a1" })).unwrap();
-    assert!(t.hibernate_idle(ms(50)).is_empty(), "子が終わったら数え直す（親が子の結果を受け取る前に止めない）");
+    assert!(t.hibernate_idle(ms(200)).is_empty(), "子が終わったら数え直す（親が子の結果を受け取る前に止めない）");
     assert_eq!(t.hibernate_idle(ms(0)), std::slice::from_ref(&id));
 }
 

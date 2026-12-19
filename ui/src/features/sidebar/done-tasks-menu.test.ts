@@ -17,6 +17,7 @@ test('対応済みは新しい順（一覧の逆）に並び、押すと開き�
   assert.equal(item.disabled, false);
   const rows = item.submenu as MenuAction[];
   assert.deepEqual(rows.map((r) => r.label), ['新しい', '古い']);
+  assert.ok(rows.every((r) => r.trailing?.always), '「未対応に戻す」はマウスを乗せなくても出す');
   rows[0].run?.();
   await new Promise<void>((done) => rows[1].trailing?.run(() => (calls.push('refresh'), done())));
   assert.deepEqual(calls, ['open p/new', 'reopen p/old', 'refresh']);
@@ -27,4 +28,20 @@ test('0 件なら押せない形で出し、横に開かない', () => {
   assert.equal(item.label, '対応済み (0)');
   assert.equal(item.disabled, true);
   assert.equal(item.submenu, undefined);
+});
+
+test('開いている対応済みのタスクの行に印を付ける', () => {
+  const item = doneTasksMenu(
+    [
+      { id: 'p/a', title: 'A' },
+      { id: 'p/b', title: 'B' },
+    ],
+    () => {},
+    async () => {},
+    'p/a',
+  );
+  assert.deepEqual((item.submenu as MenuAction[]).map((r) => [r.label, r.checked]), [
+    ['B', false],
+    ['A', true],
+  ]);
 });

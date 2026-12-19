@@ -281,6 +281,34 @@ fn a_notice_is_its_own_row_and_keeps_the_turn_going() {
 }
 
 #[test]
+fn a_notice_already_recorded_for_the_resumed_agent_session_is_not_added_again() {
+    let (c, rt, log) = setup();
+    let notices = |log: &SharedLog| kinds(log, "web/a").into_iter().filter(|(k, _)| k == "notice").count();
+    let effort = || AgentEvent::Notice("このエージェントは推論の強さを選べません".into());
+    // 旧版で作った会話（acp の行だけがあり、知らせは書いていない）
+    c.start("web/a", &spec(), Value::Null).unwrap();
+    rt.sinks.lock().unwrap()[0](AgentEvent::Ready { agent_session: "s-1".into(), loaded: false });
+    c.stop("web/a").unwrap();
+    // 再開して、まだ記録に無ければ 1 回書く
+    c.start("web/a", &spec(), Value::Null).unwrap();
+    let sink = rt.sinks.lock().unwrap()[1].clone();
+    sink(AgentEvent::Ready { agent_session: "s-1".into(), loaded: true });
+    sink(effort());
+    assert_eq!(notices(&log), 1, "再開で未記録なら書く");
+    c.stop("web/a").unwrap();
+    // もう一度再開しても、同じセッションに書いた同じ知らせは増やさない
+    c.start("web/a", &spec(), Value::Null).unwrap();
+    let sink = rt.sinks.lock().unwrap()[2].clone();
+    sink(AgentEvent::Ready { agent_session: "s-1".into(), loaded: true });
+    sink(effort());
+    assert_eq!(notices(&log), 1, "再開で記録済みなら書かない");
+    // 新しいセッション（戻せなかったときなど）では、また 1 回書く
+    sink(AgentEvent::Ready { agent_session: "s-2".into(), loaded: false });
+    sink(effort());
+    assert_eq!(notices(&log), 2, "新しいセッションでは書く");
+}
+
+#[test]
 fn a_listener_gets_the_pending_text_first_then_rows_chunks_and_status() {
     let (c, rt, _) = setup();
     c.start("web/a", &spec(), Value::Null).unwrap();

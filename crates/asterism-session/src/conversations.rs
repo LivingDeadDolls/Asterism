@@ -187,6 +187,16 @@ impl Conversations {
         self.next.fetch_add(1, Ordering::SeqCst)
     }
 
+    /// 今のエージェントのセッション（最後の acp の行から後）で、同じ知らせをもう記録に書いたか
+    fn noticed(&self, session: &str, message: &str) -> bool {
+        let log = self.log.lock().unwrap_or_else(|e| e.into_inner());
+        let since = log.read(session, Some("acp"), 1).ok().and_then(|r| r.last().map(|r| r.seq)).unwrap_or(0);
+        log.read(session, Some("notice"), i64::MAX as usize)
+            .unwrap_or_default()
+            .iter()
+            .any(|r| r.seq > since && r.entry.get("message").and_then(Value::as_str) == Some(message))
+    }
+
     fn write(&self, session: &str, kind: &str, entry: Value) {
         // 受け口に配り終えるまで記録のロックを持つ（別のスレッドの書き込みと、受け口に届く順が seq と入れ替わらないように）
         let mut log = self.log.lock().unwrap_or_else(|e| e.into_inner());
@@ -486,6 +496,11 @@ impl Conversations {
             }
             AgentEvent::Notice(message) => {
                 self.flush_text(session);
+                // 戻したセッションでは、エージェントは同じ知らせを開き直すたびに送るので、そのセッションに書いたもの
+                // （最後の acp の行より後）と同じなら書かない
+                if self.noticed(session, &message) {
+                    return;
+                }
                 // error の行にすると、画面がタスクを「エラー」にする（ターンは続いている）
                 self.write(session, "notice", json!({ "message": message }));
             }

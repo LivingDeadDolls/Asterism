@@ -75,14 +75,13 @@ fn after_set(prev: Vec<SessionConfigOption>, reply: Option<Vec<SessionConfigOpti
 
 /// `options` は `session/new`・`session/load` の返事の `configOptions`。モデルを当てたら、その返事の一覧で推論の強さを判定する。
 /// 当てられなかったものは `Notice` で知らせる（会話は続ける）。
-/// 戻した会話（`loaded`）では知らせない（新しいセッションのときに記録に書いてあり、起動し直すたびに増やさない）。
+/// 戻した会話でも知らせる（旧版は記録していない。同じセッションに書いた同じ知らせを増やさないのは、記録を持つ asterism-session）。
 pub(crate) async fn apply(
     cx: &ConnectionTo<Agent>,
     session: &str,
     mut options: Vec<SessionConfigOption>,
     model: Option<&str>,
     effort: Option<&str>,
-    loaded: bool,
     sink: &AgentSink,
 ) {
     let wants = [
@@ -104,7 +103,7 @@ pub(crate) async fn apply(
             }
             other => unapplied(other, label, want),
         };
-        if let Some(n) = notice.filter(|_| !loaded) {
+        if let Some(n) = notice {
             sink(AgentEvent::Notice(n));
         }
     }

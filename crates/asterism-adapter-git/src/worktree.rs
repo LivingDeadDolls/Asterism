@@ -143,7 +143,7 @@ impl Git for GitCli {
             }
             if local > 0 {
                 return Err(format!(
-                    "サブモジュールの中に、リモートにあると確かめられないコミットが {local} 件あるため、ワークツリーを削除しません。サブモジュールで push してから削除してください"
+                    "サブモジュールの中に、リモートにあると確認できないコミットが {local} 件あるため、ワークツリーを削除しません。必要なコミットはサブモジュールで push してください。不要な場合は dropSubmoduleCommits を指定すると削除できます"
                 ));
             }
         }
@@ -243,10 +243,8 @@ impl GitCli {
     /// 数えられなかった（一覧を取れなかったものを 1 と数える）数。
     /// 見るのは、ワークツリーの git dir の `modules/` の下にある git dir と、初期化したサブモジュールの git dir
     /// （手で clone して中に .git を持つものは modules/ の下に無い）。
-    /// 数えるのは、リモートのブランチからも shallow で取った境目のコミット（`shallow` に並ぶもの）からも辿れないもののうち、
-    /// HEAD・ブランチ・stash から辿れるものと、タグから辿れて HEAD などが通ったこと（reflog）があるもの（HEAD の reflog が途切れているときは、タグから辿れるもの全部）。
-    /// タグは手元で打ったものと取ってきたものを見分けられないので、reflog で手元で通ったものだけを数える
-    /// （取ってきただけのタグを失われるとみなさず、手元で打ったタグのコミットは HEAD が離れた後も数える。reflog が無い・期限切れで途切れたときは、どちらか分からないので数える）。
+    /// 数えるのは、HEAD・ブランチ・stash・タグから辿れて、リモートのブランチからも shallow で取った境目のコミット（`shallow` に並ぶもの）からも辿れないもの。
+    /// タグは手元で打ったものと取ってきたものを見分けられない（reflog は期限切れで一部だけ消えるので根拠にならない）ので、どこから来たか分からないものとして全部数える。
     /// 親が記録している版は根拠にしない（親のブランチを push しても、サブモジュールのコミットはこのワークツリーにしか無いことがある）
     fn submodule_local_commits(&self, worktree: &Path) -> (usize, usize) {
         let mut unknown = 0;
@@ -276,41 +274,15 @@ impl GitCli {
                 self.run(worktree, &args).ok().map(|out| out.lines().map(str::to_string).collect())
             };
             // [ を含めて、--glob の末尾に /* を足さない（refs/stash そのものに当てる）
-            let (Some(own), Some(tagged), Some(visited)) =
-                (local(&["HEAD", "--branches", "--glob=refs/sta[s]h"]), local(&["--tags"]), local(&["--reflog"]))
-            else {
+            let Some(commits) = local(&["HEAD", "--branches", "--glob=refs/sta[s]h", "--tags"]) else {
                 unknown += 1;
                 continue;
             };
-            // HEAD の reflog が途切れている（core.logAllRefUpdates=false で無い・期限切れで消えた）と、タグが手元で打ったものか
-            // 分からないので、タグだけが指すものを全部数える（このときは、上流のブランチの外のタグも数える）
-            let whole = self.head_log_whole(worktree, &git_dir, &dir);
-            // shortcut: HEAD を通らずに打ったタグ（別のリポジトリから fetch したコミットに打ったもの）は、reflog が揃っていると数えない。
-            // 困る例が出たら、手元で打ったタグを別に覚える
-            total +=
-                own.len() + tagged.iter().filter(|c| !own.contains(*c) && (!whole || visited.contains(*c))).count();
+            // shortcut: 上流のブランチの外にある取ってきただけのタグのコミットも数える（手元で打ったタグと見分けられないため）。
+            // 手つかずのサブモジュールでも知らせることがあるのが困るようになったら、手元で打ったタグを別に覚える
+            total += commits.len();
         }
         (total, unknown)
-    }
-
-    /// HEAD の reflog が、作ったとき（旧の値が 0）から途切れず（前の行の新の値と次の行の旧の値が同じ）今の HEAD まで残っているか。
-    /// 無い・空・先頭か途中が期限切れで消えた・記録を止めた後に HEAD が動いたときは false（reftable の形も読まずに false）
-    fn head_log_whole(&self, worktree: &Path, git_dir: &str, dir: &Path) -> bool {
-        let (Ok(log), Ok(head)) =
-            (std::fs::read_to_string(dir.join("logs/HEAD")), self.run(worktree, &[git_dir, "rev-parse", "HEAD"]))
-        else {
-            return false;
-        };
-        let mut prev: Option<&str> = None;
-        for line in log.lines() {
-            let mut ids = line.split(' ');
-            let (Some(old), Some(new)) = (ids.next(), ids.next()) else { return false };
-            if prev.map_or(!old.bytes().all(|b| b == b'0'), |p| p != old) {
-                return false;
-            }
-            prev = Some(new);
-        }
-        prev == Some(head.as_str())
     }
 
     /// フォルダが無くなったのに登録が残っているワークツリー（`git worktree list` の prunable）のうち、`want`（場所・ブランチ）に

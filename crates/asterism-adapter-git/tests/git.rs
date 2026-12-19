@@ -521,8 +521,9 @@ fn a_submodule_pinned_to_a_tag_only_is_counted_and_removed_after_the_warning() {
 }
 
 #[test]
-fn an_untouched_submodule_with_upstream_tags_outside_its_branches_is_not_counted() {
-    // 上流に、どのブランチからも辿れないタグ（リリースの枝を消した後のタグなど）があるだけのもの
+fn an_untouched_submodule_with_upstream_tags_outside_its_branches_is_counted_and_removed_after_the_warning() {
+    // 上流に、どのブランチからも辿れないタグ（リリースの枝を消した後のタグなど）があるだけのもの。
+    // 手元で打ったタグと見分けられないので数え、知らせたうえでなら消せる
     let t = tempfile::tempdir().unwrap();
     let root = repo_pinning_lib(t.path(), |lib| {
         sh(lib, &["checkout", "-q", "-b", "release"]);
@@ -537,8 +538,9 @@ fn an_untouched_submodule_with_upstream_tags_outside_its_branches_is_not_counted
     sh(&wt, &["-c", "protocol.file.allow=always", "submodule", "update", "-q", "--init"]);
     assert!(!sh(&wt.join("lib"), &["tag", "--list", "v1"]).is_empty(), "上流のタグを取ってきている");
     let s = git().status(&root, Some(&wt), "asterism/upstream-tag").unwrap();
-    assert_eq!((s.uncommitted, s.unpushed, s.submodule_unpushed, s.submodule_unknown), (0, 0, 0, 0));
-    git().remove_worktree(&root, &wt, false, false).unwrap();
+    assert_eq!((s.uncommitted, s.unpushed, s.submodule_unpushed, s.submodule_unknown), (0, 0, 1, 0));
+    assert!(git().remove_worktree(&root, &wt, false, false).unwrap_err().contains("サブモジュール"));
+    git().remove_worktree(&root, &wt, false, true).unwrap();
     assert!(!wt.exists());
 }
 
@@ -634,6 +636,31 @@ fn a_local_tag_in_a_submodule_is_counted_when_its_reflog_has_a_gap() {
     );
     let s = git().status(&root, Some(&wt), "asterism/gap").unwrap();
     assert_eq!((s.submodule_unpushed, s.submodule_unknown), (1, 0), "途中が消えた");
+}
+
+#[test]
+fn a_local_tag_in_a_submodule_is_counted_after_unreachable_reflog_entries_expire() {
+    // 固定先 A → コミット X を amend した T にタグ → T を amend した Y → A に戻ったあと、辿れない記録の期限
+    // （gc.reflogExpireUnreachable）が切れたもの。X・Y を含む記録だけが消え、残る記録は途切れずにつながる
+    let t = tempfile::tempdir().unwrap();
+    let root = repo_pinning_lib(t.path(), |lib| sh(lib, &["rev-parse", "HEAD~1"]));
+    let wt = t.path().join("wt");
+    git().add_worktree(&root, &wt, "asterism/unreachable", "HEAD").unwrap();
+    sh(&wt, &["-c", "protocol.file.allow=always", "submodule", "update", "-q", "--init"]);
+    let lib = wt.join("lib");
+    sh(&lib, &["commit", "-q", "--allow-empty", "-m", "bump"]);
+    sh(&lib, &["commit", "-q", "--amend", "--allow-empty", "-m", "bump2"]);
+    sh(&lib, &["tag", "v9"]);
+    sh(&lib, &["commit", "-q", "--amend", "--allow-empty", "-m", "bump3"]);
+    sh(&lib, &["-c", "advice.detachedHead=false", "checkout", "-q", "HEAD~1"]);
+    sh(&lib, &["reflog", "expire", "--expire-unreachable=now", "--all"]);
+    assert_eq!(
+        sh(&lib, &["reflog", "show", "--format=%gs", "HEAD"]).lines().count(),
+        2,
+        "clone と A への checkout だけが残る"
+    );
+    let s = git().status(&root, Some(&wt), "asterism/unreachable").unwrap();
+    assert_eq!((s.submodule_unpushed, s.submodule_unknown), (1, 0));
 }
 
 #[test]

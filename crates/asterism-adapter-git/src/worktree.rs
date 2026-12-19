@@ -278,8 +278,9 @@ impl GitCli {
                 unknown += 1;
                 continue;
             };
-            // shortcut: reflog の期限（gc.reflogExpire、既定 90 日）が切れて gc が走ると、手元のタグだけが指すコミットを
-            // また数えなくなる。困る例が出たら、手元で打ったタグを別に覚える
+            // shortcut: reflog の期限が切れて gc が走ると（手元の git 2.54 では既定のままで 30 日。core.logAllRefUpdates=false
+            // なら最初から無い）、手元のタグだけが指すコミットを数えなくなる。HEAD を通らずに打ったタグも数えない。
+            // 困る例が出たら、手元で打ったタグを別に覚える
             total += own.len() + tagged.intersection(&visited).filter(|c| !own.contains(*c)).count();
         }
         (total, unknown)

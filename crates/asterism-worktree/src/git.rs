@@ -13,7 +13,7 @@ pub struct WorktreeStatus {
     pub uncommitted: usize,
     /// このブランチにしかないコミット（ほかのブランチにもリモートにも無い）の数。ブランチを消すと失われる
     pub unpushed: usize,
-    /// ワークツリーのサブモジュールにしか無いコミット（HEAD・ブランチ・タグ・stash から辿れて、リモートのブランチと shallow で取った境目からは辿れない）の数。
+    /// ワークツリーのサブモジュールにしか無いコミット（HEAD・ブランチ・stash か、HEAD などが通ったことのあるタグから辿れて、リモートのブランチと shallow で取った境目からは辿れない）の数。
     /// サブモジュールの git dir ごと消えるので、ワークツリーを消すと失われる
     #[serde(default)]
     pub submodule_unpushed: usize,

@@ -482,7 +482,7 @@ fn repo_pinning_lib(t: &Path, pin: impl FnOnce(&Path) -> String) -> std::path::P
 
 #[test]
 fn a_submodule_pinned_to_a_tag_only_is_counted_and_removed_after_the_warning() {
-    // タグだけが指すコミット（どのブランチにも無い）に固定したもの。手元で打ったタグと見分けられないので数え、
+    // タグだけが指すコミット（どのブランチにも無い）に固定したもの。HEAD がそこにあるので数え、
     // 知らせたうえでなら消せる（手元のタグの件は local_tags_and_stashes_in_a_submodule_are_not_lost）
     let t = tempfile::tempdir().unwrap();
     let root = repo_pinning_lib(t.path(), |lib| {

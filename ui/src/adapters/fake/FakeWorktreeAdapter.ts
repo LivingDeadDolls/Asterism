@@ -17,6 +17,8 @@ export class FakeWorktreeAdapter implements WorktreePort {
 
   async attach(): Promise<void> {}
 
+  async teardown(): Promise<void> {}
+
   async status(task: Task): Promise<WorktreeStatus> {
     const changed = (DIFFS_BY_SLUG[task.slug] ?? []).length;
     return {

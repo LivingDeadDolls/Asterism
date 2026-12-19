@@ -13,7 +13,7 @@ type KeyValueStore = Pick<Storage, 'getItem' | 'setItem'>;
 
 /**
  * プロジェクトの一覧を core（asterism-task の project.*）に持たせる。アプリ（Tauri）で使う。
- * 最初から入っているもの（デモ）は起動のたびに project.seed で載せる（外したものは戻らない）。
+ * 最初から入っているもの（builtin。今のアプリでは空）は起動のたびに project.seed で載せる（外したものは戻らない）。
  * 前の作りで localStorage に置いていた追加・除外は、初めの 1 回だけ core に取り込む。
  */
 export class CoreProjectAdapter implements ProjectPort {

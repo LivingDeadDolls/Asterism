@@ -27,7 +27,7 @@
 
 <aside class="flex w-72 shrink-0 flex-col border-l border-line bg-bg" aria-label="右パネル">
   <!-- 一番上の行。窓のドラッグ領域。右端に開閉アイコン -->
-  <div data-tauri-drag-region class="flex h-10 shrink-0 items-center gap-0.5 border-b border-line px-2">
+  <div data-tauri-drag-region class="flex h-[35px] shrink-0 items-center gap-0.5 border-b border-line px-2">
     <div role="tablist" aria-label="右パネルの表示" class="flex gap-0.5">
       {#each views as v (v.id)}
         <button
@@ -44,8 +44,7 @@
     </div>
     <PanelToggles />
   </div>
-  <!-- エクスプローラーはファイル一覧だけを出す（見出しなし）。ほかの表示は見出しを出す -->
-  {#if current && current.id !== 'explorer'}<div class="px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wide text-muted">{current.label}</div>{/if}
+  <!-- どの表示も見出しを出さず、中身だけを出す（何の表示かは上のアイコンで分かる） -->
   <div role="tabpanel" class="min-h-0 flex-1 overflow-y-auto">
     {#if tasks.activeId && current}
       {#key tasks.activeId}

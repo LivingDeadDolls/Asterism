@@ -103,6 +103,15 @@ export class FakeCoreAdapter implements CorePort {
         this.done.add(String(a.task));
         events.push({ type: 'taskMarkedDone', task: String(a.task), cleanup: (a.cleanup as Cleanup) ?? 'none' });
         return null;
+      case 'task.remove': {
+        this.find(a.task);
+        const id = String(a.task);
+        this.tasks = this.tasks.filter((t) => t.id !== id);
+        this.done.delete(id);
+        this.meta.delete(id);
+        events.push({ type: 'taskRemoved', task: id });
+        return null;
+      }
       case 'task.reopen':
         this.find(a.task);
         this.done.delete(String(a.task));
@@ -266,6 +275,10 @@ export class FakeCoreAdapter implements CorePort {
         this.terminal(a.id);
         if (!['prompt', 'permission', 'stop', 'end'].includes(String(a.event))) throw new Error(`知らない報告: ${String(a.event)}`);
         return null;
+      // ブラウザでは、聞かれたコマンドは全部あることにする（列の見た目を確かめられるように）
+      case 'terminal.which':
+        if (!Array.isArray(a.commands)) throw new Error('commands は文字列の配列');
+        return a.commands;
       case 'terminal.list':
         return [...this.terminals].map(([id, t]) => ({ id, task: t.task, panel: t.panel, pid: null, foreground: null, busy: false, exited: false }));
       case 'worktree.attach':
@@ -282,6 +295,10 @@ export class FakeCoreAdapter implements CorePort {
         const path = a.path === undefined ? null : abs(a.path);
         return { uncommitted: 0, unpushed: 0, worktreeExists: !!path && this.worktrees.has(path), branchExists: this.branches.has(`${root}#${branch}`) };
       }
+      case 'worktree.teardown':
+        if (!Array.isArray(a.commands)) throw new Error('commands は文字列の配列');
+        abs(a.path);
+        return { copied: [], linked: [], ran: [], error: null };
       case 'worktree.remove': {
         const path = abs(a.path);
         if (!this.worktrees.delete(path)) throw new Error(`${path} はワークツリーではありません`);

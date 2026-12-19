@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { useApp } from '../../app/context';
+  import { teardownWorktree } from '../../app/worktree-teardown';
   import Icon from '../../components/icons/Icon.svelte';
   import type { Task } from '../../domain/task';
   import type { TaskInfo } from '../../domain/task-info';
@@ -41,6 +42,7 @@
     try {
       const force = warnings.length > 0;
       // ワークツリーの中で動いているシェルとエージェントを先に止める
+      if (isWorktree) await teardownWorktree(ports, task);
       if (isWorktree) await ports.terminal.closeTask(task);
       if (isWorktree) await ports.conversations?.stop(task.id);
       if (isWorktree) await ports.worktrees.removeWorktree(task, force);

@@ -74,3 +74,17 @@ export function keyLabel(key: string): string {
     .map((step) => step.split('+').map((p) => sym[p] ?? p.toUpperCase()).join(''))
     .join(' ');
 }
+
+/**
+ * 書き込む階層（layer）のファイルの中で、command の引数なしの割り当てが何番目か。無ければ null。
+ * bindings は全階層を合わせた一覧、provenance はその各行がどの階層から来たか（`keybindings.bindings[i]`）。
+ */
+export function bindingFileIndex(bindings: Keybinding[], provenance: Record<string, string>, layer: string, command: string): number | null {
+  let n = 0;
+  for (const [i, b] of bindings.entries()) {
+    if ((provenance[`keybindings.bindings[${i}]`] ?? 'default') !== layer) continue;
+    if (b.command === command && !b.args) return n;
+    n++;
+  }
+  return null;
+}

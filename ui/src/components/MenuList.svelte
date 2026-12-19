@@ -1,8 +1,9 @@
 <script lang="ts">
   import Icon from './icons/Icon.svelte';
+  import ProviderLogo from './icons/ProviderLogo.svelte';
   import type { MenuItem } from './Menu.svelte';
   import MenuList from './MenuList.svelte';
-  import { placeMenu, type Box, type Placement } from './menu-placement';
+  import { placeMenu, submenuOverflow, type Box, type Placement } from './menu-placement';
 
   /**
    * メニューの一覧（サブメニューも同じ部品を再帰で使う）。body の直下に fixed で出す。
@@ -16,6 +17,7 @@
     boundary,
     onDone,
     onRefresh = () => {},
+    onOverflow,
   }: {
     items: MenuItem[];
     anchor: Box;
@@ -25,15 +27,30 @@
     onDone: () => void;
     /** 行の右端の操作のあとに項目を作り直す（閉じたタブを一覧から消すなど） */
     onRefresh?: () => void;
+    /** サブメニューのとき: 右に開くと boundary からはみ出す分を親に知らせる（親がその分だけ左にずれる） */
+    onOverflow?: (dx: number) => void;
   } = $props();
 
   let el: HTMLDivElement;
   let pos = $state<{ left: number; top: number } | null>(null);
   let sub = $state<{ index: number; anchor: Box } | null>(null);
+  /** 右に開いたサブメニューを収めるために、自分を左にずらした分（サブメニューを開いたときだけ） */
+  let shift = $state(0);
 
   $effect(() => {
-    pos = placeMenu(anchor, { width: el.offsetWidth, height: el.offsetHeight }, placement, boundary);
+    const over = placement === 'right-start' && onOverflow ? submenuOverflow(anchor, el.offsetWidth, boundary) : 0;
+    if (over > 0) return onOverflow?.(over);
+    const p = placeMenu(anchor, { width: el.offsetWidth, height: el.offsetHeight }, placement, boundary);
+    pos = { left: p.left - shift, top: p.top };
   });
+
+  /** 横に開くメニューの項目（区切り線とアイコンの行には無い） */
+  const submenuOf = (item: MenuItem) => (item !== 'separator' && 'submenu' in item ? item.submenu : undefined);
+
+  function moveLeft(dx: number) {
+    shift += dx;
+    if (sub) sub = { ...sub, anchor: { ...sub.anchor, left: sub.anchor.left - dx, right: sub.anchor.right - dx } };
+  }
 
   function portal(node: HTMLElement) {
     document.body.appendChild(node);
@@ -42,7 +59,7 @@
 
   function enter(index: number, target: HTMLElement) {
     const item = items[index];
-    if (item === 'separator' || !item.submenu) return (sub = null);
+    if (!submenuOf(item)) return (sub = null);
     // サブメニューの基準は、親の項目の高さと親メニューの左右の端
     const r = target.getBoundingClientRect();
     const m = el.getBoundingClientRect();
@@ -65,6 +82,25 @@
   {#each items as item, i (i)}
     {#if item === 'separator'}
       <div role="separator" class="my-1 border-t border-line"></div>
+    {:else if 'row' in item}
+      <!-- アイコンを横 1 列に並べた行（Orca の「+」メニューの一番上の行と同じ形）。名前とキーはツールチップで出す -->
+      <div class="flex flex-wrap gap-0.5 px-1.5 py-1" role="group">
+        {#each item.row as b (b.label)}
+          <button
+            role="menuitem"
+            class="grid h-7 w-8 place-items-center rounded text-muted outline-none hover:bg-fg/[0.08] hover:text-fg focus-visible:bg-fg/[0.08]"
+            aria-label={b.label}
+            title={b.hint ? `${b.label}（${b.hint}）` : b.label}
+            onmouseenter={() => (sub = null)}
+            onclick={() => {
+              onDone();
+              b.run();
+            }}
+          >
+            {#if b.provider}<ProviderLogo provider={b.provider} size={16} />{:else if b.icon}<Icon name={b.icon} size={16} />{/if}
+          </button>
+        {/each}
+      </div>
     {:else}
       <!-- 行の右端の操作（× など）は、マウスを乗せた行だけに出す -->
       <div class="group/item relative {item.checked ? 'bg-fg/[0.08]' : 'hover:bg-fg/[0.05]'}">
@@ -104,10 +140,10 @@
   {/each}
 </div>
 {#if sub}
-  {@const parent = items[sub.index]}
-  {#if parent !== 'separator' && parent.submenu}
+  {@const children = submenuOf(items[sub.index])}
+  {#if children}
     {#key sub.index}
-      <MenuList items={parent.submenu} anchor={sub.anchor} placement={subPlacement} {subPlacement} {boundary} {onDone} />
+      <MenuList items={children} anchor={sub.anchor} placement={subPlacement} {subPlacement} {boundary} {onDone} onOverflow={moveLeft} />
     {/key}
   {/if}
 {/if}

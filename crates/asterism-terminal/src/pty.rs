@@ -33,4 +33,8 @@ pub trait PtyProcess: Send {
 
 pub trait Pty: Send + Sync {
     fn spawn(&self, spec: &SpawnSpec, on_output: OutputFn, on_exit: ExitFn) -> Result<Box<dyn PtyProcess>, String>;
+    /// 名前のうち、ターミナル（ログインシェル）から起動できるコマンド（PATH にあるもの）。既定は「分からない」で空
+    fn which(&self, _names: &[String]) -> Vec<String> {
+        Vec::new()
+    }
 }

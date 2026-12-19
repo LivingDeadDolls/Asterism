@@ -10,6 +10,8 @@ use std::{
     time::Duration,
 };
 
+mod which;
+
 use asterism_terminal::pty::{ExitFn, OutputFn, Pty, PtyProcess, SpawnSpec};
 use portable_pty::{CommandBuilder, MasterPty, PtySize, native_pty_system};
 
@@ -53,6 +55,10 @@ fn size(cols: u16, rows: u16) -> PtySize {
 }
 
 impl Pty for NativePty {
+    fn which(&self, names: &[String]) -> Vec<String> {
+        which::find(names, which::search_dirs())
+    }
+
     fn spawn(&self, spec: &SpawnSpec, on_output: OutputFn, on_exit: ExitFn) -> Result<Box<dyn PtyProcess>, String> {
         if !spec.cwd.is_dir() {
             return Err(format!("{} はフォルダではありません", spec.cwd.display()));
@@ -65,6 +71,12 @@ impl Pty for NativePty {
         for (k, v) in [("LANG", "en_US.UTF-8"), ("TERM", "xterm-256color"), ("COLORTERM", "truecolor")] {
             if cmd.get_env(k).is_none() {
                 cmd.env(k, v);
+            }
+        }
+        // 起動元のアプリ（T3 Code・Claude Code・Orca など）が自分の子のために入れた変数は渡さない
+        for (k, _) in std::env::vars_os() {
+            if asterism_terminal::env::is_foreign(&k.to_string_lossy()) {
+                cmd.env_remove(&k);
             }
         }
         for (k, v) in &spec.env {

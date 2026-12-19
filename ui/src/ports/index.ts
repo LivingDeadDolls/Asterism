@@ -3,6 +3,7 @@ import type { ApprovalPort } from './ApprovalPort';
 import type { ConfigPort } from './ConfigPort';
 import type { ConversationPort } from './ConversationPort';
 import type { CorePort } from './CorePort';
+import type { DesktopPort } from './DesktopPort';
 import type { DiffPort } from './DiffPort';
 import type { PreviewPort } from './PreviewPort';
 import type { FileTreePort } from './FileTreePort';
@@ -49,4 +50,5 @@ export interface Ports {
   repoGit: RepoGitPort;
   worktrees: WorktreePort;
   windows: WindowPort;
+  desktop: DesktopPort;
 }

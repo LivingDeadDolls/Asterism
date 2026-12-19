@@ -17,20 +17,27 @@ function memoryStorage(init: Record<string, string> = {}) {
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const CLEARED = '@asterism/layoutsClearedForEmptyDefault';
+/** 前の既定で保存した配置を 1 回だけ消す処理を、もう済ませた core */
+async function clearedCore() {
+  const core = new FakeCoreAdapter();
+  await core.run('layout.save', { key: CLEARED, layout: { done: true } });
+  return core;
+}
 
 test('初めの 1 回だけ localStorage の配置を取り込み、古いキーは残す', async () => {
-  const core = new FakeCoreAdapter();
+  const core = await clearedCore();
   const storage = memoryStorage({ 'asterism.layout.web-app/a': JSON.stringify({ grid: 1 }), 'asterism.layout.bad': '{' });
   const layouts = new CoreLayoutAdapter(core, storage);
   await layouts.init();
   assert.deepEqual(layouts.load('web-app/a'), { grid: 1 });
   assert.equal(layouts.load('bad'), null, '読めない古い配置は取り込まない');
-  assert.deepEqual(await core.run('layout.list', {}), { 'web-app/a': { grid: 1 } });
+  assert.deepEqual(await core.run('layout.list', {}), { [CLEARED]: { done: true }, 'web-app/a': { grid: 1 } });
   assert.ok(storage.map.has('asterism.layout.web-app/a'), '古いキーは消さない');
 });
 
 test('書くのは少し待ってまとめる。読むのは手元の写しから', async () => {
-  const core = new FakeCoreAdapter();
+  const core = await clearedCore();
   const layouts = new CoreLayoutAdapter(core, memoryStorage());
   await layouts.init();
   let writes = 0;
@@ -43,8 +50,21 @@ test('書くのは少し待ってまとめる。読むのは手元の写しか�
   assert.deepEqual(layouts.load('p/a'), { grid: 4 }, 'すぐに読める');
   await wait(700);
   assert.equal(writes, 1, '続けて変えても 1 回だけ書く');
-  assert.deepEqual(await run('layout.list', {}), { 'p/a': { grid: 4 } });
+  assert.deepEqual(await run('layout.list', {}), { [CLEARED]: { done: true }, 'p/a': { grid: 4 } });
   layouts.forget('p/a');
   await wait(700);
-  assert.deepEqual(await run('layout.list', {}), {});
+  assert.deepEqual(await run('layout.list', {}), { [CLEARED]: { done: true } });
+});
+
+test('前の既定（Chat・Diff・Terminal）で保存した配置は 1 回だけ全部消す。@ で始まるもの（別ウィンドウの大きさ）は残す', async () => {
+  const core = new FakeCoreAdapter();
+  await core.run('layout.save', { key: 'web-app/fix-login', layout: { grid: 1 } });
+  await core.run('layout.save', { key: '@window/task', layout: { w: 800 } });
+  await new CoreLayoutAdapter(core, memoryStorage({ 'asterism.layout.importedToCore': '1' })).init();
+  assert.deepEqual(await core.run('layout.list', {}), { '@window/task': { w: 800 }, [CLEARED]: { done: true } });
+  // 2 回目からは消さない（その後に開いたタブは覚えて戻す）
+  await core.run('layout.save', { key: 'web-app/fix-login', layout: { grid: 2 } });
+  const again = new CoreLayoutAdapter(core, memoryStorage({ 'asterism.layout.importedToCore': '1' }));
+  await again.init();
+  assert.deepEqual(again.load('web-app/fix-login'), { grid: 2 });
 });

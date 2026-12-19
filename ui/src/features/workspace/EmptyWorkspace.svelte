@@ -13,7 +13,7 @@
 </script>
 
 <div class="flex h-full flex-col">
-  <div data-tauri-drag-region class="flex h-10 shrink-0 items-center bg-bg pr-1 {ui.leftOpen ? 'pl-2' : 'pl-[84px]'}">
+  <div data-tauri-drag-region class="flex h-[35px] shrink-0 items-center bg-bg pr-1 {ui.leftOpen ? 'pl-2' : 'pl-[84px]'}">
     <div data-tauri-drag-region class="flex-1 self-stretch"></div>
     <TabActionButtons {dock} />
     {#if !ui.rightOpen}<div class="ml-1 border-l border-line pl-1"><PanelToggles /></div>{/if}

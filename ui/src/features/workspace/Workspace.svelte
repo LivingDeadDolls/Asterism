@@ -7,6 +7,7 @@
   import { applyPreset, hasPanels, openAnotherPanel, retarget } from './layout-ops';
   import type { PanelParams } from '../../domain/panel';
   import { inBulk, isBulk } from './bulk';
+  import { registerLauncherCommands } from './launcher-commands';
   import { registerUserCommands } from './user-commands';
   import { registerWorkspaceCommands } from './workspace-commands';
   import { PANELS } from './panel-registry';
@@ -111,6 +112,14 @@
     const defs = JSON.parse(userCommandsKey);
     const dock = api;
     if (dock) return untrack(() => registerUserCommands(app, dock, defs));
+  });
+
+  // 起動項目（設定 layout.menus.launchers）。中身が変わったときだけ外して登録し直す
+  const launchersKey = $derived(JSON.stringify(config.snapshot?.config.layout.menus.launchers ?? []));
+  $effect(() => {
+    const defs = JSON.parse(launchersKey);
+    const dock = api;
+    if (dock) return untrack(() => registerLauncherCommands(app, dock, defs));
   });
 
   // 設定の読み直しでは配置を作り直さない（ターミナルが消えるため）。タスクが変わったときだけ

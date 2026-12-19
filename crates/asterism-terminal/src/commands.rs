@@ -102,6 +102,14 @@ struct TaskArgs {
     task: String,
 }
 
+/// `terminal.which` の引数。
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct WhichArgs {
+    /// 調べるコマンドの名前（例: `["claude", "codex"]`）。`/` を含むものはそのパスを見る
+    commands: Vec<String>,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Empty {}
@@ -120,6 +128,7 @@ pub fn specs() -> Vec<CommandSpec> {
         spec::<CloseArgs>("terminal.close", "ターミナルを止める（ID か、タスクとパネルで）"),
         spec::<TaskArgs>("terminal.closeTask", "そのタスクのターミナルを全部止める（ワークツリーを片付ける前に）"),
         spec::<ReportArgs>("terminal.agentReport", "ターミナルで動くエージェントのフックからの報告（状態を変える）"),
+        spec::<WhichArgs>("terminal.which", "ターミナルから起動できるコマンド（PATH にあるもの）だけを返す"),
         CommandSpec {
             id: "terminal.list".into(),
             title: "開いているターミナルの一覧（前面のコマンド・動いている途中か）".into(),
@@ -196,6 +205,10 @@ pub fn run(t: &Terminals, id: &str, args: Value) -> Result<Value, CommandError> 
         "terminal.list" => {
             let _: Empty = parse(args)?;
             Ok(json!(t.list()))
+        }
+        "terminal.which" => {
+            let a: WhichArgs = parse(args)?;
+            Ok(json!(t.which(&a.commands)))
         }
         _ => Err(CommandError::new(ErrorCode::NotFound, format!("{id} は asterism-terminal のコマンドではありません"))),
     }

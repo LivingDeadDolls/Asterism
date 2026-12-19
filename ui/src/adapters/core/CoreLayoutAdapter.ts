@@ -4,6 +4,11 @@ import type { LayoutStatePort } from '../../ports/LayoutStatePort';
 /** 前の作り（LocalStorageLayoutAdapter）のキーの頭。取り込んだ後も消さない。 */
 const OLD_PREFIX = 'asterism.layout.';
 const IMPORTED = 'asterism.layout.importedToCore';
+/**
+ * 起動時に開くタブの既定を「何も開かない」にした（2026-12-16）ときに、前の既定（Chat・Diff・Terminal）で自動で保存された配置を、
+ * 1 回だけ全部消した印。`@` で始まるキー（別ウィンドウの大きさなど）は消さない。
+ */
+const CLEARED = '@asterism/layoutsClearedForEmptyDefault';
 /** 配置はドラッグやリサイズのたびに変わるので、まとめて書く */
 const SAVE_DELAY_MS = 500;
 
@@ -30,7 +35,19 @@ export class CoreLayoutAdapter implements LayoutStatePort {
   async init(): Promise<void> {
     const saved = (await this.core.run('layout.list', {})) as Record<string, unknown>;
     for (const [k, v] of Object.entries(saved)) this.cache.set(k, v);
-    if (this.storage.getItem(IMPORTED)) return;
+    if (!this.storage.getItem(IMPORTED)) await this.importOld();
+    if (!this.cache.has(CLEARED)) {
+      for (const key of [...this.cache.keys()].filter((k) => !k.startsWith('@'))) {
+        this.cache.delete(key);
+        await this.core.run('layout.forget', { key });
+      }
+      this.cache.set(CLEARED, { done: true });
+      await this.core.run('layout.save', { key: CLEARED, layout: { done: true } });
+    }
+  }
+
+  /** 前の作りで localStorage に置いていた配置を取り込む（初めの 1 回だけ） */
+  private async importOld(): Promise<void> {
     for (let i = 0; i < this.storage.length; i++) {
       const name = this.storage.key(i);
       if (!name?.startsWith(OLD_PREFIX) || name === IMPORTED) continue;

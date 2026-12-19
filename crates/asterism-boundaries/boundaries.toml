@@ -126,9 +126,12 @@ uses = ["asterism-kernel", "asterism-task", "asterism-session", "asterism-worktr
 [crates.asterism-adapter-repo-fs]
 role = "adapter"
 
+[crates.asterism-adapter-macos]
+role = "adapter"
+
 [crates.asterism-ade]
 role = "ade"
-uses = ["asterism-kernel", "asterism-approval", "asterism-config", "asterism-core", "asterism-protocol", "asterism-terminal", "asterism-session", "asterism-adapter-config-fs", "asterism-adapter-repo-fs", "asterism-adapter-hooks"]
+uses = ["asterism-kernel", "asterism-approval", "asterism-config", "asterism-core", "asterism-protocol", "asterism-terminal", "asterism-session", "asterism-adapter-config-fs", "asterism-adapter-repo-fs", "asterism-adapter-hooks", "asterism-adapter-macos"]
 
 [crates.asterism-boundaries]
 role = "tool"

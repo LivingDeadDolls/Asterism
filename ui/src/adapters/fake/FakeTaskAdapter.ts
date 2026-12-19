@@ -17,9 +17,10 @@ export class FakeTaskAdapter implements TaskPort {
 
   async list(): Promise<Task[]> {
     const repos = await this.repos.list();
-    return TASKS.map((t) => ({
+    // 見本のリポジトリがあるものだけ（アプリでは見本を出さないので空になる）
+    return TASKS.filter((t) => repos.some((r) => r.name === t.repo)).map((t) => ({
       id: `${t.repo}/${t.slug}`,
-      repo: repos.find((r) => r.name === t.repo) ?? { name: t.repo },
+      repo: repos.find((r) => r.name === t.repo)!,
       slug: t.slug,
       title: t.title,
       agent: t.agent,

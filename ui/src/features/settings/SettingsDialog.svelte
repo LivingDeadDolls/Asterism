@@ -12,6 +12,7 @@
   import SettingsHelp from './SettingsHelp.svelte';
   import WarningList from './WarningList.svelte';
   import { toTomlText } from '../../domain/toml-text';
+  import { configContextOf } from '../../domain/task';
   import { fieldFilter, parseSettingsQuery } from './settings-query';
 
   /**
@@ -23,7 +24,16 @@
 
   // 「ターミナルの設定...」のように、開く場所の指定があればその分類から始める
   let category = $state(ui.settingsCategory ?? 'approval');
-  let layer = $state<EditableLayer>('global');
+  // プロジェクトの「⋯」から開いたときは、そのリポジトリの文脈で、書き込む階層もリポジトリにする。閉じたら開いているタスクの文脈に戻す
+  const project = ui.settingsProject;
+  let layer = $state<EditableLayer>(project ? 'repo' : 'global');
+  onMount(() => {
+    if (!project) return;
+    void config.useContext({ repoRoot: project.root, repoName: project.name });
+    return () => void config.useContext(configContextOf(tasks.active));
+  });
+  /** プロジェクトの分類に一緒に出す worktree の項目（タスク作成の初期値） */
+  const PROJECT_WORKTREE_KEYS = ['root', 'name_template', 'branch_template', 'base_ref', 'setup', 'teardown'];
   let openedPath = $state<string | null>(null);
   let query = $state('');
   /** 「TOML でコピー」「既定に戻す」の結果の一言 */
@@ -45,8 +55,8 @@
   const show = $derived(root && snap ? fieldFilter(root, category, parseSettingsQuery(query), snap.provenance) : () => true);
   const labels = $derived({
     global: `グローバル（設定プロファイル: ${config.profiles?.current ?? 'default'}）`,
-    repo: `リポジトリ（${task?.repo.name ?? '-'}）`,
-    task: `タスク（${task?.slug ?? '-'}）`,
+    repo: `リポジトリ（${project?.name ?? task?.repo.name ?? '-'}）`,
+    task: `タスク（${(!project && task?.slug) || '-'}）`,
   });
 
   // 分類を変えたら、前の分類の項目の説明は消す
@@ -132,6 +142,16 @@
               {#if category === 'approval'}
                 <RulesEditor rules={snap.rules} {layer} {disabled}
                   setRule={(i, rule) => void config.set(layer, ['approval', 'rules', String(i)], rule)} />
+              {/if}
+              <!-- プロジェクトの分類には、プロジェクトごとに決めることが多い worktree の項目も並べる（値の置き場所は worktree のまま） -->
+              {#if category === 'project'}
+                {@const wt = deref(root.properties?.worktree, root)}
+                <div class="mt-4 mb-1 text-[11px] font-semibold text-muted">ワークツリーとブランチ（worktree）</div>
+                {#each PROJECT_WORKTREE_KEYS.filter((k) => wt.properties?.[k] && show(k)) as key (key)}
+                  <SchemaField label={key} schema={wt.properties![key]} {root} path={`worktree.${key}`}
+                    value={(snap.config.worktree as unknown as Record<string, unknown>)[key]}
+                    provenance={snap.provenance} {layer} {disabled} commit={(rel, v) => void config.set(layer, ['worktree', key, ...rel], v)} />
+                {/each}
               {/if}
             {/if}
           {/if}

@@ -75,6 +75,15 @@ export function registerSidebarCommands(app: AppContext): () => void {
       },
     }),
     commands.register({
+      id: 'project.openSettings',
+      title: 'プロジェクトの設定を開く（書き込む階層はそのリポジトリ）',
+      args: objectArgs(projectArg),
+      run: (a) => {
+        const repo = repoOf(a);
+        if (repo?.root) ui.openSettings('project', repo);
+      },
+    }),
+    commands.register({
       id: 'project.gitInit',
       title: 'プロジェクトを git で管理し始める（git init）',
       args: objectArgs(projectArg),

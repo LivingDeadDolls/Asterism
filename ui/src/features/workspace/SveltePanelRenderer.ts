@@ -21,7 +21,15 @@ export class SveltePanelRenderer implements IContentRenderer {
       ...(parameters.params as PanelParams),
       panelId: api.id,
       // タブ名を中身から変える（ターミナルが前面のコマンドに追従させる）。最初の名前は引数に残し、配置の保存に乗せる
-      tab: { title: () => api.title ?? '', setTitle: (t: string) => api.setTitle(t), remember: (p: Partial<PanelParams>) => api.updateParameters(p) },
+      tab: {
+        title: () => api.title ?? '',
+        setTitle: (t: string) => api.setTitle(t),
+        remember: (p: Partial<PanelParams>) => api.updateParameters(p),
+        onVisible: (listener: () => void) => {
+          const d = api.onDidVisibilityChange((e) => e.isVisible && listener());
+          return () => d.dispose();
+        },
+      },
     });
   }
 

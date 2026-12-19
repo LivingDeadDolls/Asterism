@@ -18,7 +18,7 @@ export interface AnotherPanelOptions {
   /** within（既定）はそのグループのタブとして、right / below はそのグループの横・下に分割して開く */
   direction?: 'within' | 'right' | 'below';
   /** Terminal の起動するもの・コマンド */
-  extra?: Pick<PanelParams, 'profile' | 'command'>;
+  extra?: Pick<PanelParams, 'profile' | 'command' | 'launcher'>;
   /** Terminal のタブ名のテンプレート（設定 terminal.tab_title） */
   titleTemplate?: string;
   /** パネルを足す前に、その ID を受け取る（足したときに中身がすぐマウントされるので、印はその前に付ける） */
@@ -42,7 +42,7 @@ function addPanel(
   taskId: string,
   group?: DockviewGroupPanel,
   direction: 'within' | 'right' | 'below' = 'within',
-  extra: Pick<PanelParams, 'profile' | 'command'> = {},
+  extra: Pick<PanelParams, 'profile' | 'command' | 'launcher'> = {},
   titleTemplate?: string,
 ) {
   const params: PanelParams = { kind, taskId, ...extra };
@@ -61,10 +61,12 @@ export function applyPreset(api: DockviewApi, preset: Resolved<LayoutPreset>, ta
   api.clear();
   const add = (kind: PanelKind, position?: Parameters<DockviewApi['addPanel']>[0]['position']) =>
     api.addPanel({ id: panelId(kind), component: kind, title: PANEL_TITLES[kind], params: { kind, taskId }, position });
-  const [first, ...rest] = preset.main.length ? preset.main : (['chat'] as PanelKind[]);
+  // 何も選んでいなければ、何も開かない（タブ列の「+」「⌄」から開く）。主グループが空なら、分割した側を主グループにする
+  const [first, ...rest] = preset.main.length ? preset.main : preset.side;
+  if (!first) return;
   const main = add(first);
   rest.forEach((k) => add(k, { referencePanel: main, direction: 'within' }));
-  const [sideFirst, ...sideRest] = preset.side.filter((k) => !preset.main.includes(k));
+  const [sideFirst, ...sideRest] = preset.main.length ? preset.side.filter((k) => !preset.main.includes(k)) : [];
   if (sideFirst) {
     const side = add(sideFirst, { referencePanel: main, direction: preset.direction === 'below' ? 'below' : 'right' });
     sideRest.forEach((k) => add(k, { referencePanel: side, direction: 'within' }));

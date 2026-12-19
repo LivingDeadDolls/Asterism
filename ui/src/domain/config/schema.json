@@ -708,6 +708,72 @@
       },
       "type": "object"
     },
+    "Launcher": {
+      "additionalProperties": false,
+      "description": "起動項目（⌄ の一番上の列の 1 つ）",
+      "properties": {
+        "command": {
+          "description": "kind = command: 実行するコマンドと引数。例: `\"claude\"`",
+          "type": "string"
+        },
+        "env": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "kind = command: 足す環境変数。`ASTERISM_` で始まるものは Asterism が決めるので足せない",
+          "type": "object"
+        },
+        "hidden": {
+          "description": "列に出さない（キー割り当てとパレットからは呼べる）",
+          "type": "boolean"
+        },
+        "icon": {
+          "description": "kind = command: ロゴ（プロバイダーの名前: `anthropic`・`openai`・`google`）。省略するとターミナルのアイコン",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "コマンド ID `launch.<id>` の後半（キー割り当てに使う）。英数字・`-`・`_`",
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/LauncherKind"
+        },
+        "label": {
+          "description": "表示名（ツールチップとタブの名前）",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "label"
+      ],
+      "type": "object"
+    },
+    "LauncherKind": {
+      "description": "起動項目の種類",
+      "oneOf": [
+        {
+          "const": "command",
+          "description": "新しいターミナルのタブで `command` を実行する（タブにはこの項目のロゴと名前を出す）",
+          "type": "string"
+        },
+        {
+          "const": "terminal",
+          "description": "新しいターミナル（terminal.default_profile）",
+          "type": "string"
+        },
+        {
+          "const": "diff",
+          "description": "Diff タブ",
+          "type": "string"
+        }
+      ]
+    },
     "Layout": {
       "additionalProperties": false,
       "description": "レイアウト",
@@ -716,20 +782,16 @@
           "$ref": "#/$defs/LayoutPreset",
           "default": {
             "direction": "right",
-            "main": [
-              "chat"
-            ],
-            "side": [
-              "diff",
-              "terminal"
-            ],
+            "main": [],
+            "side": [],
             "side_ratio": 0.4
           },
-          "description": "新しいタスクの初期レイアウト"
+          "description": "タスクを初めて開いたときに開くタブ（起動時に開くタブ）。既定は何も開かない（タブ列の「+」「⌄」から開く）。\n例: `main = [\"chat\"]`、`side = [\"diff\", \"terminal\"]`"
         },
         "menus": {
           "$ref": "#/$defs/Menus",
           "default": {
+            "launchers": [],
             "project_context": [
               {
                 "args": {
@@ -746,6 +808,12 @@
                 "command": "project.toggleTasks",
                 "label": "タスク一覧を開く",
                 "when": "!projectTasksOpen"
+              },
+              {
+                "command": "project.openSettings",
+                "icon": "gear",
+                "label": "プロジェクトの設定...",
+                "when": "projectHasRoot"
               },
               {
                 "command": "project.openConfig",
@@ -767,20 +835,14 @@
                 "label": "削除..."
               }
             ],
-            "tab_new": [
-              {
-                "command": "terminal.new",
-                "expand": "profile",
-                "icon": "terminal",
-                "label": "新しいターミナル"
-              },
+            "tab_context": [
               {
                 "args": {
                   "direction": "right"
                 },
                 "command": "terminal.new",
                 "icon": "split-right",
-                "label": "ターミナルを右に分割"
+                "label": "右に分割"
               },
               {
                 "args": {
@@ -788,7 +850,26 @@
                 },
                 "command": "terminal.new",
                 "icon": "split-down",
-                "label": "ターミナルを下に分割"
+                "label": "下に分割"
+              },
+              {
+                "command": "-"
+              },
+              {
+                "command": "tab.close",
+                "label": "閉じる"
+              },
+              {
+                "command": "tab.closeOthers",
+                "label": "ほかのタブをすべて閉じる"
+              }
+            ],
+            "tab_new": [
+              {
+                "command": "terminal.new",
+                "expand": "profile",
+                "icon": "terminal",
+                "label": "新しいターミナル"
               },
               {
                 "command": "-"
@@ -800,6 +881,11 @@
               },
               {
                 "command": "-"
+              },
+              {
+                "command": "launchers.customize",
+                "icon": "edit",
+                "label": "起動項目のカスタマイズ..."
               },
               {
                 "args": {
@@ -1031,6 +1117,14 @@
       "additionalProperties": false,
       "description": "メニューの中身。項目はコマンド ID で書く",
       "properties": {
+        "launchers": {
+          "default": [],
+          "description": "起動項目: タブ列の ⌄ の一番上に、この順でアイコンを横 1 列に並べる（「起動項目のカスタマイズ」で変える）。\nそれぞれコマンド `launch.<id>` になり、パレットとキー割り当てから呼べる。初めは空",
+          "items": {
+            "$ref": "#/$defs/Launcher"
+          },
+          "type": "array"
+        },
         "project_context": {
           "default": [
             {
@@ -1048,6 +1142,12 @@
               "command": "project.toggleTasks",
               "label": "タスク一覧を開く",
               "when": "!projectTasksOpen"
+            },
+            {
+              "command": "project.openSettings",
+              "icon": "gear",
+              "label": "プロジェクトの設定...",
+              "when": "projectHasRoot"
             },
             {
               "command": "project.openConfig",
@@ -1075,21 +1175,15 @@
           },
           "type": "array"
         },
-        "tab_new": {
+        "tab_context": {
           "default": [
-            {
-              "command": "terminal.new",
-              "expand": "profile",
-              "icon": "terminal",
-              "label": "新しいターミナル"
-            },
             {
               "args": {
                 "direction": "right"
               },
               "command": "terminal.new",
               "icon": "split-right",
-              "label": "ターミナルを右に分割"
+              "label": "右に分割"
             },
             {
               "args": {
@@ -1097,7 +1191,33 @@
               },
               "command": "terminal.new",
               "icon": "split-down",
-              "label": "ターミナルを下に分割"
+              "label": "下に分割"
+            },
+            {
+              "command": "-"
+            },
+            {
+              "command": "tab.close",
+              "label": "閉じる"
+            },
+            {
+              "command": "tab.closeOthers",
+              "label": "ほかのタブをすべて閉じる"
+            }
+          ],
+          "description": "タブの右クリック。引数 `group` はそのタブのタブ列、`panel` はそのタブで埋まる",
+          "items": {
+            "$ref": "#/$defs/MenuEntry"
+          },
+          "type": "array"
+        },
+        "tab_new": {
+          "default": [
+            {
+              "command": "terminal.new",
+              "expand": "profile",
+              "icon": "terminal",
+              "label": "新しいターミナル"
             },
             {
               "command": "-"
@@ -1109,6 +1229,11 @@
             },
             {
               "command": "-"
+            },
+            {
+              "command": "launchers.customize",
+              "icon": "edit",
+              "label": "起動項目のカスタマイズ..."
             },
             {
               "args": {
@@ -1258,7 +1383,7 @@
       "description": "プロジェクト（リポジトリ）",
       "properties": {
         "icon": {
-          "description": "サイドバーに出すアイコン画像。リポジトリからの相対パスか絶対パス。省略するとリポジトリの favicon やロゴを自動で探す",
+          "description": "サイドバーに出すアイコン画像。リポジトリからの相対パスか絶対パス。省略する（か読めない）と、GitHub の持ち主のアバター（git の origin、フォークなら upstream）、リポジトリの favicon・icon・logo の順に探す",
           "type": [
             "string",
             "null"
@@ -1268,6 +1393,13 @@
           "default": true,
           "description": "Asterism から git init したとき、続けて空の最初のコミットを作る（コミットが無いとワークツリーもブランチも作れないため）",
           "type": "boolean"
+        },
+        "name": {
+          "description": "サイドバーに出す名前。省略するとフォルダ名（タスクの ID などに使う名前は変わらない）",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "type": "object"
@@ -1367,6 +1499,21 @@
         "below"
       ],
       "type": "string"
+    },
+    "Teardown": {
+      "additionalProperties": false,
+      "description": "ワークツリーを消す前に流すもの",
+      "properties": {
+        "commands": {
+          "default": [],
+          "description": "worktree の中で順に実行するコマンド（`sh -c`）。失敗したらそこで止める（ワークツリーは消す）。例: `[\"docker compose down\"]`",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
     },
     "Terminal": {
       "additionalProperties": false,
@@ -1636,6 +1783,13 @@
             "copy": [],
             "symlink": []
           }
+        },
+        "teardown": {
+          "$ref": "#/$defs/Teardown",
+          "default": {
+            "commands": []
+          },
+          "description": "ワークツリーを消す前の後片付け（setup の削除時版。例: 動かしているサーバーを止める・一時ファイルを消す）"
         }
       },
       "type": "object"
@@ -1883,16 +2037,12 @@
       "default": {
         "default": {
           "direction": "right",
-          "main": [
-            "chat"
-          ],
-          "side": [
-            "diff",
-            "terminal"
-          ],
+          "main": [],
+          "side": [],
           "side_ratio": 0.4
         },
         "menus": {
+          "launchers": [],
           "project_context": [
             {
               "args": {
@@ -1909,6 +2059,12 @@
               "command": "project.toggleTasks",
               "label": "タスク一覧を開く",
               "when": "!projectTasksOpen"
+            },
+            {
+              "command": "project.openSettings",
+              "icon": "gear",
+              "label": "プロジェクトの設定...",
+              "when": "projectHasRoot"
             },
             {
               "command": "project.openConfig",
@@ -1930,20 +2086,14 @@
               "label": "削除..."
             }
           ],
-          "tab_new": [
-            {
-              "command": "terminal.new",
-              "expand": "profile",
-              "icon": "terminal",
-              "label": "新しいターミナル"
-            },
+          "tab_context": [
             {
               "args": {
                 "direction": "right"
               },
               "command": "terminal.new",
               "icon": "split-right",
-              "label": "ターミナルを右に分割"
+              "label": "右に分割"
             },
             {
               "args": {
@@ -1951,7 +2101,26 @@
               },
               "command": "terminal.new",
               "icon": "split-down",
-              "label": "ターミナルを下に分割"
+              "label": "下に分割"
+            },
+            {
+              "command": "-"
+            },
+            {
+              "command": "tab.close",
+              "label": "閉じる"
+            },
+            {
+              "command": "tab.closeOthers",
+              "label": "ほかのタブをすべて閉じる"
+            }
+          ],
+          "tab_new": [
+            {
+              "command": "terminal.new",
+              "expand": "profile",
+              "icon": "terminal",
+              "label": "新しいターミナル"
             },
             {
               "command": "-"
@@ -1963,6 +2132,11 @@
             },
             {
               "command": "-"
+            },
+            {
+              "command": "launchers.customize",
+              "icon": "edit",
+              "label": "起動項目のカスタマイズ..."
             },
             {
               "args": {
@@ -2120,6 +2294,9 @@
           "commands": [],
           "copy": [],
           "symlink": []
+        },
+        "teardown": {
+          "commands": []
         }
       }
     }

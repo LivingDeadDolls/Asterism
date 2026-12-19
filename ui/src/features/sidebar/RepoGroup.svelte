@@ -22,14 +22,18 @@
   const open = $derived(!ui.collapsedRepos.includes(repo.name));
   const project = $derived({ project: repo.name });
   let icon = $state<string | null>(null);
+  /** 設定 project.name（サイドバーに出す名前）。無ければフォルダから付けた名前 */
+  let displayName = $state<string | null>(null);
+  const label = $derived(displayName?.trim() || repo.name);
   let hovered = $state(false);
   /** 持ち上げているタスクの ID（同じプロジェクトの中でだけ並び替える） */
   let draggingTask = $state<string | null>(null);
 
-  // 設定ファイルが変わったら（project.icon の指定が変わったかもしれないので）取り直す
+  // 設定ファイルが変わったら（project.icon・project.name の指定が変わったかもしれないので）取り直す
   $effect(() => {
     void config.snapshot;
     void ports.repoIcon.icon(repo).then((url) => (icon = url));
+    if (repo.root) void ports.config.snapshot({ repoRoot: repo.root, repoName: repo.name }).then((s) => (displayName = s.config.project.name ?? null), () => {});
   });
 
   // プロジェクトそのものを開いているとき、タスク行と同じ選択中の見た目にする
@@ -78,8 +82,8 @@
     title="{repo.name} のフォルダそのもので作業する"
     onclick={() => commands.run('project.openWorkspace', project)}
   >
-    <RepoAvatar src={icon} name={repo.name} />
-    <span class="truncate">{repo.name}</span>
+    <RepoAvatar src={icon} name={label} />
+    <span class="truncate">{label}</span>
     <!-- git ではないプロジェクトにだけ出す（git のプロジェクトと、分からないときは何も出さない） -->
     {#if repo.git === false}
       <span class="shrink-0 rounded border border-line px-1 text-[9px] font-normal text-muted" title="git で管理されていません。ブランチとワークツリーは使えません（⋯ から git で管理を始められます）">git なし</span>

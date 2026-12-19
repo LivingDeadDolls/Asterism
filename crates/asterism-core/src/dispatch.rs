@@ -43,12 +43,18 @@ impl Dispatcher {
                     {
                         self.terminals.close_task(&task.0);
                     }
+                    if let Event::TaskRemoved { task } = event {
+                        self.terminals.close_task(&task.0);
+                    }
                 }
                 Receiver::AgentStop => {
                     // ワークツリーを片付けるなら、その中で動いているエージェントを先に止める（動いていなければ何もしない）
                     if let Event::TaskMarkedDone { task, cleanup } = event
                         && *cleanup != asterism_kernel::event::Cleanup::None
                     {
+                        let _ = self.conversations.stop(&task.0);
+                    }
+                    if let Event::TaskRemoved { task } = event {
                         let _ = self.conversations.stop(&task.0);
                     }
                 }

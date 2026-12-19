@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { agentCommandLine } from './agent-command-line.ts';
+import { agentCommandLine, agentLaunchLine } from './agent-command-line.ts';
 import type { TaskLaunch } from './task.ts';
 
 const launch = (over: Partial<TaskLaunch> = {}): TaskLaunch => ({
@@ -33,4 +33,10 @@ test('codex: 端末の通知（OSC 9）を出させ、モデルとエフォー�
 
 test('ほかのコマンド: 最初の指示だけ', () => {
   assert.equal(agentCommandLine('gemini', launch({ model: 'x', prompt: 'hi' }), 'supervised'), "gemini 'hi'");
+});
+
+test('列から起動するときは、フックと通知の引数だけ足す（ほかのコマンドはそのまま）', () => {
+  assert.equal(agentLaunchLine('claude', 'supervised'), 'claude --settings "${ASTERISM_HOME:-$HOME/.asterism}/agent-hooks/claude.json" --permission-mode manual');
+  assert.match(agentLaunchLine('codex', 'supervised'), /^codex -c tui.notification_method=osc9 /);
+  assert.equal(agentLaunchLine('gemini --yolo', 'supervised'), 'gemini --yolo');
 });

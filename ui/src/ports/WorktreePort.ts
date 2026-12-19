@@ -12,6 +12,8 @@ export interface WorktreePort {
   /** 作ったワークツリーをタスクに結び付けて覚える（対応済みにしたときの片付けに使う。CLI の task.markDone でも片付く） */
   attach(task: Task, base?: string | null): Promise<void>;
   status(task: Task): Promise<WorktreeStatus>;
+  /** ワークツリーを消す前の後片付け（設定 worktree.teardown.commands）を、ワークツリーの中で流す。失敗しても投げない（消すのは止めない） */
+  teardown(task: Task, commands: string[]): Promise<void>;
   /** ワークツリーのフォルダを消す（git worktree remove）。force はコミットしていない変更があっても消す */
   removeWorktree(task: Task, force: boolean): Promise<void>;
   /** ローカルブランチを消す（git branch -d / force なら -D）。blockIfUnpushed なら、このブランチにしかないコミットがあると force でも消さない */

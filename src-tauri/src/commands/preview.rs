@@ -1,6 +1,6 @@
 //! Preview タブ（DESIGN §2「Preview」。Tauri の unstable の子 WebView を、呼んだウィンドウの中に重ねる）。
-//! 開けるのは手元の開発サーバー（localhost・127.0.0.1 の http・https）だけ。Asterism 自身の開発サーバー（1420）は開かない
-//! （アプリと同じ出どころになり、プレビューのページから Tauri の IPC を呼べてしまうため）。
+//! 最初に開けるのは手元の開発サーバー（localhost・127.0.0.1 の http・https）だけ。開いた後のページの中の移動は http・https なら外部へも通す。
+//! Asterism 自身の開発サーバー（1420）へはどちらも行かない（アプリと同じ出どころになり、プレビューのページから Tauri の IPC を呼べてしまうため）。
 
 use tauri::{LogicalPosition, LogicalSize, Manager, Url, WebviewBuilder, WebviewUrl, Window};
 
@@ -24,9 +24,14 @@ pub(crate) fn allowed(url: &str) -> Result<Url, String> {
 
 /// Preview の中で移ってよいか（リンク・リダイレクト・フォームの送信。WebKit は iframe の読み込みもここに通す）。
 /// about・blob は開いたページの中で作るもの（出どころはそのページのまま）なので通す。
-/// shortcut: 開発中のページの中の外部の iframe（地図・動画の埋め込みなど）も止まる。困る声があれば、メインフレームだけを見る方法を探す
 fn navigable(url: &Url) -> bool {
-    matches!(url.scheme(), "about" | "blob") || allowed(url.as_str()).is_ok()
+    match url.scheme() {
+        "about" | "blob" => true,
+        // 利用者の決定（Orca・T3 Code と同じ）: 外部の iframe・OAuth のログイン画面を止めないよう、中の移動は http・https なら外部も通し、絞るのは最初に開く URL（allowed）だけ
+        // 1420 は出どころの書き方（0.0.0.0・localhost. など）を問わず止める
+        "http" | "https" => url.port_or_known_default() != Some(OWN_DEV_PORT),
+        _ => false,
+    }
 }
 
 /// 子 WebView を出す（無ければ作る。あれば URL・場所・大きさを合わせて見せる）。場所はウィンドウの中の論理ピクセル。
@@ -60,7 +65,7 @@ pub fn preview_show(
         None => {
             requested().insert(label.clone(), url.to_string());
             window
-                // 最初の URL だけでなく、ページの中で移るときも同じ制限で確かめる
+                // ページの中で移るときは、file:・javascript: などの http・https 以外を止める
                 .add_child(WebviewBuilder::new(&label, WebviewUrl::External(url)).on_navigation(navigable), pos, size)
                 .map(drop)
                 .map_err(|e| e.to_string())
@@ -99,12 +104,18 @@ mod tests {
     use super::{allowed, navigable};
 
     #[test]
-    fn links_and_redirects_inside_the_preview_follow_the_same_rule() {
+    fn links_and_redirects_inside_the_preview_pass_for_http_and_https() {
         let ok = |u: &str| navigable(&u.parse().unwrap());
         assert!(ok("http://localhost:3000/next"));
+        assert!(ok("https://example.com/"), "外部の iframe");
+        assert!(ok("https://accounts.example.com/oauth/authorize?client_id=x"), "外部のログイン画面へのリダイレクト");
         assert!(!ok("http://localhost:1420/"), "Asterism 自身へは移らない（IPC を呼べてしまう）");
-        assert!(!ok("https://example.com/"));
+        assert!(!ok("http://0.0.0.0:1420/"), "書き方を変えた Asterism 自身");
         assert!(!ok("file:///etc/passwd"));
+        assert!(!ok("javascript:alert(1)"));
+        assert!(!ok("data:text/html,<p>x</p>"));
+        assert!(!ok("tauri://localhost/"), "独自のスキーム");
+        assert!(!ok("vscode://file/x"), "独自のスキーム");
         assert!(ok("about:blank"), "ページの中の空の iframe");
         assert!(ok("blob:http://localhost:3000/0a1b"));
     }

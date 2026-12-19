@@ -22,7 +22,7 @@ pub struct TerminalProfile {
     #[schemars(title = "コマンド")]
     pub command: String,
     #[serde(default)]
-    #[schemars(title = "引数")]
+    #[schemars(title = "コマンドの引数")]
     pub args: Vec<String>,
 }
 
@@ -38,7 +38,7 @@ pub struct UserCommand {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(title = "名前")]
     pub title: Option<String>,
-    /// 使用するプロファイル（profiles のキー）です。省略すると default_profile を使います。
+    /// 使用するプロファイルです。空にすると既定のプロファイルを使います。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(title = "プロファイル")]
     pub profile: Option<String>,
@@ -55,14 +55,14 @@ pub struct Terminal {
     /// ターミナルで起動するシェルやコマンドの一覧です。キーが表示名になります。
     #[schemars(title = "プロファイル")]
     pub profiles: BTreeMap<String, TerminalProfile>,
-    /// + で開くターミナルのプロファイル（profiles のキー）です。
+    /// + で開くターミナルのプロファイルです。
     #[schemars(title = "既定のプロファイル")]
     pub default_profile: String,
-    /// 省略すると appearance.font_mono を使います。
+    /// 空にすると、外観の「等幅フォント」を使います。
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(title = "フォント")]
     pub font_family: Option<String>,
-    #[schemars(title = "文字サイズ")]
+    #[schemars(title = "文字サイズ", extend("x-unit" = "px"))]
     pub font_size: u8,
     #[schemars(title = "カーソルの形")]
     pub cursor_style: CursorStyle,
@@ -79,7 +79,8 @@ pub struct Terminal {
     /// 新しいタブの名前です。`{command}` はコマンド名（無ければプロファイル名）、`{profile}` はプロファイル名になります。
     #[schemars(title = "タブの名前")]
     pub tab_title: String,
-    /// キーが名前になります（コマンド ID は `user.<名前>`）。例: `[terminal.commands.test] command = "pnpm test"`
+    /// よく使うコマンドを登録します。パレットとメニューから実行できます。
+    /// 名前からコマンド ID `user.<名前>` を作り、キー割り当てにも使えます。例: `[terminal.commands.test] command = "pnpm test"`
     #[schemars(title = "ユーザーコマンド", extend("x-project" = true))]
     pub commands: BTreeMap<String, UserCommand>,
 }

@@ -26,7 +26,7 @@ export class CoreWorktreeAdapter implements WorktreePort {
 
   /** core に渡すリポジトリ・フォルダ・ブランチ。 */
   async where(repo: RepoRef, launch: TaskLaunch): Promise<{ repoRoot: string; path: string; branch: string }> {
-    if (!repo.root) throw new Error(`プロジェクト ${repo.name} のフォルダが分かりません`);
+    if (!repo.root) throw new Error(`プロジェクト ${repo.name} のフォルダが見つかりません`);
     return { repoRoot: repo.root, path: worktreePath(await this.resolve(launch.location), launch.worktreeName), branch: launch.branch };
   }
 
@@ -54,7 +54,7 @@ export class CoreWorktreeAdapter implements WorktreePort {
     // 記録が無い（結び付ける前の古いタスク・同じ場所を別のタスクが使い直して外れた）: 別のタスクが持っている場所は使わない
     const where = await this.where(task.repo, l);
     const status = (await this.core.run('worktree.status', where)) as WorktreeStatus & { taken?: boolean };
-    if (status.taken) throw new Error(`タスク ${task.title} のワークツリーの場所（${where.path}）は、別のタスクが使っています`);
+    if (status.taken) throw new Error(`タスク ${task.title} のワークツリーの場所（${where.path}）は、別のタスクが使用しています`);
     return { path: where.path, base: null };
   }
 

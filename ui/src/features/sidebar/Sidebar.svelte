@@ -11,7 +11,7 @@
 
   let query = $state('');
   const ordered = $derived(ui.sortRepos(tasks.repos.map((r) => [r.name, r] as [string, typeof r])).map(([, r]) => r));
-  const groups = $derived(filterProjects(ordered, tasks.list, query));
+  const groups = $derived(filterProjects(ordered, tasks.openTasks, query));
   const names = $derived(ordered.map((r) => r.name));
   const warnings = $derived(config.snapshot?.warnings.length ?? 0);
   const iconBtn = 'rounded p-1 text-muted hover:bg-raised hover:text-fg disabled:opacity-40';
@@ -46,7 +46,7 @@
     <button
       class={iconBtn}
       aria-label="プロジェクトを追加"
-      title={ports.folderPicker.available ? 'プロジェクトを追加（フォルダを選ぶ）' : 'ブラウザ版では使えません'}
+      title={ports.folderPicker.available ? 'フォルダを選択してプロジェクトを追加' : 'ブラウザ版では使用できません'}
       disabled={!ports.folderPicker.available}
       onclick={() => commands.run('project.addFromFolder')}
     >
@@ -72,7 +72,7 @@
         <button
           class="mt-1 flex w-full items-center justify-center gap-1.5 rounded-md border border-line px-2 py-2 text-xs hover:bg-raised disabled:opacity-40"
           disabled={!ports.folderPicker.available}
-          title={ports.folderPicker.available ? 'フォルダを選んで追加' : 'ブラウザ版では使えません'}
+          title={ports.folderPicker.available ? 'フォルダを選択して追加' : 'ブラウザ版では使用できません'}
           onclick={() => commands.run('project.addFromFolder')}
         >
           <Icon name="folder-plus" size={14} />プロジェクトを追加
@@ -84,7 +84,7 @@
   {#if warnings}
     <div class="border-t border-line p-2 text-xs">
       <button class="flex items-center gap-1 rounded px-2 py-1 text-warn hover:bg-raised" onclick={() => commands.run('settings.open')}>
-        <Icon name="warning" size={14} />無視した設定 {warnings} 件
+        <Icon name="warning" size={14} />設定の誤り {warnings} 件
       </button>
     </div>
   {/if}

@@ -57,14 +57,14 @@
       {#if a.lastMessage}<div class="mt-1 truncate font-mono text-[11px]" title={a.lastMessage}>{a.lastMessage}</div>{/if}
       {#if a.transcript}
         <button class="mt-1 text-muted hover:text-fg" title={a.transcript} onclick={() => toggle(a)}>
-          {a.id in opened ? '記録を閉じる' : '記録を開く'}
+          {a.id in opened ? '履歴を閉じる' : '履歴を表示'}
         </button>
         {#if a.id in opened}
-          <pre class="mt-1 max-h-80 overflow-auto whitespace-pre-wrap rounded bg-raised p-1.5 font-mono text-[11px]">{opened[a.id] ?? '記録を読めません'}</pre>
+          <pre class="mt-1 max-h-80 overflow-auto whitespace-pre-wrap rounded bg-raised p-1.5 font-mono text-[11px]">{opened[a.id] ?? '履歴を読み込めません'}</pre>
         {/if}
       {/if}
     </article>
   {:else}
-    <div class="px-1 py-2 text-muted">このタスクではサブエージェントは動いていません</div>
+    <div class="px-1 py-2 text-muted">このタスクではサブエージェントは実行されていません</div>
   {/each}
 </div>

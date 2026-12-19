@@ -43,7 +43,7 @@
   {:else if list === null}
     <div class="text-muted">読み込み中…</div>
   {:else if list.length === 0}
-    <div class="text-muted">このタスクのターミナルで待ち受けているポートはありません（開発サーバーを起動すると出ます）</div>
+    <div class="text-muted">このタスクのターミナルで待ち受けているポートはありません。開発サーバーを起動すると表示されます。</div>
   {:else}
     {#each list as p (`${p.port}-${p.pid}`)}
       <button

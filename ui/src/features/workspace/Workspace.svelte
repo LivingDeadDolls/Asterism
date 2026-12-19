@@ -8,6 +8,7 @@
   import { LAUNCHED_PANEL_PREFIX } from '../../domain/terminal-saved';
   import type { PanelParams } from '../../domain/panel';
   import { inBulk, isBulk } from './bulk';
+  import { DOCK_MESSAGES } from './dock-messages';
   import { registerLauncherCommands } from './launcher-commands';
   import { registerUserCommands } from './user-commands';
   import { registerWorkspaceCommands } from './workspace-commands';
@@ -69,6 +70,7 @@
   onMount(() => {
     const dock = createDockview(host, {
       className: 'dockview-theme-asterism',
+      messages: DOCK_MESSAGES,
       // あふれたタブの一覧は dockview の「⌄ 4」をやめ、TabActions のタブ数ボタンで出す
       disableTabsOverflowList: true,
       defaultTabComponent: 'asterism-tab',
@@ -79,7 +81,7 @@
       createComponent: ({ name }) => {
         const component = PANELS[name as PanelKind];
         // 保存済みの配置に、もう無い種類のタブ（以前の settings など）があれば、show() がその保存を捨てる
-        if (!component) throw new Error(`未知のタブ: ${name}`);
+        if (!component) throw new Error(`不明なタブ: ${name}`);
         return new SveltePanelRenderer(component, contexts);
       },
     });

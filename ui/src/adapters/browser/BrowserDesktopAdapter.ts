@@ -13,7 +13,7 @@ export class BrowserDesktopAdapter implements DesktopPort {
   }
 
   async openPath(): Promise<void> {
-    throw new Error('ブラウザ版ではファイルを外のアプリで開けません');
+    throw new Error('ブラウザ版ではファイルを外部のアプリで開けません');
   }
 
   // ブラウザ版はファイルに書けないので、開発者ツールのコンソールに出るだけにする

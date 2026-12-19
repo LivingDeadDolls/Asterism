@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { RepoRef, Task, TaskLaunch } from '../domain/task.ts';
 import { launchableProfile } from './agent-launch.ts';
-import { createTask } from './create-task.ts';
+import { createTask, TaskNotStartedError } from './create-task.ts';
 import { createWorktreeLater } from './create-worktree-later.ts';
 
 const repo: RepoRef = { name: 'web-app', root: '/r/web-app', git: true };
@@ -48,7 +48,12 @@ test('タスクを足せなかったら、作ったワークツリーとブラ�
 
 test('調査のルールを書けなくても、タスクはできているので「作りました」と伝える', async () => {
   const { app } = fakeApp({ set: async () => Promise.reject(new Error('書けない')) });
-  await assert.rejects(createTask(app, repo, 'A', 'claude', { ...launch, deferred: true }, 'a'), /タスクは作りましたが.*書けない/);
+  await assert.rejects(createTask(app, repo, 'A', 'claude', { ...launch, deferred: true }, 'a'), (e) => {
+    // ダイアログはこの型を見て「作成できませんでした」を付けず、作り直しも止める
+    assert.ok(e instanceof TaskNotStartedError);
+    assert.match(e.message, /^タスクは作成しましたが.*書けない/);
+    return true;
+  });
 });
 
 test('前の試みのワークツリーの記録があっても、フォルダが消えていれば作り直す', async () => {

@@ -2,7 +2,7 @@
   import { onMount, tick } from 'svelte';
   import { useApp } from '../../app/context';
   import type { ConfigSnapshot } from '../../domain/config/snapshot';
-  import { createTask } from '../../app/create-task';
+  import { createTask, TaskNotStartedError } from '../../app/create-task';
   import SegmentedControl from '../../components/SegmentedControl.svelte';
   import Icon from '../../components/icons/Icon.svelte';
   import ProviderLogo from '../../components/icons/ProviderLogo.svelte';
@@ -12,7 +12,8 @@
   import { slugify } from '../../domain/slug';
   import { agentCommandLine, canStartReadOnly, terminalCommandOf } from '../../domain/agent-command-line';
   import { mcpServersFor, type McpServerSpec } from '../../domain/agent-launch';
-  import { configContextOf, EFFORTS, type Effort, type RepoRef, type Task, type TaskLaunch } from '../../domain/task';
+  import { APPROVAL_MODE_LABELS } from '../../domain/approval';
+  import { configContextOf, EFFORT_LABELS, EFFORTS, type Effort, type RepoRef, type Task, type TaskLaunch } from '../../domain/task';
   import { dateStamp } from '../../domain/template';
   import GithubIssueImport from './GithubIssueImport.svelte';
   import { IMPORT_SOURCES, type ImportSource } from './import-sources';
@@ -103,7 +104,7 @@
         permission = s.config.approval.mode === 'full_access' ? 'full' : 'normal';
         repoConfig = s.config;
       },
-      (e) => (issueRepoError = `Issue のリポジトリの設定を読めません: ${e instanceof Error ? e.message : String(e)}`),
+      (e) => (issueRepoError = `Issue のリポジトリの設定を読み込めません: ${e instanceof Error ? e.message : String(e)}`),
     );
   });
 
@@ -111,7 +112,7 @@
     IMPORT_SOURCES.map((src) => {
       // Issue のリポジトリ（設定 project.issue_repo）が分かるまでは取り込ませない（分からないまま origin から取り込まないように）
       const reason =
-        !(src.id in unavailable) ? '使えるか確かめています…'
+        !(src.id in unavailable) ? '利用できるか確認しています…'
         : unavailable[src.id] ?? (issueRepoError === undefined ? '設定を読み込んでいます…' : issueRepoError);
       return { label: src.label, icon: src.icon, disabled: reason !== null, title: reason ?? undefined, run: () => (importing = src.id) };
     });
@@ -168,8 +169,9 @@
       task = await createTask(app, repo, title.trim(), chosenAgent, l, slug, issue ? [issueMeta(issue)] : undefined);
       created = true;
     } catch (e) {
-      // 作れなかったらダイアログを閉じずに理由を出す
-      launchError = e instanceof Error ? e.message : String(e);
+      // 作れなかったらダイアログを閉じずに理由を出す。作れたが起動できなかったときは、作り直させない
+      created = e instanceof TaskNotStartedError;
+      launchError = created ? (e as Error).message : `タスクを作成できませんでした。理由: ${e instanceof Error ? e.message : String(e)}`;
       return;
     }
     // 選んだ権限を、このタスクの設定（タスク階層）の承認モードにする: 「全許可」は full_access、
@@ -189,11 +191,11 @@
         const effective = async () => (await ports.config.snapshot(ctx)).config.approval.mode ?? 'supervised';
         if ((await effective()) !== chosen) await ports.config.set('task', ctx, ['agents', 'profiles', chosenAgent, 'overrides', 'approval', 'mode'], chosen);
         const now = await effective();
-        if (now !== chosen) throw new Error(`承認モードが ${now} のままです`);
+        if (now !== chosen) throw new Error(`承認の方法が「${APPROVAL_MODE_LABELS[now]}」のままです`);
       }
     } catch (e) {
       // 選んだ権限にできないまま起動しない（上の階層の全許可で動いてしまうため）
-      launchError = `タスクは作りましたが、権限を設定できなかったので起動していません（タスクの設定で承認モードを直してから起動してください）: ${e instanceof Error ? e.message : String(e)}`;
+      launchError = `タスクは作成しましたが、承認の方法を設定できなかったため起動していません。設定の「承認の方法」を確認してから起動してください。理由: ${e instanceof Error ? e.message : String(e)}`;
       return;
     }
     if (mode === 'chat') {
@@ -201,7 +203,7 @@
       try {
         await tasks.setLaunch(task.id, ready);
       } catch (e) {
-        launchError = `タスクは作りましたが、チャットを始められませんでした（チャットのタブの「始める」から始めてください）: ${e instanceof Error ? e.message : String(e)}`;
+        launchError = `タスクは作成しましたが、チャットを開始できませんでした。Chat タブの「開始」から開始してください。理由: ${e instanceof Error ? e.message : String(e)}`;
         return;
       }
       sessions.start({ ...task, launch: ready });
@@ -209,7 +211,7 @@
     else {
       const command = terminalCommandOf(chosenProfile, chosenAgent);
       if (!command) {
-        launchError = 'タスクは作りましたが、エージェントのコマンドが空なので起動していません（agents.profiles の terminal_command を確かめてください）';
+        launchError = 'タスクは作成しましたが、エージェントのコマンドが空のため起動していません。設定のエージェントの「ターミナルの起動コマンド」を確認してください。';
         return;
       }
       ui.pendingTerminal = { taskId: task.id, command: agentCommandLine(command, l, chosen, mcp), agent: chosenAgent, replaceInitial: true };
@@ -244,7 +246,7 @@
       launch('terminal');
     }}
   >
-    <h2 id="new-task-title" class="text-sm font-semibold">{repo.name} にタスクを作成</h2>
+    <h2 id="new-task-title" class="text-sm font-semibold">{repo.name} の新しいタスク</h2>
 
     <div class="flex flex-col gap-1.5">
       <label for="new-task-input" class={fieldLabel}>タスク</label>
@@ -252,7 +254,7 @@
         <!-- svelte-ignore a11y_autofocus -->
         <input id="new-task-input" class="{input} min-w-0 flex-1 text-sm" placeholder="例: ログイン後のリダイレクトを直す" bind:value={title} required autofocus />
         <!-- 取り込み元（今は GitHub だけ）。使えないものは押せず、理由を出す -->
-        <Menu label="取り込む" items={importItems} placement="below-end" class="flex items-center rounded-md border border-line px-2 text-muted hover:bg-raised hover:text-fg">
+        <Menu label="Issue をインポート" items={importItems} placement="below-end" class="flex items-center rounded-md border border-line px-2 text-muted hover:bg-raised hover:text-fg">
           {#snippet button()}<Icon name="import" size={15} />{/snippet}
         </Menu>
       </div>
@@ -264,7 +266,7 @@
           title={`${otherRepo ? 'このプロジェクトの Issue のリポジトリではありません\n' : ''}${i.repo}#${i.number} ${i.title}\n${i.url}`}
         >
           <Icon name="git" size={12} />#{i.number}
-          <button type="button" class="rounded-full p-0.5 hover:bg-raised hover:text-fg" aria-label="取り込みを外す" onclick={() => (issue = null)}><Icon name="close" size={10} /></button>
+          <button type="button" class="rounded-full p-0.5 hover:bg-raised hover:text-fg" aria-label="インポートを取り消す" onclick={() => (issue = null)}><Icon name="close" size={10} /></button>
         </span>
       {/if}
     </div>
@@ -274,7 +276,7 @@
     {/if}
 
     {#if noGit}
-      <p class="text-[11px] text-muted">このプロジェクトは git で管理されていないため、ブランチとワークツリーは使えません。{tasks.gitAvailable ? 'サイドバーのプロジェクトの ⋯ から git で管理を始められます。' : ''}</p>
+      <p class="text-[11px] text-muted">このプロジェクトは Git で管理されていないため、ブランチとワークツリーを使用できません。{tasks.gitAvailable ? 'サイドバーのプロジェクトの ⋯ から Git リポジトリを初期化できます。' : ''}</p>
     {:else}
       <!-- 空欄ならリポジトリ本体で調査から始め、あとでタスクの ⋯ か右パネルの「情報」から作る -->
       <WorktreeFields {vars} optional worktreeConfig={repoConfig?.worktree} bind:branch bind:worktreeName bind:location />
@@ -300,11 +302,11 @@
     <div class="flex flex-wrap gap-x-6 gap-y-3">
       <div class="flex flex-col gap-1">
         <span class={fieldLabel}>エフォート</span>
-        <SegmentedControl label="エフォート" bind:value={effort} options={EFFORTS.map((e) => ({ value: e, label: e }))} />
+        <SegmentedControl label="エフォート" bind:value={effort} options={EFFORTS.map((e) => ({ value: e, label: EFFORT_LABELS[e] }))} />
       </div>
       <div class="flex flex-col gap-1">
-        <span class={fieldLabel}>権限</span>
-        <SegmentedControl label="権限" bind:value={permission} options={[{ value: 'normal', label: '通常（確認あり）' }, { value: 'full', label: '全許可' }]} />
+        <span class={fieldLabel}>承認</span>
+        <SegmentedControl label="承認" bind:value={permission} options={[{ value: 'normal', label: '設定に従う' }, { value: 'full', label: 'すべて自動で許可する' }]} />
       </div>
     </div>
 
@@ -315,12 +317,13 @@
         {#if !promptOpen && prompt.trim()}<span class="ml-1 rounded-full border border-line px-1.5 text-[10px]">入力あり</span>{/if}
       </button>
       {#if promptOpen}
-        <textarea bind:this={promptBox} id="new-task-prompt" class="{input} resize-y" rows="3" aria-label="最初の指示" placeholder="エージェントに最初に伝えること（取り込んだ Issue の URL と本文は、起動するときに添えます）" bind:value={prompt}></textarea>
+        <textarea bind:this={promptBox} id="new-task-prompt" class="{input} resize-y" rows="3" aria-label="最初の指示" placeholder="エージェントへの最初の指示" bind:value={prompt}></textarea>
+        {#if issue}<span class="text-[11px] text-muted">インポートした Issue の URL と本文は、起動時に追加します。</span>{/if}
       {/if}
     </div>
 
-    {#if terminalUnsafe}<p class="text-xs text-warn">このエージェントは、ターミナルではファイルを書き換えない状態で起動できません。調査から始めるなら「チャットで起動」を使ってください（承認ルールで編集を止めます）。</p>{/if}
-    {#if launchError}<p class="text-xs text-err" role="alert">タスクを作れませんでした: {launchError}</p>{/if}
+    {#if terminalUnsafe}<p class="text-xs text-warn">このエージェントは、ターミナルでは読み取り専用で起動できません。調査から始める場合は「チャットで起動」を使用してください（承認ルールで編集を禁止します）。</p>{/if}
+    {#if launchError}<p class="text-xs text-err" role="alert">{launchError}</p>{/if}
     <div class="flex items-center justify-end gap-2">
       <button type="button" class="rounded-md border border-line px-3 py-1.5 text-xs" onclick={() => dialog.close()}>キャンセル</button>
       <button type="button" class="rounded-md border border-line px-3 py-1.5 text-xs hover:bg-raised disabled:opacity-50" disabled={!ready || busy || created} onclick={() => launch('chat')}>

@@ -21,7 +21,7 @@ pub fn agent_layers(layers: &[LayerSource], agent: &str) -> (Vec<LayerSource>, V
             .and_then(|p| p.get("overrides"));
         let Some(overrides) = overrides else { continue };
         let Some(table) = overrides.as_table() else {
-            warnings.push(warn(src, agent, "", "overrides は表で書く"));
+            warnings.push(warn(src, agent, "", "overrides はテーブルで指定してください"));
             continue;
         };
         let mut table: Table = table.clone();
@@ -32,7 +32,12 @@ pub fn agent_layers(layers: &[LayerSource], agent: &str) -> (Vec<LayerSource>, V
             };
             if removed {
                 let path = sub.map_or(key.to_string(), |s| format!("{key}.{s}"));
-                warnings.push(warn(src, agent, &format!(".{path}"), "エージェント別の上書きでは使えないので捨てた"));
+                warnings.push(warn(
+                    src,
+                    agent,
+                    &format!(".{path}"),
+                    "エージェント別の上書きでは使えないため、無視しました",
+                ));
             }
         }
         out.push(LayerSource::new(src.layer, table));

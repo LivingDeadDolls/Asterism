@@ -64,7 +64,7 @@ export type ConflictTake = 'ours' | 'theirs' | 'mark';
 export function sideLabels(op: Operation | null | undefined): { ours: string; theirs: string } {
   return op === 'rebase'
     ? { ours: '取り込み先（ours）', theirs: '自分のコミット（theirs）' }
-    : { ours: 'こちら（ours）', theirs: 'あちら（theirs）' };
+    : { ours: '現在（ours）', theirs: '入力側（theirs）' };
 }
 
 /** 片方の版を選んだときに消えるものの説明（確かめる文に使う）。版が無い側を選ぶとファイルを消す */
@@ -73,8 +73,8 @@ export function takeWarning(c: Conflict, take: 'ours' | 'theirs', op: Operation 
   const [keep, drop] = take === 'ours' ? [labels.ours, labels.theirs] : [labels.theirs, labels.ours];
   const has = take === 'ours' ? c.ours : c.theirs;
   return has
-    ? `${c.path} を${keep}の版にします。${drop}の変更は消えます`
-    : `${keep}では ${c.path} が消されています。ファイルを消します（${drop}の変更は消えます）`;
+    ? `${c.path} を${keep}の内容にします。${drop}の変更は失われます`
+    : `${keep}では ${c.path} が削除されています。ファイルを削除します（${drop}の変更は失われます）`;
 }
 
 /** CI の結果（asterism-forge の `Check`。今のコミットの、ワークフローごとの最後の実行）。 */

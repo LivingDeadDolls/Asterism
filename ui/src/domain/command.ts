@@ -37,7 +37,7 @@ export interface CommandInfo {
    * 引数ごとの、実行時に決まる選べる値（開いているタブ、設定のプロファイルなど）。パレットが値ごとの行を作る。
    * 画面のコマンドだけが持つ（core の説明には載らない）。
    */
-  argChoices?: Record<string, () => { value: unknown; title: string }[]>;
+  argChoices?: Record<string, () => { value: unknown; title: string; detail?: string }[]>;
 }
 
 export type CommandArgs = Record<string, unknown>;

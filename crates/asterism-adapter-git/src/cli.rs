@@ -88,7 +88,7 @@ impl GitCli {
         let top = self.run(dir, &["rev-parse", "--show-toplevel"]).ok().map(PathBuf::from);
         match top.and_then(|t| t.canonicalize().ok()) {
             Some(t) if t == want => Ok(want),
-            _ => Err(format!("{} は git のリポジトリ（の一番上）ではありません", dir.display())),
+            _ => Err(format!("{} は git のリポジトリのルートではありません", dir.display())),
         }
     }
 

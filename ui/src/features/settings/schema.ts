@@ -2,7 +2,15 @@
 export type Schema = {
   $ref?: string;
   type?: string | string[];
+  /** 設定画面に出す日本語の名前（Rust の `#[schemars(title = …)]`） */
+  title?: string;
   description?: string;
+  /** プロジェクトの設定（リポジトリの階層）に並べる項目の印（Rust の `#[schemars(extend("x-project" = true))]`） */
+  'x-project'?: boolean;
+  /** 数値の欄の横に出す単位（Rust の `extend("x-unit" = "px")`） */
+  'x-unit'?: string;
+  /** 列挙の配列で、選んだ値の順番に意味がある印（Rust の `extend("x-ordered" = true)`） */
+  'x-ordered'?: boolean;
   properties?: Record<string, Schema>;
   additionalProperties?: Schema | boolean;
   items?: Schema;
@@ -30,8 +38,28 @@ export type FieldKind =
 
 export function deref(s: Schema | undefined, root: Schema): Schema {
   if (!s?.$ref) return s ?? {};
-  const name = s.$ref.replace('#/$defs/', '');
-  return { ...root.$defs?.[name], description: s.description ?? root.$defs?.[name]?.description };
+  const def = root.$defs?.[s.$ref.replace('#/$defs/', '')];
+  // 項目の名前・説明・印は、参照する側（プロパティ）に付いている
+  return { ...def, title: s.title ?? def?.title, description: s.description ?? def?.description, 'x-project': s['x-project'] };
+}
+
+/** 項目の名前。名前の無い項目（マップのキーなど）はキーのまま */
+export const titleOf = (raw: Schema | undefined, root: Schema, key: string): string => deref(raw, root).title ?? key;
+
+/** 下の画面の schema（オブジェクトは項目、マップは値の形）。進めないときは null */
+export function childSchema(raw: Schema, root: Schema, key: string): Schema | null {
+  const s = deref(raw, root);
+  const kind = kindOf(raw, root);
+  if (kind === 'object') return s.properties?.[key] ?? null;
+  if (kind === 'object-map') return s.additionalProperties as Schema;
+  return null;
+}
+
+/** 下の画面へ進む行の右端に出す、今の値の要約（マップはキー、配列は件数） */
+export function summaryOf(kind: FieldKind, value: unknown): string {
+  if (kind === 'object-map') return Object.keys((value as object) ?? {}).join('・') || 'なし';
+  if (kind === 'object-list') return `${Array.isArray(value) ? value.length : 0} 件`;
+  return '';
 }
 
 const types = (s: Schema) => (Array.isArray(s.type) ? s.type : s.type ? [s.type] : []);
@@ -42,12 +70,12 @@ export function nullable(s: Schema): boolean {
 
 export function enumOptions(s: Schema): { value: string; label: string }[] | null {
   if (s.enum) return s.enum.map((v) => ({ value: String(v), label: String(v) }));
-  // 説明つきの値は { const }、説明なしの値はまとめて { enum: [...] } で出てくる（schemars の出力）
+  // 説明つきの値は { const }、説明なしの値はまとめて { enum: [...] } で出てくる（schemars の出力）。名前は説明の最初の句（「（」「。」の前）
   if (s.oneOf?.length && s.oneOf.every((o) => o.const !== undefined || o.enum)) {
     return s.oneOf.flatMap((o) =>
       o.enum
         ? o.enum.map((v) => ({ value: String(v), label: String(v) }))
-        : [{ value: String(o.const), label: o.description ? `${o.const} — ${o.description}` : String(o.const) }],
+        : [{ value: String(o.const), label: o.description?.split(/[（。]/)[0] || String(o.const) }],
     );
   }
   return null;

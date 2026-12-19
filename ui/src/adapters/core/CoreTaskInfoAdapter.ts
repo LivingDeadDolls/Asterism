@@ -5,7 +5,7 @@ import type { RepoGitPort } from '../../ports/RepoGitPort';
 import type { TaskInfoPort } from '../../ports/TaskInfoPort';
 import type { CoreWorktreeAdapter } from './CoreWorktreeAdapter.ts';
 
-const NO_GIT = 'なし（git なし）';
+const NO_GIT = 'なし（Git 管理外）';
 const machine = { name: 'この Mac', kind: 'local' } as const;
 
 /**

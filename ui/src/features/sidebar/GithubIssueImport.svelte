@@ -52,15 +52,15 @@
 
 <div class="flex flex-col gap-2 rounded-md border border-line p-3">
   <div class="flex items-center gap-2 text-[11px] text-muted">
-    <Icon name="git" size={12} />GitHub の Issue から取り込む
-    <button type="button" class="ml-auto rounded p-0.5 hover:bg-raised hover:text-fg" aria-label="取り込みをやめる" onclick={onCancel}><Icon name="close" size={12} /></button>
+    <Icon name="git" size={12} />GitHub の Issue からインポート
+    <button type="button" class="ml-auto rounded p-0.5 hover:bg-raised hover:text-fg" aria-label="インポートをキャンセル" onclick={onCancel}><Icon name="close" size={12} /></button>
   </div>
   <div class="flex gap-2">
     <!-- svelte-ignore a11y_autofocus -->
     <input
       class="{input} min-w-0 flex-1 font-mono"
-      placeholder="Issue の URL か番号（例: 123、https://github.com/owner/repo/issues/123）"
-      aria-label="Issue の URL か番号"
+      placeholder="Issue の URL または番号（例: 123、https://github.com/owner/repo/issues/123）"
+      aria-label="Issue の URL または番号"
       bind:value={ref}
       autofocus
       autocomplete="off"
@@ -78,20 +78,20 @@
       {busy ? '読み込み中…' : '読み込む'}
     </button>
   </div>
-  {#if error}<p class="text-xs whitespace-pre-wrap text-err" role="alert">取り込めません: {error}</p>{/if}
+  {#if error}<p class="text-xs whitespace-pre-wrap text-err" role="alert">インポートできません: {error}</p>{/if}
   {#if pending}
     {@const p = pending}
     <div class="flex flex-col gap-1.5 rounded-md border border-warn/50 bg-raised px-3 py-2 text-xs" role="alert">
       <div class="font-semibold">#{p.issue.number} {p.issue.title}</div>
       {#if p.closed}<p class="text-warn">この Issue はクローズ済みです。</p>{/if}
-      {#if p.existing}<p class="text-warn">この Issue から作ったタスク「{p.existing.title}」がすでにあります。</p>{/if}
+      {#if p.existing}<p class="text-warn">この Issue から作成したタスク「{p.existing.title}」がすでにあります。</p>{/if}
       <div class="flex flex-wrap gap-2">
         {#if p.existing}
           {@const existing = p.existing}
           <button type="button" class="rounded-md bg-accent px-2.5 py-1 font-semibold text-bg" onclick={() => onOpenTask(existing)}>そのタスクを開く</button>
         {/if}
-        <button type="button" class="rounded-md border border-line px-2.5 py-1" onclick={() => onImport(p.issue)}>{p.existing ? 'それでも新しく作る' : 'それでも取り込む'}</button>
-        <button type="button" class="rounded-md border border-line px-2.5 py-1" onclick={() => (pending = null)}>やめる</button>
+        <button type="button" class="rounded-md border border-line px-2.5 py-1" onclick={() => onImport(p.issue)}>{p.existing ? 'それでも新しく作成' : 'それでもインポート'}</button>
+        <button type="button" class="rounded-md border border-line px-2.5 py-1" onclick={() => (pending = null)}>キャンセル</button>
       </div>
     </div>
   {/if}

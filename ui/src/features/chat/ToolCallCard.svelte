@@ -2,6 +2,7 @@
   import { countChanges } from '../../domain/diff';
   import { useApp } from '../../app/context';
   import type { SessionEvent } from '../../domain/session-event';
+  import { toolKindLabel } from '../../domain/tool-kind';
 
   let { event, detailed }: { event: Extract<SessionEvent, { type: 'tool' }>; detailed: boolean } = $props();
 
@@ -17,7 +18,7 @@
 <div class="rounded-md border border-line bg-bg/50 font-mono text-xs">
   <div class="flex items-center gap-2 px-3 py-1.5">
     <span class={event.status === 'failed' ? 'text-err' : event.status === 'done' ? 'text-ok' : 'text-info'}>{icon[event.status]}</span>
-    <span class="text-muted">{event.kind}</span>
+    <span class="text-muted">{toolKindLabel(event.kind)}</span>
     {#if path}
       <button class="min-w-0 flex-1 truncate text-left hover:underline" title="{path} を開く" onclick={() => commands.run('file.open', { path })}>{event.title}</button>
     {:else}

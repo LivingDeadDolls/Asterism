@@ -317,7 +317,7 @@ impl Conversations {
             let items = self.items();
             let c = items.get(session).filter(|c| !c.exited).ok_or_else(|| not_running(session))?;
             if c.running {
-                return Err(format!("会話 {session} はターンの途中です（終わるか取り消してから送ってください）"));
+                return Err(format!("会話 {session} は応答の途中です。応答が終わるか停止してから送信してください"));
             }
         }
         self.flush_text(session);
@@ -333,7 +333,7 @@ impl Conversations {
             }
             Err(e) => {
                 drop(items);
-                self.error(session, format!("送れませんでした: {e}"), None);
+                self.error(session, format!("送信できませんでした: {e}"), None);
                 Err(e)
             }
         }
@@ -342,7 +342,7 @@ impl Conversations {
     pub fn cancel(&self, session: &str) -> Result<(), String> {
         self.items().get(session).ok_or_else(|| not_running(session))?.handle.cancel();
         // ACP: 止めたら、答えを待っている権限には「取り消し」を返す（返さないとエージェントが待ち続ける）。画面の承認待ちも消す
-        self.drop_pending(session, Some(("user", "止めたので取り消し")));
+        self.drop_pending(session, Some(("user", "停止したため取り消し")));
         Ok(())
     }
 
@@ -388,7 +388,7 @@ impl Conversations {
 
     /// 人が答える。
     pub fn answer(&self, id: u64, allow: bool) -> Result<(), String> {
-        let p = self.pending().remove(&id).ok_or_else(|| format!("答えを待っている権限 {id} はありません"))?;
+        let p = self.pending().remove(&id).ok_or_else(|| format!("承認待ち {id} が見つかりません"))?;
         let verdict = if allow {
             Verdict::Allow("利用者が許可".into())
         } else {
@@ -487,7 +487,7 @@ impl Conversations {
                 });
                 // 落ちたエージェントへの承認待ちは、答えても届かないので消す
                 if current.is_some() {
-                    self.drop_pending(session, Some(("auto", "エージェントが終わったので取り消し")));
+                    self.drop_pending(session, Some(("auto", "エージェントが終了したため取り消し")));
                 }
                 self.notify_status(session);
             }
@@ -502,5 +502,5 @@ fn choose(options: &[PermissionChoice], allow: bool) -> Option<String> {
 }
 
 fn not_running(session: &str) -> String {
-    format!("会話 {session} は始まっていません")
+    format!("会話 {session} は開始されていません")
 }

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { useApp } from '../../app/context';
-  import { GH_COMMANDS, ghStep, missingScopes, NEEDED_SCOPES, type GhAuthStatus } from '../../domain/github-auth';
+  import { GH_COMMANDS, ghStep, ghVersionNumber, missingScopes, NEEDED_SCOPES, tokenSourceLabel, type GhAuthStatus } from '../../domain/github-auth';
 
   /**
    * 設定の「GitHub」: GitHub CLI（gh）があるか・どのアカウントでログインしているかを出し、
@@ -43,36 +43,32 @@
 </script>
 
 {#snippet action(label: string, command: string, primary = false)}
-  <div class="mt-2 flex items-center gap-2">
-    <button class="rounded px-2.5 py-1 text-xs {primary ? 'bg-accent font-semibold text-bg' : 'border border-line'}" onclick={() => runInTerminal(command)}>
-      {tasks.activeId ? label : `${label}（コマンドをコピー）`}
-    </button>
-    <code class="truncate text-[11px] text-muted">{command}</code>
-  </div>
+  <button
+    class="rounded px-2.5 py-1 text-xs {primary ? 'bg-accent font-semibold text-bg' : 'border border-line hover:bg-raised'}"
+    title={command}
+    onclick={() => runInTerminal(command)}>{label}</button
+  >
 {/snippet}
 
 <div class="max-w-2xl text-xs">
-  <p class="mb-3 text-muted">
-    PR の作成・Issue・CI の表示は GitHub CLI（gh）の認証を使います。Asterism はトークンを読みません。ボタンを押すと、開いているタスクの新しいターミナルでコマンドが動きます（質問にはターミナルで答えます）。終わったら「確かめ直す」を押してください。
-  </p>
-  <div class="mb-3 flex items-center gap-2">
-    <button class="rounded border border-line px-2 py-1" onclick={load} disabled={loading}>{loading ? '確かめています…' : '確かめ直す'}</button>
-    {#if status?.version}<span class="text-muted">{status.version}{status.path ? ` · ${status.path}` : ''}</span>{/if}
+  <p class="mb-3 text-muted">PR の作成や Issue・CI の表示に、GitHub CLI（gh）のログイン情報を使います。</p>
+  <div class="mb-3 flex items-center gap-2 text-muted">
+    {#if status?.version}<span title={status.path ?? undefined}>GitHub CLI {ghVersionNumber(status.version)}</span>{/if}
+    <button class="rounded border border-line px-2 py-0.5 hover:bg-raised hover:text-fg" onclick={load} disabled={loading}>{loading ? '確認中…' : '再読み込み'}</button>
   </div>
-  {#if !tasks.activeId}
-    <p class="mb-3 text-warn">タスクを開いていないので、ボタンはコマンドをコピーするだけです。ターミナルに貼り付けて動かしてください。</p>
-  {/if}
   {#if copied}<p class="mb-3 text-muted" role="status">コピーしました: <code>{copied}</code></p>{/if}
 
   {#if error}
-    <div class="text-err">確かめられません: {error}</div>
+    <div class="text-err">確認できません: {error}</div>
   {:else if status && step}
     {#if step === 'missing'}
       <section class="rounded-md border border-line p-3">
-        <h3 class="font-semibold">1. GitHub CLI を入れる</h3>
-        <p class="mt-1 text-muted">gh が見つかりません（PATH と /opt/homebrew/bin・/usr/local/bin を探しました）。</p>
-        {@render action('Homebrew で入れる', GH_COMMANDS.install, true)}
-        <button class="mt-2 text-accent underline" onclick={() => void ports.desktop.openUrl('https://cli.github.com/')}>ほかの入れ方（cli.github.com）</button>
+        <h3 class="font-semibold">GitHub CLI がインストールされていません</h3>
+        <p class="mt-1 text-muted" title="PATH、/opt/homebrew/bin、/usr/local/bin を検索しました">gh が見つかりませんでした。</p>
+        <div class="mt-3 flex items-center gap-3">
+          {@render action('Homebrew でインストール…', GH_COMMANDS.install, true)}
+          <button class="text-accent hover:underline" onclick={() => void ports.desktop.openUrl('https://cli.github.com/')}>ほかのインストール方法</button>
+        </div>
       </section>
     {:else}
       <section class="rounded-md border border-line p-3">
@@ -82,30 +78,41 @@
           <div class="mt-2 flex items-start gap-2 border-t border-line pt-2 first:border-t-0 first:pt-0">
             <span class="mt-0.5 size-2 shrink-0 rounded-full {a.state === 'success' ? 'bg-ok' : 'bg-err'}"></span>
             <div class="min-w-0 flex-1">
-              <div><span class="font-semibold">{a.login}</span> <span class="text-muted">@ {a.host}{a.active ? '（使用中）' : ''}</span></div>
-              <div class="text-[11px] text-muted">
-                {a.state === 'success' ? 'ログイン済み' : `問題があります（${a.state}）`} · git: {a.gitProtocol || '-'} · トークンの置き場所: {a.tokenSource || '-'}
+              <div class="flex items-center gap-1.5">
+                <span class="font-semibold">{a.login}</span>
+                <span class="text-muted">{a.host}</span>
+                {#if a.active}<span class="rounded border border-line px-1 text-[10px] text-muted">使用中</span>{/if}
               </div>
-              {#if a.scopes}<div class="text-[11px] text-muted">権限: {a.scopes}</div>{/if}
-              {#if missing.length}<div class="text-[11px] text-warn">足りない権限: {missing.join('・')}</div>{/if}
+              <div class="mt-0.5 text-[11px] {a.state === 'success' ? 'text-muted' : 'text-err'}" title={a.scopes ? `権限: ${a.scopes}` : undefined}>
+                {a.state === 'success' ? 'ログイン済み' : 'ログインし直してください'}
+                {#if a.gitProtocol} · Git の通信: {a.gitProtocol.toUpperCase()}{/if}
+                · 認証情報の保存先: {tokenSourceLabel(a.tokenSource)}
+              </div>
+              {#if missing.length}<div class="mt-0.5 text-[11px] text-warn">権限が足りません: {missing.join('、')}</div>{/if}
             </div>
-            <button class="rounded border border-line px-2 py-0.5 text-[11px]" onclick={() => runInTerminal(GH_COMMANDS.logout(a.host, a.login))}>ログアウト</button>
+            <button class="rounded border border-line px-2 py-0.5 text-[11px] hover:bg-raised" title={GH_COMMANDS.logout(a.host, a.login)} onclick={() => runInTerminal(GH_COMMANDS.logout(a.host, a.login))}>ログアウト</button>
           </div>
         {:else}
           <p class="mt-1 text-muted">ログインしていません。</p>
         {/each}
-        {#if step === 'login'}
-          {@render action('ブラウザでログイン', GH_COMMANDS.login, true)}
-        {:else if step === 'relogin'}
-          {@render action('ログインし直す', GH_COMMANDS.login, true)}
-          {@render action(`権限（${NEEDED_SCOPES.join('・')}）を足す`, GH_COMMANDS.refresh)}
-        {:else}
-          <p class="mt-2 text-ok">使えます。</p>
-          {@render action('別のアカウントでログイン', GH_COMMANDS.login)}
-        {/if}
+        <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
+          {#if step === 'login'}
+            {@render action('GitHub にログイン…', GH_COMMANDS.login, true)}
+          {:else if step === 'relogin'}
+            {@render action('再ログイン…', GH_COMMANDS.login, true)}
+            {@render action(`権限を追加（${NEEDED_SCOPES.join('、')}）…`, GH_COMMANDS.refresh)}
+          {:else}
+            {@render action('別のアカウントでログイン…', GH_COMMANDS.login)}
+          {/if}
+        </div>
       </section>
+      <p class="mt-3 text-[11px] text-muted">
+        {tasks.activeId
+          ? 'ログイン・ログアウトは、開いているタスクのターミナルで gh を実行します。終わったら「再読み込み」をクリックしてください。'
+          : 'タスクを開いていないため、ボタンをクリックするとコマンドをコピーします。ターミナルに貼り付けて実行してください。'}
+      </p>
     {/if}
   {:else}
-    <div class="text-muted">確かめています…</div>
+    <div class="text-muted">確認中…</div>
   {/if}
 </div>

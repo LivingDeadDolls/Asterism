@@ -134,7 +134,7 @@ fn menu(app: &AppHandle, waiting: &[(String, String)]) -> tauri::Result<Menu<tau
         }
     }
     menu.append(&PredefinedMenuItem::separator(app)?)?;
-    menu.append(&MenuItem::with_id(app, QUIT, "終了", true, None::<&str>)?)?;
+    menu.append(&MenuItem::with_id(app, QUIT, "Asterism を終了", true, None::<&str>)?)?;
     Ok(menu)
 }
 

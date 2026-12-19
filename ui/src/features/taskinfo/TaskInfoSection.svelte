@@ -34,7 +34,7 @@
   /** 行の右端のゴミ箱。null は出さない */
   function trash(target: 'worktree' | 'branch'): { label: string; disabled: boolean } | null {
     const label = target === 'worktree' ? 'ワークツリーを削除' : 'ローカルブランチを削除';
-    if (isRepo && task?.repo.git !== false) return { label: 'リポジトリ本体は削除できません', disabled: true };
+    if (isRepo && task?.repo.git !== false) return { label: target === 'worktree' ? 'プロジェクトのフォルダは削除できません' : 'プロジェクトのフォルダのブランチは削除できません', disabled: true };
     if (!status) return null;
     const exists = target === 'worktree' ? status.worktreeExists : status.branchExists;
     return exists ? { label, disabled: false } : null;
@@ -61,7 +61,7 @@
     <!-- 調査から始めたタスク: リポジトリ本体で動いている。調査が終わったらここから作る -->
     <div class="px-3 pb-1.5">
       <button class="flex w-full items-center justify-center gap-1.5 rounded-md border border-line px-2 py-1 text-xs hover:bg-raised" onclick={() => commands.run('task.createWorktree', { task: taskId })}>
-        <Icon name="tree" size={13} />ブランチとワークツリーを作る
+        <Icon name="tree" size={13} />ブランチとワークツリーを作成
       </button>
     </div>
   {/if}

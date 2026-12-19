@@ -4,85 +4,114 @@ use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
 
-/// メニューの 1 行。`command = "-"` は区切り線
+/// メニューの 1 行です。`command = "-"` は区切り線になります。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct MenuEntry {
-    /// 実行するコマンド ID（例: `"terminal.new"`）。`"-"` は区切り線
+    /// 実行するコマンドの ID です。`-` にすると区切り線になります。
+    /// 例: `terminal.new`
+    #[schemars(title = "コマンド")]
     pub command: String,
-    /// コマンドに渡す引数。例: `{ direction = "right" }`
+    /// コマンドに渡す引数です。
+    /// 例: `{ direction = "right" }`
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(title = "引数")]
     pub args: Option<Value>,
-    /// 出す名前。省略するとコマンドの名前
+    /// 表示する名前です。省略するとコマンドの名前を使います。
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(title = "名前")]
     pub label: Option<String>,
-    /// アイコンの名前（例: `"terminal"`）。知らない名前なら出さない
+    /// アイコンの名前です（例: `"terminal"`）。不明な名前のときは表示しません。
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(title = "アイコン")]
     pub icon: Option<String>,
-    /// 出す条件（when 式）。成り立たないときは行を出さない
+    /// 表示する条件を when 式で指定します。条件を満たさないときは行を表示しません。
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(title = "条件")]
     pub when: Option<String>,
-    /// この引数の選べる値ごとの行を、横に開くメニューにする（例: `"profile"`）
+    /// この引数の候補を 1 つずつ項目にします。
+    /// 例: `profile`。メニューでは名前を見出しにしてその下に並べ、ツールバーではクリックすると候補のメニューを開きます。
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(title = "展開する引数")]
     pub expand: Option<String>,
 }
 
-/// メニューの中身。項目はコマンド ID で書く
+/// メニューの項目です。項目はコマンド ID で指定します。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Menus {
-    /// タブ列の ⌄（新規作成）。引数 `group` はそのタブ列で埋まる
+    /// タブ列の ⌄ のメニューです。
+    /// 引数 `group` にはそのタブ列が入ります。
+    #[schemars(title = "タブの新規作成")]
     pub tab_new: Vec<MenuEntry>,
-    /// 起動項目: タブ列の ⌄ の一番上に、この順でアイコンを横 1 列に並べる（「起動項目のカスタマイズ」で変える）。
-    /// それぞれコマンド `launch.<id>` になり、パレットとキー割り当てから呼べる。初めは空
+    /// タブ列の ⌄ の一番上に、この順番でアイコンを横 1 列に並べます（「起動項目のカスタマイズ…」で変更できます）。
+    /// それぞれコマンド `launch.<id>` になり、パレットとキー割り当てから実行できます。既定では空です。
+    #[schemars(title = "起動項目")]
     pub launchers: Vec<Launcher>,
-    /// タブの右クリック。引数 `group` はそのタブのタブ列、`panel` はそのタブで埋まる
+    /// タブを右クリックしたときのメニューです。
+    /// 引数 `group` にはそのタブのタブ列、`panel` にはそのタブが入ります。
+    #[schemars(title = "タブの右クリックメニュー")]
     pub tab_context: Vec<MenuEntry>,
-    /// タスクのカードの右クリック。引数 `task` と when 式の文脈は、そのカードのタスクになる
+    /// タスクカードを右クリックしたときのメニューです。
+    /// 引数 `task` と when 式の文脈には、そのカードのタスクが入ります。
+    #[schemars(title = "タスクの右クリックメニュー")]
     pub task_context: Vec<MenuEntry>,
-    /// プロジェクトの見出しの ⋯。引数 `project` はそのプロジェクトになり、when 式の文脈に
-    /// `projectTasksOpen`（タスク一覧を開いている）・`projectHasRoot`（フォルダがある）・`projectIsGit`・`gitAvailable` が入る
+    /// プロジェクトの見出しの ⋯ のメニューです。先頭には「対応済み (件数)」が付きます。
+    /// 引数 `project` にはそのプロジェクトが入ります。
+    /// when 式の文脈には `projectTasksOpen`（タスク一覧を展開している）・`projectHasRoot`（フォルダがある）・`projectIsGit`・`gitAvailable` が入ります。
+    #[schemars(title = "プロジェクトのメニュー")]
     pub project_context: Vec<MenuEntry>,
-    /// エクスプローラーの行の右クリック。引数 `path` はその行（作業ツリーからの相対パス）になり、when 式の文脈に
-    /// `explorerFolder`（フォルダの行）・`explorerWritable`（本物の作業ツリー。見本のタスクとブラウザ版では false）が入る
+    /// エクスプローラーの行を右クリックしたときのメニューです。
+    /// 引数 `path` にはその行（ワークツリーからの相対パス）が入ります。
+    /// when 式の文脈には `explorerFolder`（フォルダの行）・`explorerWritable`（実際のワークツリー。サンプルのタスクとブラウザ版では false）が入ります。
+    #[schemars(title = "エクスプローラーの右クリックメニュー")]
     pub explorer_context: Vec<MenuEntry>,
-    /// 窓の右上の開閉アイコンの左に並べるボタン（アイコンがあればアイコン、なければ名前を出す）。`expand` の行は押すとメニューを開く
+    /// ウィンドウ右上のパネル切り替えアイコンの左に並べるボタンです。
+    /// アイコンがあればアイコン、なければ名前を表示します。「展開する引数」を指定した行は、クリックするとメニューを開きます。
+    #[schemars(title = "ツールバー")]
     pub toolbar: Vec<MenuEntry>,
 }
 
-/// 起動項目の種類
+/// 起動するもの（コマンド・新しいターミナル・Diff タブ）です。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum LauncherKind {
-    /// 新しいターミナルのタブで `command` を実行する（タブにはこの項目のロゴと名前を出す）
+    /// コマンド（新しいターミナルのタブで `command` を実行します。タブにはこの項目のロゴと名前を表示します）
     Command,
-    /// 新しいターミナル（terminal.default_profile）
+    /// 新しいターミナル（既定のプロファイルで開きます）
     Terminal,
     /// Diff タブ
     Diff,
 }
 
-/// 起動項目（⌄ の一番上の列の 1 つ）
+/// タブ列の ⌄ の一番上の列に並べる起動項目です。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Launcher {
-    /// コマンド ID `launch.<id>` の後半（キー割り当てに使う）。英数字・`-`・`_`
+    /// コマンド ID `launch.<id>` の後半で、キー割り当てに使います。英数字・`-`・`_` が使えます。
     #[schemars(regex(pattern = r"^[A-Za-z0-9_-]+$"))]
+    #[schemars(title = "ID")]
     pub id: String,
+    #[schemars(title = "種類")]
     pub kind: LauncherKind,
-    /// 表示名（ツールチップとタブの名前）
+    /// ツールチップとタブに表示する名前です。
+    #[schemars(title = "表示名")]
     pub label: String,
-    /// kind = command: 実行するコマンドと引数。例: `"claude"`
+    /// kind = command のとき、実行するコマンドと引数です。例: `"claude"`
     #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[schemars(title = "コマンド")]
     pub command: String,
-    /// kind = command: ロゴ（プロバイダーの名前: `anthropic`・`openai`・`google`）。省略するとターミナルのアイコン
+    /// kind = command のときのロゴ（プロバイダーの名前: `anthropic`・`openai`・`google`）です。省略するとターミナルのアイコンになります。
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(title = "ロゴ")]
     pub icon: Option<String>,
-    /// kind = command: 足す環境変数。`ASTERISM_` で始まるものは Asterism が決めるので足せない
+    /// kind = command のとき、追加する環境変数です。`ASTERISM_` で始まるものは Asterism が設定するため追加できません。
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[schemars(title = "環境変数")]
     pub env: BTreeMap<String, String>,
-    /// 列に出さない（キー割り当てとパレットからは呼べる）
+    /// 列に表示しません（キー割り当てとパレットからは実行できます）。
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[schemars(title = "非表示")]
     pub hidden: bool,
 }
 
@@ -128,8 +157,8 @@ impl Default for Menus {
                 separator(),
                 entry("panel.openDiff", "Diff", "diff"),
                 separator(),
-                entry("launchers.customize", "起動項目のカスタマイズ...", "edit"),
-                entry("settings.open", "ターミナルの設定...", "gear").args(json!({ "category": "terminal" })),
+                entry("launchers.customize", "起動項目のカスタマイズ…", "edit"),
+                entry("settings.open", "ターミナルの設定…", "gear").args(json!({ "category": "terminal" })),
             ],
             launchers: vec![],
             tab_context: vec![
@@ -137,38 +166,38 @@ impl Default for Menus {
                 entry("terminal.new", "下に分割", "split-down").args(json!({ "direction": "below" })),
                 separator(),
                 plain("tab.close", "閉じる"),
-                plain("tab.closeOthers", "ほかのタブをすべて閉じる"),
+                plain("tab.closeOthers", "その他を閉じる"),
             ],
             task_context: vec![
                 entry("task.openInNewWindow", "新しいウィンドウで開く", "new-window"),
-                entry("task.createWorktree", "ブランチとワークツリーを作る...", "tree").when("taskDeferred"),
+                entry("task.createWorktree", "ブランチとワークツリーを作成…", "tree").when("taskDeferred"),
                 separator(),
                 entry("task.confirmDone", "対応済みにする", "check").when("!taskDone"),
-                entry("task.reopen", "元に戻す", "undo").when("taskDone"),
+                entry("task.reopen", "未対応に戻す", "undo").when("taskDone"),
             ],
             project_context: vec![
-                plain("project.toggleTasks", "タスク一覧を閉じる")
+                plain("project.toggleTasks", "タスク一覧を折りたたむ")
                     .args(json!({ "open": false }))
                     .when("projectTasksOpen"),
-                plain("project.toggleTasks", "タスク一覧を開く")
+                plain("project.toggleTasks", "タスク一覧を展開")
                     .args(json!({ "open": true }))
                     .when("!projectTasksOpen"),
-                entry("project.openSettings", "プロジェクトの設定...", "gear").when("projectHasRoot"),
+                entry("project.openSettings", "プロジェクトの設定…", "gear").when("projectHasRoot"),
                 plain("project.openConfig", "プロジェクトの設定ファイルを開く").when("projectHasRoot"),
                 // git なしのプロジェクトでも、この PC に git があれば後から git init できる
-                entry("project.gitInit", "git で管理を始める（git init）", "git").when("!projectIsGit && gitAvailable"),
+                entry("project.gitInit", "Git リポジトリを初期化", "git").when("!projectIsGit && gitAvailable"),
                 separator(),
-                entry("project.confirmRemove", "削除...", "trash"),
+                entry("project.confirmRemove", "削除…", "trash"),
             ],
             explorer_context: vec![
                 entry("file.open", "Diff で開く", "diff").when("!explorerFolder"),
                 plain("explorer.openInEditor", "外部のエディタで開く"),
                 plain("explorer.reveal", "Finder で表示"),
                 separator(),
-                plain("explorer.newFile", "新しいファイル..."),
-                entry("explorer.newFolder", "新しいフォルダ...", "folder-plus"),
-                entry("explorer.rename", "名前の変更...", "edit"),
-                entry("explorer.confirmTrash", "削除...", "trash"),
+                plain("explorer.newFile", "新しいファイル…"),
+                entry("explorer.newFolder", "新しいフォルダ…", "folder-plus"),
+                entry("explorer.rename", "名前の変更…", "edit"),
+                entry("explorer.confirmTrash", "削除…", "trash"),
                 separator(),
                 plain("explorer.copyPath", "パスをコピー"),
                 plain("explorer.copyRelativePath", "相対パスをコピー"),

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { LAYER_LABELS } from '../../domain/approval';
   import type { Layer } from '../../domain/config/snapshot';
 
   let { layer }: { layer: Layer } = $props();
@@ -11,4 +12,4 @@
   };
 </script>
 
-<span class="rounded border px-1.5 text-[10px] uppercase {tone[layer]}" title="この値を決めた階層">{layer}</span>
+<span class="rounded border px-1.5 text-[10px] whitespace-nowrap {tone[layer]}" title="この値を設定している階層">{LAYER_LABELS[layer]}</span>

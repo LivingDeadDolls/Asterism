@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ghStep, ghUnavailable, missingScopes, type GhAccount, type GhAuthStatus } from './github-auth.ts';
+import { ghStep, ghUnavailable, ghVersionNumber, missingScopes, tokenSourceLabel, type GhAccount, type GhAuthStatus } from './github-auth.ts';
 
 const account: GhAccount = { host: 'github.com', login: 'octocat', active: true, state: 'success', scopes: 'gist, read:org, repo', gitProtocol: 'https', tokenSource: 'keyring' };
 const status = (accounts: GhAccount[], installed = true): GhAuthStatus => ({ installed, path: null, version: null, accounts });
@@ -20,7 +20,16 @@ test('missingScopes は足りない権限を返し、scopes が分からない�
 });
 
 test('ghUnavailable: 入っていない・ログインしていないときだけ理由を返す', () => {
-  assert.match(ghUnavailable(status([], false)) ?? '', /入っていません/);
+  assert.match(ghUnavailable(status([], false)) ?? '', /インストールされていません/);
   assert.match(ghUnavailable(status([{ ...account, state: 'error' }])) ?? '', /ログインしていません/);
   assert.equal(ghUnavailable(status([{ ...account, scopes: 'gist' }])), null, '権限が足りなくても読めることがある');
+});
+
+test('表示用: バージョンは番号だけ、トークンの置き場所は日本語の名前', () => {
+  assert.equal(ghVersionNumber('gh version 2.107.0 (2026-12-10)'), '2.107.0');
+  assert.equal(ghVersionNumber('dev'), 'dev');
+  assert.equal(tokenSourceLabel('keyring'), 'キーチェーン');
+  assert.equal(tokenSourceLabel('GH_TOKEN'), '環境変数 GH_TOKEN');
+  assert.equal(tokenSourceLabel('/home/u/.config/gh/hosts.yml'), '/home/u/.config/gh/hosts.yml');
+  assert.equal(tokenSourceLabel(''), '不明');
 });

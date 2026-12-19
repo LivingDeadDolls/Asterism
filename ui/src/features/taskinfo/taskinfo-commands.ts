@@ -1,7 +1,7 @@
 import type { AppContext } from '../../app/context';
 import { objectArgs, type CommandArgs } from '../../domain/command';
 
-const taskArg = { task: { type: 'string', description: 'タスクの ID。省略すると今開いているタスク' } };
+const taskArg = { task: { type: 'string', description: 'タスクの ID（省略時は開いているタスク）' } };
 
 /** 情報の区画の操作（ワークツリー・ローカルブランチの削除）。確認は ui.dialog で頼む。戻り値で外す。 */
 export function registerTaskInfoCommands(app: AppContext): () => void {

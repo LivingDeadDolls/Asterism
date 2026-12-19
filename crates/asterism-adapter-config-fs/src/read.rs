@@ -12,7 +12,7 @@ pub fn read_layer(path: &Path, layer: Layer) -> (String, Result<Option<LayerSour
         Err(e) if e.kind() == io::ErrorKind::NotFound && std::fs::symlink_metadata(path).is_err() => {
             return (String::new(), Ok(None));
         }
-        Err(e) => return (String::new(), Err(warn(path, layer, format!("読めません: {e}")))),
+        Err(e) => return (String::new(), Err(warn(path, layer, format!("読み込めません: {e}")))),
     };
     let parsed = parse_layer(path, layer, &text);
     (text, parsed)

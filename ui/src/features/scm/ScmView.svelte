@@ -10,6 +10,8 @@
 
   let { taskId }: { taskId: string } = $props();
   const { ports, tasks, prs, sessions, ui, commands } = useApp();
+  /** 途中の操作の表示名（規則 5: マージは日本語、rebase などは英語のまま） */
+  const opName = (op: string) => (op === 'merge' ? 'マージ' : op);
 
   // エージェントのターンが終わったら読み直す（書き換えた分が変更に出るように）
   const finished = $derived(sessions.get(taskId)?.finished ?? null);
@@ -113,7 +115,7 @@
     void act('commit', async () => {
       const hash = await ports.scm.commit(task, message.trim(), { all: commitAll, amend });
       message = '';
-      const done = amend ? `直前のコミットを直しました（${hash}）` : `${hash} をコミットしました`;
+      const done = amend ? `直前のコミットを修正しました（${hash}）` : `${hash} をコミットしました`;
       amend = false;
       return done;
     });
@@ -153,7 +155,7 @@
       }
     };
     if (!message.trim()) return void run();
-    confirming = { text: '書きかけのメッセージを、作ったメッセージで置き換えます', label: '置き換える', run: () => void run() };
+    confirming = { text: '入力中のメッセージを、生成したメッセージで置き換えます', label: '置き換え', run: () => void run() };
   }
 
   /** 衝突したファイルを片方の版にする（確かめてから）か、今のファイルを解決済みにする */
@@ -171,9 +173,9 @@
     const op = status?.operation;
     if (!task || !op) return;
     const run = () =>
-      void act('resolve', async () => (await ports.scm.finishOperation(task, abort), abort ? `${op} を中止しました` : `${op} を続けました`));
+      void act('resolve', async () => (await ports.scm.finishOperation(task, abort), abort ? `${opName(op)} を中止しました` : `${opName(op)} を続行しました`));
     if (!abort) return run();
-    confirming = { text: `${op} を中止して、始める前の状態に戻します。衝突の解決など、途中でした作業は消えます`, label: '中止する', run };
+    confirming = { text: `${opName(op)} を中止して、開始前の状態に戻します。競合の解決など、途中の作業は失われます`, label: '中止', run };
   }
 
   /** 衝突したファイルを git mergetool（利用者の git の設定のツール）で、タスクのターミナルで開く */
@@ -194,7 +196,7 @@
     if (!task) throw new Error(`タスク ${taskId} がありません`);
     const made = await ports.scm.createPr(task, pr);
     prs.set(taskId, made);
-    notice = `PR #${made.number} を作りました`;
+    notice = `PR #${made.number} を作成しました`;
   }
 
   function onKey(e: KeyboardEvent) {
@@ -207,10 +209,10 @@
 
 {#snippet changes(title: string, list: ScmStatus['changes'], on: boolean)}
   <div class="mt-3 mb-1 flex items-center px-3 text-[11px] font-semibold text-muted">
-    <span class="flex-1">{title}（{list.length}）</span>
+    <span class="flex-1">{title} ({list.length})</span>
     {#if list.length}
       <button class="rounded px-1 font-normal hover:bg-raised hover:text-fg disabled:opacity-40" disabled={!!busy} onclick={() => stage(list.map((c) => c.path), on)}>
-        {on ? 'すべてステージ' : 'すべて外す'}
+        {on ? 'すべてステージ' : 'すべてステージング解除'}
       </button>
     {/if}
   </div>
@@ -219,8 +221,8 @@
       <span class="min-w-0 flex-1 truncate">{c.path}</span>
       <button
         class="grid size-5 place-items-center rounded text-muted opacity-0 group-hover:opacity-100 hover:bg-panel hover:text-fg focus-visible:opacity-100 disabled:opacity-40"
-        aria-label={on ? `${c.path} をステージ` : `${c.path} のステージを外す`}
-        title={on ? 'ステージ' : 'ステージを外す'}
+        aria-label={on ? `${c.path} をステージ` : `${c.path} のステージングを解除`}
+        title={on ? 'ステージ' : 'ステージング解除'}
         disabled={!!busy}
         onclick={() => stage([c.path], on)}
       >
@@ -252,44 +254,44 @@
         </div>
         <div class="mt-0.5 text-[11px] text-muted">{status.base ? `${status.base.slice(0, 12)} より ↑${status.ahead} ↓${status.behind}` : 'ベースなし'}</div>
       </div>
-      <button class="rounded px-1.5 text-muted hover:bg-raised" onclick={() => round++}>読み直す</button>
+      <button class="rounded px-1.5 text-muted hover:bg-raised" onclick={() => round++}>更新</button>
     </div>
     <div class="border-b border-line px-3 py-2">
       <textarea
         bind:value={message}
         onkeydown={onKey}
         rows="2"
-        placeholder="コミットのメッセージ（⌘Enter でコミット）"
-        aria-label="コミットのメッセージ"
+        placeholder="コミットメッセージ（⌘Enter でコミット）"
+        aria-label="コミットメッセージ"
         disabled={busy === 'message'}
         class="w-full resize-none rounded border border-line bg-bg px-2 py-1 outline-none focus:border-accent disabled:opacity-60"
       ></textarea>
       <div class="flex justify-end">
         <button
           class="rounded px-1.5 text-[11px] text-muted hover:bg-raised hover:text-fg disabled:opacity-40"
-          title="ステージ済み（無ければ全部）の変更を、設定 scm.commit_message.command に渡してメッセージを作る（コミットはしない）"
+          title="ステージ済みの変更（なければすべての変更）からメッセージを生成します。コミットはしません。"
           disabled={!!busy || !status.changes.length}
           onclick={generateMessage}
-        >{busy === 'message' ? 'メッセージを作っています…' : '✦ メッセージを作る'}</button>
+        >{busy === 'message' ? 'メッセージを生成中…' : '✦ メッセージを生成'}</button>
       </div>
-      <label class="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted" title="直前のコミットに今の変更を足す。メッセージが空なら直前のメッセージのまま（push 済みのコミットを直すと、次の push は force が要る）">
-        <input type="checkbox" bind:checked={amend} disabled={!(status.amendable ?? status.commits.length > 0)} />直前のコミットを直す（amend）
+      <label class="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted" title="現在の変更を直前のコミットに追加します（amend）。メッセージが空なら直前のメッセージを使います。push 済みのコミットを修正すると、次の push には force が必要です。">
+        <input type="checkbox" bind:checked={amend} disabled={!(status.amendable ?? status.commits.length > 0)} />直前のコミットを修正
       </label>
       <div class="mt-1 flex gap-1.5">
         <button class="flex-1 rounded bg-accent px-2 py-1 text-bg disabled:opacity-40" disabled={!canCommit} onclick={commit}>
-          {busy === 'commit' ? 'コミット中…' : amend ? '直前のコミットを直す' : commitAll ? '全部コミット' : 'ステージ済みをコミット'}
+          {busy === 'commit' ? 'コミット中…' : amend ? '直前のコミットを修正' : commitAll ? 'すべてコミット' : 'ステージ済みをコミット'}
         </button>
         <button class="rounded border border-line px-2 py-1 disabled:opacity-40" disabled={!!busy} onclick={push}>{busy === 'push' ? 'push 中…' : 'push'}</button>
       </div>
       {#if error}<div class="mt-1 whitespace-pre-wrap text-err">{error}</div>{/if}
-      {#if loadError}<div class="mt-1 whitespace-pre-wrap text-err">読み直せません: {loadError}</div>{/if}
+      {#if loadError}<div class="mt-1 whitespace-pre-wrap text-err">更新できません: {loadError}</div>{/if}
       {#if notice}<div class="mt-1 text-ok">{notice}</div>{/if}
       {#if confirming}
         {@const c = confirming}
-        <div class="mt-1.5 rounded border border-err/50 bg-err/10 px-2 py-1.5" role="alertdialog" aria-label="確かめる">
+        <div class="mt-1.5 rounded border border-err/50 bg-err/10 px-2 py-1.5" role="alertdialog" aria-label="確認">
           <div class="whitespace-pre-wrap">{c.text}</div>
           <div class="mt-1 flex justify-end gap-1.5">
-            <button class="rounded border border-line px-2 py-0.5" onclick={() => (confirming = null)}>やめる</button>
+            <button class="rounded border border-line px-2 py-0.5" onclick={() => (confirming = null)}>キャンセル</button>
             <button class="rounded bg-err px-2 py-0.5 text-bg disabled:opacity-50" disabled={!!busy} onclick={() => ((confirming = null), c.run())}>{c.label}</button>
           </div>
         </div>
@@ -304,25 +306,25 @@
         <div class="mt-0.5 truncate font-mono text-[11px] text-muted select-text" title={pr.url}>{pr.url}</div>
       {:else}
         <button class="w-full rounded border border-line px-2 py-1 disabled:opacity-40" disabled={!!busy || !!prError} onclick={openPr}>
-          PR を作る…
+          PR を作成…
         </button>
-        {#if prError}<div class="mt-1 whitespace-pre-wrap text-[11px] text-muted">PR を読めません: {prError}</div>{/if}
+        {#if prError}<div class="mt-1 whitespace-pre-wrap text-[11px] text-muted">PR を読み込めません: {prError}</div>{/if}
       {/if}
     </div>
     {#if status.operation || conflicts.length}
       <div class="border-b border-line px-3 py-2">
         {#if status.operation}
           <div class="flex items-center gap-1.5">
-            <span class="min-w-0 flex-1 font-semibold text-warn">{status.operation} の途中です</span>
-            <button class="rounded border border-line px-2 py-0.5 disabled:opacity-40" disabled={!!busy || conflicts.length > 0} title={conflicts.length ? '衝突をすべて解決してから続けます' : ''} onclick={() => finishOperation(false)}>続ける</button>
-            <button class="rounded border border-line px-2 py-0.5 text-err disabled:opacity-40" disabled={!!busy} onclick={() => finishOperation(true)}>中止する…</button>
+            <span class="min-w-0 flex-1 font-semibold text-warn">{opName(status.operation)} の途中です</span>
+            <button class="rounded border border-line px-2 py-0.5 disabled:opacity-40" disabled={!!busy || conflicts.length > 0} title={conflicts.length ? '先にすべての競合を解決してください' : ''} onclick={() => finishOperation(false)}>続行</button>
+            <button class="rounded border border-line px-2 py-0.5 text-err disabled:opacity-40" disabled={!!busy} onclick={() => finishOperation(true)}>中止…</button>
           </div>
         {/if}
         {#if status.operation === 'rebase'}
           <div class="mt-0.5 text-[11px] text-muted">rebase では ours が取り込み先、theirs が自分のコミットです</div>
         {/if}
         {#if conflicts.length}
-          <div class="mt-1.5 mb-1 text-[11px] font-semibold text-err">衝突（{conflicts.length}）</div>
+          <div class="mt-1.5 mb-1 text-[11px] font-semibold text-err">競合 ({conflicts.length})</div>
           {#each conflicts as c (c.path)}
             <div class="py-0.5">
               <div class="flex items-center gap-2">
@@ -330,9 +332,9 @@
                 <span class="font-mono text-err">U</span>
               </div>
               <div class="mt-0.5 flex flex-wrap gap-1 text-[11px]">
-                <button class="rounded border border-line px-1.5 disabled:opacity-40" disabled={!!busy} title={c.ours ? '' : 'この側ではファイルが消されています（選ぶとファイルを消します）'} onclick={() => resolve(c, 'ours')}>{sides.ours}{c.ours ? '' : '（削除）'}を使う</button>
-                <button class="rounded border border-line px-1.5 disabled:opacity-40" disabled={!!busy} title={c.theirs ? '' : 'この側ではファイルが消されています（選ぶとファイルを消します）'} onclick={() => resolve(c, 'theirs')}>{sides.theirs}{c.theirs ? '' : '（削除）'}を使う</button>
-                <button class="rounded border border-line px-1.5 disabled:opacity-40" disabled={!!busy} title="今のファイル（手で直したもの）を解決済みにする（git add）" onclick={() => resolve(c, 'mark')}>解決済みにする</button>
+                <button class="rounded border border-line px-1.5 disabled:opacity-40" disabled={!!busy} title={c.ours ? '' : 'この側ではファイルが削除されています（選択するとファイルを削除します）'} onclick={() => resolve(c, 'ours')}>{sides.ours}{c.ours ? '' : '（削除）'}を使う</button>
+                <button class="rounded border border-line px-1.5 disabled:opacity-40" disabled={!!busy} title={c.theirs ? '' : 'この側ではファイルが削除されています（選択するとファイルを削除します）'} onclick={() => resolve(c, 'theirs')}>{sides.theirs}{c.theirs ? '' : '（削除）'}を使う</button>
+                <button class="rounded border border-line px-1.5 disabled:opacity-40" disabled={!!busy} title="手動で修正した現在のファイルを解決済みにします（git add）。" onclick={() => resolve(c, 'mark')}>解決済みにする</button>
                 <button class="rounded border border-line px-1.5" title="git mergetool（git の設定のマージツール）をターミナルで開く" onclick={() => openMergeTool(c.path)}>マージツール</button>
               </div>
             </div>
@@ -342,17 +344,17 @@
     {/if}
     {@render changes('ステージ済み', staged, false)}
     {@render changes('変更', unstaged, true)}
-    <div class="mt-3 mb-1 px-3 text-[11px] font-semibold text-muted">コミット</div>
+    <div class="mt-3 mb-1 px-3 text-[11px] font-semibold text-muted">コミット履歴</div>
     {#each status.commits as c (c.hash)}
       <div class="flex gap-2 px-3 py-0.5"><span class="font-mono text-muted">{c.hash}</span><span class="truncate">{c.subject}</span></div>
     {:else}
-      <div class="px-3 text-muted">まだありません</div>
+      <div class="px-3 text-muted">なし</div>
     {/each}
   </div>
 {:else if loadError}
   <div class="flex items-start gap-2 px-3 py-2 text-xs">
     <span class="min-w-0 flex-1 whitespace-pre-wrap text-err">{loadError}</span>
-    <button class="rounded px-1.5 text-muted hover:bg-raised" onclick={() => round++}>読み直す</button>
+    <button class="rounded px-1.5 text-muted hover:bg-raised" onclick={() => round++}>更新</button>
   </div>
 {/if}
 

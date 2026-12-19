@@ -33,11 +33,11 @@
 </script>
 
 <div bind:this={box} class="mb-3 rounded-md border border-line">
-  <div class="border-b border-line px-2 py-1 font-mono text-xs">{path}<span class="ml-2 text-muted">ベースとの差分なし · 読むだけ</span></div>
+  <div class="border-b border-line px-2 py-1 font-mono text-xs">{path}<span class="ml-2 text-muted">ベースとの差分なし · 読み取り専用</span></div>
   {#if error}
-    <div class="px-2 py-1 text-xs text-err">読めません: {error}</div>
+    <div class="px-2 py-1 text-xs text-err">読み込めません: {error}</div>
   {:else if binary}
-    <div class="px-2 py-1 text-xs text-muted">バイナリのファイルです</div>
+    <div class="px-2 py-1 text-xs text-muted">バイナリファイルです</div>
   {:else if lines === null}
     <div class="px-2 py-1 text-xs text-muted">読み込み中…</div>
   {:else}

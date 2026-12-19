@@ -58,14 +58,14 @@
   <form class="flex flex-col gap-3 p-5 text-xs" onsubmit={submit}>
     <h2 id="file-name-title" class="text-sm font-semibold">{TITLE[mode]}</h2>
     <label class="flex flex-col gap-1">
-      <span class="text-muted">{mode === 'rename' ? `${path} の新しい名前` : `${dir || '一番上'} に作る名前`}</span>
+      <span class="text-muted">{mode === 'rename' ? `${path} の新しい名前` : `${dir || 'ルート'} に作成する名前`}</span>
       <input bind:this={input} bind:value={name} class="rounded-md border border-line bg-raised px-2 py-1.5 font-mono" spellcheck="false" autocomplete="off" />
     </label>
     {#if error}<p class="text-err" role="alert">{error}</p>{/if}
     <div class="flex justify-end gap-2">
       <button type="button" class="rounded-md border border-line px-3 py-1.5" onclick={() => dialog.close()} disabled={busy}>キャンセル</button>
       <button type="submit" class="rounded-md bg-accent px-3 py-1.5 font-semibold text-bg disabled:opacity-50" disabled={busy}>
-        {mode === 'rename' ? '変える' : '作る'}
+        {mode === 'rename' ? '変更' : '作成'}
       </button>
     </div>
   </form>

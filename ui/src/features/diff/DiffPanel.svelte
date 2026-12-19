@@ -70,20 +70,20 @@
     {#key `${missing.path}:${missing.line}`}<FileContentView path={missing.path} line={missing.line} {load} />{/key}
   {/if}
   {#if error}
-    <div class="text-err">差分を読めません: {error}</div>
+    <div class="text-err">差分を読み込めません: {error}</div>
   {:else if files === null}
     <div class="text-muted">読み込み中…</div>
   {:else}
     <div class="mb-2 flex items-center gap-2 text-xs text-muted">
-      <span class="flex-1">ベースとの差分 · {files.length} ファイル · {opts?.style}</span>
-      <button class="rounded px-1.5 hover:bg-raised" onclick={() => round++}>読み直す</button>
+      <span class="flex-1">ベースとの差分 · {files.length} ファイル</span>
+      <button class="rounded px-1.5 hover:bg-raised" onclick={() => round++}>更新</button>
     </div>
     <!-- 行に書いたメモ（行番号の右の「+」で書く）。まとめてこのタスクのエージェントに送る -->
     {#if noteCount}
       <div class="sticky top-0 z-10 mb-2 flex items-center gap-2 rounded-md border border-warn/40 bg-raised px-2.5 py-1.5 text-xs">
         <span class="flex-1">メモ {noteCount} 件</span>
-        <button class="rounded bg-accent px-2 py-0.5 font-semibold text-bg" onclick={() => commands.run('review.sendNotes', { task: taskId })}>エージェントに送る</button>
-        <button class="rounded border border-line px-2 py-0.5" onclick={() => void reviewNotes.set(taskId, [])}>すべて消す</button>
+        <button class="rounded bg-accent px-2 py-0.5 font-semibold text-bg" onclick={() => commands.run('review.sendNotes', { task: taskId })}>エージェントに送信</button>
+        <button class="rounded border border-line px-2 py-0.5" onclick={() => void reviewNotes.set(taskId, [])}>すべて削除</button>
       </div>
     {/if}
     {#if files.length === 0}

@@ -1,0 +1,122 @@
+//! 一時フォルダの本物の git リポジトリで、ワークツリーの作成・状態・片付けを確かめる。
+//! git は利用者の設定を読まない形（`GitCli::isolated`）で呼ぶ。
+
+use std::{fs, path::Path};
+
+use asterism_adapter_git::cli::GitCli;
+use asterism_worktree::git::{Base, Git, Setup};
+
+fn git() -> GitCli {
+    GitCli::isolated()
+}
+
+fn sh(dir: &Path, args: &[&str]) -> String {
+    git().run(dir, args).unwrap_or_else(|e| panic!("git {args:?}: {e}"))
+}
+
+/// コミットが 1 つあるリポジトリ（remote なし）。
+fn repo_with_commit(dir: &Path) {
+    sh(dir, &["init", "-q", "-b", "main"]);
+    fs::write(dir.join("README.md"), "hi\n").unwrap();
+    sh(dir, &["add", "."]);
+    sh(dir, &["commit", "-q", "-m", "first"]);
+}
+
+#[test]
+fn creates_from_head_when_the_base_ref_is_missing_and_counts_what_would_be_lost() {
+    let t = tempfile::tempdir().unwrap();
+    let (root, wt) = (t.path().join("repo"), t.path().join("wts/fix"));
+    fs::create_dir_all(&root).unwrap();
+    repo_with_commit(&root);
+
+    assert_eq!(
+        git().add_worktree(&root, &wt, "asterism/fix", "origin/HEAD").unwrap(),
+        Base::Head,
+        "remote が無いので HEAD から"
+    );
+    assert!(sh(&root, &["worktree", "list"]).contains("[asterism/fix]"));
+    let s = git().status(&root, Some(&wt), "asterism/fix").unwrap();
+    assert_eq!((s.uncommitted, s.unpushed, s.worktree_exists, s.branch_exists), (0, 0, true, true));
+
+    // コミットしていない変更と、このブランチにしかないコミット
+    fs::write(wt.join("a.txt"), "a\n").unwrap();
+    sh(&wt, &["add", "."]);
+    sh(&wt, &["commit", "-q", "-m", "a"]);
+    fs::write(wt.join("b.txt"), "b\n").unwrap();
+    let s = git().status(&root, Some(&wt), "asterism/fix").unwrap();
+    assert_eq!((s.uncommitted, s.unpushed), (1, 1));
+
+    // 同じブランチ・同じフォルダはもう作れない
+    assert!(git().add_worktree(&root, &t.path().join("wts/other"), "asterism/fix", "HEAD").is_err());
+    assert!(git().add_worktree(&root, &wt, "asterism/other", "HEAD").unwrap_err().contains("もうあります"));
+
+    // 変更があると force なしでは消せない。消した後もブランチは残り、-d ではマージしていないので消せない
+    assert!(git().remove_worktree(&root, &wt, false).is_err());
+    assert!(wt.exists());
+    git().remove_worktree(&root, &wt, true).unwrap();
+    assert!(!wt.exists());
+    let s = git().status(&root, Some(&wt), "asterism/fix").unwrap();
+    assert_eq!((s.worktree_exists, s.branch_exists, s.unpushed), (false, true, 1));
+    assert!(git().delete_branch(&root, "asterism/fix", false).is_err());
+    git().delete_branch(&root, "asterism/fix", true).unwrap();
+    assert!(!git().status(&root, None, "asterism/fix").unwrap().branch_exists);
+}
+
+#[test]
+fn a_repo_without_commits_gets_an_empty_branch() {
+    let t = tempfile::tempdir().unwrap();
+    let (root, wt) = (t.path().join("repo"), t.path().join("wt"));
+    fs::create_dir_all(&root).unwrap();
+    sh(&root, &["init", "-q"]);
+    assert_eq!(git().add_worktree(&root, &wt, "asterism/first", "origin/HEAD").unwrap(), Base::Orphan);
+    let s = git().status(&root, Some(&wt), "asterism/first").unwrap();
+    assert!(s.worktree_exists);
+    assert!(!s.branch_exists, "空のブランチはコミットするまで ref が無い");
+}
+
+#[test]
+fn a_folder_that_is_not_the_top_of_a_repo_is_refused_without_touching_the_outer_repo() {
+    let t = tempfile::tempdir().unwrap();
+    let outer = t.path().join("outer");
+    fs::create_dir_all(outer.join("plain")).unwrap();
+    repo_with_commit(&outer);
+    let before = sh(&outer, &["branch", "--list"]);
+
+    let plain = outer.join("plain");
+    let err = git().add_worktree(&plain, &t.path().join("wt"), "asterism/x", "HEAD").unwrap_err();
+    assert!(err.contains("ではありません"), "{err}");
+    assert!(git().status(&plain, None, "main").is_err());
+    assert!(git().delete_branch(&plain, "main", true).is_err());
+    assert_eq!(sh(&outer, &["branch", "--list"]), before, "外のリポジトリにブランチを作っていない・消していない");
+    assert!(!t.path().join("wt").exists());
+    assert!(git().add_worktree(&t.path().join("nope"), &t.path().join("wt"), "b", "HEAD").is_err(), "無いフォルダ");
+}
+
+#[test]
+fn setup_copies_links_and_runs_commands_and_stops_at_the_first_failure() {
+    let t = tempfile::tempdir().unwrap();
+    let (root, wt) = (t.path().join("repo"), t.path().join("wt"));
+    fs::create_dir_all(root.join("node_modules/pkg")).unwrap();
+    repo_with_commit(&root);
+    fs::write(root.join(".env.local"), "SECRET=1\n").unwrap();
+    fs::write(root.join("README.md"), "changed in the main checkout\n").unwrap();
+    git().add_worktree(&root, &wt, "asterism/s", "HEAD").unwrap();
+
+    let setup = Setup {
+        copy: vec![".env*".into(), "README.md".into()],
+        symlink: vec!["node_modules".into()],
+        commands: vec!["echo ready > ready.txt".into(), "exit 3".into(), "touch never.txt".into()],
+    };
+    let r = git().setup(&root, &wt, &setup);
+    assert_eq!(r.copied, [".env.local"], "ワークツリーにもうある README.md は上書きしない");
+    assert_eq!(fs::read_to_string(wt.join("README.md")).unwrap(), "hi\n");
+    assert_eq!(r.linked, ["node_modules"]);
+    assert!(fs::symlink_metadata(wt.join("node_modules")).unwrap().file_type().is_symlink());
+    assert_eq!(r.ran.iter().map(|c| c.ok).collect::<Vec<_>>(), [true, false]);
+    assert!(r.error.is_some());
+    assert!(wt.join("ready.txt").exists() && !wt.join("never.txt").exists());
+    assert!(wt.exists(), "準備が失敗してもワークツリーは消さない");
+
+    let outside = Setup { copy: vec!["../*".into()], ..Default::default() };
+    assert!(git().setup(&root, &wt, &outside).error.unwrap().contains("リポジトリの中"));
+}

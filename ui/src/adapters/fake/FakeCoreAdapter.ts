@@ -16,6 +16,13 @@ export class FakeCoreAdapter implements CorePort {
   private projects: { name: string; root: string; removed: boolean }[] = [];
   private layouts = new Map<string, unknown>();
   private log = new Map<string, { seq: number; kind: string; entry: unknown }[]>();
+  /** ワークツリー（パス → リポジトリとブランチ）とブランチ（`<リポジトリ>#<ブランチ>`）。git は呼ばず、作った・消したことを覚えるだけ */
+  private worktrees = new Map<string, { root: string; branch: string }>();
+  private branches = new Set<string>();
+  private attached = new Map<string, { root: string; path: string; branch: string }>();
+  /** ターミナル（Rust の asterism-terminal と同じ決まり: 同じタスクとパネルなら付け直すだけで run は流さない）。シェルは動かさず、書いたものを出力として返す */
+  private terminals = new Map<string, { task: string; panel: string; out: string }>();
+  private nextTerminal = 1;
   private listeners = new Set<(e: CoreEvent) => void>();
 
   async commands(): Promise<CommandInfo[]> {
@@ -36,6 +43,12 @@ export class FakeCoreAdapter implements CorePort {
   onEvent(listener: (e: CoreEvent) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  private terminal(id: unknown): { task: string; panel: string; out: string } {
+    const t = this.terminals.get(String(id));
+    if (!t) throw new Error(`ターミナル ${String(id)} はありません`);
+    return t;
   }
 
   private find(id: unknown): TaskSummary {
@@ -138,8 +151,85 @@ export class FakeCoreAdapter implements CorePort {
         for (const p of list) if (!this.projects.some((x) => x.name === p.name)) this.projects.push({ ...p, removed: false });
         return null;
       }
+      // ワークツリー（Rust の asterism-worktree と同じ引数の検査。git は呼ばない）
+      case 'worktree.create': {
+        const [root, path, branch] = [abs(a.repoRoot), abs(a.path), branchName(a.branch)];
+        if (this.worktrees.has(path)) throw new Error(`${path} はもうあります`);
+        if (this.branches.has(`${root}#${branch}`)) throw new Error(`ブランチ ${branch} はもうあります`);
+        this.worktrees.set(path, { root, branch });
+        this.branches.add(`${root}#${branch}`);
+        return { base: { kind: 'head' }, setup: { copied: [], linked: [], ran: [], error: null } };
+      }
+      case 'terminal.open': {
+        abs(a.cwd);
+        const found = [...this.terminals].find(([, t]) => t.task === a.task && t.panel === a.panel);
+        if (found) return { id: found[0], created: false };
+        const id = `t${this.nextTerminal++}`;
+        this.terminals.set(id, { task: String(a.task), panel: String(a.panel), out: a.run ? `${String(a.run)}\r\n` : '' });
+        return { id, created: true };
+      }
+      case 'terminal.write':
+        this.terminal(a.id).out += String(a.data);
+        return null;
+      case 'terminal.read':
+        return this.terminal(a.id).out.slice(-Number(a.maxBytes ?? 4096));
+      case 'terminal.resize':
+        this.terminal(a.id);
+        return null;
+      case 'terminal.close':
+        if (a.id !== undefined) {
+          this.terminal(a.id);
+          this.terminals.delete(String(a.id));
+        } else if (a.task !== undefined && a.panel !== undefined) {
+          for (const [id, t] of this.terminals) if (t.task === a.task && t.panel === a.panel) this.terminals.delete(id);
+        } else throw new Error('id か、task と panel のどちらかで指定してください');
+        return null;
+      case 'terminal.closeTask':
+        for (const [id, t] of this.terminals) if (t.task === a.task) this.terminals.delete(id);
+        return null;
+      case 'terminal.list':
+        return [...this.terminals].map(([id, t]) => ({ id, task: t.task, panel: t.panel, pid: null, foreground: null, busy: false, exited: false }));
+      case 'worktree.attach':
+        abs(a.repoRoot);
+        abs(a.path);
+        this.attached.set(String(a.task), { root: String(a.repoRoot), path: String(a.path), branch: branchName(a.branch) });
+        return null;
+      case 'worktree.get': {
+        const r = this.attached.get(String(a.task));
+        return r ? { repoRoot: r.root, path: r.path, branch: r.branch } : null;
+      }
+      case 'worktree.status': {
+        const [root, branch] = [abs(a.repoRoot), branchName(a.branch)];
+        const path = a.path === undefined ? null : abs(a.path);
+        return { uncommitted: 0, unpushed: 0, worktreeExists: !!path && this.worktrees.has(path), branchExists: this.branches.has(`${root}#${branch}`) };
+      }
+      case 'worktree.remove': {
+        const path = abs(a.path);
+        if (!this.worktrees.delete(path)) throw new Error(`${path} はワークツリーではありません`);
+        return null;
+      }
+      case 'worktree.deleteBranch': {
+        const key = `${abs(a.repoRoot)}#${branchName(a.branch)}`;
+        if ([...this.worktrees.values()].some((w) => `${w.root}#${w.branch}` === key)) throw new Error('ワークツリーで使っているブランチは消せません');
+        if (!this.branches.delete(key)) throw new Error(`ブランチ ${String(a.branch)} はありません`);
+        return null;
+      }
       default:
         throw new Error(`コマンド \`${id}\` は登録されていない`);
     }
   }
+}
+
+/** 絶対パスだけを受け付ける（Rust と同じ）。 */
+function abs(v: unknown): string {
+  const s = String(v ?? '');
+  if (!s.startsWith('/')) throw new Error(`${s} は絶対パスで書いてください`);
+  return s;
+}
+
+/** ブランチ名の最低限の検査（Rust と同じ）。 */
+function branchName(v: unknown): string {
+  const s = String(v ?? '');
+  if (!s || s.startsWith('-') || /\s/.test(s)) throw new Error(`ブランチ名にできません: ${s}`);
+  return s;
 }

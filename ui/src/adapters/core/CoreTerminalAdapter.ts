@@ -1,0 +1,69 @@
+import type { Task } from '../../domain/task';
+import type { AttachTerminal } from '../../domain/terminal';
+import type { CorePort } from '../../ports/CorePort';
+import type { TerminalOpen, TerminalPort, TerminalSession, TerminalSink } from '../../ports/TerminalPort';
+import type { CoreWorktreeAdapter } from './CoreWorktreeAdapter.ts';
+import { worktreeLaunch } from '../../domain/worktree-target.ts';
+
+/**
+ * 本物のシェル（core の terminal.* → asterism-adapter-pty）。アプリ（Tauri）で使う。
+ * 作業フォルダは、タスクのワークツリーがあればそこ、なければリポジトリのフォルダ。
+ */
+export class CoreTerminalAdapter implements TerminalPort {
+  // node --test の型除去で読めるよう、コンストラクタの引数プロパティは使わない
+  private readonly core: CorePort;
+  private readonly worktrees: CoreWorktreeAdapter;
+  private readonly attach: AttachTerminal;
+
+  constructor(core: CorePort, worktrees: CoreWorktreeAdapter, attach: AttachTerminal) {
+    this.core = core;
+    this.worktrees = worktrees;
+    this.attach = attach;
+  }
+
+  /**
+   * 作業フォルダ。ワークツリーを持つタスクはそのワークツリー（消えていたらエラー。リポジトリ本体で動かすと隔離が破れるため）、
+   * それ以外（プロジェクトそのもの・git なし・デモの固定データ）はリポジトリのフォルダ。
+   */
+  async cwd(task: Task): Promise<string> {
+    const l = worktreeLaunch(task);
+    if (l) {
+      if (!(await this.worktrees.status(task)).worktreeExists) throw new Error('このタスクのワークツリーがありません（消したか、まだできていません）');
+      return (await this.worktrees.where(task.repo, l)).path;
+    }
+    if (task.repo.root) return task.repo.root;
+    throw new Error(`プロジェクト ${task.repo.name} のフォルダが分かりません`);
+  }
+
+  async open(task: Task, opts: TerminalOpen, sink: TerminalSink): Promise<TerminalSession> {
+    const { panel, program, args, run, cols, rows } = opts;
+    const cwd = await this.cwd(task);
+    const { id } = (await this.core.run('terminal.open', { task: task.id, panel, cwd, program, args, cols, rows, ...(run ? { run } : {}) })) as { id: string };
+    let foreground: string | null = null;
+    const attached = await this.attach(id, (m) => {
+      if (m instanceof ArrayBuffer) sink.data(new Uint8Array(m));
+      else if (m.kind === 'status') sink.status((foreground = m.foreground));
+      else sink.exit();
+    });
+    // 付け直したときは、今の前面のコマンドから始める（動いている途中のものを閉じるときの確認を失わない）
+    foreground = attached.foreground;
+    if (foreground !== null) sink.status(foreground);
+    const { detach } = attached;
+    const run_ = (cmd: string, a: Record<string, unknown>) => void this.core.run(cmd, { id, ...a }).catch((e) => console.error(`ターミナル ${id}`, e));
+    return {
+      write: (data) => run_('terminal.write', { data }),
+      resize: (c, r) => run_('terminal.resize', { cols: c, rows: r }),
+      detach,
+      busy: () => foreground !== null,
+    };
+  }
+
+  /** タスクとパネルで止める（開き終わる前に閉じられても止まるように、ID ではなくキーで）。 */
+  async close(task: Task, panel: string): Promise<void> {
+    await this.core.run('terminal.close', { task: task.id, panel });
+  }
+
+  async closeTask(task: Task): Promise<void> {
+    await this.core.run('terminal.closeTask', { task: task.id });
+  }
+}

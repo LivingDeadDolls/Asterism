@@ -6,7 +6,7 @@
   import ProviderLogo from '../../components/icons/ProviderLogo.svelte';
   import type { Issue } from '../../domain/issue';
   import { slugify } from '../../domain/slug';
-  import { configContextOf, EFFORTS, terminalCommandLine, type Effort, type RepoRef, type TaskLaunch } from '../../domain/task';
+  import { configContextOf, EFFORTS, terminalCommandLine, type Effort, type RepoRef, type Task, type TaskLaunch } from '../../domain/task';
   import { dateStamp, expandTemplate } from '../../domain/template';
   import IssuePicker from './IssuePicker.svelte';
   import ModelPicker from './ModelPicker.svelte';
@@ -71,9 +71,20 @@
   }
 
   let launchError = $state<string | null>(null);
+  /** 作っている途中（ワークツリーの作成と準備は時間がかかる）。二度押しで 2 つ作らないように */
+  let busy = $state(false);
 
   async function launch(mode: 'chat' | 'terminal') {
-    if (!ready) return;
+    if (!ready || busy) return;
+    busy = true;
+    try {
+      await create(mode);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function create(mode: 'chat' | 'terminal') {
     const l: TaskLaunch = {
       branch: noGit ? '' : branch.trim(),
       worktreeName: noGit ? '' : worktreeName.trim(),
@@ -85,10 +96,20 @@
       issue: source === 'issue' ? (issue?.number ?? null) : null,
       mode,
     };
-    let task;
+    let task: Task;
     try {
       launchError = null;
+      // git のプロジェクトなら、先にワークツリーとブランチを作る（作れなければタスクも作らない）。
+      // 分岐元と準備は、作る先のリポジトリの設定（.asterism.toml を含む）から読む
+      if (!noGit) {
+        const target = (await ports.config.snapshot({ repoRoot: repo.root, repoName: repo.name })).config.worktree;
+        const made = await ports.worktrees.create(repo, l, { base: target.base_ref, setup: target.setup });
+        // shortcut: 準備の失敗はコンソールに出すだけ（ワークツリーは残る）。タスクの通知ができたらそこに出す
+        if (made.setup.error) console.error(`ワークツリーの準備が失敗しました（${made.path}）: ${made.setup.error}`, made.setup.ran);
+      }
       task = await tasks.add(repo, title.trim(), agent, l, slug, source === 'issue' && issue ? [issue] : undefined);
+      // 片付けに使うので、作ったワークツリーをタスクに結び付ける（失敗してもタスクは使える。画面からの片付けは場所を自分で知っている）
+      if (!noGit) await ports.worktrees.attach(task).catch((e) => console.error(`ワークツリーをタスク ${task.id} に結び付けられません`, e));
     } catch (e) {
       // 作れなかったらダイアログを閉じずに理由を出す
       launchError = e instanceof Error ? e.message : String(e);
@@ -211,10 +232,10 @@
     {#if launchError}<p class="text-xs text-err" role="alert">タスクを作れませんでした: {launchError}</p>{/if}
     <div class="flex items-center justify-end gap-2">
       <button type="button" class="rounded-md border border-line px-3 py-1.5 text-xs" onclick={() => dialog.close()}>キャンセル</button>
-      <button type="button" class="rounded-md border border-line px-3 py-1.5 text-xs hover:bg-raised disabled:opacity-50" disabled={!ready} onclick={() => launch('chat')}>
+      <button type="button" class="rounded-md border border-line px-3 py-1.5 text-xs hover:bg-raised disabled:opacity-50" disabled={!ready || busy} onclick={() => launch('chat')}>
         チャットで起動 <kbd class="ml-1 text-muted">⌘↩</kbd>
       </button>
-      <button type="submit" class="rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-bg disabled:opacity-50" disabled={!ready}>
+      <button type="submit" class="rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-bg disabled:opacity-50" disabled={!ready || busy}>
         ターミナルで起動 <kbd class="ml-1 opacity-70">↩</kbd>
       </button>
     </div>

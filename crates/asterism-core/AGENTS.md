@@ -4,7 +4,7 @@
 
 ## 責務
 
-責務の crate のコマンドを登録簿に載せ、出たイベントを対応表（`routes.rs`）のとおりに配る。外（画面・将来のプラグイン）からのコマンドの登録も、中と同じ形で受ける。自分ではロジックを持たない。
+責務の crate のコマンドを登録簿に載せ、出たイベントを対応表（`routes.rs`）のとおりに配る。今つないでいるのは asterism-task（タスク・プロジェクト・配置）、asterism-session（会話の記録）、asterism-worktree（ワークツリー。git は asterism-adapter-git）、asterism-terminal（ターミナル。PTY は asterism-adapter-pty。出力は Event に載せず、ADE が `Core::terminals()` で受け口を付ける）。受け手は「購読者（画面・protocol）」「ターミナルを止める」「ワークツリーの片付け」（後の 2 つは `TaskMarkedDone`）。受け手の失敗は stderr とコマンドの戻り値（`receiverErrors`）に出す。外（画面・将来のプラグイン）からのコマンドの登録も、中と同じ形で受ける。自分ではロジックを持たない。
 
 ## 持ってよい依存
 

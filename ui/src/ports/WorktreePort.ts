@@ -1,11 +1,19 @@
-import type { Task } from '../domain/task';
-import type { WorktreeStatus } from '../domain/worktree-status';
+import type { Setup } from '../domain/config/types.gen';
+import type { RepoRef, Task, TaskLaunch } from '../domain/task';
+import type { WorktreeCreated, WorktreeStatus } from '../domain/worktree-status';
 
-/** タスクのワークツリーとローカルブランチの片付け。リモートのブランチには触らない。 */
+/** タスクのワークツリーとローカルブランチ（作る・状態・片付け）。リモートのブランチには触らない。 */
 export interface WorktreePort {
+  /**
+   * タスク作成で決めた場所（`launch.location`/`launch.worktreeName`）にワークツリーとブランチ（`launch.branch`）を作り、準備を流す。
+   * `base` は分岐元の ref（設定 worktree.base_ref）
+   */
+  create(repo: RepoRef, launch: TaskLaunch, opts: { base: string; setup: Setup }): Promise<WorktreeCreated>;
+  /** 作ったワークツリーをタスクに結び付けて覚える（対応済みにしたときの片付けに使う。CLI の task.markDone でも片付く） */
+  attach(task: Task): Promise<void>;
   status(task: Task): Promise<WorktreeStatus>;
   /** ワークツリーのフォルダを消す（git worktree remove）。force はコミットしていない変更があっても消す */
   removeWorktree(task: Task, force: boolean): Promise<void>;
-  /** ローカルブランチを消す（git branch -d / force なら -D） */
-  deleteBranch(task: Task, force: boolean): Promise<void>;
+  /** ローカルブランチを消す（git branch -d / force なら -D）。blockIfUnpushed なら、このブランチにしかないコミットがあると force でも消さない */
+  deleteBranch(task: Task, force: boolean, blockIfUnpushed: boolean): Promise<void>;
 }

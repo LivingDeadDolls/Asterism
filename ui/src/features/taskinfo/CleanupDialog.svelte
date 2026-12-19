@@ -18,7 +18,7 @@
     onDone,
     onClose,
   }: { task: Task; target: 'worktree' | 'branch'; info: TaskInfo; status: WorktreeStatus; onDone: () => void; onClose: () => void } = $props();
-  const { ports } = useApp();
+  const { ports, config } = useApp();
 
   let dialog: HTMLDialogElement;
   let busy = $state(false);
@@ -27,7 +27,11 @@
   const isWorktree = $derived(target === 'worktree');
   const warnings = $derived(lossWarnings(status, target));
   // ワークツリーで使っているブランチは git が消させない
-  const blocked = $derived(!isWorktree && status.worktreeExists);
+  const inUse = $derived(!isWorktree && status.worktreeExists);
+  // 設定 worktree.block_if_unpushed: このブランチにしかないコミットがあれば消さない（core も止める）
+  const block = $derived(config.snapshot?.config.worktree.block_if_unpushed ?? true);
+  const unpushedBlocked = $derived(!isWorktree && block && status.unpushed > 0);
+  const blocked = $derived(inUse || unpushedBlocked);
 
   onMount(() => dialog.showModal());
 
@@ -36,8 +40,10 @@
     error = null;
     try {
       const force = warnings.length > 0;
+      // ワークツリーの中で動いているシェルを先に止める
+      if (isWorktree) await ports.terminal.closeTask(task);
       if (isWorktree) await ports.worktrees.removeWorktree(task, force);
-      else await ports.worktrees.deleteBranch(task, force);
+      else await ports.worktrees.deleteBranch(task, force, block);
       onDone();
       dialog.close();
     } catch (e) {
@@ -69,8 +75,10 @@
       {#each warnings as w (w)}
         <p class="flex items-start gap-1.5 rounded-md border border-warn/50 bg-warn/10 px-2.5 py-1.5 text-warn"><Icon name="warning" size={14} />{w}</p>
       {/each}
-      {#if blocked}
+      {#if inUse}
         <p class="text-muted">このブランチはワークツリーで使っているため、まだ消せません。先に「ワークツリーを削除」してください。</p>
+      {:else if unpushedBlocked}
+        <p class="text-muted">このブランチにしかないコミットがあるので消せません（push するか、設定 worktree.block_if_unpushed を false にする）。</p>
       {/if}
     </div>
     {#if error}<p class="text-err" role="alert">{error}</p>{/if}

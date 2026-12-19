@@ -10,7 +10,10 @@
    * ブランチはワークツリーで使っている間は消せないので、選択肢は「片付けない / ワークツリーだけ / 両方」の 3 つにする。リモートのブランチには触らない。
    */
   let { task, status, preselect, onClose }: { task: Task; status: WorktreeStatus; preselect: boolean; onClose: () => void } = $props();
-  const { ports, tasks } = useApp();
+  const { ports, tasks, config } = useApp();
+  // 設定 worktree.block_if_unpushed: このブランチにしかないコミットがあれば、ブランチは消さない（core も止める）
+  const block = $derived(config.snapshot?.config.worktree.block_if_unpushed ?? true);
+  const branchBlocked = $derived(block && status.unpushed > 0);
 
   let dialog: HTMLDialogElement;
   type Choice = 'none' | 'worktree' | 'all';
@@ -19,11 +22,11 @@
     [
       { value: 'none', label: '片付けない' },
       status.worktreeExists && { value: 'worktree', label: status.branchExists ? 'ワークツリーだけ削除（ブランチは残す）' : 'ワークツリーを削除' },
-      status.branchExists && { value: 'all', label: status.worktreeExists ? 'ワークツリーとローカルブランチを削除' : 'ローカルブランチを削除' },
+      status.branchExists && !branchBlocked && { value: 'all', label: status.worktreeExists ? 'ワークツリーとローカルブランチを削除' : 'ローカルブランチを削除' },
     ].filter((o): o is { value: Choice; label: string } => !!o),
   );
   // svelte-ignore state_referenced_locally （初期値として一度だけ使う）
-  let choice = $state<Choice>(preselect ? (status.branchExists ? 'all' : 'worktree') : 'none');
+  let choice = $state<Choice>(preselect ? (status.branchExists && !branchBlocked ? 'all' : status.worktreeExists ? 'worktree' : 'none') : 'none');
   let busy = $state(false);
   let error = $state<string | null>(null);
 
@@ -42,8 +45,10 @@
     error = null;
     try {
       // 知らせた上で押されたので、失われる変更があっても消す
+      // ワークツリーの中で動いているシェルを先に止める
+      if (worktree && status.worktreeExists) await ports.terminal.closeTask(task);
       if (worktree && status.worktreeExists) await ports.worktrees.removeWorktree(task, true);
-      if (deleteBranch) await ports.worktrees.deleteBranch(task, true);
+      if (deleteBranch) await ports.worktrees.deleteBranch(task, true, block);
       await tasks.setDone(task.id, true, choice === 'all' ? 'worktreeAndBranch' : choice);
       dialog.close();
     } catch (e) {
@@ -75,6 +80,9 @@
         <label class="flex items-center gap-2"><input type="radio" name="cleanup" value={o.value} bind:group={choice} />{o.label}</label>
       {/each}
     </fieldset>
+    {#if status.branchExists && branchBlocked}
+      <p class="text-muted">ローカルブランチは、このブランチにしかないコミットが {status.unpushed} 件あるので消せません（push するか、設定 worktree.block_if_unpushed を false にする）。</p>
+    {/if}
     {#each warnings as w (w)}
       <p class="flex items-start gap-1.5 rounded-md border border-warn/50 bg-warn/10 px-2.5 py-1.5 leading-relaxed text-warn"><Icon name="warning" size={14} />{w}</p>
     {/each}

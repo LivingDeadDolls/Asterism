@@ -193,6 +193,23 @@ fn setup_copies_links_and_runs_commands_and_stops_at_the_first_failure() {
 }
 
 #[test]
+fn the_same_place_is_compared_by_its_real_path_even_after_it_is_gone() {
+    // macOS の /tmp と /private/tmp のように、リンクを通した書き方と実体の書き方
+    let t = tempfile::tempdir().unwrap();
+    let real = t.path().join("real");
+    fs::create_dir_all(real.join("web-app/src")).unwrap();
+    let link = t.path().join("link");
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    let same = |a: &Path, b: &Path| git().same_place(a, b);
+    assert!(same(&link.join("web-app"), &real.join("web-app")), "在る場所");
+    assert!(same(&link.join("web-app/"), &real.join("web-app/src/..")), "末尾の / と ..");
+    assert!(same(&link.join("wts/gone"), &real.join("wts/gone")), "親ごと無い場所");
+    assert!(same(&link.join("wts/x/../gone"), &real.join("wts/gone")), "無い場所の ..");
+    assert!(!same(&link.join("web-app"), &real.join("web-app/src")));
+    assert!(!same(&link.join("wts/gone"), &real.join("wts/other")));
+}
+
+#[test]
 fn setup_does_not_write_through_a_symlink_the_branch_put_in_the_worktree() {
     let t = tempfile::tempdir().unwrap();
     let (root, wt, outside) = (t.path().join("repo"), t.path().join("wt"), t.path().join("outside"));
@@ -552,6 +569,89 @@ fn local_tags_and_stashes_in_a_submodule_are_not_lost() {
     let s = git().status(&root, Some(&wt), "asterism/local-tag").unwrap();
     assert!(s.submodule_unpushed > 0, "stash も失われるものに数える");
     assert!(wt.exists());
+}
+
+/// サブモジュールの中でコミットしてタグを打ち、HEAD を固定の版より前（A）に移したワークツリー（タグだけがそのコミットを指す）
+fn worktree_with_a_local_tag_only(t: &Path, branch: &str, before: impl FnOnce(&Path)) -> std::path::PathBuf {
+    let root = repo_pinning_lib(t, |lib| sh(lib, &["rev-parse", "HEAD"]));
+    let wt = t.join("wt");
+    git().add_worktree(&root, &wt, branch, "HEAD").unwrap();
+    sh(&wt, &["-c", "protocol.file.allow=always", "submodule", "update", "-q", "--init"]);
+    let lib = wt.join("lib");
+    before(&lib);
+    sh(&lib, &["commit", "-q", "--allow-empty", "-m", "bump"]);
+    sh(&lib, &["tag", "v9"]);
+    sh(&lib, &["-c", "advice.detachedHead=false", "checkout", "-q", "HEAD~2"]);
+    root
+}
+
+/// reflog を最初から持たないサブモジュール（core.logAllRefUpdates=false の環境）
+fn without_reflog(lib: &Path) {
+    sh(lib, &["config", "core.logAllRefUpdates", "false"]);
+    fs::remove_dir_all(Path::new(&sh(lib, &["rev-parse", "--absolute-git-dir"])).join("logs")).unwrap();
+}
+
+#[test]
+fn a_local_tag_in_a_submodule_without_a_reflog_is_still_counted() {
+    // reflog が無いと、タグが手元で打ったものか取ってきたものか分からないので、失われるものに数える
+    let t = tempfile::tempdir().unwrap();
+    let root = worktree_with_a_local_tag_only(t.path(), "asterism/no-reflog", without_reflog);
+    let wt = t.path().join("wt");
+    let lib = wt.join("lib");
+    assert!(
+        sh(&lib, &["rev-list", "--reflog", "--not", "--remotes", "--"]).is_empty(),
+        "HEAD が通ったことは分からない"
+    );
+    let s = git().status(&root, Some(&wt), "asterism/no-reflog").unwrap();
+    assert_eq!((s.submodule_unpushed, s.submodule_unknown), (1, 0));
+    assert!(git().remove_worktree(&root, &wt, true, false).unwrap_err().contains("サブモジュール"));
+}
+
+#[test]
+fn a_local_tag_in_a_submodule_is_counted_after_its_reflog_entries_expire() {
+    // reflog の期限が切れて全部消えたもの
+    let t = tempfile::tempdir().unwrap();
+    let root = worktree_with_a_local_tag_only(t.path(), "asterism/expired", |_| {});
+    let wt = t.path().join("wt");
+    sh(&wt.join("lib"), &["reflog", "expire", "--expire=now", "--all"]);
+    let s = git().status(&root, Some(&wt), "asterism/expired").unwrap();
+    assert_eq!((s.submodule_unpushed, s.submodule_unknown), (1, 0), "全部消えた");
+}
+
+#[test]
+fn a_local_tag_in_a_submodule_is_counted_when_its_reflog_has_a_gap() {
+    // タグのコミットに出入りした記録だけが消え、間が途切れたもの（A に移ってから main（B）に戻る）
+    let t = tempfile::tempdir().unwrap();
+    let root = worktree_with_a_local_tag_only(t.path(), "asterism/gap", |_| {});
+    let wt = t.path().join("wt");
+    let lib = wt.join("lib");
+    sh(&lib, &["checkout", "-q", "main"]);
+    sh(&lib, &["reflog", "delete", "HEAD@{1}"]);
+    sh(&lib, &["reflog", "delete", "HEAD@{1}"]);
+    assert!(
+        sh(&lib, &["rev-list", "--reflog", "--not", "--remotes", "--"]).is_empty(),
+        "タグのコミットを通った記録が無い"
+    );
+    let s = git().status(&root, Some(&wt), "asterism/gap").unwrap();
+    assert_eq!((s.submodule_unpushed, s.submodule_unknown), (1, 0), "途中が消えた");
+}
+
+#[test]
+fn tags_on_commits_from_the_remote_are_not_counted_even_without_a_reflog() {
+    // reflog が無くても、リモートのブランチから辿れるコミットに打ったタグでは知らせない（毎回知らせないように）
+    let t = tempfile::tempdir().unwrap();
+    let root = repo_pinning_lib(t.path(), |lib| sh(lib, &["rev-parse", "HEAD~1"]));
+    let wt = t.path().join("wt");
+    git().add_worktree(&root, &wt, "asterism/remote-tag", "HEAD").unwrap();
+    sh(&wt, &["-c", "protocol.file.allow=always", "submodule", "update", "-q", "--init"]);
+    let lib = wt.join("lib");
+    without_reflog(&lib);
+    sh(&lib, &["tag", "v0"]);
+    sh(&lib, &["tag", "v1", "origin/main"]);
+    let s = git().status(&root, Some(&wt), "asterism/remote-tag").unwrap();
+    assert_eq!((s.uncommitted, s.submodule_unpushed, s.submodule_unknown), (0, 0, 0));
+    git().remove_worktree(&root, &wt, false, false).unwrap();
+    assert!(!wt.exists());
 }
 
 #[test]

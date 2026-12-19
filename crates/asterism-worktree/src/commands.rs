@@ -276,6 +276,9 @@ mod tests {
             self.calls.lock().unwrap().push(format!("setup {:?}", s.commands));
             SetupReport::default()
         }
+        fn same_place(&self, a: &Path, b: &Path) -> bool {
+            a == b
+        }
     }
 
     #[test]

@@ -13,7 +13,7 @@ pub struct WorktreeStatus {
     pub uncommitted: usize,
     /// このブランチにしかないコミット（ほかのブランチにもリモートにも無い）の数。ブランチを消すと失われる
     pub unpushed: usize,
-    /// ワークツリーのサブモジュールにしか無いコミット（HEAD・ブランチ・stash か、HEAD などが通ったことのあるタグから辿れて、リモートのブランチと shallow で取った境目からは辿れない）の数。
+    /// ワークツリーのサブモジュールにしか無いコミット（HEAD・ブランチ・stash か、HEAD などが通ったことのあるタグ（HEAD の reflog が途切れていれば全部のタグ）から辿れて、リモートのブランチと shallow で取った境目からは辿れない）の数。
     /// サブモジュールの git dir ごと消えるので、ワークツリーを消すと失われる
     #[serde(default)]
     pub submodule_unpushed: usize,
@@ -94,4 +94,6 @@ pub trait Git: Send + Sync {
     fn delete_branch(&self, root: &Path, branch: &str, force: bool) -> Result<(), String>;
     /// 作った直後の準備（コピー・リンク・コマンド）
     fn setup(&self, root: &Path, path: &Path, setup: &Setup) -> SetupReport;
+    /// 2 つのパスが同じ場所か（実体のパスで比べる: /tmp と /private/tmp、末尾の /、`..` を含む書き方。まだ無い・もう無い場所も比べる）
+    fn same_place(&self, a: &Path, b: &Path) -> bool;
 }

@@ -72,7 +72,8 @@ impl Worktrees {
                     .unwrap_or_else(|e| e.into_inner())
                     .iter()
                     .filter(|(t, r)| {
-                        (r.path == record.path || (r.repo_root == record.repo_root && r.branch == record.branch))
+                        (self.same(&r.path, &record.path)
+                            || (r.branch == record.branch && self.same(&r.repo_root, &record.repo_root)))
                             && **t != a.task
                     })
                     .map(|(t, _)| t.clone())
@@ -145,11 +146,15 @@ impl Worktrees {
     /// ID が無い呼び出し（CLI・作りかけのタスクの巻き戻し）は、同じ場所を別のブランチで結び付けた記録があるかで決める
     /// （今いるブランチでは決めない: 中でブランチを切り替えても持ち主は変わらない）
     fn taken_by_other(&self, task: Option<&str>, path: &str, branch: Option<&str>) -> bool {
-        self.records
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .iter()
-            .any(|(t, r)| r.path == path && task.map_or(branch.is_some_and(|b| r.branch != b), |task| t != task))
+        self.records.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|(t, r)| {
+            task.map_or(branch.is_some_and(|b| r.branch != b), |task| t != task) && self.same(&r.path, path)
+        })
+    }
+
+    /// 記録のパスと渡されたパスが同じ場所か。保存した記録は書き換えずに、比べるときに両方を実体にする
+    /// （/tmp と /private/tmp など、別の書き方で同じ場所を結び付けられても持ち主を見分ける）
+    fn same(&self, a: &str, b: &str) -> bool {
+        self.git.same_place(Path::new(a), Path::new(b))
     }
 
     /// 同じリポジトリの同じ名前のブランチを、別のタスクが結び付けているか（片付けた後に、別のタスクが同じ名前で作り直した）
@@ -158,7 +163,7 @@ impl Worktrees {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .iter()
-            .any(|(t, r)| t != task && r.repo_root == root && r.branch == branch)
+            .any(|(t, r)| t != task && r.branch == branch && self.same(&r.repo_root, root))
     }
 
     /// タスクを消したとき（`TaskRemoved` の受け手）、そのタスクとワークツリーの結び付きを忘れる。ワークツリーとブランチは消さない
@@ -245,6 +250,11 @@ mod tests {
         }
         fn setup(&self, _: &Path, _: &Path, _: &Setup) -> SetupReport {
             SetupReport::default()
+        }
+        /// macOS の /private/tmp と /tmp のように、/private の下を同じ場所とみなす（末尾の / は Path の比べ方で同じになる）
+        fn same_place(&self, a: &Path, b: &Path) -> bool {
+            let real = |p: &Path| Path::new("/").join(p.strip_prefix("/private").unwrap_or(p));
+            real(a) == real(b)
         }
     }
 
@@ -356,6 +366,41 @@ mod tests {
         let old = json!({ "task": "web/old", "repoRoot": "/r", "path": "/w/a", "branch": "asterism/a" });
         assert!(w.run("worktree.remove", old).is_err());
         assert_eq!(*git.calls.lock().unwrap(), ["remove /w/old false"]);
+    }
+
+    #[test]
+    fn the_same_place_written_another_way_is_judged_by_its_real_path() {
+        // web/b が、web/a の場所（/w/a）とリポジトリ（/r）を別の書き方で結び付けた
+        let (w, git) = service(live());
+        w.run(
+            "worktree.attach",
+            json!({ "task": "web/b", "repoRoot": "/private/r/", "path": "/private/w/a/", "branch": "asterism/a" }),
+        )
+        .unwrap();
+        assert_eq!(w.run("worktree.get", json!({ "task": "web/a" })).unwrap(), Value::Null, "前のタスクの記録は外す");
+        let of =
+            |task: &str, path: &str| json!({ "task": task, "repoRoot": "/r", "path": path, "branch": "asterism/a" });
+        assert_eq!(w.run("worktree.status", of("web/a", "/w/a")).unwrap()["taken"], true);
+        assert!(w.run("worktree.remove", of("web/a", "/w/a")).is_err(), "web/b のワークツリーを消さない");
+        assert!(w.run("worktree.deleteBranch", of("web/a", "/w/a")).is_err(), "web/b のブランチを消さない");
+        assert!(git.calls.lock().unwrap().is_empty());
+        w.run("worktree.remove", of("web/b", "/w/a")).unwrap();
+        assert_eq!(*git.calls.lock().unwrap(), ["remove /w/a false"], "持ち主は別の書き方でも操作できる");
+
+        // 記録が外れる前の版で、同じ場所を別の書き方で結び付けた 2 件が残っていても、別のタスクのものとして断る
+        let (w, git) = service(live());
+        w.records.lock().unwrap().insert(
+            "web/b".into(),
+            WorktreeRecord {
+                repo_root: "/r".into(),
+                path: "/private/w/a".into(),
+                branch: "asterism/b".into(),
+                base: None,
+            },
+        );
+        assert!(w.run("worktree.remove", of("web/a", "/w/a")).is_err());
+        w.cleanup("web/a", Cleanup::WorktreeAndBranch).unwrap();
+        assert!(git.calls.lock().unwrap().is_empty(), "片付けでも消さない");
     }
 
     #[test]

@@ -194,6 +194,10 @@ impl Git for GitCli {
         self.run(&root, &["branch", if force { "-D" } else { "-d" }, branch]).map(drop)
     }
 
+    fn same_place(&self, a: &Path, b: &Path) -> bool {
+        same_place(a, b)
+    }
+
     fn setup(&self, root: &Path, path: &Path, setup: &Setup) -> SetupReport {
         // コピーとリンクしたものは、準備のコマンドより先に git に無視させる（「全部コミット」や、コマンドの中の git add -A で拾わないように。
         // `node_modules/` は symlink に当たらない）。無視させられなければコマンドは流さない
@@ -240,9 +244,9 @@ impl GitCli {
     /// 見るのは、ワークツリーの git dir の `modules/` の下にある git dir と、初期化したサブモジュールの git dir
     /// （手で clone して中に .git を持つものは modules/ の下に無い）。
     /// 数えるのは、リモートのブランチからも shallow で取った境目のコミット（`shallow` に並ぶもの）からも辿れないもののうち、
-    /// HEAD・ブランチ・stash から辿れるものと、タグから辿れて HEAD などが通ったこと（reflog）があるもの。
+    /// HEAD・ブランチ・stash から辿れるものと、タグから辿れて HEAD などが通ったこと（reflog）があるもの（HEAD の reflog が途切れているときは、タグから辿れるもの全部）。
     /// タグは手元で打ったものと取ってきたものを見分けられないので、reflog で手元で通ったものだけを数える
-    /// （取ってきただけのタグを失われるとみなさず、手元で打ったタグのコミットは HEAD が離れた後も数える）。
+    /// （取ってきただけのタグを失われるとみなさず、手元で打ったタグのコミットは HEAD が離れた後も数える。reflog が無い・期限切れで途切れたときは、どちらか分からないので数える）。
     /// 親が記録している版は根拠にしない（親のブランチを push しても、サブモジュールのコミットはこのワークツリーにしか無いことがある）
     fn submodule_local_commits(&self, worktree: &Path) -> (usize, usize) {
         let mut unknown = 0;
@@ -278,12 +282,35 @@ impl GitCli {
                 unknown += 1;
                 continue;
             };
-            // shortcut: reflog の期限が切れて gc が走ると（手元の git 2.54 では既定のままで 30 日。core.logAllRefUpdates=false
-            // なら最初から無い）、手元のタグだけが指すコミットを数えなくなる。HEAD を通らずに打ったタグも数えない。
+            // HEAD の reflog が途切れている（core.logAllRefUpdates=false で無い・期限切れで消えた）と、タグが手元で打ったものか
+            // 分からないので、タグだけが指すものを全部数える（このときは、上流のブランチの外のタグも数える）
+            let whole = self.head_log_whole(worktree, &git_dir, &dir);
+            // shortcut: HEAD を通らずに打ったタグ（別のリポジトリから fetch したコミットに打ったもの）は、reflog が揃っていると数えない。
             // 困る例が出たら、手元で打ったタグを別に覚える
-            total += own.len() + tagged.intersection(&visited).filter(|c| !own.contains(*c)).count();
+            total +=
+                own.len() + tagged.iter().filter(|c| !own.contains(*c) && (!whole || visited.contains(*c))).count();
         }
         (total, unknown)
+    }
+
+    /// HEAD の reflog が、作ったとき（旧の値が 0）から途切れず（前の行の新の値と次の行の旧の値が同じ）今の HEAD まで残っているか。
+    /// 無い・空・先頭か途中が期限切れで消えた・記録を止めた後に HEAD が動いたときは false（reftable の形も読まずに false）
+    fn head_log_whole(&self, worktree: &Path, git_dir: &str, dir: &Path) -> bool {
+        let (Ok(log), Ok(head)) =
+            (std::fs::read_to_string(dir.join("logs/HEAD")), self.run(worktree, &[git_dir, "rev-parse", "HEAD"]))
+        else {
+            return false;
+        };
+        let mut prev: Option<&str> = None;
+        for line in log.lines() {
+            let mut ids = line.split(' ');
+            let (Some(old), Some(new)) = (ids.next(), ids.next()) else { return false };
+            if prev.map_or(!old.bytes().all(|b| b == b'0'), |p| p != old) {
+                return false;
+            }
+            prev = Some(new);
+        }
+        prev == Some(head.as_str())
     }
 
     /// フォルダが無くなったのに登録が残っているワークツリー（`git worktree list` の prunable）のうち、`want`（場所・ブランチ）に
@@ -382,8 +409,27 @@ fn collect_git_dirs(dir: &Path, out: &mut std::collections::BTreeSet<std::path::
     }
 }
 
-/// 同じ場所か（まだ無い場所もあるので、親のフォルダの実体で比べる。/tmp と /private/tmp など）
+/// 同じ場所か（実体で比べる。/tmp と /private/tmp など）
 fn same_place(a: &Path, b: &Path) -> bool {
-    let real = |p: &Path| p.parent().and_then(|d| d.canonicalize().ok()).zip(p.file_name()).map(|(d, n)| d.join(n));
-    a == b || real(a).is_some_and(|x| real(b) == Some(x))
+    a == b || real_path(a) == real_path(b)
+}
+
+/// パスの実体。まだ無い・もう無い場所もあるので、在る一番深いところまでを実体にして、無い残りをつなぐ（残りの `..` は字面で戻る）
+fn real_path(p: &Path) -> std::path::PathBuf {
+    use std::path::Component;
+    let parts: Vec<Component> = p.components().collect();
+    for i in (1..=parts.len()).rev() {
+        let Ok(mut real) = parts[..i].iter().collect::<std::path::PathBuf>().canonicalize() else { continue };
+        for c in &parts[i..] {
+            match c {
+                Component::ParentDir => {
+                    real.pop();
+                }
+                Component::CurDir => {}
+                c => real.push(c),
+            }
+        }
+        return real;
+    }
+    p.to_path_buf()
 }

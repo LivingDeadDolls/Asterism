@@ -21,7 +21,7 @@ fn walk(table: &mut Table, default: &Value, path: &mut Vec<String>, layer: Layer
     for key in bad {
         table.remove(&key);
         let dotted = path.iter().chain([&key]).cloned().collect::<Vec<_>>().join(".");
-        let message = "この値は無視しました: 表で書いてください".into();
+        let message = "この値は無視しました: テーブルで指定してください".into();
         out.push(ConfigWarning { layer: Some(layer), path: dotted, message });
     }
     for (key, v) in table.iter_mut() {

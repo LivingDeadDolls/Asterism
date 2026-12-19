@@ -2,31 +2,31 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-/// キーの割り当て。`command = "-"` でその key の割り当てを外す
+/// キーの割り当てです。`command = "-"` にすると、そのキーの割り当てを解除します。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Keybinding {
-    /// 例: `"cmd+shift+t"`。空白で区切ると 2 段のキー（例: `"cmd+k cmd+s"`）
+    /// 例: `"cmd+shift+t"`。空白で区切ると 2 段階のキー（例: `"cmd+k cmd+s"`）になります。
     #[schemars(title = "キー")]
     pub key: String,
-    /// 実行するコマンド ID。例: `"panel.openTerminal"`
+    /// 実行するコマンド ID です。例: `"panel.openTerminal"`
     #[schemars(title = "コマンド")]
     pub command: String,
-    /// コマンドに渡す引数。例: `{ index = 1 }`
+    /// コマンドに渡す引数です。例: `{ index = 1 }`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(title = "引数")]
     pub args: Option<Value>,
-    /// 有効になる条件。VS Code と同じ when 式。例: `"approvalPending && !terminalFocus"`
+    /// 有効になる条件です。VS Code と同じ when 式で書きます。例: `"approvalPending && !terminalFocus"`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(title = "条件")]
     pub when: Option<String>,
 }
 
-/// キーバインド
+/// キー割り当て
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Keybindings {
-    /// 全階層の分を連結し、同じ key と when なら後のものが勝つ
+    /// 全階層の分を連結します。key と when が同じものは、後のものが優先されます。
     #[schemars(title = "キー割り当て")]
     pub bindings: Vec<Keybinding>,
 }

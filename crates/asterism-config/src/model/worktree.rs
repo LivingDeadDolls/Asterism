@@ -4,65 +4,65 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CleanupPolicy {
-    /// 削除を提案する（対応済みにするときは、片付けの項目を選ばない状態で出す）
+    /// 削除を提案する（対応済みにするときは、削除する項目を選択していない状態で表示します）
     #[default]
     Ask,
-    /// 提案しない（対応済みにするときも片付けの項目を出さない）
+    /// 提案しない（対応済みにするときも、削除する項目を表示しません）
     Never,
-    /// 削除する前提で提案する（対応済みにするときは、片付けの項目を選んだ状態で出す）
+    /// 削除する前提で提案する（対応済みにするときは、削除する項目を選択した状態で表示します）
     Auto,
 }
 
-/// worktree を作った直後の準備
+/// ワークツリーを作成した直後に行うセットアップです。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Setup {
-    /// 元のチェックアウトからコピーするファイルの glob。例: `[".env*"]`
+    /// 元のチェックアウトからコピーするファイルの glob です。例: `[".env*"]`
     #[schemars(title = "コピーするファイル")]
     pub copy: Vec<String>,
-    /// シンボリックリンクで共有するディレクトリ。例: `["node_modules"]`
+    /// シンボリックリンクで共有するディレクトリです。例: `["node_modules"]`
     #[schemars(title = "共有するディレクトリ")]
     pub symlink: Vec<String>,
-    /// worktree の中で順に実行するコマンド
+    /// ワークツリーの中で順に実行するコマンドです。
     #[schemars(title = "コマンド")]
     pub commands: Vec<String>,
 }
 
-/// ワークツリーを消す前に流すもの
+/// ワークツリーを削除する前に実行するコマンドです。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Teardown {
-    /// worktree の中で順に実行するコマンド（`sh -c`）。失敗したらそこで止める（ワークツリーは消す）。例: `["docker compose down"]`
+    /// ワークツリーの中で順に実行するコマンドです（`sh -c`）。失敗するとそこで停止します（ワークツリーは削除します）。例: `["docker compose down"]`
     #[schemars(title = "コマンド")]
     pub commands: Vec<String>,
 }
 
-/// worktree
+/// ワークツリー
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Worktree {
-    /// 置き場所（タスク作成の「場所」の初期値）。変数: {repo} {slug} {agent} {date} {issue}
+    /// ワークツリーを置く場所です（タスク作成の「場所」の初期値）。変数: {repo} {slug} {agent} {date} {issue}
     #[schemars(title = "置き場所", extend("x-project" = true))]
     pub root: String,
-    /// ワークツリー名（置き場所の下のディレクトリ名）のテンプレート。変数は root と同じ
+    /// ワークツリー名（置き場所の下のディレクトリ名）のテンプレートです。変数は root と同じです。
     #[schemars(title = "ワークツリー名", extend("x-project" = true))]
     pub name_template: String,
-    /// ブランチ名のテンプレート。変数は root と同じ
+    /// ブランチ名のテンプレートです。変数は root と同じです。
     #[schemars(title = "ブランチ名", extend("x-project" = true))]
     pub branch_template: String,
-    /// 分岐元の ref
-    #[schemars(title = "分岐元", extend("x-project" = true))]
+    /// 新しいブランチの元にする ref です。
+    #[schemars(title = "ベースブランチ", extend("x-project" = true))]
     pub base_ref: String,
-    #[schemars(title = "作った直後の準備", extend("x-project" = true))]
+    #[schemars(title = "セットアップ", extend("x-project" = true))]
     pub setup: Setup,
-    /// ワークツリーを消す前の後片付け（setup の削除時版。例: 動かしているサーバーを止める・一時ファイルを消す）
-    #[schemars(title = "消す前の後片付け", extend("x-project" = true))]
+    /// ワークツリーを削除する前に実行するコマンドです（例: 動かしているサーバーの停止、一時ファイルの削除）。
+    #[schemars(title = "削除前のコマンド", extend("x-project" = true))]
     pub teardown: Teardown,
-    /// マージ後や対応済みにしたときの、ワークツリーとローカルブランチの片付け
-    #[schemars(title = "片付け")]
+    /// マージ後や対応済みにしたときの、ワークツリーとローカルブランチの削除の扱いです。
+    #[schemars(title = "クリーンアップ")]
     pub cleanup: CleanupPolicy,
-    /// 未 push のコミットがあれば削除しない
-    #[schemars(title = "未 push なら消さない")]
+    /// push していないコミットがあるときは削除しません。
+    #[schemars(title = "未 push なら削除しない")]
     pub block_if_unpushed: bool,
 }
 

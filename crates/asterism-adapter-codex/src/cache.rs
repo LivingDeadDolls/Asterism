@@ -29,6 +29,7 @@ fn read(home: &Path) -> Map<String, Value> {
     std::fs::read(home.join(FILE)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
 
+// shortcut: 版の文字列が同じまま数え方が変わった Codex（手元で組んだものなど）では、古いハッシュのままになる。困る声があれば、実行ファイルの大きさ・更新日時も鍵に入れる
 fn key(version: &str, hooks: &str) -> String {
     format!("{version}\t{hooks}")
 }

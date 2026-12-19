@@ -481,7 +481,8 @@ impl Conversations {
             }
             AgentEvent::Notice(message) => {
                 self.flush_text(session);
-                self.write(session, "error", json!({ "message": message }));
+                // error の行にすると、画面がタスクを「エラー」にする（ターンは続いている）
+                self.write(session, "notice", json!({ "message": message }));
             }
             AgentEvent::Exit => {
                 self.flush_text(session);

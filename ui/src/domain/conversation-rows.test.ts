@@ -86,3 +86,16 @@ test('権限の要求: コマンドは rawInput の command（文字列か配列
   });
   assert.deepEqual(askToRequest(null, 'claude'), { agent: 'claude', kind: 'other', paths: [] });
 });
+
+test('お知らせ（選んだモデルを当てられなかったなど）は notice。前の版が error で書いた同じ文も notice として読む', () => {
+  const rows: ConversationRow[] = [
+    { seq: 1, kind: 'notice', entry: { message: 'このエージェントでは推論の強さに xhigh を選べません（選べるもの: low, high）。low のまま動きます' } },
+    { seq: 2, kind: 'error', entry: { message: 'このエージェントではモデルに big を選べません（選べるもの: small）。small のまま動きます' } },
+    { seq: 3, kind: 'error', entry: { message: 'このエージェントはモデルを選べません。big ではなく、エージェントの既定で動きます' } },
+    { seq: 4, kind: 'error', entry: { message: '推論の強さを high にできませんでした: timeout' } },
+    { seq: 5, kind: 'error', entry: { message: 'エージェントを起動できません' } },
+  ];
+  const { out, target } = recorder();
+  rows.forEach((r) => applyRow(r, target, 'claude'));
+  assert.deepEqual(out, ['notice', 'notice', 'notice', 'notice', 'error']);
+});

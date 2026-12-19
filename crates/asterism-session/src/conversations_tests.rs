@@ -266,6 +266,21 @@ fn a_turn_that_fails_ends_the_turn_so_the_next_send_is_accepted() {
 }
 
 #[test]
+fn a_notice_is_its_own_row_and_keeps_the_turn_going() {
+    let (c, rt, log) = setup();
+    c.start("web/a", &spec(), Value::Null).unwrap();
+    let sink = rt.sinks.lock().unwrap()[0].clone();
+    c.send("web/a", "do it").unwrap();
+    sink(AgentEvent::Notice("モデルを当てられませんでした".into()));
+    // 画面が error の行でタスクを「エラー」にしないよう、別の種類で書く
+    assert_eq!(
+        kinds(&log, "web/a").last().unwrap(),
+        &("notice".to_string(), json!({ "message": "モデルを当てられませんでした" }))
+    );
+    assert!(c.send("web/a", "again").unwrap_err().contains("応答の途中"), "ターンは続いている");
+}
+
+#[test]
 fn a_listener_gets_the_pending_text_first_then_rows_chunks_and_status() {
     let (c, rt, _) = setup();
     c.start("web/a", &spec(), Value::Null).unwrap();

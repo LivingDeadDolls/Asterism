@@ -30,8 +30,11 @@ export function askToRequest(ask: unknown, agent: string): PermissionRequest {
   return { agent, kind: str(a.kind) ?? 'other', ...(command ? { command } : {}), paths: Array.isArray(a.paths) ? a.paths.filter((p): p is string => typeof p === 'string') : [] };
 }
 
+/** 前の版が error の行で書いた、選んだモデル・推論の強さを当てられなかった知らせの文 */
+const OLD_NOTICE = /^(このエージェントは(モデル|推論の強さ)を選べません|このエージェントでは(モデル|推論の強さ)に .+ を選べません|(モデル|推論の強さ)を .+ にできませんでした: )/;
+
 /**
- * 記録の行を 1 つ当てる。バックエンドの行（user・agent・thought・tool・permission・resolve・turn・error）と、
+ * 記録の行を 1 つ当てる。バックエンドの行（user・agent・thought・tool・permission・resolve・turn・error・notice）と、
  * 前の作り（画面が書いていた emit・requestId つきの resolve）の行の両方を読む（同じキーに両方が混ざっていても落ちない）。知らない行は飛ばす。
  */
 export function applyRow(row: ConversationRow, target: ConversationTarget, agent: string) {
@@ -73,8 +76,14 @@ export function applyRow(row: ConversationRow, target: ConversationTarget, agent
     case 'turn':
       target.apply({ type: 'turn_end' });
       return;
-    case 'error':
-      target.apply({ type: 'error', text: str(e.message) ?? '失敗しました' });
+    case 'error': {
+      const text = str(e.message) ?? '失敗しました';
+      // 前の版はお知らせも error の行で書いていた（asterism-adapter-acp の config.rs の文）。その行でタスクを「エラー」にしない
+      target.apply({ type: OLD_NOTICE.test(text) ? 'notice' : 'error', text });
+      return;
+    }
+    case 'notice':
+      if (str(e.message)) target.apply({ type: 'notice', text: e.message as string });
       return;
     case 'emit':
       if (str(e.type)) target.apply(e as unknown as AgentEmission);

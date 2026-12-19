@@ -16,7 +16,11 @@ export class Session {
   pending = $derived(this.events.filter((e) => e.type === 'permission' && !e.outcome).length);
   status: TaskStatus = $derived(this.pending ? 'waiting' : (this.finished ?? 'running'));
 
-  constructor(private readonly limit: () => number) {}
+  private readonly limit: () => number;
+
+  constructor(limit: () => number) {
+    this.limit = limit;
+  }
 
   push(e: SessionEvent) {
     this.events.push(e);
@@ -57,6 +61,9 @@ export class Session {
       case 'error':
         this.push({ type: 'error', id: newId(), text: e.text });
         this.finished = 'error';
+        return;
+      case 'notice':
+        this.push({ type: 'notice', id: newId(), text: e.text });
         return;
     }
   }

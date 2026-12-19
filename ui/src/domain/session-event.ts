@@ -25,7 +25,9 @@ export type SessionEvent =
       by?: 'user' | 'auto';
     }
   | { type: 'turn_end'; id: string }
-  | { type: 'error'; id: string; text: string };
+  | { type: 'error'; id: string; text: string }
+  /** 会話は続く知らせ（選んだモデルを当てられなかったなど）。タスクの状態は変えない */
+  | { type: 'notice'; id: string; text: string };
 
 /** エージェントが送ってくる生のイベント（判定前）。 */
 export type AgentEmission =
@@ -35,4 +37,5 @@ export type AgentEmission =
   | { type: 'tool_end'; toolId: string; ok: boolean }
   | { type: 'permission'; requestId: string; request: PermissionRequest }
   | { type: 'turn_end' }
-  | { type: 'error'; text: string };
+  | { type: 'error'; text: string }
+  | { type: 'notice'; text: string };

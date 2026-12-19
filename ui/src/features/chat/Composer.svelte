@@ -36,7 +36,7 @@
       {#if agent?.default_model}<span class="rounded-full border border-line px-2">{agent.default_model}</span>{/if}
       <span class="rounded-full border border-line px-2">{mode}</span>
       {#if onCancel}
-        <button class="ml-auto rounded-full border border-err/60 px-2 text-err hover:bg-err/10" title="エージェントの今のターンを止める" onclick={onCancel}>止める</button>
+        <button class="ml-auto rounded-full border border-err/60 px-2 text-err hover:bg-err/10" title="エージェントの現在のターンを停止" onclick={onCancel}>停止</button>
       {/if}
     </div>
   </div>

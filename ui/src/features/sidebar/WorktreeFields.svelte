@@ -78,27 +78,27 @@
   <div class="grid grid-cols-2 gap-3">
     <label class="flex flex-col gap-1">
       <span class={fieldLabel}>ブランチ名</span>
-      <input class="{input} font-mono" value={branch} placeholder={optional ? defaults.branch : ''} title={optional ? 'Tab で標準の名前を入れる' : undefined}
+      <input class="{input} font-mono" value={branch} placeholder={optional ? defaults.branch : ''} title={optional ? 'Tab キーで既定の名前を入力' : undefined}
         onkeydown={(e) => fillOnTab(e, 'branch')} oninput={(e) => { branch = e.currentTarget.value; edited.branch = true; }} />
     </label>
     <label class="flex flex-col gap-1">
       <span class={fieldLabel}>ワークツリー名</span>
-      <input class="{input} font-mono" value={worktreeName} placeholder={optional ? defaults.worktree : ''} title={optional ? 'Tab で標準の名前を入れる' : undefined}
+      <input class="{input} font-mono" value={worktreeName} placeholder={optional ? defaults.worktree : ''} title={optional ? 'Tab キーで既定の名前を入力' : undefined}
         onkeydown={(e) => fillOnTab(e, 'worktree')} oninput={(e) => { worktreeName = e.currentTarget.value; edited.worktree = true; }} />
     </label>
   </div>
-  {#if half}<p class="text-[11px] text-warn" role="alert">ブランチ名とワークツリー名は両方入れるか、両方空にしてください</p>{/if}
+  {#if half}<p class="text-[11px] text-warn" role="alert">ブランチ名とワークツリー名は両方入力するか、両方空欄にしてください</p>{/if}
 </div>
 <label class="flex flex-col gap-1">
   <span class={fieldLabel}>場所</span>
   <div class="flex gap-2 {none ? 'opacity-40' : ''}">
     <input class="{input} min-w-0 flex-1 font-mono" value={location} disabled={none} oninput={(e) => { location = e.currentTarget.value; edited.location = true; }} />
-    <button type="button" class="flex items-center gap-1.5 rounded-md border border-line px-3 text-xs hover:bg-raised disabled:opacity-50" onclick={browse} disabled={none || !ports.folderPicker.available} title={ports.folderPicker.available ? 'フォルダを選ぶ' : 'ブラウザ版では使えません'}>
+    <button type="button" class="flex items-center gap-1.5 rounded-md border border-line px-3 text-xs hover:bg-raised disabled:opacity-50" onclick={browse} disabled={none || !ports.folderPicker.available} title={ports.folderPicker.available ? 'フォルダを選択' : 'ブラウザ版では使用できません'}>
       <Icon name="folder" size={14} />参照
     </button>
   </div>
   {#if none}
-    <span class="text-[11px] text-muted">空欄なら、ブランチとワークツリーは作らずに調査から始めます</span>
+    <span class="text-[11px] text-muted">空欄の場合、ブランチとワークツリーを作成せずに調査から始めます</span>
   {:else}
     <span class="text-[11px] text-muted">ワークツリー: <code class="font-mono">{location}/{worktreeName}</code></span>
   {/if}

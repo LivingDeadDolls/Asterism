@@ -10,8 +10,8 @@ import { busyReason } from './tab-busy';
 import { resumeLine } from '../../domain/agent-command-line';
 import { configContextOf } from '../../domain/task';
 
-const groupArg: Record<string, ArgSchema> = { group: { type: 'string', description: 'タブを開くグループの ID。省略すると今のグループ' } };
-const panelArg: Record<string, ArgSchema> = { panel: { type: 'string', description: 'タブ（パネル）の ID。省略すると今のタブ' } };
+const groupArg: Record<string, ArgSchema> = { group: { type: 'string', description: 'タブを開くグループの ID。省略すると現在のグループ' } };
+const panelArg: Record<string, ArgSchema> = { panel: { type: 'string', description: 'タブ（パネル）の ID。省略すると現在のタブ' } };
 
 /** タブの並び（作業画面）のコマンドと、file.open の開く先（Diff タブ）を登録する。戻り値でまとめて外す。 */
 export function registerWorkspaceCommands(app: AppContext, dock: DockviewApi): () => void {
@@ -50,9 +50,9 @@ export function registerWorkspaceCommands(app: AppContext, dock: DockviewApi): (
             { const: 'right', title: '右に分割' },
             { const: 'below', title: '下に分割' },
           ],
-          description: '分割する向き。省略するとタブとして足す',
+          description: '分割する向き。省略するとタブとして追加',
         },
-        command: { type: 'string', description: '開いたターミナルで流すコマンド（例: gh auth login）' },
+        command: { type: 'string', description: '開いたターミナルで実行するコマンド（例: gh auth login）' },
       }),
       when: 'activeTask',
       run: (a) => {
@@ -74,7 +74,7 @@ export function registerWorkspaceCommands(app: AppContext, dock: DockviewApi): (
     commands.register({
       id: 'tab.close',
       title: 'タブを閉じる',
-      args: objectArgs({ ...panelArg, force: { type: 'boolean', description: '動いている途中でも確認せずに閉じる' } }),
+      args: objectArgs({ ...panelArg, force: { type: 'boolean', description: '実行中でも確認せずに閉じる' } }),
       when: 'activeTask',
       run: (a) => {
         const p = panel(a);
@@ -86,13 +86,13 @@ export function registerWorkspaceCommands(app: AppContext, dock: DockviewApi): (
     }),
     commands.register({
       id: 'agentSession.resume',
-      title: 'エージェントの過去のセッションを続きから再開する（新しいターミナルのタブで）',
+      title: 'セッションを再開…',
       args: objectArgs(
         {
           ...groupArg,
           agent: { type: 'string', description: 'コマンド名（claude・codex）' },
           id: { type: 'string', description: 'セッション ID' },
-          fork: { type: 'boolean', description: '同じ会話から分かれた、別のセッションとして始める' },
+          fork: { type: 'boolean', description: '同じ会話から分岐した別のセッションとして開始する' },
         },
         ['agent', 'id'],
       ),
@@ -106,7 +106,7 @@ export function registerWorkspaceCommands(app: AppContext, dock: DockviewApi): (
           // 再開するエージェント（タスクのエージェントと違うことがある）の上書きで読む
           launch = await config.terminalLaunchOf({ ...configContextOf(task), agent: profileKeyOfCommand(String(a.agent), config.snapshot?.config.agents.profiles) });
         } catch (e) {
-          ui.notice = `設定を読めないので再開しません: ${e instanceof Error ? e.message : String(e)}`;
+          ui.notice = `設定を読み込めないため再開しません: ${e instanceof Error ? e.message : String(e)}`;
           return;
         }
         const line = resumeLine(String(a.agent), String(a.id), a.fork === true, launch.mode, !!task?.launch?.deferred, launch.mcp);
@@ -122,13 +122,13 @@ export function registerWorkspaceCommands(app: AppContext, dock: DockviewApi): (
     }),
     commands.register({
       id: 'launchers.customize',
-      title: '起動項目のカスタマイズ（タブ列の ⌄ の一番上の列）',
+      title: '起動項目のカスタマイズ…',
       run: () => (ui.dialog = { kind: 'launchers' }),
     }),
     commands.register({
       id: 'tab.closeOthers',
       title: 'ほかのタブをすべて閉じる',
-      args: objectArgs({ ...panelArg, force: { type: 'boolean', description: '動いている途中のタブがあっても確認せずに閉じる' } }),
+      args: objectArgs({ ...panelArg, force: { type: 'boolean', description: '実行中のタブがあっても確認せずに閉じる' } }),
       when: 'activeTask',
       run: (a) => {
         const p = panel(a);
@@ -148,10 +148,10 @@ export function registerWorkspaceCommands(app: AppContext, dock: DockviewApi): (
       args: objectArgs({ panel: { type: 'string', description: 'タブ（パネル）の ID' } }, ['panel']),
       run: (a) => panel(a)?.api.setActive(),
     }),
-    commands.register({ id: 'layout.reset', title: 'レイアウトを初期配置に戻す', when: 'activeTask', run: () => preset(config.snapshot?.config.layout.default) }),
+    commands.register({ id: 'layout.reset', title: 'レイアウトをリセット', when: 'activeTask', run: () => preset(config.snapshot?.config.layout.default) }),
     commands.register({
       id: 'layout.apply',
-      title: 'layout.presets の配置にする',
+      title: 'レイアウトを適用',
       argChoices: { name: () => Object.keys(config.snapshot?.config.layout.presets ?? {}).map((n) => ({ value: n, title: n })) },
       args: objectArgs({ name: { type: 'string', description: 'layout.presets の名前' } }, ['name']),
       when: 'activeTask',

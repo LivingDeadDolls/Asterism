@@ -35,7 +35,7 @@
   const btn = 'rounded p-1 text-muted hover:bg-raised hover:text-fg';
 </script>
 
-<button class={btn} aria-label="ターミナルを追加" title="ターミナルを追加" onclick={() => terminal()}>
+<button class={btn} aria-label="新しいターミナル" title="新しいターミナル" onclick={() => terminal()}>
   <Icon name="plus" size={14} />
 </button>
 <Menu label="新規作成" {items} class={btn} placement="below-end">

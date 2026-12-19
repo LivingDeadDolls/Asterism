@@ -38,19 +38,19 @@
   <div class="flex flex-col gap-3 p-5 text-xs">
     <h2 id="not-git-title" class="text-sm font-semibold">git で管理されていないフォルダです</h2>
     <div id="not-git-desc" class="flex flex-col gap-2 leading-relaxed">
-      <p>このフォルダは git で管理されていません。このままではブランチとワークツリーは使えません。</p>
+      <p>このフォルダは git で管理されていません。このままではブランチとワークツリーを使用できません。</p>
       {#if gitAvailable}
-        <p>「git で管理を始める」を選ぶと、このフォルダで <code class="font-mono">git init</code> してから追加します。ワークツリーを作るには、そのあと最初のコミットが必要です。</p>
+        <p>「リポジトリを初期化」を選ぶと、このフォルダで <code class="font-mono">git init</code> を実行してから追加します。ワークツリーを作成するには、そのあと最初のコミットが必要です。</p>
       {/if}
     </div>
     <code class="rounded-md border border-line bg-bg px-2.5 py-1.5 font-mono break-all text-muted">{root}</code>
     {#if error}<p class="text-err" role="alert">{error}</p>{/if}
     <div class="flex justify-end gap-2 pt-1">
       <!-- svelte-ignore a11y_autofocus -->
-      <button class="rounded-md border border-line px-3 py-1.5" onclick={() => dialog.close()} disabled={busy} autofocus>やめる</button>
+      <button class="rounded-md border border-line px-3 py-1.5" onclick={() => dialog.close()} disabled={busy} autofocus>キャンセル</button>
       <button class="rounded-md border border-line px-3 py-1.5 hover:bg-raised" onclick={() => add(false)} disabled={busy}>git なしで追加</button>
       {#if gitAvailable}
-        <button class="rounded-md bg-accent px-3 py-1.5 font-semibold text-bg disabled:opacity-50" onclick={() => add(true)} disabled={busy}>git で管理を始める</button>
+        <button class="rounded-md bg-accent px-3 py-1.5 font-semibold text-bg disabled:opacity-50" onclick={() => add(true)} disabled={busy}>リポジトリを初期化</button>
       {/if}
     </div>
   </div>

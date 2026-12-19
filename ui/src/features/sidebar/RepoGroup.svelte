@@ -97,14 +97,14 @@
   <button
     class="flex min-w-0 items-center gap-2 py-0.5 text-left text-xs font-semibold {active ? 'text-fg' : 'text-muted hover:text-fg'}"
     aria-current={active ? 'page' : undefined}
-    title="{repo.name} のフォルダそのもので作業する"
+    title="{repo.name} のフォルダで作業"
     onclick={() => commands.run('project.openWorkspace', project)}
   >
     <RepoAvatar src={icon} name={label} />
     <span class="truncate">{label}</span>
     <!-- git ではないプロジェクトにだけ出す（git のプロジェクトと、分からないときは何も出さない） -->
     {#if repo.git === false}
-      <span class="shrink-0 rounded border border-line px-1 text-[9px] font-normal text-muted" title="git で管理されていません。ブランチとワークツリーは使えません（⋯ から git で管理を始められます）">git なし</span>
+      <span class="shrink-0 rounded border border-line px-1 text-[9px] font-normal text-muted" title="git で管理されていないため、ブランチとワークツリーを使用できません。⋯ から git リポジトリを初期化できます。">git なし</span>
     {/if}
   </button>
   <span class="min-w-0 flex-1"></span>

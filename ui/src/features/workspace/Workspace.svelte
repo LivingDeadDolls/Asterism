@@ -79,7 +79,7 @@
       createComponent: ({ name }) => {
         const component = PANELS[name as PanelKind];
         // 保存済みの配置に、もう無い種類のタブ（以前の settings など）があれば、show() がその保存を捨てる
-        if (!component) throw new Error(`未知のタブ: ${name}`);
+        if (!component) throw new Error(`不明なタブ: ${name}`);
         return new SveltePanelRenderer(component, contexts);
       },
     });

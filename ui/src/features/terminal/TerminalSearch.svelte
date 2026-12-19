@@ -44,10 +44,10 @@
     aria-label="ターミナルを検索"
   />
   <span class="w-12 text-center text-muted tabular-nums">{query ? (count ? `${count.index}/${count.total}` : '0 件') : ''}</span>
-  <button class="rounded p-0.5 text-muted hover:bg-panel hover:text-fg" aria-label="前を探す（⇧Enter）" title="前（⇧Enter）" onclick={() => find(true)}>
+  <button class="rounded p-0.5 text-muted hover:bg-panel hover:text-fg" aria-label="前の一致項目（⇧Enter）" title="前の一致項目（⇧Enter）" onclick={() => find(true)}>
     <span class="inline-block rotate-180"><Icon name="chevron-down" size={13} /></span>
   </button>
-  <button class="rounded p-0.5 text-muted hover:bg-panel hover:text-fg" aria-label="次を探す（Enter）" title="次（Enter）" onclick={() => find()}>
+  <button class="rounded p-0.5 text-muted hover:bg-panel hover:text-fg" aria-label="次の一致項目（Enter）" title="次の一致項目（Enter）" onclick={() => find()}>
     <Icon name="chevron-down" size={13} />
   </button>
   <button class="rounded p-0.5 text-muted hover:bg-panel hover:text-fg" aria-label="検索を閉じる（Esc）" title="閉じる（Esc）" onclick={onClose}>

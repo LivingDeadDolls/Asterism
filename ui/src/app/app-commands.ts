@@ -4,7 +4,7 @@ import type { AppContext } from './context';
 import { runScheduleNow } from './scheduler';
 
 const approvalArgs = objectArgs({
-  session: { type: 'string', description: 'セッション（タスクの ID かサイドチャット）。省略すると今開いているタスク' },
+  session: { type: 'string', description: 'セッション（タスクの ID かサイドチャット）。省略すると開いているタスク' },
   request: { type: 'string', description: '承認待ちの ID。省略すると一番古いもの' },
 });
 
@@ -18,12 +18,12 @@ export function registerAppCommands(app: AppContext): () => void {
     commands.register({
       id: 'settings.open',
       title: '設定を開く',
-      args: objectArgs({ category: { type: 'string', description: '最初に出すカテゴリ（例: keybindings）' } }),
+      args: objectArgs({ category: { type: 'string', description: '最初に表示するカテゴリ（例: keybindings）' } }),
       run: (a) => ui.openSettings((a.category as string | undefined) ?? null),
     }),
     commands.register({
       id: 'appearance.colorTheme',
-      title: '配色テーマを選ぶ',
+      title: '配色テーマを選択',
       args: objectArgs({ theme: { type: 'string', description: 'themes/<名前>.toml の名前。空にすると組み込みの配色' } }, ['theme']),
       argChoices: { theme: () => [{ value: '', title: '組み込みの配色' }, ...ui.themes.map((t) => ({ value: t.id, title: t.label ?? t.id }))] },
       // グローバルの階層に書く（VS Code の配色テーマと同じく、ふだんはどこでも同じ見た目にするため）
@@ -39,9 +39,9 @@ export function registerAppCommands(app: AppContext): () => void {
     }),
     commands.register({
       id: 'configProfile.bindRepo',
-      title: '開いているリポジトリに設定プロファイルを結び付ける',
-      args: objectArgs({ name: { type: 'string', description: '設定プロファイルの名前。空にすると結び付けを外す' } }, ['name']),
-      argChoices: { name: () => [{ value: '', title: '結び付けを外す' }, ...(config.profiles?.names ?? []).map((n) => ({ value: n, title: n }))] },
+      title: '開いているリポジトリに設定プロファイルを関連付ける',
+      args: objectArgs({ name: { type: 'string', description: '設定プロファイルの名前。空にすると関連付けを解除' } }, ['name']),
+      argChoices: { name: () => [{ value: '', title: '関連付けを解除' }, ...(config.profiles?.names ?? []).map((n) => ({ value: n, title: n }))] },
       when: 'activeTask',
       run: (a) => config.bindProfile(a.name ? String(a.name) : null),
     }),
@@ -65,17 +65,17 @@ export function registerAppCommands(app: AppContext): () => void {
         if (!s) throw new Error(`定期実行 ${String(a.id)} がありません`);
         // 設定の画面で「動きません」と出すもの（ID の重複・指示が空など）は、パレットからも動かさない
         const problem = scheduleProblem(s, tasks.repos.map((r) => r.name), list.map((x) => x.id));
-        if (problem) throw new Error(`定期実行 ${s.name || s.id} は動きません: ${problem}`);
+        if (problem) throw new Error(`定期実行 ${s.name || s.id} を実行できません: ${problem}`);
         await runScheduleNow(app, localStorage, s);
       },
     }),
     commands.register({ id: 'palette.commands', title: 'コマンドパレットを開く', run: () => (ui.palette = 'commands') }),
     // Quick Open（既定のキーは付けない。利用者が keybindings で決める）
-    commands.register({ id: 'palette.files', title: 'ファイルを名前で探して開く（Quick Open）', when: 'activeTask', run: () => (ui.palette = 'files') }),
+    commands.register({ id: 'palette.files', title: 'ファイルに移動…', when: 'activeTask', run: () => (ui.palette = 'files') }),
     commands.register({ id: 'palette.tasks', title: 'タスクを切り替える…', when: '!taskWindow', run: () => (ui.palette = 'tasks') }),
     commands.register({
       id: 'settings.openFile',
-      title: '設定ファイル（TOML）を開く',
+      title: '設定ファイルを開く',
       args: objectArgs({
         layer: {
           type: 'string',
@@ -93,7 +93,7 @@ export function registerAppCommands(app: AppContext): () => void {
       id: 'task.focus',
       title: 'タスクを開く',
       args: objectArgs({
-        index: { type: 'integer', minimum: 1, description: '対応済みでないタスクの何番目か（⌘1〜⌘9）' },
+        index: { type: 'integer', minimum: 1, description: '未対応のタスクの番号（⌘1〜⌘9）' },
         task: { type: 'string', description: 'タスクの ID（index より優先）' },
       }),
       when: '!taskWindow',

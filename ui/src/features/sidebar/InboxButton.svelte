@@ -17,7 +17,7 @@
   function open(item: InboxItem) {
     inbox.markRead(item.id);
     ui.inboxOpen = false;
-    if (item.kind === 'crash') void ports.desktop.openCrashes().catch((e) => (ui.notice = `クラッシュのフォルダを開けません: ${e}`));
+    if (item.kind === 'crash') void ports.desktop.openCrashes().catch((e) => (ui.notice = `クラッシュレポートのフォルダを開けません: ${e}`));
     else if (item.task) commands.run('task.focus', { task: item.task });
   }
 
@@ -57,8 +57,8 @@
     <div class="fixed top-[38px] left-2 z-50 flex max-h-[60vh] w-80 flex-col rounded-md border border-line bg-panel text-xs shadow-xl" role="dialog" aria-label="受信箱">
       <div class="flex items-center gap-2 border-b border-line px-3 py-2">
         <span class="flex-1 font-semibold">受信箱</span>
-        <button class="text-muted hover:text-fg disabled:opacity-40" disabled={!inbox.unread} onclick={() => inbox.markAllRead()}>すべて既読</button>
-        <button class="text-muted hover:text-fg disabled:opacity-40" disabled={!inbox.items.length} onclick={() => inbox.clear()}>消す</button>
+        <button class="text-muted hover:text-fg disabled:opacity-40" disabled={!inbox.unread} onclick={() => inbox.markAllRead()}>すべて既読にする</button>
+        <button class="text-muted hover:text-fg disabled:opacity-40" disabled={!inbox.items.length} onclick={() => inbox.clear()}>すべてクリア</button>
       </div>
       <div class="min-h-0 overflow-y-auto">
         {#each inbox.items as item (item.id)}
@@ -71,7 +71,7 @@
             <span class="shrink-0 text-[10px] text-muted">{ago(item.at)}</span>
           </button>
         {:else}
-          <div class="px-3 py-3 text-muted">対応が要るものはありません</div>
+          <div class="px-3 py-3 text-muted">対応が必要なものはありません</div>
         {/each}
       </div>
     </div>

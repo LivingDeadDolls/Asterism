@@ -1,5 +1,6 @@
 //! フロントから呼ぶ窓口。1 コマンド 1 ファイル。中身は crate に委ねる。
 
+pub mod agent_attach;
 pub mod approval_decide;
 pub mod config_open;
 pub mod config_profile_bind;

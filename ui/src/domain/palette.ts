@@ -73,3 +73,9 @@ export function matchesQuery(query: string, ...texts: (string | undefined)[]): b
     .filter(Boolean)
     .every((w) => hay.includes(w));
 }
+
+/** 名前か ID が問い合わせとそのまま同じか（絞り込んだ一覧で先頭に出すため。例: `settings.open` で `settings.openFile` より先に）。 */
+export function exactMatch(query: string, ...texts: (string | undefined)[]): boolean {
+  const q = query.trim().toLowerCase();
+  return !!q && texts.some((t) => t?.toLowerCase() === q);
+}

@@ -15,6 +15,7 @@ asterism-worktree.workspace = true
 asterism-adapter-git.workspace = true
 asterism-terminal.workspace = true
 asterism-adapter-pty.workspace = true
+asterism-adapter-acp.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

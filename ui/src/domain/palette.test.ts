@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { CommandInfo } from './command.ts';
-import { matchesQuery, paletteEntries } from './palette.ts';
+import { exactMatch, matchesQuery, paletteEntries } from './palette.ts';
 
 const cmds: CommandInfo[] = [
   { id: 'settings.open', title: '設定を開く', args: { type: 'object', properties: { category: { type: 'string' } } } },
@@ -78,4 +78,11 @@ test('絞り込み: 空白で区切った語がすべて含まれる', () => {
   assert.equal(matchesQuery('RIGHTPANEL', '右パネル', 'rightPanel.show'), true);
   assert.equal(matchesQuery('右 diff', '右パネル: ソース管理'), false);
   assert.equal(matchesQuery('', 'なんでも'), true);
+});
+
+test('名前か ID がそのまま同じものを見分ける（前方一致は同じとしない）', () => {
+  assert.equal(exactMatch('settings.open', '設定を開く', 'settings.open'), true);
+  assert.equal(exactMatch(' Settings.Open ', 'x', 'settings.open'), true);
+  assert.equal(exactMatch('settings.open', '設定ファイル', 'settings.openFile'), false);
+  assert.equal(exactMatch('', 'a', undefined), false);
 });

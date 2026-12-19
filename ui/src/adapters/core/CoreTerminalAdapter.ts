@@ -45,9 +45,10 @@ export class CoreTerminalAdapter implements TerminalPort {
       else if (m.kind === 'status') sink.status((foreground = m.foreground));
       else sink.exit();
     });
-    // 付け直したときは、今の前面のコマンドから始める（動いている途中のものを閉じるときの確認を失わない）
+    // 付け直したときは、今の前面のコマンドから始める（動いている途中のものを閉じるときの確認を失わない）。
+    // 何も動いていなくても知らせる（前に動いていたコマンドの名前のまま保存されたタブ名を戻すため）
     foreground = attached.foreground;
-    if (foreground !== null) sink.status(foreground);
+    sink.status(foreground);
     const { detach } = attached;
     const run_ = (cmd: string, a: Record<string, unknown>) => void this.core.run(cmd, { id, ...a }).catch((e) => console.error(`ターミナル ${id}`, e));
     return {

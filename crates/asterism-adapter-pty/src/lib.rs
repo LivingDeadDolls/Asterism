@@ -40,6 +40,8 @@ struct Proc {
     writer: Box<dyn Write + Send>,
     /// 前面のグループとその名前（グループが変わったときだけ ps を呼ぶ）
     front: std::cell::RefCell<Option<(libc::pid_t, String)>>,
+    /// シェルを回収した（pid はもう別のプロセスに使い回されうるので、シグナルを送らない）
+    reaped: Arc<std::sync::atomic::AtomicBool>,
 }
 
 fn lock(p: &Mutex<Pending>) -> std::sync::MutexGuard<'_, Pending> {
@@ -91,8 +93,11 @@ impl Pty for NativePty {
             }
         });
         let p = pending.clone();
+        let reaped = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let done = reaped.clone();
         std::thread::spawn(move || {
             let _ = child.wait();
+            done.store(true, std::sync::atomic::Ordering::SeqCst);
             lock(&p.0).exited = true;
             p.1.notify_one();
         });
@@ -120,7 +125,7 @@ impl Pty for NativePty {
                 break;
             }
         });
-        Ok(Box::new(Proc { pid, master: pair.master, writer, front: Default::default() }))
+        Ok(Box::new(Proc { pid, master: pair.master, writer, front: Default::default(), reaped }))
     }
 }
 
@@ -154,6 +159,9 @@ impl PtyProcess for Proc {
     }
 
     fn hangup(&mut self) {
+        if self.reaped.load(std::sync::atomic::Ordering::SeqCst) {
+            return;
+        }
         if let Some(pid) = self.pid {
             // シェルはセッションの先頭なので、プロセスグループの番号は pid と同じ。中で動いているものにも届くよう、前面のグループにも送る
             // SAFETY: killpg はシグナルを送るだけで、メモリには触らない

@@ -6,7 +6,7 @@
 
 エージェントとの会話（DESIGN §3.1）。今は、セッションごとの追記だけの記録（`log::SessionLog`）と、そのコマンド（`session.append` / `session.events` / `session.list`）を持つ。行は「種類（`emit` はエージェントの出力、`user` は利用者の発言、`resolve` は承認への答え）」と中身の JSON で、中身は見ない。承認の履歴は `kind = resolve` の行として読む。
 
-ACP のセッションそのもの（エージェントの起動・`session/load` での再開）は P5 でここに足す。
+エージェントとの会話の持ち主（`conversations::Conversations`）もここ。会話を始める・送る・取り消す・止める、権限の判定（外から差し込む `Decider`。差し込まれるまでは全部人に聞く）と答え、記録の書き手（`user`・`agent`・`turn`・`acp`（エージェントのセッション ID。起動し直したら `session/load` に使う）・`permission`・`resolve`・`error`）。コマンドは `agent.start`・`send`・`cancel`・`stop`・`pending`・`answer`・`status`。エージェントそのものは port（`agent::AgentRuntime`）の向こう（asterism-adapter-acp）。承認ルールの判定（config・approval）には依存しない（ADE が `set_decider` で差し込む）。
 
 ## 持ってよい依存
 

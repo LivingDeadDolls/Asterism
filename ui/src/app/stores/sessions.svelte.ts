@@ -1,7 +1,10 @@
 import { SvelteMap } from 'svelte/reactivity';
 import { configContextOf, type Task } from '../../domain/task';
 import type { Ports } from '../../ports';
+import type { AgentEmission } from '../../domain/session-event';
 import type { AgentSession } from '../../ports/AgentPort';
+import type { AgentLaunchSpec } from '../../ports/ConversationPort';
+import { BackendConversations } from '../backend-conversations';
 import { type LogRow, SessionRecorder } from '../session-recorder';
 import { replay } from '../session-replay';
 import { Session } from './session.svelte';
@@ -17,16 +20,47 @@ export class SessionStore {
   private agents = new Map<string, AgentSession>();
   private readonly recorder: SessionRecorder;
 
+  /** 本物のエージェントとの会話（アプリで、タスク作成で作ったチャットのタスクだけ）。記録も承認の判定もバックエンドがする */
+  private readonly backend: BackendConversations | null;
+
   constructor(
-    private readonly ports: Pick<Ports, 'agent' | 'approval' | 'core'>,
+    private readonly ports: Pick<Ports, 'agent' | 'approval' | 'core' | 'conversations'>,
     private readonly limit: () => number,
+    agentSpec: (task: Task) => AgentLaunchSpec | null = () => null,
   ) {
     this.recorder = new SessionRecorder(ports.core);
+    this.backend = ports.conversations ? new BackendConversations(ports.conversations, agentSpec) : null;
   }
 
   start(task: Task) {
     // タスク作成で「最初の指示」があればそれを、なければタスク名を最初の発言にする
-    this.open(task.id, task, task, task.launch?.prompt?.trim() || task.title);
+    const prompt = task.launch?.prompt?.trim() || task.title;
+    // launch の無いタスク（見本の fixture）は、今までどおり偽のエージェントで動かす
+    if (this.backend && task.launch?.mode === 'chat') this.openBackend(this.backend, task, prompt);
+    else this.open(task.id, task, task, prompt);
+  }
+
+  private openBackend(backend: BackendConversations, task: Task, prompt: string) {
+    if (this.byTask.has(task.id)) return;
+    const session = new Session(this.limit);
+    this.byTask.set(task.id, session);
+    const view = {
+      user: (text: string) => session.user(text),
+      apply: (e: AgentEmission) => void session.apply(e),
+      resolved: (id: string, allow: boolean, by: 'user' | 'auto') => {
+        const ev = session.events.find((x) => x.type === 'permission' && x.id === id);
+        if (ev?.type === 'permission') Object.assign(ev, { outcome: allow ? 'allowed' : 'denied', by });
+      },
+      hasTool: (id: string) => session.events.some((x) => x.type === 'tool' && x.id === id),
+      unresolved: () => session.events.filter((x) => x.type === 'permission' && !x.outcome).map((x) => x.id),
+    };
+    void backend.open(task, view, prompt).then(
+      (restored) => {
+        // 記録から戻した会話でターンの途中なら、エージェントはもう動いていないので、ひと区切りついたものとして見せる
+        if (restored && !session.finished) session.finished = 'done';
+      },
+      (e) => void session.apply({ type: 'error', text: `会話の記録を読めない: ${e instanceof Error ? e.message : String(e)}` }),
+    );
   }
 
   /** プロジェクトそのものの作業場所のチャット。最初の発言はなく、エージェントの挨拶から始める。 */
@@ -100,6 +134,8 @@ export class SessionStore {
   resolve(taskId: string, requestId: string, allow: boolean, by: 'user' | 'auto' = 'user') {
     const ev = this.get(taskId)?.events.find((e) => e.type === 'permission' && e.id === requestId);
     if (ev?.type !== 'permission' || ev.outcome) return;
+    // バックエンドの会話は、答えだけ渡す（記録はバックエンドが書き、受け口から届く）
+    if (this.backend?.answer(taskId, requestId, allow)) return;
     ev.outcome = allow ? 'allowed' : 'denied';
     ev.by = by;
     // 承認の履歴として、要求・判定・答えをまとめて残す（`session.events` の kind = resolve で読める）
@@ -114,6 +150,8 @@ export class SessionStore {
   }
 
   send(taskId: string, text: string) {
+    // バックエンドの会話は、発言の行もバックエンドが書き、受け口から届く
+    if (this.backend?.has(taskId)) return void this.backend.send(taskId, text);
     this.get(taskId)?.user(text);
     this.recorder.record(taskId, 'user', { text });
     this.agents.get(taskId)?.send(text);

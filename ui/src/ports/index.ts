@@ -1,6 +1,7 @@
 import type { AgentPort } from './AgentPort';
 import type { ApprovalPort } from './ApprovalPort';
 import type { ConfigPort } from './ConfigPort';
+import type { ConversationPort } from './ConversationPort';
 import type { CorePort } from './CorePort';
 import type { DiffPort } from './DiffPort';
 import type { FileTreePort } from './FileTreePort';
@@ -27,6 +28,8 @@ export interface Ports {
   approval: ApprovalPort;
   tasks: TaskPort;
   agent: AgentPort;
+  /** 本物のエージェントとの会話（アプリだけ）。無ければ、どのタスクも偽のエージェント（agent）で動かす */
+  conversations: ConversationPort | null;
   diff: DiffPort;
   terminal: TerminalPort;
   layoutState: LayoutStatePort;

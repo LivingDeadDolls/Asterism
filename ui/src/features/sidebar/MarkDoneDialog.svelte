@@ -45,8 +45,9 @@
     error = null;
     try {
       // 知らせた上で押されたので、失われる変更があっても消す
-      // ワークツリーの中で動いているシェルを先に止める
+      // ワークツリーの中で動いているシェルとエージェントを先に止める
       if (worktree && status.worktreeExists) await ports.terminal.closeTask(task);
+      if (worktree && status.worktreeExists) await ports.conversations?.stop(task.id);
       if (worktree && status.worktreeExists) await ports.worktrees.removeWorktree(task, true);
       if (deleteBranch) await ports.worktrees.deleteBranch(task, true, block);
       await tasks.setDone(task.id, true, choice === 'all' ? 'worktreeAndBranch' : choice);

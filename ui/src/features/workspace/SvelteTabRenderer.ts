@@ -17,7 +17,13 @@ export class SvelteTabRenderer implements ITabRenderer {
 
   init(parameters: TabPartInitParameters): void {
     const { kind, taskId } = parameters.params as PanelParams;
-    this.host.mount({ kind, taskId, title: parameters.title, panelId: parameters.api.id });
+    const api = parameters.api;
+    // 開いた後の名前の変化（setTitle）も追う。dockview は既定のタブでしか名前を描き直さないため
+    const onTitle = (set: (t: string) => void) => {
+      const d = api.onDidTitleChange((e) => set(e.title));
+      return () => d.dispose();
+    };
+    this.host.mount({ kind, taskId, title: parameters.title, panelId: api.id, onTitle });
   }
 
   dispose(): void {

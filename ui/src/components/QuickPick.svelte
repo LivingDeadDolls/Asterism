@@ -11,7 +11,7 @@
 
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { matchesQuery } from '../domain/palette';
+  import { exactMatch, matchesQuery } from '../domain/palette';
 
   /**
    * VS Code のクイックピックのような、上に出る絞り込みつきの一覧。上下で選び、Enter で決める、Escape で閉じる。
@@ -25,7 +25,10 @@
   let list: HTMLUListElement;
   let query = $state('');
   let index = $state(0);
-  const shown = $derived(items.filter((i) => matchesQuery(query, i.label, i.detail)));
+  // 名前か ID がそのまま同じものを先頭に（ほかは元の順のまま。sort は安定）
+  const shown = $derived(
+    items.filter((i) => matchesQuery(query, i.label, i.detail)).sort((a, b) => Number(exactMatch(query, b.label, b.detail)) - Number(exactMatch(query, a.label, a.detail))),
+  );
 
   onMount(() => {
     dialog.showModal();
@@ -68,6 +71,9 @@
     onkeydown={onKey}
     {placeholder}
     aria-label={placeholder}
+    autocomplete="off"
+    spellcheck="false"
+    writingsuggestions="false"
     aria-controls="quickpick-list"
     aria-activedescendant={shown[index] ? `quickpick-${index}` : undefined}
     class="w-full border-b border-line bg-transparent px-3 py-2.5 text-sm outline-none"

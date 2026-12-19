@@ -63,7 +63,7 @@ fn read_choice_for_update(paths: &ConfigPaths) -> io::Result<ProfileChoice> {
     match fs::read_to_string(paths.profile_choice()) {
         Ok(t) => toml::from_str(&t).map_err(|e| {
             io::Error::other(format!(
-                "{} を読めません（直してから、もう一度してください）: {e}",
+                "{} を読めません（修正してから、やり直してください）: {e}",
                 paths.profile_choice().display()
             ))
         }),

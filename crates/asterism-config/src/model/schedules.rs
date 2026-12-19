@@ -21,44 +21,44 @@ pub enum Weekday {
     Sun,
 }
 
-/// 定期実行の 1 件: 決めた時刻か間隔で、プロジェクトに新しいタスク（ワークツリー）を作り、エージェントに指示を実行させる。
-/// アプリを開いている間だけ動く（閉じていた間の分は実行せず、次に開いたときに受信箱に「実行しなかった」と出す）
+/// 決まった時刻か間隔で、プロジェクトに新しいタスク（ワークツリー）を作成し、エージェントに指示を実行させます。
+/// アプリを開いている間だけ動きます（閉じていた間の分は実行せず、次に開いたときに受信箱に表示します）。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Schedule {
-    /// 前回いつ実行したかを覚えるための ID（英数字・`-`・`_`）
+    /// 前回の実行日時を記録するための ID です（英数字・`-`・`_`）。
     #[schemars(regex(pattern = r"^[A-Za-z0-9_-]+$"))]
     #[schemars(title = "ID")]
     pub id: String,
-    /// 名前（作るタスクの名前の頭）
+    /// 作成するタスクの名前の先頭に付けます。
     #[schemars(title = "名前")]
     pub name: String,
-    /// プロジェクト（リポジトリのフォルダの名前。サイドバーの表示名 `project.name` ではない）
+    /// リポジトリのフォルダの名前です（サイドバーの表示名 `project.name` ではありません）。
     #[schemars(title = "プロジェクト")]
     pub project: String,
-    /// エージェント（agents.profiles のキー）
+    /// 使用するエージェント（agents.profiles のキー）です。
     #[schemars(title = "エージェント")]
     pub agent: String,
-    /// エージェントへの指示
+    /// エージェントへの指示です。
     #[schemars(title = "指示")]
     pub prompt: String,
-    /// 毎日この時刻（`HH:MM`、24 時間）に実行する。`interval_minutes` とどちらか
+    /// 毎日この時刻（`HH:MM`、24 時間制）に実行します。`interval_minutes` とどちらか一方を指定します。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(regex(pattern = r"^([01][0-9]|2[0-3]):[0-5][0-9]$"))]
     #[schemars(title = "時刻")]
     pub time: Option<String>,
-    /// `time` の曜日（空なら毎日）
+    /// `time` で実行する曜日です。空にすると毎日実行します。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[schemars(title = "曜日")]
     pub days: Vec<Weekday>,
-    /// この分数ごとに実行する（5 分以上）。`time` とどちらか
+    /// この分数ごとに実行します（5 分以上）。`time` とどちらか一方を指定します。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(range(min = 5))]
-    #[schemars(title = "間隔（分）")]
+    #[schemars(title = "間隔")]
     pub interval_minutes: Option<u32>,
-    /// 止めているときは false
+    /// 停止しているときは false です。
     #[serde(default = "yes")]
-    #[schemars(title = "使う")]
+    #[schemars(title = "有効")]
     pub enabled: bool,
 }
 
@@ -73,7 +73,7 @@ fn yes() -> bool {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Schedules {
-    /// 定期実行の一覧（設定の「定期実行」で足す・止める・今すぐ実行）
+    /// 定期実行の一覧です。
     #[schemars(title = "定期実行")]
     pub list: Vec<Schedule>,
 }

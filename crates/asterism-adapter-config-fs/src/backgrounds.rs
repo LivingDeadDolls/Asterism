@@ -49,7 +49,7 @@ pub fn background_path(paths: &ConfigPaths, name: &str) -> Option<PathBuf> {
 pub fn import_background(paths: &ConfigPaths, src: &Path) -> Result<String, String> {
     let size = fs::metadata(src).map_err(|e| format!("{} を読めません: {e}", src.display()))?.len();
     if size == 0 || size > MAX_BYTES {
-        return Err(format!("画像の大きさが範囲外です（{size} バイト。{} MB まで）", MAX_BYTES / 1024 / 1024));
+        return Err(format!("画像のサイズが範囲外です（{size} バイト。{} MB まで）", MAX_BYTES / 1024 / 1024));
     }
     let bytes = fs::read(src).map_err(|e| format!("{} を読めません: {e}", src.display()))?;
     let ext = image_ext(&bytes).ok_or("PNG・JPEG・WebP・GIF の画像ではありません")?;

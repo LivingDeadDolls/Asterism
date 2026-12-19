@@ -4,22 +4,22 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ThoughtDisplay {
-    /// 畳んで出す
+    /// 折りたたんで表示
     #[default]
     Collapsed,
-    /// 開いて出す
+    /// 展開して表示
     Expanded,
-    /// 出さない
+    /// 表示しない
     Hidden,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ToolCallDisplay {
-    /// 短く
+    /// 簡潔
     #[default]
     Compact,
-    /// 詳しく
+    /// 詳細
     Detailed,
 }
 
@@ -27,8 +27,8 @@ pub enum ToolCallDisplay {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Timeline {
-    /// 画面に保持するイベントの上限（セッションごと）。古いものは保存先から読み直す
-    #[schemars(title = "保持するイベントの数")]
+    /// 画面に保持するイベントの上限です（セッションごと）。古いものは保存先から読み直します。
+    #[schemars(title = "保持するイベント数")]
     pub max_events_in_memory: u32,
     /// 思考の表示
     #[schemars(title = "思考の表示")]
@@ -36,7 +36,7 @@ pub struct Timeline {
     /// ツール呼び出しの表示
     #[schemars(title = "ツール呼び出しの表示")]
     pub tool_calls: ToolCallDisplay,
-    /// タイムラインの最大幅（px、0 で制限なし）
+    /// タイムラインの最大幅です（px）。0 にすると制限しません。
     #[schemars(title = "最大幅")]
     pub max_width: u32,
 }

@@ -18,80 +18,80 @@ pub enum ThemeMode {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Density {
-    /// 詰める
+    /// コンパクト
     Compact,
     /// ゆったり
     #[default]
     Comfortable,
 }
 
-/// サイドバーで 1 行に収まらないタスク名の見せ方
+/// サイドバーで 1 行に収まらないタスク名の表示方法
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum TitleOverflow {
-    /// 末尾を「…」で省略する
+    /// 末尾を省略（末尾を「…」にします）
     #[default]
     Ellipsis,
-    /// マウスを乗せている間、横にスライドして続きを見せる
+    /// スライドして表示（カーソルを置いている間、横にスライドして続きを表示します）
     Slide,
 }
 
-/// タスクのカードの 2 行目に出す項目
+/// タスクのカードの 2 行目に表示する項目
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CardMeta {
-    /// 紐付いた Issue
+    /// 関連付けた Issue
     Issue,
-    /// Issue に紐付いたブランチ
+    /// Issue に関連付けたブランチ
     Branch,
-    /// 今のブランチの PR の状態（ソース管理の区画で読んだ・作ったもの）
+    /// 現在のブランチの PR の状態（ソース管理ビューで取得・作成したもの）
     Pr,
-    /// 承認待ちの印
+    /// 承認待ちのマーク
     Approval,
 }
 
-/// ファイルアイコンのテーマ（組み込みのものから選ぶ）
+/// ファイルアイコンのテーマ（組み込みのものから選択）
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum FileIcons {
-    /// 種類ごとに形と色を変える
+    /// カラー（種類ごとに形と色を変えます）
     #[default]
     Colored,
-    /// 形だけ変え、色は文字と同じ
+    /// モノクロ（形だけを変え、色は文字と同じにします）
     Monochrome,
-    /// アイコンを出さない
+    /// 表示しない
     None,
 }
 
-/// 配色テーマ 1 つへの上書き
+/// 配色テーマ 1 つへの上書きです。
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct ThemeOverride {
-    /// そのテーマの CSS 変数の上書き
+    /// このテーマの CSS 変数を上書きします。
     #[schemars(title = "色の上書き")]
     pub colors: BTreeMap<String, String>,
 }
 
-/// ウィンドウの半透明（すりガラス）と、その後ろに敷く画像
+/// ウィンドウの半透明（すりガラス）と背景画像
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Translucency {
-    /// ウィンドウの背景を半透明にし、後ろのデスクトップやほかのウィンドウをぼかして見せる（macOS）
+    /// ウィンドウの背景を半透明にし、後ろのデスクトップやほかのウィンドウをぼかして表示します（macOS）。
     #[schemars(title = "半透明にする")]
     pub enabled: bool,
-    /// サイドバー・タブの列・右パネル・ターミナルの背景の濃さ（0 で透けきる、1 で不透明）。設定画面では逆の「透明度」（右ほど透ける）で見せる
+    /// サイドバー・タブ列・右パネル・ターミナルの背景の濃さです（0 で完全に透明、1 で不透明）。設定画面では逆向きの「透明度」として表示します。
     #[schemars(range(min = 0.0, max = 1.0))]
     #[schemars(title = "透明度")]
     pub opacity: f64,
-    /// 背景に敷く画像（Asterism のホームの `backgrounds/` の中のファイル名。設定画面の「画像を選ぶ」でコピーしたもの）。空にすると画像を敷かない。半透明がオンのときだけ使う
+    /// 背景に表示する画像です（Asterism のホームの `backgrounds/` にあるファイル名）。空にすると画像を表示しません。半透明がオンのときだけ使います。
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(title = "背景画像")]
     pub image: Option<String>,
-    /// 画像の濃さ（0 で見えない、1 でそのまま）
+    /// 画像の濃さです（0 で非表示、1 で元の濃さ）。
     #[schemars(range(min = 0.0, max = 1.0))]
     #[schemars(title = "画像の濃さ")]
     pub image_opacity: f64,
-    /// 画像のぼかし（px）
+    /// 画像のぼかしの強さです（px）。
     #[schemars(range(min = 0, max = 40))]
     #[schemars(title = "ぼかし")]
     pub image_blur: u8,
@@ -110,7 +110,7 @@ pub struct Appearance {
     /// テーマ
     #[schemars(title = "テーマ")]
     pub theme: ThemeMode,
-    /// アクセント色（CSS の色）
+    /// CSS の色で指定します。
     #[schemars(title = "アクセント色")]
     pub accent: String,
     /// 表示密度
@@ -122,40 +122,40 @@ pub struct Appearance {
     /// 等幅フォント
     #[schemars(title = "等幅フォント")]
     pub font_mono: String,
-    /// 基本の文字サイズ（px）
+    /// 基本の文字サイズです（px）。
     #[schemars(title = "文字サイズ")]
     pub font_size: u8,
-    /// UI 全体の拡大率
+    /// UI 全体の拡大率です。
     #[schemars(title = "拡大率")]
     pub ui_zoom: f64,
-    /// 長いタスク名の見せ方（サイドバー）
+    /// サイドバーで 1 行に収まらないタスク名の表示方法です。
     #[schemars(title = "長いタスク名")]
     pub task_title_overflow: TitleOverflow,
-    /// タスクのカードの 2 行目に出す項目と、その順。空なら 2 行目を出さない
+    /// タスクのカードの 2 行目に表示する項目と、その順番です。空にすると 2 行目を表示しません。
     #[schemars(title = "タスクのカードの 2 行目")]
     pub task_card_meta: Vec<CardMeta>,
-    /// 配色テーマ（`~/.asterism/themes/<名前>.toml` の名前）。省略すると組み込みの配色
+    /// `~/.asterism/themes/<名前>.toml` の名前で指定します。省略すると組み込みの配色を使います。
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(title = "配色テーマ")]
     pub color_theme: Option<String>,
-    /// テーマごとの上書き。キーはテーマの名前。例: `[appearance.theme_overrides.solarized.colors]`
+    /// キーはテーマの名前です。例: `[appearance.theme_overrides.solarized.colors]`
     #[schemars(title = "テーマごとの上書き")]
     pub theme_overrides: BTreeMap<String, ThemeOverride>,
-    /// エクスプローラーのファイルアイコン
+    /// エクスプローラーに表示するファイルアイコンです。
     #[schemars(title = "ファイルアイコン")]
     pub file_icons: FileIcons,
-    /// CSS 変数の上書き（どのテーマにも効く。テーマとテーマごとの上書きより強い）。例: `{ "--a-bg" = "#101418" }`。
+    /// CSS 変数を上書きします。どのテーマにも適用され、テーマとテーマごとの上書きより優先します。例: `{ "--a-bg" = "#101418" }`。
     /// 変数: `--a-bg`・`--a-panel`・`--a-raised`・`--a-fg`・`--a-muted`・`--a-border`・`--a-warn`・`--a-ok`・`--a-err`・`--a-info`
     #[schemars(title = "色の上書き")]
     pub colors: BTreeMap<String, String>,
-    /// 追加で読み込むユーザー CSS のパス（拡張子は .css。`~/` で始めるとホームから、相対パスは ASTERISM_HOME から）
+    /// 追加で読み込むユーザー CSS のパスです（拡張子は .css）。`~/` で始めるとホームから、相対パスは ASTERISM_HOME から探します。
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(title = "ユーザー CSS")]
     pub custom_css: Option<String>,
-    /// メニューバーにアイコン（トレイ）を出す。承認待ちの数と、承認待ちのエージェントの一覧（押すとそのタスクへ）
+    /// メニューバーにアイコンを表示します。承認待ちの数とエージェントの一覧を表示し、クリックするとそのタスクを開きます。
     #[schemars(title = "メニューバーのアイコン")]
     pub tray: bool,
-    /// ウィンドウの半透明と背景画像
+    /// ウィンドウの背景を半透明にし、後ろに画像を表示します。
     #[schemars(title = "半透明と背景画像")]
     pub translucency: Translucency,
 }

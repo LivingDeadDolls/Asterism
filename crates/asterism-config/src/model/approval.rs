@@ -8,13 +8,13 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Approval {
-    /// ルールに一致しなかったときの既定の振る舞い
+    /// ルールに一致しなかったときの既定の動作です。
     #[schemars(title = "承認の方法", extend("x-project" = true))]
     pub mode: ApprovalMode,
-    /// 承認ルール。全階層を連結し、locked deny → タスク → リポジトリ → グローバルの順に評価する
+    /// 全階層を連結し、locked deny → タスク → リポジトリ → グローバルの順に評価します。
     #[schemars(title = "ルール", extend("x-project" = true))]
     pub rules: Vec<ApprovalRule>,
-    /// 承認待ちになったら通知する
+    /// 承認待ちになったら通知します。
     #[schemars(title = "承認待ちを通知する")]
     pub notify_on_request: bool,
 }

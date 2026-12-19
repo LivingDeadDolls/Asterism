@@ -8,7 +8,7 @@ export type RuleAction = 'allow' | 'deny' | 'ask';
 export type AgentEvent = 'approval_requested' | 'turn_finished' | 'error' | 'any';
 export type PanelKind = 'chat' | 'diff' | 'terminal' | 'preview';
 /**
- * 起動項目の種類
+ * 起動するもの（コマンド・新しいターミナル・Diff タブ）です。
  */
 export type LauncherKind = 'command' | 'terminal' | 'diff';
 /**

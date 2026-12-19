@@ -953,7 +953,7 @@
       "type": "object"
     },
     "LauncherKind": {
-      "description": "起動項目の種類",
+      "description": "起動するもの（コマンド・新しいターミナル・Diff タブ）です。",
       "oneOf": [
         {
           "const": "command",

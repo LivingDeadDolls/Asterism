@@ -65,7 +65,7 @@ pub struct Menus {
     pub toolbar: Vec<MenuEntry>,
 }
 
-/// 起動項目の種類
+/// 起動するもの（コマンド・新しいターミナル・Diff タブ）です。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum LauncherKind {

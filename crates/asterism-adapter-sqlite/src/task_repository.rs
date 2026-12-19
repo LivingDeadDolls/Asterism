@@ -28,7 +28,7 @@ impl SqliteTaskRepository {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(err)?;
         }
-        let conn = Connection::open(path).map_err(|e| err(format!("{} を開けない: {e}", path.display())))?;
+        let conn = Connection::open(path).map_err(|e| err(format!("{} を開けません: {e}", path.display())))?;
         migrate(&conn).map_err(|e| err(format!("{}: {e}", path.display())))?;
         Ok(Self { conn })
     }
@@ -225,7 +225,7 @@ mod tests {
         let path = dir.path().join("state.db");
         Connection::open(&path).unwrap().execute_batch("PRAGMA user_version = 99;").unwrap();
         let e = SqliteTaskRepository::open(&path).err().expect("新しすぎる版は開かない");
-        assert!(e.0.contains("新しい Asterism"), "{e}");
+        assert!(e.0.contains("新しいバージョンの Asterism"), "{e}");
         assert!(path.exists(), "消さない");
         let v: i64 = Connection::open(&path).unwrap().query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
         assert_eq!(v, 99, "触らない");

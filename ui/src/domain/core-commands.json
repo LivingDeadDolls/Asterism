@@ -1,7 +1,7 @@
 [
   {
     "id": "agent.answer",
-    "title": "権限の要求に応答",
+    "title": "承認待ちに回答",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -27,7 +27,7 @@
   },
   {
     "id": "agent.cancel",
-    "title": "エージェントのターンを取り消す",
+    "title": "エージェントの応答を停止",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -46,7 +46,7 @@
   },
   {
     "id": "agent.pending",
-    "title": "応答待ちの権限の一覧",
+    "title": "承認待ちの一覧",
     "args": {
       "type": "object",
       "additionalProperties": false
@@ -371,7 +371,7 @@
   },
   {
     "id": "forge.checks",
-    "title": "今のコミットの CI の結果",
+    "title": "現在のコミットの CI の結果",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -492,7 +492,7 @@
   },
   {
     "id": "forge.prStatus",
-    "title": "今のブランチの PR",
+    "title": "現在のブランチの PR",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -908,7 +908,7 @@
   },
   {
     "id": "scm.push",
-    "title": "今のブランチを push",
+    "title": "現在のブランチを push",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -932,7 +932,7 @@
   },
   {
     "id": "scm.rename",
-    "title": "名前を変更",
+    "title": "名前の変更",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -1076,7 +1076,7 @@
   },
   {
     "id": "scm.status",
-    "title": "作業ツリーの状態",
+    "title": "ワークツリーの状態",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -2102,7 +2102,7 @@
   },
   {
     "id": "worktree.status",
-    "title": "失われる変更を数える",
+    "title": "削除で失われる変更を確認",
     "args": {
       "type": "object",
       "additionalProperties": false,

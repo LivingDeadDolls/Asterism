@@ -96,7 +96,7 @@ fn spec<A: JsonSchema>(id: &str, title: &str) -> CommandSpec {
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         spec::<CreateArgs>("worktree.create", "ワークツリーを作成"),
-        spec::<StatusArgs>("worktree.status", "失われる変更を数える"),
+        spec::<StatusArgs>("worktree.status", "削除で失われる変更を確認"),
         spec::<RemoveArgs>("worktree.remove", "ワークツリーを削除"),
         spec::<TeardownArgs>("worktree.teardown", "削除前のコマンドを実行"),
         spec::<DeleteBranchArgs>("worktree.deleteBranch", "ローカルブランチを削除"),
@@ -147,7 +147,7 @@ pub fn run(git: &dyn Git, id: &str, args: Value) -> Result<Value, CommandError> 
                 let unpushed = unpushed.clone().map_err(failed)?;
                 if unpushed > 0 {
                     return Err(failed(format!(
-                        "{branch} にしかないコミットが {unpushed} 件あるため削除しません。push するか、設定 worktree.block_if_unpushed を false にしてください"
+                        "{branch} にしかないコミットが {unpushed} 件あるため削除しません。push するか、設定の「未 push なら削除しない」をオフにしてください"
                     )));
                 }
             }
@@ -187,7 +187,7 @@ fn absolute(s: &str) -> Result<PathBuf, CommandError> {
     if p.is_absolute() {
         Ok(p.to_path_buf())
     } else {
-        Err(CommandError::new(ErrorCode::InvalidArgs, format!("{s} には絶対パスを指定してください")))
+        Err(CommandError::new(ErrorCode::InvalidArgs, format!("絶対パスで指定してください: {s}")))
     }
 }
 

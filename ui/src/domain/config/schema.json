@@ -67,12 +67,12 @@
           {
             "key": "cmd+enter",
             "command": "approval.allow",
-            "when": "approvalPending"
+            "when": "approvalPending && !inputFocus && !dialogOpen"
           },
           {
             "key": "cmd+backspace",
             "command": "approval.deny",
-            "when": "approvalPending"
+            "when": "approvalPending && !inputFocus && !dialogOpen"
           },
           {
             "key": "cmd+shift+l",
@@ -936,12 +936,12 @@
             {
               "key": "cmd+enter",
               "command": "approval.allow",
-              "when": "approvalPending"
+              "when": "approvalPending && !inputFocus && !dialogOpen"
             },
             {
               "key": "cmd+backspace",
               "command": "approval.deny",
-              "when": "approvalPending"
+              "when": "approvalPending && !inputFocus && !dialogOpen"
             },
             {
               "key": "cmd+shift+l",

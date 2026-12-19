@@ -43,3 +43,10 @@ export function describeReason(r: DecisionReason): string {
       return `承認の方法「${APPROVAL_MODE_LABELS[r.mode as ApprovalModeName] ?? r.mode}」`;
   }
 }
+
+/**
+ * 承認のコマンド（approval.allow / deny）の when。承認待ちを見ているときだけ答える。
+ * 入力欄（コミットのメッセージ・Chat の入力欄・ターミナル）やダイアログの ⌘⏎ で、開いているタスクの承認まで通らないように。
+ * 既定のキー割り当て（crates/asterism-config/src/model/keybindings.rs）も同じ式にする。
+ */
+export const APPROVAL_WHEN = 'approvalPending && !inputFocus && !dialogOpen';

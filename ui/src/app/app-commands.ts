@@ -1,3 +1,4 @@
+import { APPROVAL_WHEN } from '../domain/approval';
 import { objectArgs } from '../domain/command';
 import { scheduleProblem } from '../domain/schedule-due';
 import type { AppContext } from './context';
@@ -107,14 +108,14 @@ export function registerAppCommands(app: AppContext): () => void {
       id: 'approval.allow',
       title: '承認待ちの操作を許可',
       args: approvalArgs,
-      when: 'approvalPending',
+      when: APPROVAL_WHEN,
       run: (a) => resolve(a, true),
     }),
     commands.register({
       id: 'approval.deny',
       title: '承認待ちの操作を拒否',
       args: approvalArgs,
-      when: 'approvalPending',
+      when: APPROVAL_WHEN,
       run: (a) => resolve(a, false),
     }),
     commands.register({

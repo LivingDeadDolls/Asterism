@@ -18,7 +18,7 @@ let lastFlat: Record<string, WhenValue> = {};
  * when 式の文脈を作る。キー:
  * - `focus`（terminal / dialog / sidebar / workspace / rightPanel / palette / other / none）、`terminalFocus`、`inputFocus`
  * - `activeTask`、`taskKind`（task / repo）、`taskDone`、`taskDeferred`（ブランチとワークツリーをまだ作っていない）、`taskStatus`（idle / running / waiting / done / error）、`agent`
- * - `approvalPending`、`taskWindow`（タスク専用の別ウィンドウ）、`settingsOpen`、`paletteOpen`
+ * - `approvalPending`、`taskWindow`（タスク専用の別ウィンドウ）、`settingsOpen`、`paletteOpen`、`dialogOpen`（開いているダイアログがある）
  * - `config.<設定のパス>`（例: `config.appearance.theme`）
  *
  * `taskId` を渡すと、タスクの項目はそのタスクのものになる（カードの右クリックメニューなど）。
@@ -48,5 +48,7 @@ export function whenContext(app: Pick<AppContext, 'tasks' | 'sessions' | 'ui' | 
     taskWindow: ui.taskWindow,
     settingsOpen: ui.settingsOpen,
     paletteOpen: ui.palette !== null,
+    // フォーカスが body に戻っていても、モーダルの裏の画面は操作していない
+    dialogOpen: !!document.querySelector('dialog[open]'),
   };
 }

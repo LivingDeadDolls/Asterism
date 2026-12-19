@@ -33,6 +33,18 @@ export interface ScmStatus {
 export type Operation = 'merge' | 'rebase' | 'cherry-pick' | 'revert';
 
 /**
+ * コミットしてよいか。ステージ済みがあればそれだけ、無ければ全部（git add -A）をコミットする。
+ * `fresh`（最新の状態を取れている）でなければ断る: ステージした直後の古い状態のまま「ステージ済みなし → 全部」にしないため。
+ */
+export function canCommit(o: { status: ScmStatus | null; fresh: boolean; busy: boolean; amend: boolean; message: string }): boolean {
+  const s = o.status;
+  if (!s || !o.fresh || o.busy) return false;
+  // 衝突が残っている間の全部コミットは、衝突の印ごと解決済みにしてしまうので止める（core も断る）
+  if (!s.changes.some((c) => c.staged) && s.conflicts?.length) return false;
+  return o.amend || (!!o.message.trim() && s.changes.length > 0);
+}
+
+/**
  * コミットのメッセージを作るときに中身を渡さないファイル: 承認ルールの deny のパス（エージェントに読ませないもの）。
  * 作業フォルダからの相対の glob だけ（絶対パス・~ のものは作業ツリーの差分に出ない）。秘密を含みやすいファイルは core がいつも除く
  */

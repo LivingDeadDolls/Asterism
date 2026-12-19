@@ -1,243 +1,335 @@
 {
-  "agents": {
-    "default": "claude",
-    "default_effort": "medium",
-    "profiles": {
-      "claude": {
-        "args": [
-          "-y",
-          "@agentclientprotocol/claude-agent-acp"
-        ],
-        "command": "npx",
-        "config_options": {},
-        "enabled": true,
-        "env": {},
-        "label": "Claude Code",
-        "models": [
-          "claude-opus-5-5",
-          "claude-sonnet-5-5",
-          "claude-haiku-5-5"
-        ],
-        "overrides": {},
-        "provider": "anthropic",
-        "terminal_command": "claude"
-      },
-      "codex": {
-        "args": [
-          "-y",
-          "@agentclientprotocol/codex-acp"
-        ],
-        "command": "npx",
-        "config_options": {},
-        "enabled": true,
-        "env": {},
-        "label": "Codex",
-        "models": [
-          "gpt-5-codex",
-          "gpt-5"
-        ],
-        "overrides": {},
-        "provider": "openai",
-        "terminal_command": "codex"
-      },
-      "gemini": {
-        "args": [
-          "--acp"
-        ],
-        "command": "gemini",
-        "config_options": {},
-        "enabled": true,
-        "env": {},
-        "label": "Gemini CLI",
-        "models": [
-          "gemini-2.5-pro",
-          "gemini-2.5-flash"
-        ],
-        "overrides": {},
-        "provider": "google",
-        "terminal_command": "gemini"
-      }
-    }
-  },
   "appearance": {
+    "theme": "system",
     "accent": "#5eead4",
-    "colors": {},
     "density": "comfortable",
-    "file_icons": "colored",
+    "font_ui": "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', sans-serif",
     "font_mono": "'SF Mono', Menlo, monospace",
     "font_size": 13,
-    "font_ui": "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', sans-serif",
+    "ui_zoom": 1.0,
+    "task_title_overflow": "ellipsis",
     "task_card_meta": [
       "issue",
       "branch",
       "pr",
       "approval"
     ],
-    "task_title_overflow": "ellipsis",
-    "theme": "system",
     "theme_overrides": {},
+    "file_icons": "colored",
+    "colors": {},
+    "tray": true,
     "translucency": {
       "enabled": false,
-      "image_blur": 0,
+      "opacity": 0.7,
       "image_opacity": 0.5,
-      "opacity": 0.7
-    },
-    "tray": true,
-    "ui_zoom": 1.0
-  },
-  "approval": {
-    "mode": "supervised",
-    "notify_on_request": true,
-    "rules": []
-  },
-  "diff": {
-    "collapse_unchanged": true,
-    "context_lines": 3,
-    "ignore_whitespace": false,
-    "style": "unified",
-    "wrap": false
-  },
-  "editor": {},
-  "hooks": {
-    "on": []
+      "image_blur": 0
+    }
   },
   "keybindings": {
     "bindings": [
       {
-        "command": "settings.open",
-        "key": "cmd+,"
+        "key": "cmd+,",
+        "command": "settings.open"
       },
       {
-        "command": "palette.commands",
-        "key": "cmd+shift+p"
+        "key": "cmd+shift+p",
+        "command": "palette.commands"
       },
       {
-        "command": "palette.tasks",
         "key": "cmd+p",
+        "command": "palette.tasks",
         "when": "!taskWindow"
       },
       {
-        "command": "panel.openChat",
-        "key": "cmd+t"
+        "key": "cmd+t",
+        "command": "panel.openChat"
       },
       {
-        "command": "panel.openTerminal",
-        "key": "cmd+shift+t"
+        "key": "cmd+shift+t",
+        "command": "panel.openTerminal"
       },
       {
-        "command": "panel.openDiff",
-        "key": "cmd+shift+d"
+        "key": "cmd+shift+d",
+        "command": "panel.openDiff"
       },
       {
-        "command": "approval.allow",
         "key": "cmd+enter",
+        "command": "approval.allow",
         "when": "approvalPending"
       },
       {
-        "command": "approval.deny",
         "key": "cmd+backspace",
+        "command": "approval.deny",
         "when": "approvalPending"
       },
       {
-        "command": "layout.reset",
-        "key": "cmd+shift+l"
+        "key": "cmd+shift+l",
+        "command": "layout.reset"
       },
       {
+        "key": "cmd+k cmd+s",
+        "command": "settings.open",
         "args": {
           "category": "keybindings"
-        },
-        "command": "settings.open",
-        "key": "cmd+k cmd+s"
+        }
       },
       {
+        "key": "cmd+1",
+        "command": "task.focus",
         "args": {
           "index": 1
         },
-        "command": "task.focus",
-        "key": "cmd+1",
         "when": "!taskWindow"
       },
       {
+        "key": "cmd+2",
+        "command": "task.focus",
         "args": {
           "index": 2
         },
-        "command": "task.focus",
-        "key": "cmd+2",
         "when": "!taskWindow"
       },
       {
+        "key": "cmd+3",
+        "command": "task.focus",
         "args": {
           "index": 3
         },
-        "command": "task.focus",
-        "key": "cmd+3",
         "when": "!taskWindow"
       },
       {
+        "key": "cmd+4",
+        "command": "task.focus",
         "args": {
           "index": 4
         },
-        "command": "task.focus",
-        "key": "cmd+4",
         "when": "!taskWindow"
       },
       {
+        "key": "cmd+5",
+        "command": "task.focus",
         "args": {
           "index": 5
         },
-        "command": "task.focus",
-        "key": "cmd+5",
         "when": "!taskWindow"
       },
       {
+        "key": "cmd+6",
+        "command": "task.focus",
         "args": {
           "index": 6
         },
-        "command": "task.focus",
-        "key": "cmd+6",
         "when": "!taskWindow"
       },
       {
+        "key": "cmd+7",
+        "command": "task.focus",
         "args": {
           "index": 7
         },
-        "command": "task.focus",
-        "key": "cmd+7",
         "when": "!taskWindow"
       },
       {
+        "key": "cmd+8",
+        "command": "task.focus",
         "args": {
           "index": 8
         },
-        "command": "task.focus",
-        "key": "cmd+8",
         "when": "!taskWindow"
       },
       {
+        "key": "cmd+9",
+        "command": "task.focus",
         "args": {
           "index": 9
         },
-        "command": "task.focus",
-        "key": "cmd+9",
         "when": "!taskWindow"
       }
     ]
   },
   "layout": {
     "default": {
-      "direction": "right",
       "main": [
         "terminal"
       ],
       "side": [],
+      "direction": "right",
       "side_ratio": 0.4
     },
+    "presets": {
+      "focus": {
+        "main": [
+          "chat"
+        ],
+        "side": [],
+        "direction": "right",
+        "side_ratio": 0.4
+      },
+      "terminal": {
+        "main": [
+          "chat"
+        ],
+        "side": [
+          "terminal"
+        ],
+        "direction": "below",
+        "side_ratio": 0.4
+      }
+    },
+    "remember_per_task": true,
+    "sidebar": {
+      "width": 260
+    },
+    "right_panel": {
+      "views": [
+        "explorer",
+        "scm",
+        "search",
+        "sessions",
+        "ports",
+        "sidechat",
+        "subagents"
+      ]
+    },
     "menus": {
+      "tab_new": [
+        {
+          "command": "terminal.new",
+          "label": "新しいターミナル",
+          "icon": "terminal",
+          "expand": "profile"
+        },
+        {
+          "command": "-"
+        },
+        {
+          "command": "panel.openDiff",
+          "label": "Diff",
+          "icon": "diff"
+        },
+        {
+          "command": "-"
+        },
+        {
+          "command": "launchers.customize",
+          "label": "起動項目のカスタマイズ…",
+          "icon": "edit"
+        },
+        {
+          "command": "settings.open",
+          "args": {
+            "category": "terminal"
+          },
+          "label": "ターミナルの設定…",
+          "icon": "gear"
+        }
+      ],
+      "launchers": [],
+      "tab_context": [
+        {
+          "command": "terminal.new",
+          "args": {
+            "direction": "right"
+          },
+          "label": "右に分割",
+          "icon": "split-right"
+        },
+        {
+          "command": "terminal.new",
+          "args": {
+            "direction": "below"
+          },
+          "label": "下に分割",
+          "icon": "split-down"
+        },
+        {
+          "command": "-"
+        },
+        {
+          "command": "tab.close",
+          "label": "閉じる"
+        },
+        {
+          "command": "tab.closeOthers",
+          "label": "その他を閉じる"
+        }
+      ],
+      "task_context": [
+        {
+          "command": "task.openInNewWindow",
+          "label": "新しいウィンドウで開く",
+          "icon": "new-window"
+        },
+        {
+          "command": "task.createWorktree",
+          "label": "ブランチとワークツリーを作成…",
+          "icon": "tree",
+          "when": "taskDeferred"
+        },
+        {
+          "command": "-"
+        },
+        {
+          "command": "task.confirmDone",
+          "label": "対応済みにする",
+          "icon": "check",
+          "when": "!taskDone"
+        },
+        {
+          "command": "task.reopen",
+          "label": "未対応に戻す",
+          "icon": "undo",
+          "when": "taskDone"
+        }
+      ],
+      "project_context": [
+        {
+          "command": "project.toggleTasks",
+          "args": {
+            "open": false
+          },
+          "label": "タスク一覧を折りたたむ",
+          "when": "projectTasksOpen"
+        },
+        {
+          "command": "project.toggleTasks",
+          "args": {
+            "open": true
+          },
+          "label": "タスク一覧を展開",
+          "when": "!projectTasksOpen"
+        },
+        {
+          "command": "project.openSettings",
+          "label": "プロジェクトの設定…",
+          "icon": "gear",
+          "when": "projectHasRoot"
+        },
+        {
+          "command": "project.openConfig",
+          "label": "プロジェクトの設定ファイルを開く",
+          "when": "projectHasRoot"
+        },
+        {
+          "command": "project.gitInit",
+          "label": "Git リポジトリを初期化",
+          "icon": "git",
+          "when": "!projectIsGit && gitAvailable"
+        },
+        {
+          "command": "-"
+        },
+        {
+          "command": "project.confirmRemove",
+          "label": "削除…",
+          "icon": "trash"
+        }
+      ],
       "explorer_context": [
         {
           "command": "file.open",
-          "icon": "diff",
           "label": "Diff で開く",
+          "icon": "diff",
           "when": "!explorerFolder"
         },
         {
@@ -257,18 +349,18 @@
         },
         {
           "command": "explorer.newFolder",
-          "icon": "folder-plus",
-          "label": "新しいフォルダ…"
+          "label": "新しいフォルダ…",
+          "icon": "folder-plus"
         },
         {
           "command": "explorer.rename",
-          "icon": "edit",
-          "label": "名前の変更…"
+          "label": "名前の変更…",
+          "icon": "edit"
         },
         {
           "command": "explorer.confirmTrash",
-          "icon": "trash",
-          "label": "削除…"
+          "label": "削除…",
+          "icon": "trash"
         },
         {
           "command": "-"
@@ -282,260 +374,168 @@
           "label": "相対パスをコピー"
         }
       ],
-      "launchers": [],
-      "project_context": [
-        {
-          "args": {
-            "open": false
-          },
-          "command": "project.toggleTasks",
-          "label": "タスク一覧を折りたたむ",
-          "when": "projectTasksOpen"
-        },
-        {
-          "args": {
-            "open": true
-          },
-          "command": "project.toggleTasks",
-          "label": "タスク一覧を展開する",
-          "when": "!projectTasksOpen"
-        },
-        {
-          "command": "project.openSettings",
-          "icon": "gear",
-          "label": "プロジェクトの設定…",
-          "when": "projectHasRoot"
-        },
-        {
-          "command": "project.openConfig",
-          "label": "プロジェクトの設定ファイルを開く",
-          "when": "projectHasRoot"
-        },
-        {
-          "command": "project.gitInit",
-          "icon": "git",
-          "label": "Git リポジトリを初期化",
-          "when": "!projectIsGit && gitAvailable"
-        },
-        {
-          "command": "-"
-        },
-        {
-          "command": "project.confirmRemove",
-          "icon": "trash",
-          "label": "削除…"
-        }
-      ],
-      "tab_context": [
-        {
-          "args": {
-            "direction": "right"
-          },
-          "command": "terminal.new",
-          "icon": "split-right",
-          "label": "右に分割"
-        },
-        {
-          "args": {
-            "direction": "below"
-          },
-          "command": "terminal.new",
-          "icon": "split-down",
-          "label": "下に分割"
-        },
-        {
-          "command": "-"
-        },
-        {
-          "command": "tab.close",
-          "label": "閉じる"
-        },
-        {
-          "command": "tab.closeOthers",
-          "label": "その他を閉じる"
-        }
-      ],
-      "tab_new": [
-        {
-          "command": "terminal.new",
-          "expand": "profile",
-          "icon": "terminal",
-          "label": "新しいターミナル"
-        },
-        {
-          "command": "-"
-        },
-        {
-          "command": "panel.openDiff",
-          "icon": "diff",
-          "label": "Diff"
-        },
-        {
-          "command": "-"
-        },
-        {
-          "command": "launchers.customize",
-          "icon": "edit",
-          "label": "起動項目のカスタマイズ…"
-        },
-        {
-          "args": {
-            "category": "terminal"
-          },
-          "command": "settings.open",
-          "icon": "gear",
-          "label": "ターミナルの設定…"
-        }
-      ],
-      "task_context": [
-        {
-          "command": "task.openInNewWindow",
-          "icon": "new-window",
-          "label": "新しいウィンドウで開く"
-        },
-        {
-          "command": "task.createWorktree",
-          "icon": "tree",
-          "label": "ブランチとワークツリーを作成…",
-          "when": "taskDeferred"
-        },
-        {
-          "command": "-"
-        },
-        {
-          "command": "task.confirmDone",
-          "icon": "check",
-          "label": "対応済みにする",
-          "when": "!taskDone"
-        },
-        {
-          "command": "task.reopen",
-          "icon": "undo",
-          "label": "未対応に戻す",
-          "when": "taskDone"
-        }
-      ],
       "toolbar": []
-    },
-    "presets": {
-      "focus": {
-        "direction": "right",
-        "main": [
-          "chat"
+    }
+  },
+  "project": {
+    "initial_commit": true
+  },
+  "agents": {
+    "default": "claude",
+    "profiles": {
+      "claude": {
+        "label": "Claude Code",
+        "provider": "anthropic",
+        "command": "npx",
+        "args": [
+          "-y",
+          "@agentclientprotocol/claude-agent-acp"
         ],
-        "side": [],
-        "side_ratio": 0.4
+        "terminal_command": "claude",
+        "env": {},
+        "models": [
+          "claude-opus-5-5",
+          "claude-sonnet-5-5",
+          "claude-haiku-5-5"
+        ],
+        "config_options": {},
+        "enabled": true,
+        "overrides": {}
       },
-      "terminal": {
-        "direction": "below",
-        "main": [
-          "chat"
+      "codex": {
+        "label": "Codex",
+        "provider": "openai",
+        "command": "npx",
+        "args": [
+          "-y",
+          "@agentclientprotocol/codex-acp"
         ],
-        "side": [
-          "terminal"
+        "terminal_command": "codex",
+        "env": {},
+        "models": [
+          "gpt-5-codex",
+          "gpt-5"
         ],
-        "side_ratio": 0.4
+        "config_options": {},
+        "enabled": true,
+        "overrides": {}
+      },
+      "gemini": {
+        "label": "Gemini CLI",
+        "provider": "google",
+        "command": "gemini",
+        "args": [
+          "--acp"
+        ],
+        "terminal_command": "gemini",
+        "env": {},
+        "models": [
+          "gemini-2.5-pro",
+          "gemini-2.5-flash"
+        ],
+        "config_options": {},
+        "enabled": true,
+        "overrides": {}
       }
     },
-    "remember_per_task": true,
-    "right_panel": {
-      "views": [
-        "explorer",
-        "scm",
-        "search",
-        "sessions",
-        "ports",
-        "sidechat",
-        "subagents"
-      ]
-    },
-    "sidebar": {
-      "width": 260
-    }
+    "default_effort": "medium"
   },
   "mcp": {
     "servers": {}
+  },
+  "approval": {
+    "mode": "supervised",
+    "rules": [],
+    "notify_on_request": true
+  },
+  "worktree": {
+    "root": "~/.asterism/worktrees/{repo}",
+    "name_template": "{slug}",
+    "branch_template": "asterism/{slug}",
+    "base_ref": "origin/HEAD",
+    "setup": {
+      "copy": [],
+      "symlink": [],
+      "commands": []
+    },
+    "teardown": {
+      "commands": []
+    },
+    "cleanup": "ask",
+    "block_if_unpushed": true
   },
   "notifications": {
     "enabled": true,
     "mute_when_focused": true,
     "rules": [
       {
+        "event": "approval_requested",
         "agent": "*",
+        "repo": "*",
         "channels": [
           "system",
           "badge"
-        ],
-        "event": "approval_requested",
-        "repo": "*"
+        ]
       }
     ]
   },
-  "project": {
-    "initial_commit": true
-  },
-  "schedules": {
-    "list": []
-  },
-  "scm": {
-    "commit_message": {
-      "command": "claude -p --model haiku --tools \"\" --strict-mcp-config --no-session-persistence"
-    }
-  },
   "terminal": {
-    "commands": {},
-    "copy_on_select": false,
-    "cursor_blink": true,
-    "cursor_style": "block",
-    "default_profile": "zsh",
-    "font_size": 12,
-    "hibernate_after_minutes": 60,
     "profiles": {
       "bash": {
+        "command": "/bin/bash",
         "args": [
           "-l"
-        ],
-        "command": "/bin/bash"
+        ]
       },
       "tmux": {
+        "command": "tmux",
         "args": [
           "new-session",
           "-A",
           "-s",
           "asterism"
-        ],
-        "command": "tmux"
+        ]
       },
       "zsh": {
+        "command": "/bin/zsh",
         "args": [
           "-l"
-        ],
-        "command": "/bin/zsh"
+        ]
       }
     },
+    "default_profile": "zsh",
+    "font_size": 12,
+    "cursor_style": "block",
+    "cursor_blink": true,
     "scrollback": 5000,
-    "tab_title": "{command}"
+    "copy_on_select": false,
+    "hibernate_after_minutes": 60,
+    "tab_title": "{command}",
+    "commands": {}
+  },
+  "diff": {
+    "style": "unified",
+    "ignore_whitespace": false,
+    "wrap": false,
+    "context_lines": 3,
+    "collapse_unchanged": true
+  },
+  "editor": {},
+  "scm": {
+    "commit_message": {
+      "command": "claude -p --model haiku --tools \"\" --strict-mcp-config --no-session-persistence"
+    }
+  },
+  "hooks": {
+    "on": []
   },
   "timeline": {
     "max_events_in_memory": 500,
-    "max_width": 860,
     "thoughts": "collapsed",
-    "tool_calls": "compact"
+    "tool_calls": "compact",
+    "max_width": 860
   },
-  "worktree": {
-    "base_ref": "origin/HEAD",
-    "block_if_unpushed": true,
-    "branch_template": "asterism/{slug}",
-    "cleanup": "ask",
-    "name_template": "{slug}",
-    "root": "~/.asterism/worktrees/{repo}",
-    "setup": {
-      "commands": [],
-      "copy": [],
-      "symlink": []
-    },
-    "teardown": {
-      "commands": []
-    }
+  "schedules": {
+    "list": []
   }
 }

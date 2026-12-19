@@ -23,7 +23,7 @@ function fakeApp(over: { add?: () => Promise<Task>; set?: () => Promise<void>; r
         create: async () => (calls.push('create'), created),
         pathOf: async () => '/wt/w',
         attach: async () => void calls.push('attach'),
-        status: async () => ({ uncommitted: 0, unpushed: 0, worktreeExists: over.exists ?? true, branchExists: over.branch ?? false }),
+        status: async () => ({ uncommitted: 0, unpushed: 0, submoduleUnpushed: 0, submoduleUnknown: 0, worktreeExists: over.exists ?? true, branchExists: over.branch ?? false }),
         removeWorktree: async () => void calls.push('removeWorktree'),
         deleteBranch: async () => void calls.push('deleteBranch'),
       },

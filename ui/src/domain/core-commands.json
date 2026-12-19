@@ -2128,6 +2128,11 @@
           "type": "boolean",
           "description": "コミットしていない変更があっても削除する",
           "default": false
+        },
+        "dropSubmoduleCommits": {
+          "type": "boolean",
+          "description": "サブモジュールにしか無いコミットがある（数えられない）ときも削除する（force とは別に、失われると知らせたときだけ渡す）",
+          "default": false
         }
       },
       "required": [

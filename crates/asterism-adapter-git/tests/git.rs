@@ -51,9 +51,9 @@ fn creates_from_head_when_the_base_ref_is_missing_and_counts_what_would_be_lost(
     assert!(git().add_worktree(&root, &wt, "asterism/other", "HEAD").unwrap_err().contains("すでに存在します"));
 
     // 変更があると force なしでは消せない。消した後もブランチは残り、-d ではマージしていないので消せない
-    assert!(git().remove_worktree(&root, &wt, false).is_err());
+    assert!(git().remove_worktree(&root, &wt, false, false).is_err());
     assert!(wt.exists());
-    git().remove_worktree(&root, &wt, true).unwrap();
+    git().remove_worktree(&root, &wt, true, false).unwrap();
     assert!(!wt.exists());
     let s = git().status(&root, Some(&wt), "asterism/fix").unwrap();
     assert_eq!((s.worktree_exists, s.branch_exists, s.unpushed), (false, true, 1));
@@ -97,11 +97,11 @@ fn a_worktree_with_commits_on_a_detached_head_is_not_removed_even_with_force() {
     fs::write(wt.join("HEAD"), "x\n").unwrap();
     sh(&wt, &["add", "HEAD"]);
     sh(&wt, &["commit", "-q", "-m", "file named HEAD"]);
-    let err = git().remove_worktree(&root, &wt, true).unwrap_err();
+    let err = git().remove_worktree(&root, &wt, true, false).unwrap_err();
     assert!(err.contains("2 件"), "{err}");
     assert!(wt.exists());
     sh(&wt, &["branch", "keep"]);
-    git().remove_worktree(&root, &wt, false).unwrap();
+    git().remove_worktree(&root, &wt, false, false).unwrap();
     assert!(!wt.exists(), "ブランチに残せば消せる");
 }
 
@@ -112,7 +112,7 @@ fn status_reports_the_current_branch_and_only_this_repos_worktree() {
     fs::create_dir_all(&root).unwrap();
     repo_with_commit(&root);
     git().add_worktree(&root, &wt, "asterism/a", "HEAD").unwrap();
-    git().remove_worktree(&root, &wt, false).unwrap();
+    git().remove_worktree(&root, &wt, false, false).unwrap();
     // 同じ場所に、別のタスク（別のブランチ）が作り直す
     git().add_worktree(&root, &wt, "asterism/b", "HEAD").unwrap();
     // git の側は今いるブランチを返す（どのタスクのものかは、core が記録と照らして決める）
@@ -125,7 +125,7 @@ fn status_reports_the_current_branch_and_only_this_repos_worktree() {
     sh(&wt, &["switch", "-q", "-c", "asterism/c"]);
     assert!(git().status(&root, Some(&wt), "asterism/b").unwrap().worktree_exists);
     // 別のリポジトリが、同じ場所に同じブランチ名で置いたものも、このリポジトリのものとはみなさない
-    git().remove_worktree(&root, &wt, false).unwrap();
+    git().remove_worktree(&root, &wt, false, false).unwrap();
     let other = t.path().join("other");
     fs::create_dir_all(&other).unwrap();
     repo_with_commit(&other);
@@ -296,11 +296,11 @@ fn what_setup_copies_or_links_is_ignored_so_commit_all_does_not_take_it() {
     let read = || fs::read_to_string(root.join(".git/info/exclude")).unwrap();
     assert_eq!(read().matches("/.env.local\n").count(), 2, "{}", read());
     // 1 つ目を消しても、2 つ目の分は残る（2 つ目でコピーしたものは未追加に出ない）
-    git().remove_worktree(&root, &wt, true).unwrap();
+    git().remove_worktree(&root, &wt, true, false).unwrap();
     assert_eq!(read().matches("/.env.local\n").count(), 1, "{}", read());
     assert_eq!(sh(&wt2, &["ls-files", "--others", "--exclude-standard"]), "");
     // 全部消すと、本体のチェックアウトで同じ名前のファイルが、また未追加に出る
-    git().remove_worktree(&root, &wt2, true).unwrap();
+    git().remove_worktree(&root, &wt2, true, false).unwrap();
     assert!(!read().contains("/.env.local"), "{}", read());
     assert!(sh(&root, &["ls-files", "--others", "--exclude-standard"]).contains(".env.local"));
 }
@@ -347,10 +347,10 @@ fn untracked_files_are_counted_and_kept_even_when_git_hides_them() {
     fs::create_dir_all(wt.join("src")).unwrap();
     fs::write(wt.join("src/new.rs"), "x\n").unwrap();
     assert_eq!(git().status(&root, Some(&wt), "asterism/fix").unwrap().uncommitted, 1, "未追跡のファイルも数える");
-    let err = git().remove_worktree(&root, &wt, false).unwrap_err();
+    let err = git().remove_worktree(&root, &wt, false, false).unwrap_err();
     assert!(err.contains("新しいファイル"), "{err}");
     assert!(wt.join("src/new.rs").exists(), "強制を選んでいなければ消さない");
-    git().remove_worktree(&root, &wt, true).unwrap();
+    git().remove_worktree(&root, &wt, true, false).unwrap();
     assert!(!wt.exists());
 }
 
@@ -371,10 +371,10 @@ fn a_clean_worktree_with_an_initialized_submodule_is_removed_without_force() {
     sh(&wt.join("lib"), &["config", "status.showUntrackedFiles", "no"]);
     fs::write(wt.join("lib/new.txt"), "x\n").unwrap();
     assert_eq!(git().status(&root, Some(&wt), "asterism/sub").unwrap().uncommitted, 1);
-    assert!(git().remove_worktree(&root, &wt, false).is_err());
+    assert!(git().remove_worktree(&root, &wt, false, false).is_err());
     assert!(wt.join("lib/new.txt").exists());
     fs::remove_file(wt.join("lib/new.txt")).unwrap();
-    git().remove_worktree(&root, &wt, false).unwrap();
+    git().remove_worktree(&root, &wt, false, false).unwrap();
     assert!(!wt.exists());
 }
 
@@ -402,11 +402,17 @@ fn a_commit_only_in_a_submodule_is_counted_and_blocks_removal_without_force() {
     sh(&wt, &["add", "lib"]);
     sh(&wt, &["commit", "-q", "-m", "bump lib"]);
     let s = git().status(&root, Some(&wt), "asterism/sub").unwrap();
-    assert_eq!((s.uncommitted, s.unpushed), (0, 2), "親のコミット 1 件と、サブモジュールにしか無いコミット 1 件");
-    let err = git().remove_worktree(&root, &wt, false).unwrap_err();
+    assert_eq!(
+        (s.uncommitted, s.unpushed, s.submodule_unpushed),
+        (0, 1, 1),
+        "親のコミット 1 件（ブランチに残る）と、サブモジュールにしか無いコミット 1 件（ワークツリーと一緒に消える）"
+    );
+    let err = git().remove_worktree(&root, &wt, false, false).unwrap_err();
     assert!(err.contains("サブモジュール"), "{err}");
-    assert!(wt.join("lib").exists(), "強制を選んでいなければ消さない");
-    git().remove_worktree(&root, &wt, true).unwrap();
+    // コミットしていない変更の force だけでは、サブモジュールのコミットは消さない
+    assert!(git().remove_worktree(&root, &wt, true, false).unwrap_err().contains("サブモジュール"));
+    assert!(wt.join("lib").exists(), "失われると知らせていなければ消さない");
+    git().remove_worktree(&root, &wt, false, true).unwrap();
     assert!(!wt.exists());
 }
 
@@ -416,7 +422,7 @@ fn a_worktree_whose_submodule_was_deinitialized_is_removed_unless_it_holds_local
     let (root, wt) = worktree_with_submodule(t.path());
     // deinit しても git dir（modules/）は残り、git は --force なしでは消さない
     sh(&wt, &["submodule", "deinit", "-q", "lib"]);
-    git().remove_worktree(&root, &wt, false).unwrap();
+    git().remove_worktree(&root, &wt, false, false).unwrap();
     assert!(!wt.exists());
 
     let t = tempfile::tempdir().unwrap();
@@ -424,8 +430,9 @@ fn a_worktree_whose_submodule_was_deinitialized_is_removed_unless_it_holds_local
     // deinit した後も、modules/ にしか無いコミットは失われるので数えて断る
     sh(&wt.join("lib"), &["commit", "-q", "--allow-empty", "-m", "local"]);
     sh(&wt, &["submodule", "deinit", "-q", "-f", "lib"]);
-    assert_eq!(git().status(&root, Some(&wt), "asterism/sub").unwrap().unpushed, 1);
-    assert!(git().remove_worktree(&root, &wt, false).unwrap_err().contains("サブモジュール"));
+    let s = git().status(&root, Some(&wt), "asterism/sub").unwrap();
+    assert_eq!((s.unpushed, s.submodule_unpushed), (0, 1));
+    assert!(git().remove_worktree(&root, &wt, false, false).unwrap_err().contains("サブモジュール"));
     assert!(wt.exists());
 }
 
@@ -444,6 +451,97 @@ fn an_embedded_repository_missing_from_gitmodules_does_not_break_the_status_but_
     sh(&wt, &["commit", "-q", "-m", "add inner"]);
     let s = git().status(&root, Some(&wt), "asterism/inner").unwrap();
     assert_eq!(s.uncommitted, 0);
-    assert!(git().remove_worktree(&root, &wt, false).unwrap_err().contains("サブモジュール"));
+    assert!(s.submodule_unknown > 0, "数えられないことを知らせる");
+    assert!(git().remove_worktree(&root, &wt, false, false).unwrap_err().contains("サブモジュール"));
+    assert!(git().remove_worktree(&root, &wt, true, false).unwrap_err().contains("サブモジュール"));
     assert!(wt.join("inner/.git").exists());
+}
+
+/// コミット A・B（main は B）を持つ lib を、file:// でサブモジュールにしたリポジトリ。`pin` で親が記録する lib のコミットを選ぶ
+fn repo_pinning_lib(t: &Path, pin: impl FnOnce(&Path) -> String) -> std::path::PathBuf {
+    let (lib, root) = (t.join("lib"), t.join("repo"));
+    fs::create_dir_all(&lib).unwrap();
+    sh(&lib, &["init", "-q", "-b", "main"]);
+    sh(&lib, &["commit", "-q", "--allow-empty", "-m", "A"]);
+    sh(&lib, &["commit", "-q", "--allow-empty", "-m", "B"]);
+    // 先端でないコミットを --depth 1 で取れるように
+    sh(&lib, &["config", "uploadpack.allowAnySHA1InWant", "true"]);
+    let commit = pin(&lib);
+    fs::create_dir_all(&root).unwrap();
+    repo_with_commit(&root);
+    let url = format!("file://{}", lib.display());
+    sh(&root, &["-c", "protocol.file.allow=always", "submodule", "add", "-q", &url, "lib"]);
+    sh(&root.join("lib"), &["checkout", "-q", &commit]);
+    sh(&root, &["add", "lib"]);
+    sh(&root, &["commit", "-q", "-m", "add lib"]);
+    root
+}
+
+#[test]
+fn an_untouched_submodule_pinned_to_a_tag_does_not_block_removal() {
+    // タグだけが指すコミット（どのブランチにも無い）に固定したもの
+    let t = tempfile::tempdir().unwrap();
+    let root = repo_pinning_lib(t.path(), |lib| {
+        sh(lib, &["checkout", "-q", "-b", "release"]);
+        sh(lib, &["commit", "-q", "--allow-empty", "-m", "R"]);
+        sh(lib, &["tag", "v1"]);
+        sh(lib, &["checkout", "-q", "main"]);
+        sh(lib, &["branch", "-q", "-D", "release"]);
+        sh(lib, &["rev-parse", "v1"])
+    });
+    let wt = t.path().join("wt");
+    git().add_worktree(&root, &wt, "asterism/tag", "HEAD").unwrap();
+    sh(&wt, &["-c", "protocol.file.allow=always", "submodule", "update", "-q", "--init"]);
+    let s = git().status(&root, Some(&wt), "asterism/tag").unwrap();
+    assert_eq!((s.uncommitted, s.unpushed, s.submodule_unpushed, s.submodule_unknown), (0, 0, 0, 0));
+    git().remove_worktree(&root, &wt, false, false).unwrap();
+    assert!(!wt.exists());
+}
+
+#[test]
+fn an_untouched_shallow_submodule_pinned_to_an_older_commit_does_not_block_removal() {
+    // shallow（--depth 1）で初期化し、先端でないコミット（A）に固定したもの
+    let t = tempfile::tempdir().unwrap();
+    let root = repo_pinning_lib(t.path(), |lib| sh(lib, &["rev-parse", "HEAD~1"]));
+    let wt = t.path().join("wt");
+    git().add_worktree(&root, &wt, "asterism/shallow", "HEAD").unwrap();
+    sh(&wt, &["-c", "protocol.file.allow=always", "submodule", "update", "-q", "--init", "--depth", "1"]);
+    assert_eq!(sh(&wt.join("lib"), &["rev-parse", "--is-shallow-repository"]), "true");
+    let s = git().status(&root, Some(&wt), "asterism/shallow").unwrap();
+    assert_eq!((s.uncommitted, s.unpushed, s.submodule_unpushed, s.submodule_unknown), (0, 0, 0, 0));
+
+    // その shallow のサブモジュールの中でコミットしたら、それだけを数える（親は gitlink の変更 ` M lib` を数える）
+    sh(&wt.join("lib"), &["commit", "-q", "--allow-empty", "-m", "local"]);
+    let s = git().status(&root, Some(&wt), "asterism/shallow").unwrap();
+    assert_eq!((s.uncommitted, s.unpushed, s.submodule_unpushed), (1, 0, 1));
+    // 画面は ` M lib` で force にするが、それだけではサブモジュールのコミットを消さない
+    assert!(git().remove_worktree(&root, &wt, true, false).unwrap_err().contains("サブモジュール"));
+    assert!(wt.exists());
+    git().remove_worktree(&root, &wt, true, true).unwrap();
+    assert!(!wt.exists());
+}
+
+#[test]
+fn commits_made_in_a_submodule_are_counted_on_a_detached_head_and_on_a_branch() {
+    let t = tempfile::tempdir().unwrap();
+    let root = repo_pinning_lib(t.path(), |lib| sh(lib, &["rev-parse", "HEAD"]));
+    let wt = t.path().join("wt");
+    git().add_worktree(&root, &wt, "asterism/sub", "HEAD").unwrap();
+    sh(&wt, &["-c", "protocol.file.allow=always", "submodule", "update", "-q", "--init"]);
+    let s = git().status(&root, Some(&wt), "asterism/sub").unwrap();
+    assert_eq!((s.unpushed, s.submodule_unpushed), (0, 0), "手つかず");
+    // detached HEAD のまま 1 件、ブランチを切って 1 件
+    sh(&wt.join("lib"), &["commit", "-q", "--allow-empty", "-m", "detached"]);
+    sh(&wt.join("lib"), &["checkout", "-q", "-b", "work"]);
+    sh(&wt.join("lib"), &["commit", "-q", "--allow-empty", "-m", "on branch"]);
+    // 親で gitlink をコミットしても、親のコミットはこのブランチにしか無いので、サブモジュールのコミットは数えたまま
+    sh(&wt, &["add", "lib"]);
+    sh(&wt, &["commit", "-q", "-m", "bump lib"]);
+    let s = git().status(&root, Some(&wt), "asterism/sub").unwrap();
+    assert_eq!(
+        (s.uncommitted, s.unpushed, s.submodule_unpushed),
+        (0, 1, 2),
+        "親のコミット 1 件と、サブモジュールのコミット 2 件"
+    );
+    assert!(git().remove_worktree(&root, &wt, false, false).unwrap_err().contains("サブモジュール"));
 }

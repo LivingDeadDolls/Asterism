@@ -5,7 +5,7 @@ import { worktreeLaunch, worktreePath } from '../../domain/worktree-target.ts';
 import type { CorePort } from '../../ports/CorePort';
 import type { WorktreePort } from '../../ports/WorktreePort';
 
-export const NO_WORKTREE: WorktreeStatus = { uncommitted: 0, unpushed: 0, worktreeExists: false, branchExists: false };
+export const NO_WORKTREE: WorktreeStatus = { uncommitted: 0, unpushed: 0, submoduleUnpushed: 0, submoduleUnknown: 0, worktreeExists: false, branchExists: false };
 
 /** 設定に書いたパス（`~/.asterism/...` など）を絶対パスにする関数。アプリでは src-tauri の path_resolve。 */
 export type ResolvePath = (path: string) => Promise<string>;
@@ -91,12 +91,12 @@ export class CoreWorktreeAdapter implements WorktreePort {
     }
   }
 
-  async removeWorktree(task: Task, force: boolean): Promise<void> {
+  async removeWorktree(task: Task, force: boolean, dropSubmoduleCommits = false): Promise<void> {
     const l = worktreeLaunch(task);
     if (!l) return;
     const { repoRoot, path, branch } = await this.where(task.repo, l);
     // ブランチとタスクも渡す（同じ場所を別のタスクが使い直していたら、そちらを消さない）
-    await this.core.run('worktree.remove', { repoRoot, path, branch, task: task.id, force });
+    await this.core.run('worktree.remove', { repoRoot, path, branch, task: task.id, force, dropSubmoduleCommits });
   }
 
   async deleteBranch(task: Task, force: boolean, blockIfUnpushed: boolean): Promise<void> {

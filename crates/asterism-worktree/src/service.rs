@@ -186,7 +186,7 @@ impl Worktrees {
             return Ok(());
         }
         if status.worktree_exists {
-            self.git.remove_worktree(root, path, false)?;
+            self.git.remove_worktree(root, path, false, false)?;
         }
         if cleanup == Cleanup::WorktreeAndBranch
             && status.branch_exists
@@ -235,7 +235,7 @@ mod tests {
         fn status(&self, _: &Path, _: Option<&Path>, _: &str) -> Result<WorktreeStatus, String> {
             Ok(self.status.clone())
         }
-        fn remove_worktree(&self, _: &Path, p: &Path, force: bool) -> Result<(), String> {
+        fn remove_worktree(&self, _: &Path, p: &Path, force: bool, _: bool) -> Result<(), String> {
             self.calls.lock().unwrap().push(format!("remove {} {force}", p.display()));
             Ok(())
         }

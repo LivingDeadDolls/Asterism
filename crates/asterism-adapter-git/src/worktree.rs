@@ -59,9 +59,19 @@ impl Git for GitCli {
             .and_then(|r| r.strip_prefix("refs/heads/").map(String::from));
         let uncommitted = match worktree {
             // 未追跡のファイルは、利用者の設定（status.showUntrackedFiles=no）に関わらず数える（消すと失われるため。
-            // -c はサブモジュールの中の status にも届く）
+            // -c はサブモジュールの中の status にも届く）。サブモジュールの中も、利用者の設定に関わらず見る（削除の側とそろえる）
             Some(p) => self
-                .run(p, &["-c", "status.showUntrackedFiles=all", "status", "--porcelain", "--untracked-files=all"])?
+                .run(
+                    p,
+                    &[
+                        "-c",
+                        "status.showUntrackedFiles=all",
+                        "status",
+                        "--porcelain",
+                        "--untracked-files=all",
+                        "--ignore-submodules=none",
+                    ],
+                )?
                 .lines()
                 .filter(|l| !l.is_empty())
                 .count(),
@@ -77,12 +87,14 @@ impl Git for GitCli {
         } else {
             0
         };
-        // サブモジュールにしか無いコミットは、ワークツリーを消すと（git dir ごと消えるので）失われる。数えられなければ 0 とする
-        // （.gitmodules に無い gitlink などで状態ごと読めなくしない。削除の側で確かめて断る）
-        let unpushed = unpushed + worktree.and_then(|p| self.submodule_local_commits(p).ok()).unwrap_or(0);
+        // サブモジュールにしか無いコミットは、ワークツリーを消すと（git dir ごと消えるので）失われる。ブランチには残らないので別に数える。
+        // 数えられないものも別に数える（.gitmodules に無い gitlink などで状態ごと読めなくしない。削除の側で確かめて断る）
+        let (submodule_unpushed, submodule_unknown) = worktree.map_or((0, 0), |p| self.submodule_local_commits(p));
         Ok(WorktreeStatus {
             uncommitted,
             unpushed,
+            submodule_unpushed,
+            submodule_unknown,
             worktree_exists: worktree.is_some(),
             branch_exists,
             head: current,
@@ -90,7 +102,13 @@ impl Git for GitCli {
         })
     }
 
-    fn remove_worktree(&self, root: &Path, path: &Path, force: bool) -> Result<(), String> {
+    fn remove_worktree(
+        &self,
+        root: &Path,
+        path: &Path,
+        force: bool,
+        drop_submodule_commits: bool,
+    ) -> Result<(), String> {
         let root = self.check_top(root)?;
         // detached HEAD で作ったコミット（どのブランチにもリモートにも無いもの）は、ワークツリーを消すと辿れなくなるので、force でも消さない。
         // HEAD がまだ無い（コミットの無い空のブランチ）ときだけ 0 とみなす。それ以外で数えられなければ消さない
@@ -114,7 +132,22 @@ impl Git for GitCli {
         // サブモジュールを初期化したワークツリーのときだけ付ける（git はそれを、変更が無くても --force なしでは消さないため）。
         // 確かめられない（ワークツリーの一番上として読めない）ときは --force を付けず、git 自身の確かめに任せる
         let mut force_arg = force;
-        if !force && self.check_top(path).is_ok() {
+        let top = self.check_top(path).is_ok();
+        // サブモジュールの git dir は --force で消えるので、そこにしか無いコミットがあれば、失われると知らせた
+        // （drop_submodule_commits）とき以外は force でも消さない（数えられなくても消さない）
+        if top && !drop_submodule_commits {
+            let (local, unknown) = self.submodule_local_commits(path);
+            if unknown > 0 {
+                return Err("サブモジュールにしか無いコミットがあるかを確認できないため、ワークツリーを削除しません"
+                    .to_string());
+            }
+            if local > 0 {
+                return Err(format!(
+                    "サブモジュールの中に、どのリモートにも無いコミットが {local} 件あるため、ワークツリーを削除しません。サブモジュールで push してから削除してください"
+                ));
+            }
+        }
+        if !force && top {
             let changes = self.run(
                 path,
                 &[
@@ -129,15 +162,6 @@ impl Git for GitCli {
             if !changes.trim().is_empty() {
                 return Err(format!(
                     "{path_s} にコミットしていない変更・新しいファイルがあるため、ワークツリーを削除しません"
-                ));
-            }
-            // サブモジュールの git dir は --force で消えるので、そこにしか無いコミットがあれば消さない（数えられなくても消さない）
-            let local = self.submodule_local_commits(path).map_err(|e| {
-                format!("サブモジュールにしか無いコミットがあるかを確認できないため、ワークツリーを削除しません: {e}")
-            })?;
-            if local > 0 {
-                return Err(format!(
-                    "サブモジュールの中に、どのリモートにも無いコミットが {local} 件あるため、ワークツリーを削除しません。サブモジュールで push してから削除してください"
                 ));
             }
             // git は、サブモジュールの git dir（modules/。deinit しても残る）があるか、初期化したサブモジュール（「-」で始まらない行）が
@@ -209,23 +233,71 @@ impl GitCli {
         self.run(worktree, &["rev-parse", "--absolute-git-dir"]).map(Into::into)
     }
 
-    /// ワークツリーのサブモジュール（初期化したもの・deinit したもの、入れ子も）の、どのリモートにも無いコミットの数。
+    /// ワークツリーのサブモジュール（初期化したもの・deinit したもの、入れ子も）の、ワークツリーを消すと失われるコミットの数と、
+    /// 数えられなかった（一覧を取れなかったものを 1 と数える）数。
     /// 見るのは、ワークツリーの git dir の `modules/` の下にある git dir と、初期化したサブモジュールの git dir
-    /// （手で clone して中に .git を持つものは modules/ の下に無い）
-    fn submodule_local_commits(&self, worktree: &Path) -> Result<usize, String> {
+    /// （手で clone して中に .git を持つものは modules/ の下に無い）。
+    /// リモートのブランチ・タグから辿れるものと、親のこのワークツリーで作ったのではないコミットが記録している版（`pinned_elsewhere`）
+    /// から辿れるものは数えない（shallow で取った古い版や、タグだけが指す版に固定しただけのものを、失われるとみなさない）
+    fn submodule_local_commits(&self, worktree: &Path) -> (usize, usize) {
+        let mut unknown = 0;
         let mut dirs = std::collections::BTreeSet::new();
-        collect_git_dirs(&self.git_dir(worktree)?.join("modules"), &mut dirs);
-        let initialized = self
-            .run(worktree, &["submodule", "foreach", "--quiet", "--recursive", "git rev-parse --absolute-git-dir"])?;
-        dirs.extend(initialized.lines().filter_map(|l| Path::new(l).canonicalize().ok()));
+        match self.git_dir(worktree) {
+            Ok(d) => collect_git_dirs(&d.join("modules"), &mut dirs),
+            Err(_) => unknown += 1,
+        }
+        match self
+            .run(worktree, &["submodule", "foreach", "--quiet", "--recursive", "git rev-parse --absolute-git-dir"])
+        {
+            Ok(out) => dirs.extend(out.lines().filter_map(|l| Path::new(l).canonicalize().ok())),
+            Err(_) => unknown += 1,
+        }
+        if dirs.is_empty() {
+            return (0, unknown);
+        }
+        let pinned = self.pinned_elsewhere(worktree);
         let mut total = 0;
         for dir in dirs {
             let git_dir = format!("--git-dir={}", dir.display());
-            let n = self
-                .run(worktree, &[&git_dir, "rev-list", "--count", "HEAD", "--branches", "--not", "--remotes", "--"])?;
-            total += n.parse::<usize>().map_err(|_| format!("git rev-list の出力を読み取れません: {n}"))?;
+            // 版の一部は、このサブモジュールに無い（別のサブモジュールのもの）。--ignore-missing で無いものは飛ばす
+            let mut args =
+                vec![git_dir.as_str(), "rev-list", "--count", "--ignore-missing", "HEAD", "--branches", "--not"];
+            args.extend(["--remotes", "--tags"]);
+            args.extend(pinned.iter().map(String::as_str));
+            args.push("--");
+            match self.run(worktree, &args).map(|n| n.parse::<usize>()) {
+                Ok(Ok(n)) => total += n,
+                _ => unknown += 1,
+            }
         }
-        Ok(total)
+        (total, unknown)
+    }
+
+    /// 親（`worktree`）の、このワークツリーで作ったのではないコミット（今のブランチの外のローカルブランチ・リモートから辿れるもの）が
+    /// 記録しているサブモジュールの版。見るのは、このブランチにしかないコミットのすぐ外側（無ければ HEAD）。
+    /// このブランチで記録した版は入れない（その版はこのワークツリーのサブモジュールにしか無いことがある）。読めなければ空（数える側に倒れる）
+    fn pinned_elsewhere(&self, worktree: &Path) -> Vec<String> {
+        let current = self.run(worktree, &["symbolic-ref", "-q", "HEAD"]).ok();
+        let exclude = current.as_deref().and_then(|r| r.strip_prefix("refs/heads/")).map(|b| format!("--exclude={b}"));
+        let mut args = vec!["rev-list", "--boundary", "HEAD", "--not"];
+        args.extend(exclude.as_deref());
+        args.extend(["--branches", "--remotes", "--"]);
+        let Ok(out) = self.run(worktree, &args) else { return Vec::new() };
+        // このブランチにしかないコミットがあれば、外側（- で始まる行）。無ければ HEAD そのものがほかから辿れる
+        let outside: Vec<&str> = if out.trim().is_empty() {
+            vec!["HEAD"]
+        } else {
+            out.lines().filter_map(|l| l.strip_prefix('-')).collect()
+        };
+        let mut pinned = std::collections::BTreeSet::new();
+        for commit in outside {
+            let Ok(tree) = self.run(worktree, &["ls-tree", "-r", "--full-tree", commit]) else { continue };
+            // 160000 commit <版>\t<パス>
+            pinned.extend(
+                tree.lines().filter_map(|l| l.strip_prefix("160000 commit ")?.split('\t').next().map(String::from)),
+            );
+        }
+        pinned.into_iter().collect()
     }
 
     /// フォルダが無くなったのに登録が残っているワークツリー（`git worktree list` の prunable）のうち、`want`（場所・ブランチ）に

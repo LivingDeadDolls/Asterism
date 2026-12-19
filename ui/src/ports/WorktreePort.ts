@@ -16,8 +16,11 @@ export interface WorktreePort {
   status(task: Task): Promise<WorktreeStatus>;
   /** ワークツリーを消す前の後片付け（設定 worktree.teardown.commands）を、ワークツリーの中で流す。失敗しても投げない（消すのは止めない） */
   teardown(task: Task, commands: string[]): Promise<void>;
-  /** ワークツリーのフォルダを消す（git worktree remove）。force はコミットしていない変更があっても消す */
-  removeWorktree(task: Task, force: boolean): Promise<void>;
+  /**
+   * ワークツリーのフォルダを消す（git worktree remove）。force はコミットしていない変更があっても消す。
+   * dropSubmoduleCommits はサブモジュールにしか無いコミットがあっても（数えられなくても）消す（無ければ force でも断る）
+   */
+  removeWorktree(task: Task, force: boolean, dropSubmoduleCommits?: boolean): Promise<void>;
   /** ローカルブランチを消す（git branch -d / force なら -D）。blockIfUnpushed なら、このブランチにしかないコミットがあると force でも消さない */
   deleteBranch(task: Task, force: boolean, blockIfUnpushed: boolean): Promise<void>;
 }

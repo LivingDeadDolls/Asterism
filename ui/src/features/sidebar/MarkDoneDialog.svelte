@@ -5,7 +5,7 @@
   import { teardownWorktree } from '../../app/worktree-teardown';
   import Icon from '../../components/icons/Icon.svelte';
   import type { Task } from '../../domain/task';
-  import { lossWarnings, type WorktreeStatus } from '../../domain/worktree-status';
+  import { lossWarnings, removeOptions, type WorktreeStatus } from '../../domain/worktree-status';
 
   /**
    * タスクを対応済みにするときの確認。ついでにワークツリーとローカルブランチを片付けられる（preselect なら初めから全部消すを選んでおく）。
@@ -54,9 +54,12 @@
       if (worktree && status.worktreeExists) await teardownWorktree(ports, task);
       if (worktree && status.worktreeExists) await ports.terminal.closeTask(task);
       if (worktree && status.worktreeExists) await ports.conversations?.stop(task.id);
-      // 消してよいと知らせたのは、開いた時点のコミットしていない変更だけ。無かったなら force にしない
-      // （確かめている間や後片付けのコマンドで新しく書かれた変更を、知らせずに消さないように。あれば git が断る）
-      if (worktree && status.worktreeExists) await ports.worktrees.removeWorktree(task, status.uncommitted > 0);
+      // 消してよいと知らせたのは、開いた時点の変更（コミットしていない変更・サブモジュールにしか無いコミット）だけ。知らせなかったものは渡さない
+      // （確かめている間や後片付けのコマンドで新しくできた変更を、知らせずに消さないように。あれば core が断る）
+      if (worktree && status.worktreeExists) {
+        const { force, dropSubmoduleCommits } = removeOptions(status);
+        await ports.worktrees.removeWorktree(task, force, dropSubmoduleCommits);
+      }
       if (deleteBranch) await ports.worktrees.deleteBranch(task, true, block);
       await tasks.setDone(task.id, true, choice === 'all' ? 'worktreeAndBranch' : choice);
       dialog.close();

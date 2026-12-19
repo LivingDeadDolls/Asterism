@@ -383,7 +383,7 @@ export class FakeCoreAdapter implements CorePort {
       case 'worktree.status': {
         const [root, branch] = [abs(a.repoRoot), branchName(a.branch)];
         const path = a.path === undefined ? null : abs(a.path);
-        return { uncommitted: 0, unpushed: 0, worktreeExists: !!path && this.worktrees.has(path), branchExists: this.branches.has(`${root}#${branch}`) };
+        return { uncommitted: 0, unpushed: 0, submoduleUnpushed: 0, submoduleUnknown: 0, worktreeExists: !!path && this.worktrees.has(path), branchExists: this.branches.has(`${root}#${branch}`) };
       }
       case 'worktree.teardown':
         if (!Array.isArray(a.commands)) throw new Error('commands には文字列の配列を指定してください');

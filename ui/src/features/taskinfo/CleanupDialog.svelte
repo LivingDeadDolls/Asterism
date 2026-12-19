@@ -6,7 +6,7 @@
   import Icon from '../../components/icons/Icon.svelte';
   import type { Task } from '../../domain/task';
   import type { TaskInfo } from '../../domain/task-info';
-  import { lossWarnings, type WorktreeStatus } from '../../domain/worktree-status';
+  import { lossWarnings, removeOptions, type WorktreeStatus } from '../../domain/worktree-status';
 
   /**
    * ワークツリー / ローカルブランチの削除の確認。失われるかもしれない変更（未コミット・未 push）があれば知らせる。
@@ -49,9 +49,12 @@
       if (isWorktree) await teardownWorktree(ports, task);
       if (isWorktree) await ports.terminal.closeTask(task);
       if (isWorktree) await ports.conversations?.stop(task.id);
-      // 消してよいと知らせたのは、開いた時点のコミットしていない変更だけ。無かったなら force にしない
-      // （確かめている間や後片付けのコマンドで新しく書かれた変更を、知らせずに消さないように。あれば git が断る）
-      if (isWorktree) await ports.worktrees.removeWorktree(task, status.uncommitted > 0);
+      // 消してよいと知らせたのは、開いた時点の変更（コミットしていない変更・サブモジュールにしか無いコミット）だけ。知らせなかったものは渡さない
+      // （確かめている間や後片付けのコマンドで新しくできた変更を、知らせずに消さないように。あれば core が断る）
+      if (isWorktree) {
+        const { force, dropSubmoduleCommits } = removeOptions(status);
+        await ports.worktrees.removeWorktree(task, force, dropSubmoduleCommits);
+      }
       // このブランチにしかないコミットが無ければ -D でも失うものは無い（-u なしで push した未マージのブランチを -d は断る）。
       // 開いた後に新しくコミットされていたら core が止めるように、そのときは blockIfUnpushed も付ける
       else await ports.worktrees.deleteBranch(task, true, block || status.unpushed === 0);

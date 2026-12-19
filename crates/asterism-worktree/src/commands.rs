@@ -63,6 +63,9 @@ struct RemoveArgs {
     /// コミットしていない変更があっても削除する
     #[serde(default)]
     force: bool,
+    /// サブモジュールにしか無いコミットがある（数えられない）ときも削除する（force とは別に、失われると知らせたときだけ渡す）
+    #[serde(default)]
+    drop_submodule_commits: bool,
 }
 
 /// `worktree.teardown` の引数。ワークツリーを削除する前のコマンド（worktree.teardown）を、ワークツリーの中で実行します。
@@ -141,7 +144,7 @@ pub fn run(git: &dyn Git, id: &str, args: Value) -> Result<Value, CommandError> 
             let a: RemoveArgs = parse(args)?;
             let (root, path) = (absolute(&a.repo_root)?, absolute(&a.path)?);
             ensure_own(git, &root, &path, a.branch.as_deref())?;
-            git.remove_worktree(&root, &path, a.force).map_err(failed)?;
+            git.remove_worktree(&root, &path, a.force, a.drop_submodule_commits).map_err(failed)?;
             Ok(Value::Null)
         }
         "worktree.teardown" => {
@@ -261,7 +264,7 @@ mod tests {
         fn status(&self, _: &Path, _: Option<&Path>, _: &str) -> Result<WorktreeStatus, String> {
             Ok(WorktreeStatus { unpushed: self.unpushed, ..Default::default() })
         }
-        fn remove_worktree(&self, _: &Path, path: &Path, force: bool) -> Result<(), String> {
+        fn remove_worktree(&self, _: &Path, path: &Path, force: bool, _: bool) -> Result<(), String> {
             self.calls.lock().unwrap().push(format!("remove {} {force}", path.display()));
             Ok(())
         }

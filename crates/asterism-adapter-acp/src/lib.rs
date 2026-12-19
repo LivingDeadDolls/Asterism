@@ -301,7 +301,7 @@ async fn run(
             sink(AgentEvent::Ready { agent_session: id.clone(), loaded });
             // 最初の発言より先に当てる（届いた発言は rx にたまって待つ）。起動し直したときも当て直す
             let options = options.unwrap_or_default();
-            config::apply(&cx, &id, &options, model.as_deref(), effort.as_deref(), &sink).await;
+            config::apply(&cx, &id, &options, model.as_deref(), effort.as_deref(), loaded, &sink).await;
             while let Some(cmd) = rx.next().await {
                 match cmd {
                     Cmd::Prompt(text) => {

@@ -49,12 +49,14 @@ fn plan(options: &[SessionConfigOption], category: &SessionConfigOptionCategory,
 }
 
 /// `options` は `session/new`・`session/load` の返事の `configOptions`。当てられなかったものは `Notice` で知らせる（会話は続ける）。
+/// 戻した会話（`loaded`）では知らせない（新しいセッションのときに記録に書いてあり、起動し直すたびに増やさない）。
 pub(crate) async fn apply(
     cx: &ConnectionTo<Agent>,
     session: &str,
     options: &[SessionConfigOption],
     model: Option<&str>,
     effort: Option<&str>,
+    loaded: bool,
     sink: &AgentSink,
 ) {
     let wants = [
@@ -81,7 +83,7 @@ pub(crate) async fn apply(
                 values.join(", ")
             )),
         };
-        if let Some(n) = notice {
+        if let Some(n) = notice.filter(|_| !loaded) {
             sink(AgentEvent::Notice(n));
         }
     }

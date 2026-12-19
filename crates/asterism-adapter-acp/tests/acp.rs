@@ -153,15 +153,23 @@ fn the_chosen_model_and_effort_are_set_and_values_the_agent_does_not_offer_are_r
         c.send("web/a", "config").unwrap();
         eventually("ターンが終わる", || rows(&log).iter().any(|(k, _)| k == "turn"));
         c.stop("web/a").unwrap();
+        // 起動し直して session/load で戻したら当て直す。知らせは増やさない
+        c.start("web/a", &spec, json!({})).unwrap();
+        c.send("web/a", "config").unwrap();
+        eventually("2 回目のターンが終わる", || rows(&log).iter().filter(|(k, _)| k == "turn").count() == 2);
+        c.stop("web/a").unwrap();
         let errors: Vec<String> =
             rows(&log).into_iter().filter(|(k, _)| k == "error").map(|(_, e)| e["message"].to_string()).collect();
         (agent_texts(&log), errors)
     };
     let (texts, errors) = run("fake-large", "high");
-    assert_eq!(texts, ["受け取りました: config / model=fake-large effort=high"], "最初の発言より先に当てる");
+    assert_eq!(
+        texts, ["受け取りました: config / model=fake-large effort=high"; 2],
+        "最初の発言より先に当てる。起動し直しても"
+    );
     assert!(errors.is_empty(), "{errors:?}");
     let (texts, errors) = run("gpt-x", "xhigh");
-    assert_eq!(texts, ["受け取りました: config / model=fake-small effort=low"], "選択肢に無い値は送らない");
+    assert_eq!(texts, ["受け取りました: config / model=fake-small effort=low"; 2], "選択肢に無い値は送らない");
     assert_eq!(errors.len(), 2, "黙って既定で動かさない: {errors:?}");
     assert!(errors[0].contains("gpt-x") && errors[1].contains("xhigh"), "{errors:?}");
 }

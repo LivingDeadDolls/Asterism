@@ -56,6 +56,8 @@
       (s) => {
         if (stale) return;
         status = s;
+        // 読み直して直せなくなった（ターミナルで reset されて分岐元だけになった）ら、amend の選択を外す（チェックは無効になって外せない）
+        if (!(s.amendable ?? s.commits.length > 0)) amend = false;
         loaded = key;
         loadError = null;
       },

@@ -49,4 +49,7 @@ test('最新の git の状態を取れていない（取り直し中・失敗し
   assert.equal(canCommit({ ...base, status: staged, fresh: true }), true);
   assert.equal(canCommit({ ...base, message: '  ', fresh: true }), false);
   assert.equal(canCommit({ ...base, busy: true, fresh: true }), false);
+  // 読み直して直せなくなった（分岐元だけ）のに amend が選ばれたままなら止める
+  assert.equal(canCommit({ ...base, status: { ...old, amendable: false }, amend: true, fresh: true }), false);
+  assert.equal(canCommit({ ...base, status: { ...old, amendable: true }, amend: true, fresh: true }), true);
 });

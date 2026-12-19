@@ -154,6 +154,40 @@ test('付帯情報なしで CLI から worktree.attach したタスクは、差�
   assert.equal((await new CoreTaskInfoAdapter(w, git).info(bare)).worktree, 'fix-login（削除済み）');
 });
 
+test('状態を読んだあとに CLI で別のワークツリーを結び付け直したら、push・ステージ・コミットは断り、読み直せば新しい場所に届く', async () => {
+  const { core, fake, seen } = spy();
+  const w = new CoreWorktreeAdapter(core, resolve);
+  const scm = new CoreScmAdapter(core, w);
+  await scm.status(bare); // リポジトリ本体を表示している
+  const where = { repoRoot: '/repos/web', path: '/ah/worktrees/web/other', branch: 'asterism/other' };
+  await fake.run('worktree.create', { ...where, base: 'HEAD', setup: {} });
+  await fake.run('worktree.attach', { task: bare.id, ...where });
+  seen.length = 0;
+  await assert.rejects(scm.push(bare), /作業場所が表示と異なります/);
+  await assert.rejects(scm.stage(bare, ['a.ts'], true), /作業場所が表示と異なります/);
+  await assert.rejects(scm.commit(bare, 'm'), /作業場所が表示と異なります/);
+  assert.deepEqual(seen, [], '変える操作は core に届かない');
+  await scm.status(bare);
+  await scm.push(bare).catch(() => {});
+  assert.deepEqual(seen.at(-1), ['scm.push', { path: where.path }]);
+});
+
+test('調査中のタスクは、記録が残っていても状態・削除の対象にしない（情報の欄・確認画面と同じくリポジトリ本体）。ID の無いタスク（作成の巻き戻し）は記録を引かずに付帯情報の場所を消す', async () => {
+  const { core, fake } = spy();
+  const w = new CoreWorktreeAdapter(core, resolve);
+  const where = { repoRoot: '/repos/web', path: '/ah/worktrees/web/fix', branch: 'asterism/fix' };
+  await fake.run('worktree.create', { ...where, base: 'HEAD', setup: {} });
+  const deferred: Task = { ...task, launch: { ...launch, deferred: true } };
+  await fake.run('worktree.attach', { task: deferred.id, ...where });
+  assert.equal((await w.status(deferred)).worktreeExists, false);
+  await w.removeWorktree(deferred, true);
+  assert.equal((await fake.run('worktree.status', { ...where, task: deferred.id }) as { worktreeExists: boolean }).worktreeExists, true, '消さない');
+  const runs: string[] = [];
+  const watched = { ...core, run: (id: string, a: unknown) => (runs.push(id), core.run(id, a)) } as unknown as CorePort;
+  await new CoreWorktreeAdapter(watched, resolve).removeWorktree({ repo, launch } as Task, true, true);
+  assert.deepEqual(runs, ['worktree.remove']);
+});
+
 test('同じ場所を 2 つのタスクが記録していたら（旧版の記録）、どちらのタスクも、その場所もリポジトリ本体も使わずに断る', async () => {
   const { core, fake, seen } = spy();
   const w = new CoreWorktreeAdapter(core, resolve);

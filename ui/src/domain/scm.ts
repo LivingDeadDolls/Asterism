@@ -43,6 +43,8 @@ export function canCommit(o: { status: ScmStatus | null; fresh: boolean; busy: b
   if (!s || !o.fresh || o.busy) return false;
   // 衝突が残っている間の全部コミットは、衝突の印ごと解決済みにしてしまうので止める（core も断る）
   if (!s.changes.some((c) => c.staged) && s.conflicts?.length) return false;
+  // 直せない（分岐元のコミットしか無い）のに amend を選んだまま: 読み直して直せなくなったときにチェックが外せず残らないよう、ここでも止める
+  if (o.amend && !(s.amendable ?? s.commits.length > 0)) return false;
   return o.amend || (!!o.message.trim() && s.changes.length > 0);
 }
 

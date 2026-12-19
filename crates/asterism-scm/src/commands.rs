@@ -154,32 +154,21 @@ pub fn run(git: &dyn ScmGit, id: &str, args: Value) -> Result<Value, CommandErro
         "scm.status" => {
             let a: TreeArgs = parse_args(args)?;
             let dir = absolute(&a.path)?;
-            let from = from(git, &dir, a.base.as_deref())?;
-            // ベースが見つかるときだけ、ベースとの前後を数える
-            let base = a.base.filter(|b| git.merge_base(&dir, b).ok().flatten().is_some());
-            let (ahead, behind) = match &base {
-                Some(b) => git.ahead_behind(&dir, b).map_err(failed)?,
-                None => (0, 0),
-            };
-            let commits = git.log(&dir, (from != EMPTY_TREE).then_some(from.as_str())).map_err(failed)?;
-            // 直前のコミットを直せるか: ベースがあれば、このブランチで足したコミットがあるとき（分岐元のコミットは直させない）。
-            // ベースが無い（リポジトリ本体）なら、HEAD があるとき（HEAD..HEAD の一覧は空なので、一覧では決めない）
-            let amendable = if base.is_some() { !commits.is_empty() } else { from != EMPTY_TREE };
-            let (raw, staged) = status_with_id(git, &dir)?;
-            Ok(json!({
-                "amendable": amendable,
-                "branch": git.branch(&dir).map_err(failed)?,
-                "base": base,
-                "ahead": ahead,
-                "behind": behind,
-                "changes": parse::status(&raw),
-                "conflicts": parse::conflicts(&raw),
-                // 衝突で止まっている merge・rebase など（stash の取り出しの衝突など、途中の操作が無いこともある）
-                "operation": git.operation(&dir).map_err(failed)?,
-                "commits": commits,
-                // ステージ済みの中身の印（scm.commit に渡すと、読んだあとに変わっていれば断る）
-                "stagedId": staged,
-            }))
+            // 読む前後でステージ済みの印（HEAD・ブランチも入る）を比べ、読んでいる間にステージ・コミットされたら全部を読み直す。
+            // 古い一覧・コミットの一覧に新しい印を付けると、表示に無いファイルの全部コミットや、表示に無いコミットの amend が照合を通る
+            for _ in 0..3 {
+                let before = staged_id(git, &dir)?;
+                let mut out = read_status(git, &dir, a.base.as_deref())?;
+                if staged_id(git, &dir)? == before {
+                    // ステージ済みの中身の印（scm.commit に渡すと、読んだあとに変わっていれば断る）
+                    out["stagedId"] = json!(before);
+                    return Ok(out);
+                }
+            }
+            Err(CommandError::new(
+                ErrorCode::Failed,
+                "ステージ済みのファイルが変わり続けているため、状態を読めません。少し待ってから読み直してください",
+            ))
         }
         "scm.commit" => {
             let a: CommitArgs = parse_args(args)?;
@@ -291,20 +280,32 @@ fn staged_id(git: &dyn ScmGit, dir: &Path) -> Result<String, CommandError> {
     Ok(format!("{:016x}", h.finish()))
 }
 
-/// git status の一覧と、同じ時点のステージ済みの印。読む前後で印が変わった（読んでいる間にステージされた）ら読み直す。
-/// 変わり続けるときは断る（古い一覧に新しい印を付けると、表示に無いファイルまで全部コミットが通る）
-fn status_with_id(git: &dyn ScmGit, dir: &Path) -> Result<(Vec<u8>, String), CommandError> {
-    for _ in 0..3 {
-        let before = staged_id(git, dir)?;
-        let raw = git.status(dir).map_err(failed)?;
-        if staged_id(git, dir)? == before {
-            return Ok((raw, before));
-        }
-    }
-    Err(CommandError::new(
-        ErrorCode::Failed,
-        "ステージ済みのファイルが変わり続けているため、状態を読めません。少し待ってから読み直してください",
-    ))
+/// 状態（scm.status の stagedId 以外）。
+fn read_status(git: &dyn ScmGit, dir: &Path, base: Option<&str>) -> Result<Value, CommandError> {
+    let from = from(git, dir, base)?;
+    // ベースが見つかるときだけ、ベースとの前後を数える
+    let base = base.filter(|b| git.merge_base(dir, b).ok().flatten().is_some());
+    let (ahead, behind) = match base {
+        Some(b) => git.ahead_behind(dir, b).map_err(failed)?,
+        None => (0, 0),
+    };
+    let commits = git.log(dir, (from != EMPTY_TREE).then_some(from.as_str())).map_err(failed)?;
+    // 直前のコミットを直せるか: ベースがあれば、このブランチで足したコミットがあるとき（分岐元のコミットは直させない）。
+    // ベースが無い（リポジトリ本体）なら、HEAD があるとき（HEAD..HEAD の一覧は空なので、一覧では決めない）
+    let amendable = if base.is_some() { !commits.is_empty() } else { from != EMPTY_TREE };
+    let raw = git.status(dir).map_err(failed)?;
+    Ok(json!({
+        "amendable": amendable,
+        "branch": git.branch(dir).map_err(failed)?,
+        "base": base,
+        "ahead": ahead,
+        "behind": behind,
+        "changes": parse::status(&raw),
+        "conflicts": parse::conflicts(&raw),
+        // 衝突で止まっている merge・rebase など（stash の取り出しの衝突など、途中の操作が無いこともある）
+        "operation": git.operation(dir).map_err(failed)?,
+        "commits": commits,
+    }))
 }
 
 /// ベースからの変更と、まだ追加していないファイル（エージェントが作ったばかりのものは、ここにしか出ない）。
@@ -657,6 +658,7 @@ mod tests {
         // 1 回目は読む前が空・後が a.ts（読んでいる間に git add）→ 読み直し、2 回目は前後とも a.ts
         let g = FakeGit { staged_seq: Mutex::new(vec![b"", b"x", b"x", b"x"]), ..Default::default() };
         let id = run(&g, "scm.status", json!({ "path": "/w" })).unwrap()["stagedId"].clone();
+        assert_eq!(calls(&g).iter().filter(|c| c.starts_with("log")).count(), 2, "コミットの一覧も読み直す");
         let steady = FakeGit { staged_seq: Mutex::new(vec![b"x", b"x", b"x"]), ..Default::default() };
         assert_eq!(id, run(&steady, "scm.status", json!({ "path": "/w" })).unwrap()["stagedId"], "後の印を付ける");
         // 変わり続けるなら断る

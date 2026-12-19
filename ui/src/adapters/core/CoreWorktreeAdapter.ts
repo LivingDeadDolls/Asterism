@@ -44,14 +44,16 @@ export class CoreWorktreeAdapter implements WorktreePort {
    * タスクが動くワークツリー。保存済みの記録（worktree.get。CLI で付帯情報なしに worktree.attach したタスクも）→ 付帯情報（launch）の順に決め、
    * どちらも無ければ null（リポジトリ本体で動く）。差分・ソース管理・ファイル一覧（tree）・ターミナル（CoreTerminalAdapter.cwd）・情報の欄が同じ場所を使う。
    * 記録の持ち主は core が確かめる（同じ場所をほかのタスクも記録していたら worktree.get が断る）。ここでは握りつぶさない。
-   * 状態・後片付け・削除（cleanup が true）も同じ場所を使う（情報の欄に出した場所と、消す場所を食い違わせない）
+   * 状態・後片付け・削除も同じ場所を使う（情報の欄・確認画面に出した場所と、消す場所を食い違わせない）
    */
-  async locate(task: Task, cleanup = false): Promise<{ repoRoot: string; path: string; branch: string; base: string | null; recorded: boolean } | null> {
-    if (task.kind === 'repo' || task.repo.git === false) return null;
-    // 調査中のタスクは、ワークツリーに移るまでリポジトリ本体で動く（移す途中で失敗して記録だけ残っても、本体のまま）。
-    // 片付けでは、移す途中で残ったワークツリーも見る（今までどおり付帯情報の場所）
-    if (task.launch?.deferred && !cleanup) return null;
-    const record = (await this.core.run('worktree.get', { task: task.id })) as { repoRoot: string; path: string; branch: string; base?: string } | null;
+  async locate(task: Task): Promise<{ repoRoot: string; path: string; branch: string; base: string | null; recorded: boolean } | null> {
+    // 調査中のタスクは、ワークツリーに移るまでリポジトリ本体で動く（移す途中で失敗して記録だけ残っても、本体のまま。片付けもしない。
+    // 記録が残っていれば、対応済みにしたときに core が記録で片付ける）
+    if (task.kind === 'repo' || task.repo.git === false || task.launch?.deferred) return null;
+    // ID の無いタスク（作ったワークツリーを、タスクの登録に失敗して巻き戻すとき）は記録を持たない
+    const record = task.id
+      ? ((await this.core.run('worktree.get', { task: task.id })) as { repoRoot: string; path: string; branch: string; base?: string } | null)
+      : null;
     if (record) return { repoRoot: record.repoRoot, path: record.path, branch: record.branch, base: record.base ?? null, recorded: true };
     const l = worktreeLaunch(task);
     return l ? { ...(await this.where(task.repo, l)), base: null, recorded: false } : null;
@@ -102,7 +104,7 @@ export class CoreWorktreeAdapter implements WorktreePort {
    */
   async status(task: Task): Promise<WorktreeStatus> {
     try {
-      const at = await this.locate(task, true);
+      const at = await this.locate(task);
       if (!at) return NO_WORKTREE;
       return (await this.core.run('worktree.status', { repoRoot: at.repoRoot, path: at.path, branch: at.branch, task: task.id })) as WorktreeStatus;
     } catch (e) {
@@ -114,7 +116,7 @@ export class CoreWorktreeAdapter implements WorktreePort {
   async teardown(task: Task, commands: string[]): Promise<void> {
     if (!commands.length) return;
     try {
-      const at = await this.locate(task, true);
+      const at = await this.locate(task);
       if (!at) return;
       const { repoRoot, path, branch } = at;
       // ブランチとタスクも渡す（同じ場所を別のタスクが使い直していたら、そちらで流さない）
@@ -126,7 +128,7 @@ export class CoreWorktreeAdapter implements WorktreePort {
   }
 
   async removeWorktree(task: Task, force: boolean, dropSubmoduleCommits = false): Promise<void> {
-    const at = await this.locate(task, true);
+    const at = await this.locate(task);
     if (!at) return;
     const { repoRoot, path, branch } = at;
     // ブランチとタスクも渡す（同じ場所を別のタスクが使い直していたら、そちらを消さない）
@@ -134,7 +136,7 @@ export class CoreWorktreeAdapter implements WorktreePort {
   }
 
   async deleteBranch(task: Task, force: boolean, blockIfUnpushed: boolean): Promise<void> {
-    const at = await this.locate(task, true);
+    const at = await this.locate(task);
     if (!at) return;
     await this.core.run('worktree.deleteBranch', { repoRoot: at.repoRoot, branch: at.branch, task: task.id, force, blockIfUnpushed });
   }

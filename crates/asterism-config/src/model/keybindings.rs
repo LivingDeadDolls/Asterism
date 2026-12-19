@@ -31,8 +31,8 @@ pub struct Keybindings {
     pub bindings: Vec<Keybinding>,
 }
 
-/// 承認の ⌘⏎・⌘⌫ の条件。入力欄やダイアログの ⌘⏎ で承認まで通らないように（画面のコマンドの when と同じ。ui/src/domain/approval.ts）
-const APPROVAL_WHEN: &str = "approvalPending && !inputFocus && !dialogOpen";
+/// 承認の ⌘⏎・⌘⌫ の条件。承認待ちのカードが見えていて、入力欄にもダイアログにもフォーカスが無いときだけ（画面のコマンドの when と同じ。ui/src/domain/approval.ts）
+const APPROVAL_WHEN: &str = "approvalPending && approvalVisible && !inputFocus && !dialogOpen";
 
 fn bind(key: &str, command: &str, when: Option<&str>) -> Keybinding {
     Keybinding { key: key.into(), command: command.into(), args: None, when: when.map(Into::into) }

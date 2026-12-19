@@ -9,8 +9,10 @@ import { paletteEntries } from '../domain/palette.ts';
 import { evalWhen, type WhenContext } from '../domain/when.ts';
 
 const bindings = defaults.keybindings.bindings as Keybinding[];
-// 承認待ちで、フォーカスがどこにもない（承認のカードを見ている）とき
-const viewing: WhenContext = { approvalPending: true, inputFocus: false, dialogOpen: false };
+// 開いているタスクの承認待ちのカードが見えていて、フォーカスが入力欄にもダイアログにもないとき
+const viewing: WhenContext = { approvalPending: true, approvalVisible: true, inputFocus: false, dialogOpen: false };
+// Chat が裏のタブにある（Diff やターミナルが前）
+const hidden: WhenContext = { ...viewing, approvalVisible: false };
 // コミットのメッセージ欄・Chat の入力欄・ターミナル
 const typing: WhenContext = { ...viewing, inputFocus: true };
 // 新しいタスクのダイアログなど
@@ -19,7 +21,7 @@ const inDialog: WhenContext = { ...viewing, dialogOpen: true };
 test('既定の ⌘⏎・⌘⌫ は、承認のカードを見ているときだけ承認に答える', () => {
   assert.deepEqual(resolveKey(bindings, [], 'cmd+enter', viewing), { kind: 'run', command: 'approval.allow', args: {} });
   assert.deepEqual(resolveKey(bindings, [], 'cmd+backspace', viewing), { kind: 'run', command: 'approval.deny', args: {} });
-  for (const ctx of [typing, inDialog, { ...viewing, approvalPending: false }]) {
+  for (const ctx of [typing, inDialog, hidden, { ...viewing, approvalPending: false }]) {
     assert.deepEqual(resolveKey(bindings, [], 'cmd+enter', ctx), { kind: 'none' });
     assert.deepEqual(resolveKey(bindings, [], 'cmd+backspace', ctx), { kind: 'none' });
   }
@@ -29,7 +31,7 @@ test('利用者が自分で割り当てたキー（when なし）も、入力欄
   // キーから呼ぶときは、割り当ての when の後にコマンドの when も見る（CommandRegistry.run の checkWhen）。
   // 承認のカードのボタンは when を見ずに呼ぶので、入力欄にフォーカスがあっても押せる
   const own: Keybinding[] = [{ key: 'cmd+y', command: 'approval.allow' }];
-  for (const ctx of [typing, inDialog]) {
+  for (const ctx of [typing, inDialog, hidden]) {
     assert.equal(resolveKey(own, [], 'cmd+y', ctx).kind, 'run');
     assert.equal(evalWhen(APPROVAL_WHEN, ctx), false);
   }
@@ -42,4 +44,5 @@ test('パレットは開いた瞬間の文脈で出す: 入力欄やダイアロ
   assert.deepEqual(paletteEntries(cmds, viewing, opts).map((e) => e.id), ['approval.allow']);
   assert.deepEqual(paletteEntries(cmds, typing, opts), []);
   assert.deepEqual(paletteEntries(cmds, inDialog, opts), []);
+  assert.deepEqual(paletteEntries(cmds, hidden, opts), []);
 });

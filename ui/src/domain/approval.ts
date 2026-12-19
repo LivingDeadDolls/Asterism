@@ -45,8 +45,8 @@ export function describeReason(r: DecisionReason): string {
 }
 
 /**
- * 承認のコマンド（approval.allow / deny）の when。承認待ちを見ているときだけ答える。
- * 入力欄（コミットのメッセージ・Chat の入力欄・ターミナル）やダイアログの ⌘⏎ で、開いているタスクの承認まで通らないように。
+ * 承認のコマンド（approval.allow / deny）の when。開いているタスクの承認待ちのカードが見えているときだけ答える。
+ * 入力欄（コミットのメッセージ・Chat の入力欄・ターミナル）やダイアログの ⌘⏎、Chat が裏のタブにあるときに、見ていない承認まで通らないように。
  * 既定のキー割り当て（crates/asterism-config/src/model/keybindings.rs）も同じ式にする。
  */
-export const APPROVAL_WHEN = 'approvalPending && !inputFocus && !dialogOpen';
+export const APPROVAL_WHEN = 'approvalPending && approvalVisible && !inputFocus && !dialogOpen';

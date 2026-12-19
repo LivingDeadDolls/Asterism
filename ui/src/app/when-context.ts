@@ -18,7 +18,7 @@ let lastFlat: Record<string, WhenValue> = {};
  * when 式の文脈を作る。キー:
  * - `focus`（terminal / dialog / sidebar / workspace / rightPanel / palette / other / none）、`terminalFocus`、`inputFocus`
  * - `activeTask`、`taskKind`（task / repo）、`taskDone`、`taskDeferred`（ブランチとワークツリーをまだ作っていない）、`taskStatus`（idle / running / waiting / done / error）、`agent`
- * - `approvalPending`、`taskWindow`（タスク専用の別ウィンドウ）、`settingsOpen`、`paletteOpen`、`dialogOpen`（開いているダイアログがある）
+ * - `approvalPending`、`approvalVisible`（そのタスクの承認待ちのカードが画面に出ている）、`taskWindow`（タスク専用の別ウィンドウ）、`settingsOpen`、`paletteOpen`、`dialogOpen`（開いているダイアログがある）
  * - `config.<設定のパス>`（例: `config.appearance.theme`）
  *
  * `taskId` を渡すと、タスクの項目はそのタスクのものになる（カードの右クリックメニューなど）。
@@ -45,6 +45,10 @@ export function whenContext(app: Pick<AppContext, 'tasks' | 'sessions' | 'ui' | 
     taskStatus: session?.status ?? null,
     agent: task?.agent ?? null,
     approvalPending: !!session?.pending,
+    // Chat が裏のタブにあると、カードは DOM に無いか表示されていない（getClientRects が空）
+    approvalVisible:
+      !!task &&
+      [...document.querySelectorAll<HTMLElement>('[data-approval]')].some((c) => c.dataset.approval === task.id && c.getClientRects().length > 0),
     taskWindow: ui.taskWindow,
     settingsOpen: ui.settingsOpen,
     paletteOpen: ui.palette !== null,

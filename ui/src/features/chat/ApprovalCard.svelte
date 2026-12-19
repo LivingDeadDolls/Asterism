@@ -15,6 +15,7 @@
 <div
   class="rounded-md border px-3 py-2 {pending ? 'border-warn bg-warn/10' : 'border-line'}"
   role={pending ? 'alert' : undefined}
+  data-approval={pending ? taskId : undefined}
 >
   <div class="flex items-center gap-2">
     <span class="flex items-center gap-1 text-xs font-semibold {pending ? 'text-warn' : 'text-muted'}">

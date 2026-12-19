@@ -141,6 +141,35 @@ fn an_unknown_key_in_a_named_table_drops_only_that_key() {
 }
 
 #[test]
+fn a_bad_enabled_or_agents_disables_the_server_or_profile() {
+    // 止める・絞るつもりで書いた値が型違いで捨てられても、「有効・全エージェント」で起動しない
+    let snap = ConfigSnapshot::build(vec![
+        layer(Layer::Global, "[mcp.servers.lower]\ncommand = 'npx'\n[agents.profiles.lower]\ncommand = 'lower'"),
+        layer(
+            Layer::Repo,
+            "[mcp.servers.only-here]\ncommand = 'npx'\nenabled = 'no'\n\
+             [mcp.servers.limited]\ncommand = 'npx'\nagents = 'codex'\nenabled = true\n\
+             [mcp.servers.emptied]\ncommand = 'npx'\nagents = [1]\n\
+             [mcp.servers.lower]\nenabled = 'no'\n\
+             [mcp.servers.typo]\ncommand = 'npx'\ntypo = 1\n\
+             [agents.profiles.mine]\ncommand = 'mine'\nenabled = 'false'\n\
+             [agents.profiles.lower]\nenabled = 'false'",
+        ),
+    ]);
+    let servers = &snap.config.mcp.servers;
+    for name in ["only-here", "limited", "emptied", "lower"] {
+        assert!(!servers[name].enabled, "{name}");
+    }
+    assert!(servers["typo"].enabled, "ほかの知らないキーは、そのキーだけを捨てる");
+    assert_eq!(servers["lower"].command, "npx", "下の階層の定義は残る");
+    assert!(!snap.config.agents.profiles["mine"].enabled);
+    assert!(!snap.config.agents.profiles["lower"].enabled);
+    let disabled: Vec<_> =
+        snap.warnings.iter().filter(|w| w.message.contains("無効にしました")).map(|w| w.path.as_str()).collect();
+    assert_eq!(disabled.len(), 6, "{:?}", snap.warnings);
+}
+
+#[test]
 fn a_bad_element_of_a_replaced_list_is_warned_with_its_layer() {
     let snap = ConfigSnapshot::build(vec![layer(Layer::Repo, "[appearance]\ntask_card_meta = ['approval', 'nope']")]);
     assert_eq!(snap.warnings.len(), 1);

@@ -160,7 +160,7 @@
   // 新しいタスクの配置は、そのタスクの文脈で設定を読み終えてから出す（前のタスクの設定で初期配置のターミナルを起動しない）
   $effect(() => {
     const id = tasks.activeId;
-    const step = api ? layoutStep(id, shownTask, config.isLoadedFor(configContextOf(tasks.active))) : null;
+    const step = api ? layoutStep(id, !!tasks.active, shownTask, config.isLoadedFor(configContextOf(tasks.active))) : null;
     if (step === 'show') untrack(() => show(id!));
     // 読み終えるまでと、タスクを選んでいない（別ウィンドウに出した直後など）ときは、前のタスクの表示を残さない
     if (step === 'hide') untrack(() => hide());

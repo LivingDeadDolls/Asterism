@@ -10,9 +10,11 @@ const note = (id: string): ReviewNote => ({ id, path: 'a.ts', side: 'new', line:
 /** core の task.list・task.setMeta だけを持つ偽物と、それを共有するウィンドウ（一覧を取り直すまでは、そのウィンドウの写しは古いまま） */
 function setup() {
   let meta: Record<string, unknown> = {};
+  let fail = false;
   const core = {
     run: async (id: string, a: { key: string; value: unknown }) => {
       if (id === 'task.list') return [{ id: 'web-app/t', project: 'web-app', title: 't', done: false, meta }];
+      if (id === 'task.setMeta' && fail) throw new Error('書けなかった');
       if (id === 'task.setMeta') meta = { ...meta, [a.key]: a.value };
     },
   } as unknown as CorePort;
@@ -23,8 +25,31 @@ function setup() {
     const refresh = () => (task = { ...task, reviewNotes: readTaskMeta(meta).reviewNotes });
     return { store, refresh };
   };
-  return { window, saved: () => ((meta.reviewNotes as ReviewNote[] | null) ?? []).map((n) => n.id) };
+  return { window, saved: () => ((meta.reviewNotes as ReviewNote[] | null) ?? []).map((n) => n.id), failSaves: () => (fail = true) };
 }
+
+const ids = (notes: ReviewNote[]) => notes.map((n) => n.id);
+
+test('最初のメモを足した後に別のウィンドウで全部消したら、一覧を取り直したときに消えたメモを出さない', async () => {
+  const { window, saved } = setup();
+  const a = window();
+  const b = window();
+  await a.store.put('web-app/t', note('n1'));
+  b.refresh();
+  await b.store.remove('web-app/t', ids(b.store.list('web-app/t')));
+  assert.deepEqual(saved(), []);
+  a.refresh();
+  assert.deepEqual(ids(a.store.list('web-app/t')), []);
+});
+
+test('最初のメモの保存に失敗したら、一覧を取り直したときに書けなかったメモを出さない', async () => {
+  const { window, failSaves } = setup();
+  const a = window();
+  failSaves();
+  await assert.rejects(a.store.put('web-app/t', note('n1')));
+  a.refresh();
+  assert.deepEqual(ids(a.store.list('web-app/t')), []);
+});
 
 test('別のウィンドウが足したメモを、こちらで足したときに消さない（一覧を取り直す前でも）', async () => {
   const { window, saved } = setup();

@@ -4,11 +4,11 @@ import type { ReviewNote } from '../../domain/review-notes';
 import { readTaskMeta, type Task } from '../../domain/task.ts';
 import type { CorePort } from '../../ports/CorePort';
 
-/** このウィンドウで書いたメモ。pending は保存の途中、seen は保存し終えたときのタスクのメモ（これが変わったら、一覧を取り直したので core の写しに譲る） */
+/** このウィンドウで書いたメモ。pending は保存の途中、seen は保存し終えたときのタスクの写し（これが変わったら、一覧を取り直したので core の写しに譲る） */
 interface Written {
   notes: ReviewNote[];
   pending: boolean;
-  seen?: ReviewNote[];
+  seen?: Task;
 }
 
 /**
@@ -31,9 +31,10 @@ export class ReviewNotesStore {
 
   list(taskId: string): ReviewNote[] {
     const w = this.written.get(taskId);
-    const saved = this.task(taskId)?.reviewNotes;
-    if (w && (w.pending || w.seen === saved)) return w.notes;
-    return saved ?? [];
+    const task = this.task(taskId);
+    // メモが無いタスクの reviewNotes は取り直しても undefined のままなので、タスクの写しそのもので比べる
+    if (w && (w.pending || w.seen === task)) return w.notes;
+    return task?.reviewNotes ?? [];
   }
 
   /** 1 件を足す（同じ ID があれば置き換える） */
@@ -70,7 +71,7 @@ export class ReviewNotesStore {
       this.inflight.set(taskId, left);
       // 保存が全部終わったら、次に一覧を取り直したときに core の写しを出す（失敗したときも、書けなかった分は取り直すまでで消える）
       const w = this.written.get(taskId);
-      if (w && !left) this.written.set(taskId, { notes: w.notes, pending: false, seen: this.task(taskId)?.reviewNotes });
+      if (w && !left) this.written.set(taskId, { notes: w.notes, pending: false, seen: this.task(taskId) });
     }
   }
 }

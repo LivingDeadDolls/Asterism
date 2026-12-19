@@ -1,5 +1,6 @@
 import type { DockviewApi, DockviewGroupPanel } from 'dockview-core';
 import type { AppContext } from '../../app/context';
+import { configPendingTask } from '../../app/config-pending';
 import { objectArgs, type ArgSchema, type CommandArgs } from '../../domain/command';
 import { profileKeyOfCommand } from '../../domain/terminal-provider';
 import type { LayoutPreset, PanelKind } from '../../domain/config/types.gen';
@@ -64,7 +65,13 @@ export function registerWorkspaceCommands(app: AppContext, dock: DockviewApi, ga
       when: 'activeTask',
       run: (a) => {
         const taskId = tasks.activeId;
-        if (taskId) return gate.run(taskId, () => newTerminal(a, taskId));
+        if (!taskId) return;
+        // 設定を読み終える前に渡されたプロファイル・コマンドは、前のタスクの設定（メニュー・パレットの選択肢）から選んだものかもしれず、決め直せないので開かない（キーは keyboard.ts が読み終えてから引き直す）
+        if ((a.profile !== undefined || a.command !== undefined) && configPendingTask(app)) {
+          ui.notice = 'タスクの設定を読み込み中のため、ターミナルを開きませんでした。もう一度実行してください';
+          return;
+        }
+        return gate.run(taskId, () => newTerminal(a, taskId));
       },
     }),
     commands.register({

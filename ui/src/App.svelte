@@ -7,6 +7,7 @@
   import { registerAppCommands } from './app/app-commands';
   import { registerCoreCommands } from './app/core-commands';
   import { installKeybindings } from './app/keyboard';
+  import { configPendingTask } from './app/config-pending';
   import { whenContext } from './app/when-context';
   import { ConfigStore } from './app/stores/config.svelte';
   import { PrStore } from './app/stores/prs.svelte';
@@ -76,6 +77,14 @@
 
   let ready = $state(false);
 
+  let keys: ReturnType<typeof installKeybindings> | undefined;
+  // 開いているタスクの設定を読み終えたら、読んでいる間に押したキーを、そのタスクのキー割り当てで引き直して流す
+  $effect(() => {
+    if (configPendingTask(app)) return;
+    const id = tasks.activeId;
+    untrack(() => keys?.flush(id));
+  });
+
   onMount(() => {
     let unregisterCore = () => {};
     void (async () => {
@@ -105,9 +114,9 @@
     if (!windowTask) void noticeNewCrashes(ports.desktop, inbox, localStorage).catch((e) => console.error('クラッシュの一覧を読めません', e));
     commands.setContext(() => whenContext(app));
     const unregister = registerAppCommands(app);
-    const uninstall = installKeybindings(() => config.snapshot?.config.keybindings.bindings ?? [], commands);
+    keys = installKeybindings(() => config.snapshot?.config.keybindings.bindings ?? [], commands, () => configPendingTask(app));
     return () => {
-      uninstall();
+      keys?.uninstall();
       unregister();
       unregisterCore();
       tasks.dispose();

@@ -1,5 +1,5 @@
 import type { Keybinding } from '../domain/config/types.gen';
-import { eventToKey, isModifierOnly, resolveKey } from '../domain/keybinding';
+import { eventToKey, isModifierOnly, resolveKey } from '../domain/keybinding.ts';
 import type { CommandRegistry } from './commands';
 
 /** 2 段のキーの 1 打目の後、続きを待つ長さ。過ぎたら待ちを解く（後で打った文字を奪わないように） */
@@ -8,11 +8,19 @@ const CHORD_TIMEOUT_MS = 3000;
 /**
  * 設定のキーバインドで window のキー入力をコマンドに振り分ける。2 段のキーは 1 打目を覚えて続きを待つ。
  * 待ちは、時間切れ・マウスを押す・ウィンドウからフォーカスが外れる、で解く。
- * when の文脈は登録簿（commands.currentContext）から取る。戻り値で解除。
+ * when の文脈は登録簿（commands.currentContext）から取る。
+ * `pendingTask` は、開いているタスクの設定をまだ読み終えていなければそのタスクの ID（config-pending.ts）。
+ * その間に押したキーは実行せずに覚え、`flush` で読み終えた設定の割り当てで引き直して流す（前のタスクの割り当ての引数で実行しない）。
  */
-export function installKeybindings(bindings: () => Keybinding[], commands: CommandRegistry): () => void {
+export function installKeybindings(
+  bindings: () => Keybinding[],
+  commands: CommandRegistry,
+  pendingTask: () => string | null = () => null,
+): { uninstall: () => void; flush: (task: string | null) => void } {
   let pending: string[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** 設定を読んでいる間に押した、割り当てのあるキーの列（押した順） */
+  let held: { task: string; seq: string[] }[] = [];
   const reset = () => {
     pending = [];
     clearTimeout(timer);
@@ -21,7 +29,8 @@ export function installKeybindings(bindings: () => Keybinding[], commands: Comma
     if (e.isComposing) return; // IME の変換中は奪わない
     if (e.target instanceof HTMLElement && e.target.dataset.keycapture !== undefined) return; // キーの記録欄
     if (isModifierOnly(e.key)) return;
-    const r = resolveKey(bindings(), pending, eventToKey(e), commands.currentContext());
+    const key = eventToKey(e);
+    const r = resolveKey(bindings(), pending, key, commands.currentContext());
     if (r.kind === 'wait') {
       pending = r.pending;
       clearTimeout(timer);
@@ -29,18 +38,38 @@ export function installKeybindings(bindings: () => Keybinding[], commands: Comma
       e.preventDefault();
       return;
     }
+    const seq = [...pending, key];
     const waited = pending.length > 0;
     reset();
+    const task = r.kind === 'run' ? pendingTask() : null;
+    if (task) {
+      held.push({ task, seq });
+      e.preventDefault();
+      return;
+    }
     // 待っていた続きが割り当てに無いキーも、ほかへは流さない（VS Code と同じ）
     if ((r.kind === 'run' && commands.run(r.command, r.args, { checkWhen: true })) || waited) e.preventDefault();
+  };
+  // shortcut: 設定の読み込みが失敗し続けると（IPC の失敗。設定ファイルの誤りでは失敗しない）そのタスクにいる間キーが効かない。起きたら config.error で逃がす
+  const flush = (task: string | null) => {
+    const keys = held;
+    held = [];
+    for (const k of keys) {
+      if (k.task !== task) continue; // 押した後にほかのタスクへ移ったら流さない
+      const r = resolveKey(bindings(), k.seq.slice(0, -1), k.seq[k.seq.length - 1], commands.currentContext());
+      if (r.kind === 'run') commands.run(r.command, r.args, { checkWhen: true });
+    }
   };
   window.addEventListener('keydown', onKey, true);
   window.addEventListener('mousedown', reset, true);
   window.addEventListener('blur', reset);
-  return () => {
-    reset();
-    window.removeEventListener('keydown', onKey, true);
-    window.removeEventListener('mousedown', reset, true);
-    window.removeEventListener('blur', reset);
+  return {
+    uninstall: () => {
+      reset();
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('mousedown', reset, true);
+      window.removeEventListener('blur', reset);
+    },
+    flush,
   };
 }

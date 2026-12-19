@@ -28,17 +28,24 @@ test('タスクを切り替えた直後（切り替え先の配置がまだ）�
   assert.equal(profileAtRun, 'b のプロファイル');
 });
 
-test('後回しの操作は 1 件だけ覚え、ほかのタスクの配置を出したら捨てる', async () => {
+test('後回しの操作は頼まれた順に全部流し、ほかのタスクの配置を出したら捨てる', async () => {
   const gate = new LayoutGate();
   const ran: string[] = [];
   gate.run('web-app/b', () => ran.push('b1'));
   gate.run('web-app/b', () => ran.push('b2'));
+  gate.show('web-app/b');
+  await tick();
+  assert.deepEqual(ran, ['b1', 'b2']);
+
+  ran.length = 0;
+  gate.show(null);
+  gate.run('web-app/b', () => ran.push('b3'));
   gate.show('web-app/c');
   gate.show('web-app/b');
   await tick();
   assert.deepEqual(ran, []);
-  gate.run('web-app/b', () => ran.push('b3'));
-  assert.deepEqual(ran, ['b3']);
+  gate.run('web-app/b', () => ran.push('b4'));
+  assert.deepEqual(ran, ['b4']);
 });
 
 test('後回しにしたときは later を流す（設定から作ったコマンドは、切り替え先の設定で登録し直したものを呼び直す）', async () => {

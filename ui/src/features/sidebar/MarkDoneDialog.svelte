@@ -61,7 +61,7 @@
       await tasks.setDone(task.id, true, choice === 'all' ? 'worktreeAndBranch' : choice);
       dialog.close();
     } catch (e) {
-      error = String(e);
+      error = e instanceof Error ? e.message : String(e);
     } finally {
       busy = false;
     }
@@ -90,7 +90,7 @@
       {/each}
     </fieldset>
     {#if status.branchExists && branchBlocked}
-      <p class="text-muted">このブランチにしかないコミットが {status.unpushed} 件あるため、ローカルブランチは削除できません。push するか、設定 worktree.block_if_unpushed を false にしてください。</p>
+      <p class="text-muted">このブランチにしかないコミットが {status.unpushed} 件あるため、ローカルブランチは削除できません。push するか、設定の「未 push なら削除しない」をオフにしてください。</p>
     {/if}
     {#each warnings as w (w)}
       <p class="flex items-start gap-1.5 rounded-md border border-warn/50 bg-warn/10 px-2.5 py-1.5 leading-relaxed text-warn"><Icon name="warning" size={14} />{w}</p>

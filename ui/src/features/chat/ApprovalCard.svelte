@@ -1,6 +1,7 @@
 <script lang="ts">
   import { useApp } from '../../app/context';
-  import { describeReason } from '../../domain/approval';
+  import { ACTION_LABELS, describeReason } from '../../domain/approval';
+  import { toolKindLabel } from '../../domain/tool-kind';
   import Icon from '../../components/icons/Icon.svelte';
   import type { SessionEvent } from '../../domain/session-event';
 
@@ -20,12 +21,12 @@
       {#if pending}<Icon name="warning" size={13} />{/if}
       {pending ? '承認待ち' : event.outcome === 'allowed' ? '✓ 許可' : '✗ 拒否'}
     </span>
-    <span class="text-xs text-muted">{event.request.kind}</span>
+    <span class="text-xs text-muted">{toolKindLabel(event.request.kind)}</span>
     <code class="min-w-0 flex-1 truncate font-mono text-xs">{subject}</code>
   </div>
   {#if event.decision}
     <div class="mt-1 text-xs text-muted">
-      判定: {event.decision.action}（{describeReason(event.decision.reason)}）{event.by === 'auto' ? ' → 自動で回答' : ''}
+      判定: {ACTION_LABELS[event.decision.action] ?? event.decision.action}（{describeReason(event.decision.reason)}）{event.by === 'auto' ? ' → 自動で回答' : ''}
     </div>
   {/if}
   {#if pending}

@@ -7,7 +7,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Mcp {
-    /// サーバーの名前ごとの起動方法です。例: `[mcp.servers.playwright] command = "npx"`
+    /// エージェントとのセッションを開始するときに渡す MCP サーバーです。
+    /// サーバーの名前ごとに起動方法を指定します。例: `[mcp.servers.playwright] command = "npx"`
     #[schemars(title = "MCP サーバー", extend("x-project" = true))]
     pub servers: BTreeMap<String, McpServer>,
 }
@@ -19,12 +20,13 @@ pub struct McpServer {
     /// 起動するコマンドです。
     #[schemars(title = "コマンド")]
     pub command: String,
-    #[schemars(title = "引数")]
+    #[schemars(title = "コマンドの引数")]
     pub args: Vec<String>,
-    /// 値に `keychain:<名前>` と書くと、サーバーの起動時にキーチェーン（サービス asterism・アカウント <名前>）から読み込みます。キーチェーンへの保存は `asterism secret set <名前>` で行います。
+    /// 値に `keychain:<名前>` と書くと、サーバーの起動時にキーチェーンから読み込みます。
+    /// キーチェーンのサービスは asterism、アカウントは <名前> です。保存は `asterism secret set <名前>` で行います。
     #[schemars(title = "環境変数")]
     pub env: BTreeMap<String, String>,
-    /// 渡す先のエージェント（`agents.profiles` のキー）です。空にするとすべてのエージェントに渡します。
+    /// 渡す先のエージェントです。空にするとすべてのエージェントに渡します。
     #[schemars(title = "対象のエージェント")]
     pub agents: Vec<String>,
     /// オフにすると、どのエージェントにも渡しません。

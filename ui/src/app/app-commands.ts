@@ -39,9 +39,9 @@ export function registerAppCommands(app: AppContext): () => void {
     }),
     commands.register({
       id: 'configProfile.bindRepo',
-      title: 'リポジトリにプロファイルを関連付ける',
+      title: 'プロジェクトにプロファイルを関連付ける',
       args: objectArgs({ name: { type: 'string', description: '設定プロファイルの名前。空にすると関連付けを解除' } }, ['name']),
-      argChoices: { name: () => [{ value: '', title: '関連付けを解除' }, ...(config.profiles?.names ?? []).map((n) => ({ value: n, title: n }))] },
+      argChoices: { name: () => [{ value: '', title: 'なし' }, ...(config.profiles?.names ?? []).map((n) => ({ value: n, title: n }))] },
       when: 'activeTask',
       run: (a) => config.bindProfile(a.name ? String(a.name) : null),
     }),
@@ -55,7 +55,7 @@ export function registerAppCommands(app: AppContext): () => void {
     // 定期実行を今すぐ実行する（設定の「定期実行」の「今すぐ実行」と同じ。既定のキーは付けない）
     commands.register({
       id: 'schedule.runNow',
-      title: '定期実行を今すぐ実行する',
+      title: '定期実行を今すぐ開始',
       args: objectArgs({ id: { type: 'string', description: '定期実行の ID（schedules.list の id）' } }, ['id']),
       argChoices: { id: () => (config.snapshot?.config.schedules.list ?? []).map((s) => ({ value: s.id, title: s.name })) },
       when: '!taskWindow',
@@ -81,7 +81,7 @@ export function registerAppCommands(app: AppContext): () => void {
           type: 'string',
           oneOf: [
             { const: 'global', title: 'グローバル' },
-            { const: 'repo', title: 'リポジトリ' },
+            { const: 'repo', title: 'プロジェクト' },
             { const: 'task', title: 'タスク' },
           ],
           description: '階層。省略するとグローバル',
@@ -105,14 +105,14 @@ export function registerAppCommands(app: AppContext): () => void {
     }),
     commands.register({
       id: 'approval.allow',
-      title: '承認待ちを許可する',
+      title: '承認待ちの操作を許可',
       args: approvalArgs,
       when: 'approvalPending',
       run: (a) => resolve(a, true),
     }),
     commands.register({
       id: 'approval.deny',
-      title: '承認待ちを拒否する',
+      title: '承認待ちの操作を拒否',
       args: approvalArgs,
       when: 'approvalPending',
       run: (a) => resolve(a, false),

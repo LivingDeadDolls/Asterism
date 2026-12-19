@@ -106,7 +106,7 @@ test('記録を読む間に届いた行は、読み終わってから当て、�
 test('エージェントの設定が無い・送れないときは、タイムラインにエラーを出す', async () => {
   const { port } = fakePort([]);
   port.send = async () => {
-    throw new Error('会話 web/a はターンの途中です');
+    throw new Error('会話 web/a は応答の途中です');
   };
   const { view, out } = fakeView();
   const b = new BackendConversations(port, async () => null);

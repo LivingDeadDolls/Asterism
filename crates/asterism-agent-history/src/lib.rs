@@ -126,7 +126,7 @@ pub fn run(history: &dyn History, id: &str, args: Value) -> Result<Value, Comman
             if !Path::new(&a.cwd).is_absolute() {
                 return Err(CommandError::new(
                     ErrorCode::InvalidArgs,
-                    format!("{} には絶対パスを指定してください", a.cwd),
+                    format!("絶対パスで指定してください: {}", a.cwd),
                 ));
             }
             Ok(json!(list(history.sessions(Path::new(&a.cwd)), &a.query, a.limit)))
@@ -137,7 +137,7 @@ pub fn run(history: &dyn History, id: &str, args: Value) -> Result<Value, Comman
             if !Path::new(&a.cwd).is_absolute() {
                 return Err(CommandError::new(
                     ErrorCode::InvalidArgs,
-                    format!("{} には絶対パスを指定してください", a.cwd),
+                    format!("絶対パスで指定してください: {}", a.cwd),
                 ));
             }
             let found = history
@@ -152,7 +152,7 @@ pub fn run(history: &dyn History, id: &str, args: Value) -> Result<Value, Comman
             if !Path::new(&a.path).is_absolute() {
                 return Err(CommandError::new(
                     ErrorCode::InvalidArgs,
-                    format!("{} には絶対パスを指定してください", a.path),
+                    format!("絶対パスで指定してください: {}", a.path),
                 ));
             }
             Ok(json!(history.subagent_transcript(Path::new(&a.path)).map(|t| tail(&t, a.max_chars))))

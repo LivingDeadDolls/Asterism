@@ -35,7 +35,7 @@ export function registerSidebarCommands(app: AppContext): () => void {
     }),
     commands.register({
       id: 'project.openWorkspace',
-      title: 'プロジェクトのフォルダで作業',
+      title: 'プロジェクトのフォルダを開く',
       args: objectArgs(projectArg),
       run: (a) => {
         const repo = repoOf(a);
@@ -46,7 +46,7 @@ export function registerSidebarCommands(app: AppContext): () => void {
     }),
     commands.register({
       id: 'project.toggleTasks',
-      title: 'タスク一覧の表示を切り替え',
+      title: 'タスク一覧の折りたたみを切り替え',
       args: objectArgs({ ...projectArg, open: { type: 'boolean', description: '省略すると切り替える' } }),
       when: '!taskWindow',
       run: (a) => {

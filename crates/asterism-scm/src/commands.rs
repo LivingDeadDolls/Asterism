@@ -117,11 +117,11 @@ pub fn specs() -> Vec<CommandSpec> {
     vec![
         spec::<TreeArgs>("scm.changes", "変更のあるファイル"),
         spec::<DiffArgs>("scm.diff", "ファイルの差分"),
-        spec::<TreeArgs>("scm.status", "作業ツリーの状態"),
+        spec::<TreeArgs>("scm.status", "ワークツリーの状態"),
         spec::<CommitArgs>("scm.commit", "コミット"),
         spec::<StageArgs>("scm.stage", "変更をステージ"),
         spec::<StageArgs>("scm.unstage", "変更のステージング解除"),
-        spec::<PushArgs>("scm.push", "今のブランチを push"),
+        spec::<PushArgs>("scm.push", "現在のブランチを push"),
         spec::<SearchArgs>("scm.search", "ファイルの中身を検索"),
         spec::<PathArgs>("scm.files", "ファイルの一覧"),
     ]
@@ -288,7 +288,7 @@ pub(crate) fn absolute(s: &str) -> Result<PathBuf, CommandError> {
     if p.is_absolute() {
         Ok(p.to_path_buf())
     } else {
-        Err(CommandError::new(ErrorCode::InvalidArgs, format!("{s} には絶対パスを指定してください")))
+        Err(CommandError::new(ErrorCode::InvalidArgs, format!("絶対パスで指定してください: {s}")))
     }
 }
 

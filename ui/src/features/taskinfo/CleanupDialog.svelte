@@ -58,7 +58,7 @@
       onDone();
       dialog.close();
     } catch (e) {
-      error = String(e);
+      error = e instanceof Error ? e.message : String(e);
     } finally {
       busy = false;
     }
@@ -80,7 +80,7 @@
         <p>次のワークツリーのフォルダを削除します。ブランチは残ります。</p>
         <code class="rounded-md border border-line bg-bg px-2.5 py-1.5 font-mono break-all">{info.location}</code>
       {:else}
-        <p>ローカルブランチを削除します。GitHub などのリモートのブランチは削除しません。</p>
+        <p>GitHub などのリモートのブランチは削除しません。</p>
         <code class="rounded-md border border-line bg-bg px-2.5 py-1.5 font-mono break-all">{info.branch}</code>
       {/if}
       {#each warnings as w (w)}
@@ -89,7 +89,7 @@
       {#if inUse}
         <p class="text-muted">このブランチはワークツリーで使用中のため、まだ削除できません。先に「ワークツリーを削除」してください。</p>
       {:else if unpushedBlocked}
-        <p class="text-muted">このブランチにしかないコミットがあるため削除できません。push するか、設定の worktree.block_if_unpushed を false にしてください。</p>
+        <p class="text-muted">このブランチにしかないコミットがあるため削除できません。push するか、設定の「未 push なら削除しない」をオフにしてください。</p>
       {/if}
     </div>
     {#if error}<p class="text-err" role="alert">{error}</p>{/if}
@@ -97,7 +97,7 @@
       <!-- svelte-ignore a11y_autofocus -->
       <button class="rounded-md border border-line px-3 py-1.5" onclick={() => dialog.close()} disabled={busy} autofocus>キャンセル</button>
       <button class="rounded-md bg-err px-3 py-1.5 font-semibold text-white disabled:opacity-50" onclick={run} disabled={busy || blocked}>
-        {warnings.length ? 'それでも削除' : '削除'}
+        {warnings.length && !blocked ? 'それでも削除' : '削除'}
       </button>
     </div>
   </div>

@@ -209,7 +209,7 @@
 
 {#snippet changes(title: string, list: ScmStatus['changes'], on: boolean)}
   <div class="mt-3 mb-1 flex items-center px-3 text-[11px] font-semibold text-muted">
-    <span class="flex-1">{title}（{list.length}）</span>
+    <span class="flex-1">{title} ({list.length})</span>
     {#if list.length}
       <button class="rounded px-1 font-normal hover:bg-raised hover:text-fg disabled:opacity-40" disabled={!!busy} onclick={() => stage(list.map((c) => c.path), on)}>
         {on ? 'すべてステージ' : 'すべてステージング解除'}
@@ -269,12 +269,12 @@
       <div class="flex justify-end">
         <button
           class="rounded px-1.5 text-[11px] text-muted hover:bg-raised hover:text-fg disabled:opacity-40"
-          title="ステージ済みの変更（なければすべての変更）から、scm.commit_message.command でメッセージを生成します（コミットはしません）"
+          title="ステージ済みの変更（なければすべての変更）からメッセージを生成します。コミットはしません。"
           disabled={!!busy || !status.changes.length}
           onclick={generateMessage}
         >{busy === 'message' ? 'メッセージを生成中…' : '✦ メッセージを生成'}</button>
       </div>
-      <label class="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted" title="今の変更を直前のコミットに追加します（amend）。メッセージが空なら直前のメッセージを使います。push 済みのコミットを修正すると、次の push には force が必要です">
+      <label class="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted" title="現在の変更を直前のコミットに追加します（amend）。メッセージが空なら直前のメッセージを使います。push 済みのコミットを修正すると、次の push には force が必要です。">
         <input type="checkbox" bind:checked={amend} disabled={!(status.amendable ?? status.commits.length > 0)} />直前のコミットを修正
       </label>
       <div class="mt-1 flex gap-1.5">
@@ -324,7 +324,7 @@
           <div class="mt-0.5 text-[11px] text-muted">rebase では ours が取り込み先、theirs が自分のコミットです</div>
         {/if}
         {#if conflicts.length}
-          <div class="mt-1.5 mb-1 text-[11px] font-semibold text-err">競合（{conflicts.length}）</div>
+          <div class="mt-1.5 mb-1 text-[11px] font-semibold text-err">競合 ({conflicts.length})</div>
           {#each conflicts as c (c.path)}
             <div class="py-0.5">
               <div class="flex items-center gap-2">
@@ -334,7 +334,7 @@
               <div class="mt-0.5 flex flex-wrap gap-1 text-[11px]">
                 <button class="rounded border border-line px-1.5 disabled:opacity-40" disabled={!!busy} title={c.ours ? '' : 'この側ではファイルが削除されています（選択するとファイルを削除します）'} onclick={() => resolve(c, 'ours')}>{sides.ours}{c.ours ? '' : '（削除）'}を使う</button>
                 <button class="rounded border border-line px-1.5 disabled:opacity-40" disabled={!!busy} title={c.theirs ? '' : 'この側ではファイルが削除されています（選択するとファイルを削除します）'} onclick={() => resolve(c, 'theirs')}>{sides.theirs}{c.theirs ? '' : '（削除）'}を使う</button>
-                <button class="rounded border border-line px-1.5 disabled:opacity-40" disabled={!!busy} title="手動で修正した今のファイルを解決済みにする（git add）" onclick={() => resolve(c, 'mark')}>解決済みにする</button>
+                <button class="rounded border border-line px-1.5 disabled:opacity-40" disabled={!!busy} title="手動で修正した現在のファイルを解決済みにします（git add）。" onclick={() => resolve(c, 'mark')}>解決済みにする</button>
                 <button class="rounded border border-line px-1.5" title="git mergetool（git の設定のマージツール）をターミナルで開く" onclick={() => openMergeTool(c.path)}>マージツール</button>
               </div>
             </div>
@@ -344,11 +344,11 @@
     {/if}
     {@render changes('ステージ済み', staged, false)}
     {@render changes('変更', unstaged, true)}
-    <div class="mt-3 mb-1 px-3 text-[11px] font-semibold text-muted">コミット</div>
+    <div class="mt-3 mb-1 px-3 text-[11px] font-semibold text-muted">コミット履歴</div>
     {#each status.commits as c (c.hash)}
       <div class="flex gap-2 px-3 py-0.5"><span class="font-mono text-muted">{c.hash}</span><span class="truncate">{c.subject}</span></div>
     {:else}
-      <div class="px-3 text-muted">まだありません</div>
+      <div class="px-3 text-muted">なし</div>
     {/each}
   </div>
 {:else if loadError}

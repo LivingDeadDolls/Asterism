@@ -2,6 +2,7 @@
   import { useApp } from '../../app/context';
   import ProviderLogo from '../../components/icons/ProviderLogo.svelte';
   import type { Task } from '../../domain/task';
+  import { APPROVAL_MODE_LABELS } from '../../domain/approval';
 
   /** onCancel はエージェントが応答中のときだけ渡す（「止める」を出す） */
   let { task, onSend, onCancel = null }: { task: Task; onSend: (text: string) => void; onCancel?: (() => void) | null } = $props();
@@ -34,9 +35,9 @@
         <ProviderLogo provider={agent?.provider} size={12} />{agent?.label || task.agent}
       </span>
       {#if agent?.default_model}<span class="rounded-full border border-line px-2">{agent.default_model}</span>{/if}
-      <span class="rounded-full border border-line px-2">{mode}</span>
+      {#if mode}<span class="rounded-full border border-line px-2" title="承認の方法">{APPROVAL_MODE_LABELS[mode]}</span>{/if}
       {#if onCancel}
-        <button class="ml-auto rounded-full border border-err/60 px-2 text-err hover:bg-err/10" title="エージェントの現在のターンを停止" onclick={onCancel}>停止</button>
+        <button class="ml-auto rounded-full border border-err/60 px-2 text-err hover:bg-err/10" title="エージェントの応答を停止" onclick={onCancel}>停止</button>
       {/if}
     </div>
   </div>

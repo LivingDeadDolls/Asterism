@@ -50,7 +50,7 @@
   <div class="flex flex-col gap-3 p-5 text-xs">
     <h2 id="pr-title" class="text-sm font-semibold">PR を作成しますか？</h2>
     <p class="leading-relaxed text-muted">
-      <code class="font-mono">{branch}</code> から PR を作成します。タイトルと本文は GitHub に公開されます（gh でログイン中のアカウントで作成します）。
+      <code class="font-mono">{branch}</code> から PR を作成します。タイトルと本文は GitHub に公開されます。PR は gh でログイン中のアカウントで作成します。
     </p>
     <label class="flex flex-col gap-1">
       <span class="text-[11px] text-muted">タイトル</span>

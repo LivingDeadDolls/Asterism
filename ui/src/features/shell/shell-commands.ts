@@ -31,7 +31,7 @@ export function registerShellCommands(app: AppContext): () => void {
     commands.register({ id: 'crashes.open', title: 'クラッシュレポートのフォルダを開く', run: () => void app.ports.desktop.openCrashes().catch((e) => (ui.notice = `フォルダを開けません: ${e}`)) }),
     commands.register({
       id: 'rightPanel.show',
-      title: '右パネルのビューを表示',
+      title: '右パネルを表示',
       args: objectArgs(
         { view: { type: 'string', oneOf: RIGHT_VIEWS.map((v) => ({ const: v.id, title: v.title })), description: '表示するビュー' } },
         ['view'],

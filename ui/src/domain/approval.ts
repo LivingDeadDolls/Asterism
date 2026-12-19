@@ -1,3 +1,4 @@
+import type { ApprovalModeName } from './agent-command-line';
 import type { Layer } from './config/snapshot';
 import type { RuleAction } from './config/types.gen';
 
@@ -19,13 +20,25 @@ export interface Decision {
   reason: DecisionReason;
 }
 
+/** 設定画面の「承認の方法」の選択肢と同じ名前（crates/asterism-config の approval.rs） */
+export const APPROVAL_MODE_LABELS: Record<ApprovalModeName, string> = {
+  supervised: 'すべて確認する',
+  auto_accept_edits: 'ファイル編集だけ自動で許可する',
+  full_access: 'すべて自動で許可する',
+};
+
+/** 「ルールを試す」と同じ名前 */
+export const ACTION_LABELS: Record<RuleAction, string> = { allow: '許可', deny: '拒否', ask: '確認' };
+
+const LAYER_LABELS: Record<Layer, string> = { default: '既定', global: 'グローバル', repo: 'プロジェクト', task: 'タスク' };
+
 export function describeReason(r: DecisionReason): string {
   switch (r.type) {
     case 'locked':
       return `グローバルの固定ルール #${r.index + 1}`;
     case 'rule':
-      return `${r.layer} のルール #${r.index + 1}`;
+      return `${LAYER_LABELS[r.layer] ?? r.layer}のルール #${r.index + 1}`;
     case 'mode':
-      return `承認モード（${r.mode}）`;
+      return `承認の方法「${APPROVAL_MODE_LABELS[r.mode as ApprovalModeName] ?? r.mode}」`;
   }
 }

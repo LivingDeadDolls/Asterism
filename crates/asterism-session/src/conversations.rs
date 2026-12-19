@@ -388,7 +388,7 @@ impl Conversations {
 
     /// 人が答える。
     pub fn answer(&self, id: u64, allow: bool) -> Result<(), String> {
-        let p = self.pending().remove(&id).ok_or_else(|| format!("応答待ちの権限 {id} が見つかりません"))?;
+        let p = self.pending().remove(&id).ok_or_else(|| format!("承認待ち {id} が見つかりません"))?;
         let verdict = if allow {
             Verdict::Allow("利用者が許可".into())
         } else {

@@ -97,7 +97,7 @@
   <button
     class="flex min-w-0 items-center gap-2 py-0.5 text-left text-xs font-semibold {active ? 'text-fg' : 'text-muted hover:text-fg'}"
     aria-current={active ? 'page' : undefined}
-    title="{repo.name} のフォルダで作業"
+    title="{repo.name} のフォルダを開く"
     onclick={() => commands.run('project.openWorkspace', project)}
   >
     <RepoAvatar src={icon} name={label} />
@@ -112,7 +112,7 @@
   <button
     class="{iconBtn} shrink-0"
     aria-expanded={open}
-    aria-label={open ? `${repo.name} のタスク一覧を閉じる` : `${repo.name} のタスク一覧を開く`}
+    aria-label={open ? `${repo.name} のタスク一覧を折りたたむ` : `${repo.name} のタスク一覧を展開`}
     onclick={() => commands.run('project.toggleTasks', project)}
   >
     <span class="block transition-transform {open ? 'rotate-90' : ''}"><Icon name="chevron-right" size={14} /></span>
@@ -120,7 +120,7 @@
   <Menu label="{repo.name} のメニュー" items={menu} class={iconBtn}>
     {#snippet button()}<Icon name="more" size={14} />{/snippet}
   </Menu>
-  <button class={iconBtn} aria-label="{repo.name} にタスクを追加" title="タスクを追加" onclick={() => commands.run('task.new', project)}>
+  <button class={iconBtn} aria-label="{repo.name} の新しいタスク" title="新しいタスク…" onclick={() => commands.run('task.new', project)}>
     <Icon name="plus" size={14} />
   </button>
 </div>

@@ -44,7 +44,8 @@
   <div class="flex flex-col gap-4 p-5 text-xs">
     <h2 id="remove-project-title" class="text-sm font-semibold">「{repo.name}」を削除しますか？</h2>
     <div id="remove-project-desc" class="flex flex-col gap-2 leading-relaxed">
-      <p><b>一覧から削除</b>: サイドバーから削除するだけです。フォルダとファイルはそのまま残ります。{count ? `このプロジェクトのタスク ${count} 件も一覧から削除されます。` : ''}</p>
+      <!-- 選択肢が 1 つ（フォルダが無い）なら見出しを付けない -->
+      <p>{#if repo.root}<b>一覧から削除</b>: {/if}サイドバーの一覧から削除します。フォルダとファイルは残ります。{count ? `このプロジェクトのタスク ${count} 件も一覧から削除されます。` : ''}</p>
       {#if repo.root}
         <p><b class="text-err">フォルダごと削除</b>: 次のフォルダをゴミ箱に移動します（Finder のゴミ箱から元に戻せます）。</p>
         <code class="rounded-md border border-err/40 bg-err/10 px-2.5 py-1.5 font-mono break-all text-err">{repo.root}</code>

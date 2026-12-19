@@ -75,7 +75,7 @@
     <div class="text-muted">読み込み中…</div>
   {:else}
     <div class="mb-2 flex items-center gap-2 text-xs text-muted">
-      <span class="flex-1">ベースとの差分 · {files.length} ファイル · {opts?.style}</span>
+      <span class="flex-1">ベースとの差分 · {files.length} ファイル</span>
       <button class="rounded px-1.5 hover:bg-raised" onclick={() => round++}>更新</button>
     </div>
     <!-- 行に書いたメモ（行番号の右の「+」で書く）。まとめてこのタスクのエージェントに送る -->

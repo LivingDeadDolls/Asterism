@@ -162,8 +162,8 @@ export class FakeCoreAdapter implements CorePort {
       case 'project.add': {
         // Rust と同じく、末尾の / を落として比べ、/ そのものは断る
         const root = String(a.root).replace(/\/+$/, '');
-        if (!String(a.root).startsWith('/')) throw new Error(`root には / 以外の絶対パスを指定してください: ${String(a.root)}`);
-        if (!root) throw new Error(`root には / 以外の絶対パスを指定してください: ${String(a.root)}`);
+        if (!String(a.root).startsWith('/')) throw new Error(`/ 以外の絶対パスで指定してください: ${String(a.root)}`);
+        if (!root) throw new Error(`/ 以外の絶対パスで指定してください: ${String(a.root)}`);
         const found = this.projects.find((p) => p.root === root);
         if (found) {
           found.removed = false;
@@ -297,7 +297,7 @@ export class FakeCoreAdapter implements CorePort {
       case 'agent.pending':
         return [];
       case 'agent.answer':
-        throw new Error(`応答待ちの権限 ${String(a.id)} が見つかりません`);
+        throw new Error(`承認待ち ${String(a.id)} が見つかりません`);
       case 'agent.status':
         return [...this.conversations.keys()].map((session) => ({ session, agentSession: null, running: false, exited: false, listeners: 0 }));
       case 'terminal.open': {
@@ -337,13 +337,13 @@ export class FakeCoreAdapter implements CorePort {
       // 偽の core はエージェントのセッションのファイルを読まない
       // 偽の core はエージェントのセッションのファイルを読まない
       case 'agentHistory.transcript':
-        if (typeof a.cwd !== 'string' || !a.cwd.startsWith('/')) throw new Error('cwd には絶対パスを指定してください');
+        if (typeof a.cwd !== 'string' || !a.cwd.startsWith('/')) throw new Error(`絶対パスで指定してください: ${String(a.cwd)}`);
         return null;
       case 'agentHistory.subagentTranscript':
-        if (typeof a.path !== 'string' || !a.path.startsWith('/')) throw new Error('path には絶対パスを指定してください');
+        if (typeof a.path !== 'string' || !a.path.startsWith('/')) throw new Error(`絶対パスで指定してください: ${String(a.path)}`);
         return null;
       case 'agentHistory.list':
-        if (typeof a.cwd !== 'string' || !a.cwd.startsWith('/')) throw new Error('cwd には絶対パスを指定してください');
+        if (typeof a.cwd !== 'string' || !a.cwd.startsWith('/')) throw new Error(`絶対パスで指定してください: ${String(a.cwd)}`);
         return [];
       case 'terminal.saved':
         return null;
@@ -409,7 +409,7 @@ export class FakeCoreAdapter implements CorePort {
 /** 絶対パスだけを受け付ける（Rust と同じ）。 */
 function abs(v: unknown): string {
   const s = String(v ?? '');
-  if (!s.startsWith('/')) throw new Error(`${s} には絶対パスを指定してください`);
+  if (!s.startsWith('/')) throw new Error(`絶対パスで指定してください: ${s}`);
   return s;
 }
 

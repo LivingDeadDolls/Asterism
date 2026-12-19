@@ -62,19 +62,19 @@ asterism run <コマンド ID> '{"key": "value"}'  # JSON のオブジェクト 
 ## 例
 
 ```sh
-# 今のプロジェクトにタスクを足す（Asterism のターミナルの中）
+# 今のプロジェクトにタスクを追加する（Asterism のターミナルの中）
 asterism run task.add project="$ASTERISM_PROJECT" title="ログイン画面の文言を直す"
 
-# プロジェクトを指定して足す（slug も決める）
+# プロジェクトを指定して追加する（slug も決める）
 asterism run task.add project=web-app title="CSV の出力を速くする" slug=faster-csv
 
 # 一覧から、まだ対応済みでないものを見る
 asterism run task.list | jq '.[] | select(.done | not) | .id'
 
-# 今のタスクを対応済みにする（ワークツリーとブランチも片付ける）
+# 今のタスクを対応済みにする（ワークツリーとブランチも削除する）
 asterism run task.markDone task="$ASTERISM_TASK" cleanup=worktreeAndBranch
 
-# タスクを消す
+# タスクを削除する
 asterism run task.remove task=web-app/faster-csv
 ```
 
@@ -118,5 +118,5 @@ asterism run terminal.wait id=t3 idleMs=3000 timeoutMs=60000
 
 ## 注意
 
-- `task.add` で足したタスクは、サイドバーにすぐ出る。ワークツリーは作らない（作るのは画面のタスク作成）。
-- 消す・片付ける操作（`task.remove`、`task.markDone` の `cleanup`）は、頼まれたときだけ使う。
+- `task.add` で追加したタスクは、サイドバーにすぐ出る。ワークツリーは作らない（作るのは画面のタスク作成）。
+- 削除する操作（`task.remove`、`task.markDone` の `cleanup`）は、頼まれたときだけ使う。

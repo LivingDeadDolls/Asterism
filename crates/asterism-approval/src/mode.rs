@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{matcher::outside, request::PermissionRequest, rule::RuleAction};
 
-/// ルールに一致しなかったときの既定の振る舞い。
+/// ルールに一致しなかったときの既定の動作です。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ApprovalMode {

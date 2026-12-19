@@ -75,7 +75,7 @@ export function registerSidebarCommands(app: AppContext): () => void {
     }),
     commands.register({
       id: 'project.gitInit',
-      title: 'リポジトリを初期化',
+      title: 'Git リポジトリを初期化',
       args: objectArgs(projectArg),
       run: (a) => {
         const repo = repoOf(a);

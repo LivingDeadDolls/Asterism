@@ -274,7 +274,7 @@
     {/if}
 
     {#if noGit}
-      <p class="text-[11px] text-muted">このプロジェクトは git で管理されていないため、ブランチとワークツリーを使用できません。{tasks.gitAvailable ? 'サイドバーのプロジェクトの ⋯ から git リポジトリを初期化できます。' : ''}</p>
+      <p class="text-[11px] text-muted">このプロジェクトは Git で管理されていないため、ブランチとワークツリーを使用できません。{tasks.gitAvailable ? 'サイドバーのプロジェクトの ⋯ から Git リポジトリを初期化できます。' : ''}</p>
     {:else}
       <!-- 空欄ならリポジトリ本体で調査から始め、あとでタスクの ⋯ か右パネルの「情報」から作る -->
       <WorktreeFields {vars} optional worktreeConfig={repoConfig?.worktree} bind:branch bind:worktreeName bind:location />

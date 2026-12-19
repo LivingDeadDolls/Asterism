@@ -365,7 +365,7 @@
       "type": "object"
     },
     "ApprovalMode": {
-      "description": "ルールに一致しなかったときの既定の振る舞い。",
+      "description": "ルールに一致しなかったときの既定の動作です。",
       "oneOf": [
         {
           "const": "supervised",
@@ -386,7 +386,7 @@
     },
     "ApprovalRule": {
       "additionalProperties": false,
-      "description": "`[[approval.rules]]` の 1 件。省略した条件は「何にでも一致する」。",
+      "description": "`[[approval.rules]]` の 1 件です。省略した条件は、何にでも一致します。",
       "properties": {
         "action": {
           "$ref": "#/$defs/RuleAction",
@@ -394,12 +394,12 @@
         },
         "agent": {
           "default": "*",
-          "description": "エージェント名の glob。例: `\"claude\"`, `\"*\"`",
+          "description": "エージェント名の glob です。例: `\"claude\"`、`\"*\"`",
           "title": "エージェント",
           "type": "string"
         },
         "command": {
-          "description": "コマンドの glob。allow はシェルの制御記号を含むコマンドには一致しない",
+          "description": "コマンドの glob です。allow は、シェルの制御記号を含むコマンドには一致しません。",
           "title": "コマンド",
           "type": [
             "string",
@@ -407,7 +407,7 @@
           ]
         },
         "kind": {
-          "description": "ACP の tool kind（read / edit / delete / move / search / execute / think / fetch / other）。省略で全種類",
+          "description": "ツールの種類（read / edit / delete / move / search / execute / think / fetch / other）です。省略するとすべての種類に一致します。",
           "title": "種類",
           "type": [
             "string",
@@ -415,12 +415,12 @@
           ]
         },
         "locked": {
-          "description": "グローバル階層の deny だけに付けられる。下の階層から上書きできなくなる",
+          "description": "グローバル階層の deny にだけ付けられます。付けると、下の階層から上書きできなくなります。",
           "title": "固定",
           "type": "boolean"
         },
         "paths": {
-          "description": "対象パスの glob。allow は全パスの一致、deny / ask は 1 つでも一致で成立。allow は省いても、作業フォルダの外のパス（`..` を含むものも）には一致しない",
+          "description": "対象パスの glob です。allow はすべてのパスが一致したとき、deny / ask は 1 つでも一致したときに成立します。allow は、省略しても作業フォルダの外のパス（`..` を含むものも）には一致しません。",
           "items": {
             "type": "string"
           },

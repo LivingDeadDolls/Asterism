@@ -27,7 +27,7 @@
 | 承認 | サイドバーのバッジと macOS の通知で知らせる（チャットではタイムライン内の承認カードも）。既定のモードは Supervised。TUI では、起動時に差し込んだフックが Asterism の承認ルール（§5）で allow / deny を返し、決まらないものはエージェント自身の確認に任せる。エージェントの権限のモードは、Asterism の承認モードに合わせて起動時に渡す。`allow_always` を覚えるのはエージェント側 |
 | Diff | レビュー画面は worktree のベースに対する `git diff`。ツールカードは ACP の `diff` を使う。ターン単位の差分は作らない |
 | Diff の色 | 自前の描画に highlight.js（必要な言語だけ、遅延読み込み）で色を付ける。hunk ごとに変更前・変更後の側をまとめて色を付けて行に割り戻す。4000 行・1 行 1000 文字を超えるものは色なし |
-| ソース管理 | コミットのメッセージは、設定 `scm.commit_message.command`（既定 `claude -p --model haiku --tools "" --strict-mcp-config --no-session-persistence`）に、指示と縮めた差分を標準入力で渡して作る（コミットはしない。秘密を含みやすいファイルと、承認ルールの deny のパスの中身は渡さない）。衝突は `scm.status` の `conflicts`・`operation` に出し、`scm.resolve`・`scm.abort`・`scm.continue` で解決する。片方を捨てる操作と中止は確かめてから行い、衝突が残っている間の全部コミットは断る |
+| ソース管理 | コミットのメッセージは、設定 `scm.commit_message.command`（既定 `claude -p --model haiku --tools "" --strict-mcp-config --no-session-persistence`）に、指示と縮めた差分を標準入力で渡して作る（コミットはしない。秘密を含みやすいファイルと、承認ルールの deny のパスの中身は渡さない）。競合は `scm.status` の `conflicts`・`operation` に出し、`scm.resolve`・`scm.abort`・`scm.continue` で解決する。片方を捨てる操作と中止は確認してから行い、競合が残っている間の全部コミットは断る |
 | エディタ | エクスプローラーの右クリック（設定 `layout.menus.explorer_context`）から外部のエディタで開く。設定 `editor.command`（`{path}` は絶対パス、書かなければ末尾に足す）があればタスクのターミナルの新しいタブで動かし、無ければ macOS の既定のアプリで開く。新しいファイル・フォルダ・名前の変更は `scm.create`・`scm.rename`（作業ツリーの外と `.git` を断り、上書きしない）、削除はゴミ箱へ |
 | サブエージェント | ターミナルで動く Claude Code のフック（SubagentStart・SubagentStop、Agent / Task ツールの PreToolUse・PostToolUse、SessionEnd）から、ターミナルごとに一覧（種類・説明・始まりと終わり・状態・最後の発言・記録の場所。上限 50、セッションが変わったら空）を持ち、`terminal.list` の各行で返す。変わったら `terminal-subagents` を配る。記録は `agentHistory.subagentTranscript` で `subagents/agent-*.jsonl` だけを読む。知らせの無いエージェントは空 |
 | エージェントの一覧 | サイドバーの上（受信箱の隣）とコマンド `agents.open`。全タスクのターミナルのエージェントを、承認待ち → 作業中 → 入力待ちの順に、タスク・エージェント・状態・経過時間で出し、押すとそのタブへ移る |
@@ -49,7 +49,7 @@
 | リポジトリの設定 | 他人のリポジトリの `.asterism.toml` も信頼する。制限モード（VS Code の Workspace Trust）は作らない。clone してきたリポジトリに書かれた allow ルール・セットアップ・フックも、そのまま効く |
 | 作る順番 | MCP サーバーの設定を先に作り、Preview タブはその後 |
 | git init | Asterism から git init したら、続けて空の最初のコミット（`Initial commit`）を作る。設定 `project.initial_commit` で切れる。git なしのプロジェクトでは、タスク作成の「場所」欄を出さない |
-| 対応済みにする | タスクのカードのチェックで対応済みにする。そのとき「片付けない / ワークツリーだけ削除 / ワークツリーとローカルブランチを削除」から選べる（ブランチはワークツリーで使っている間は消せないため、この 3 つ）。設定 `worktree.cleanup` が ask なら「片付けない」、auto なら「両方削除」を初めから選び、never なら聞かずに対応済みにする |
+| 対応済みにする | タスクのカードのチェックで対応済みにする。そのとき「同時に削除するもの」を「削除しない / ワークツリーのみ削除 / ワークツリーとローカルブランチを削除」から選べる（ブランチはワークツリーで使っている間は消せないため、この 3 つ）。設定 `worktree.cleanup` が ask なら「削除しない」、auto なら「ワークツリーとローカルブランチを削除」を初めから選び、never なら聞かずに対応済みにする |
 | タブの名前 | Terminal は起動したコマンド名（claude など）かプロファイル名（zsh など）。同じ名前が重なったら「zsh 2」のように番号を付ける。PTY ができたら、前面で動いているコマンド名に追従させる |
 | 作文ツール（Writing Tools） | チャットの入力欄だけ残し、ほかでは切りたい。ただし今は手段がない（§9） |
 | バージョン | リリースまでは v0.1。この文書に書いた機能は、すべてリリース前に作る範囲 |

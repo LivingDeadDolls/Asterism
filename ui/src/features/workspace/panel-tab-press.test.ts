@@ -17,7 +17,8 @@ test('タブの中身に、AXPress の押し先になる native の要素が無�
   for (const f of inTab) assert.doesNotMatch(markup(f), /<(button|select|input|textarea)\b|contenteditable/, f);
 });
 
-test('× は読み上げとキーで押せるボタンのまま', () => {
+// macOS の WebKit は role=tab の子を読み上げに出さない（canHaveChildren）ので、× が読み上げで独立して押せるのは直す前からできていない
+test('× は名前付きのボタンで、キーでも押せる', () => {
   const tab = markup('./PanelTab.svelte');
   assert.match(tab, /role="button"\s+tabindex="0"/);
   assert.match(tab, /aria-label="\{name\} を閉じる"/);

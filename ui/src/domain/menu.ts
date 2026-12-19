@@ -9,11 +9,13 @@ export type MenuRow =
   | {
       label: string;
       icon?: string;
+      /** 右端に薄く出す補足（例: 既定のシェルの「既定」） */
+      detail?: string;
       id: string;
       args: CommandArgs;
       /** コマンドの when が成り立たない、または登録されていないコマンド */
       disabled: boolean;
-      /** `expand` を指定した行: 引数の値ごとの行 */
+      /** `expand` を指定した行: 引数の値ごとの行（メニューでは見出しの下に並べ、ツールバーでは押すと開く） */
       submenu?: MenuRow[];
     };
 
@@ -41,7 +43,7 @@ export function menuRows(entries: MenuEntry[], find: (id: string) => CommandInfo
     if (e.expand) {
       const choices = info ? (argChoices(info, e.expand) ?? []) : [];
       if (!choices.length) continue;
-      rows.push({ ...row, submenu: choices.map((c) => ({ label: c.title, id: e.command, args: { ...args, [e.expand!]: c.value }, disabled })) });
+      rows.push({ ...row, submenu: choices.map((c) => ({ label: c.title, icon: row.icon, detail: c.detail, id: e.command, args: { ...args, [e.expand!]: c.value }, disabled })) });
     } else rows.push(row);
   }
   if (rows.at(-1) === 'separator') rows.pop();

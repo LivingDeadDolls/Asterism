@@ -1,6 +1,7 @@
 <script lang="ts">
   import { useApp } from '../../app/context';
   import { describeReason, type Decision } from '../../domain/approval';
+  import { RULE_TOOL_KINDS } from '../../domain/tool-kind';
 
   const { ports, config } = useApp();
 
@@ -27,7 +28,9 @@
   <p class="mb-2 text-xs text-muted">この画面のルールで、コマンドがどう扱われるかを確認します。</p>
   <div class="flex flex-wrap gap-2">
     <input class="{input} w-24" bind:value={agent} placeholder="エージェント" aria-label="エージェント" />
-    <input class="{input} w-24" bind:value={kind} placeholder="種類" aria-label="種類（read・execute など）" />
+    <select class={input} bind:value={kind} aria-label="種類">
+      {#each RULE_TOOL_KINDS as [k, name] (k)}<option value={k}>{name}</option>{/each}
+    </select>
     <input class="{input} min-w-60 flex-1 font-mono" bind:value={command} placeholder="コマンド" aria-label="コマンド" />
     <input class="{input} w-40 font-mono" bind:value={paths} placeholder="パス（カンマ区切り）" aria-label="パス" />
     <button class="rounded-md bg-accent px-3 text-xs font-semibold text-bg" onclick={test}>判定</button>

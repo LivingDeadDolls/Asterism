@@ -12,4 +12,7 @@ const TOOL_KIND_LABELS: Record<string, string> = {
   other: 'その他',
 };
 
+/** 承認ルールで選べる種類（switch_mode はルールの対象にしない）。値は設定に書く形、名前は画面だけ */
+export const RULE_TOOL_KINDS: [string, string][] = ['read', 'edit', 'delete', 'move', 'search', 'execute', 'think', 'fetch', 'other'].map((k) => [k, TOOL_KIND_LABELS[k]]);
+
 export const toolKindLabel = (kind: string): string => (Object.hasOwn(TOOL_KIND_LABELS, kind) ? TOOL_KIND_LABELS[kind] : kind);

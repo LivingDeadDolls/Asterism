@@ -217,7 +217,11 @@ impl Forge for GhCli {
         let Some(path) = self.locate() else { return Ok(AuthStatus::default()) };
         let version = self.exec(None, &["--version"])?.lines().next().map(str::to_string);
         // --json のときは、ログインしていなくても 0 で終わる（失敗はアカウントの state に出る）
-        let out = self.exec(None, &["auth", "status", "--json", "hosts"])?;
+        // --json は 2025 年 9 月より前の gh には無い（そのときは unknown flag で失敗する）。更新すれば直ると分かる文にする
+        let out = self.exec(None, &["auth", "status", "--json", "hosts"]).map_err(|e| {
+            let v = version.as_deref().unwrap_or("gh");
+            format!("{v} ではログインの状態を読めません。gh を新しい版に更新してください（gh auth status --json に対応した版が要ります）: {e}")
+        })?;
         let auth: GhAuth = serde_json::from_str(&out).map_err(|e| format!("gh の出力を読めません: {e}"))?;
         Ok(AuthStatus {
             installed: true,

@@ -16,6 +16,8 @@ export interface PanelParams {
   launcher?: string;
   /** Terminal: 起動直後に実行するコマンド */
   command?: string;
+  /** Terminal: そのコマンドで起動したエージェントのプロファイルのキー（TUI のフックの承認の判定を、起動の承認モードと同じ上書きで読むため） */
+  agent?: string;
   /** Preview: 開いている URL（配置と一緒に保存する） */
   url?: string;
   /** dockview のパネルの ID（中身を描くときに渡す。保存はしない） */

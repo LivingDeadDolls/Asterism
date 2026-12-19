@@ -62,13 +62,28 @@ pub fn set(paths: &ConfigPaths, key: &str, value: Option<&Value>, layer: Layer, 
     match set_value(&file, &parts, value, None) {
         Ok(_) => {
             println!("{}", file.display());
-            exit::OK
+            // 書けても、型違い・知らないキーで読み込みに捨てられる値なら失敗にする（書いた値は残る。validate と同じ文を出す）。
+            // 置き換える配列の要素の警告には階層が付かないので、階層の無い警告も数える
+            let ignored: Vec<_> = load_snapshot(paths, &context(scope))
+                .warnings
+                .into_iter()
+                .filter(|w| w.layer.is_none_or(|l| l == layer) && (is_under(&w.path, key) || is_under(key, &w.path)))
+                .collect();
+            for w in &ignored {
+                eprintln!("asterism: {} は読み込みで無視されます: {}", w.path, w.message);
+            }
+            if ignored.is_empty() { exit::OK } else { exit::FAILED }
         }
         Err(e) => {
             eprintln!("asterism: {} に書けません: {e}", file.display());
             exit::FAILED
         }
     }
+}
+
+/// 警告の場所が、書いたキーそのものかその中か（`a.b` には `a.b`・`a.b.c`・`a.b[0]` が当たり、`a.bc` は当たらない）
+fn is_under(path: &str, key: &str) -> bool {
+    path.strip_prefix(key).is_some_and(|rest| rest.is_empty() || rest.starts_with(['.', '[']))
 }
 
 /// `config validate`: 捨てた値（壊れた値・不明なキー）を出す。1 件でもあれば終了コード 1。

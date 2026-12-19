@@ -3,7 +3,7 @@
   import FieldRow from './FieldRow.svelte';
   import LeafInput from './LeafInput.svelte';
   import { layerOf } from './provenance';
-  import { deref, enumOptions, kindOf, type Schema } from './schema';
+  import { blankValue, deref, enumOptions, kindOf, type Schema } from './schema';
   import SchemaField from './SchemaField.svelte';
 
   /**
@@ -52,11 +52,8 @@
     next.splice(to, 0, item);
     return next;
   }
-  /** 足す行: 必ず要る文字の項目だけを空で入れる（例: メニューの行の command） */
-  function blankItem(): Record<string, unknown> {
-    const item = deref(schema.items, root) as Schema & { required?: string[] };
-    return Object.fromEntries((item.required ?? []).map((k) => [k, '']));
-  }
+  /** 足す行: 必ず要る項目だけを、型に合う空の値で入れる（例: メニューの行の command、フックの event） */
+  const blankItem = () => blankValue(schema.items ?? {}, root) as Record<string, unknown>;
 
   function setInItem(i: number, rel: string[], v: unknown) {
     const next = structuredClone($state.snapshot(list));
@@ -83,7 +80,7 @@
       <SchemaField label={key} schema={schema.additionalProperties as Schema} {root} path={child(key)} value={entry} {provenance} {layer} {disabled}
         commit={(rel, v) => commit([key, ...rel], v)} />
     {/each}
-    <form class="mt-2 flex gap-2" onsubmit={(e) => { e.preventDefault(); if (newKey) commit([newKey], {}); newKey = ''; }}>
+    <form class="mt-2 flex gap-2" onsubmit={(e) => { e.preventDefault(); if (newKey && !(newKey in obj)) commit([newKey], blankValue(schema.additionalProperties as Schema, root)); newKey = ''; }}>
       <input class="rounded border border-line bg-bg px-2 py-1 text-xs" placeholder="追加するキー" bind:value={newKey} {disabled} />
       <button class="rounded border border-line px-2 text-xs" {disabled}>追加</button>
     </form>

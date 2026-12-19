@@ -12,6 +12,8 @@ export type { RightView };
 export interface PendingTerminal {
   taskId: string;
   command: string;
+  /** 起動するエージェントのプロファイルのキー（PanelParams.agent） */
+  agent?: string;
 }
 
 /** 画面の開閉状態や並び順（保存はしない）。 */
@@ -103,8 +105,8 @@ export class UiStore {
   }
   /** 開いている確認・入力のダイアログ（コマンドから開くので、出す場所は画面に 1 か所） */
   dialog = $state<DialogRequest | null>(null);
-  /** file.open で Diff タブに出してほしいファイル（seq は同じファイルを続けて開いたときも反応させるため） */
-  revealFile = $state<{ path: string; line?: number; seq: number } | null>(null);
+  /** file.open で Diff タブに出してほしいファイルと、そのタスク（seq は同じファイルを続けて開いたときも反応させるため） */
+  revealFile = $state<{ task: string; path: string; line?: number; seq: number } | null>(null);
   /** 読み込んだ配色テーマ（themes/*.toml）。設定が変わるたびに App が読み直す */
   themes = $state<ThemeFile[]>([]);
   /** ワークツリー・ブランチを消したら増やす（情報の区画が読み直す） */

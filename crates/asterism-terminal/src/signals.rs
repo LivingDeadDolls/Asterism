@@ -9,8 +9,10 @@ pub enum Signal {
     Working,
     /// 人の答えを待っている（承認など）。`kind` は OSC 7501 の `kind`（`permission` など）
     Blocked { kind: Option<String> },
-    /// 入力待ち（ターンが終わった）
+    /// 入力待ち（ターンが終わった。OSC 7501 の idle・clear）
     Idle,
+    /// 題名の待ちの印（Claude Code の `✳`）。入力待ちと確認待ちの両方で出るので、確認待ちは解かない
+    TitleIdle,
     /// デスクトップ通知の文（OSC 9 / 777）
     Notice(String),
 }
@@ -92,7 +94,7 @@ fn state_of(rest: &str) -> Option<Signal> {
 fn title_state(title: &str) -> Option<Signal> {
     let first = title.chars().next()?;
     if first == '✳' {
-        Some(Signal::Idle)
+        Some(Signal::TitleIdle)
     } else if ('\u{2800}'..='\u{28FF}').contains(&first) || "◐◓◑◒".contains(first) {
         Some(Signal::Working)
     } else {
@@ -125,7 +127,7 @@ mod tests {
     fn claude_titles_and_other_oscs() {
         let mut r = SignalReader::default();
         let got = r.feed("\x1b]0;✳ README.md への追記\x07\x1b]0;◐ README.md への追記\x07\x1b]0;zsh\x07\x1b]8;;https://x\x07\x1b]7501;?\x07\x1b]9;4;1;50\x07\x1b]777;notify;Claude;done\x07".as_bytes());
-        assert_eq!(got, [Signal::Idle, Signal::Working, Signal::Notice("Claude: done".into())]);
+        assert_eq!(got, [Signal::TitleIdle, Signal::Working, Signal::Notice("Claude: done".into())]);
     }
 
     #[test]

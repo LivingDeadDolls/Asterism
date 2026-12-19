@@ -1,6 +1,7 @@
 <script lang="ts">
   import { useApp } from '../../app/context';
-  import type { EditableLayer, Layer } from '../../domain/config/snapshot';
+  import { fileIndexOf } from '../../domain/config/file-index';
+  import type { ConfigWarning, EditableLayer, Layer } from '../../domain/config/snapshot';
   import type { Keybinding } from '../../domain/config/types.gen';
   import { eventToKey, isModifierOnly, keyLabel, keyOverlaps } from '../../domain/keybinding';
   import { matchesQuery } from '../../domain/palette';
@@ -14,12 +15,15 @@
   let {
     bindings,
     provenance,
+    warnings,
     layer,
     disabled,
     setBinding,
   }: {
     bindings: Keybinding[];
     provenance: Record<string, Layer>;
+    /** 解決の警告（捨てた不正な行も、ファイルの位置に数える） */
+    warnings: ConfigWarning[];
     layer: EditableLayer;
     disabled: boolean;
     /** index はその階層のファイル内の位置。'+' は末尾に追加、null は削除 */
@@ -28,8 +32,7 @@
 
   const PATH = 'keybindings.bindings';
   const fromOf = (i: number): Layer => provenance[`${PATH}[${i}]`] ?? 'default';
-  // shortcut: 同じ階層のファイルに不正な行があると位置がずれる。ずれが問題になったら Rust 側で元の位置を返す
-  const fileIndex = (i: number) => bindings.slice(0, i).filter((_, j) => fromOf(j) === layer).length;
+  const fileIndex = (i: number) => fileIndexOf(PATH, i, provenance, layer, warnings);
   const { commands } = useApp();
   // 割り当てられるコマンドは登録簿から出す（画面のコマンドと core のコマンド）
   const choices = commands.all();

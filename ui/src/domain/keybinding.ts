@@ -1,4 +1,6 @@
 import type { CommandArgs } from './command.ts';
+import { fileIndexOf } from './config/file-index.ts';
+import type { ConfigWarning, Layer } from './config/snapshot';
 import type { Keybinding } from './config/types.gen';
 import { evalWhen, type WhenContext } from './when.ts';
 
@@ -78,13 +80,15 @@ export function keyLabel(key: string): string {
 /**
  * 書き込む階層（layer）のファイルの中で、command の引数なしの割り当てが何番目か。無ければ null。
  * bindings は全階層を合わせた一覧、provenance はその各行がどの階層から来たか（`keybindings.bindings[i]`）。
+ * warnings は解決の警告（捨てた不正な行もファイルには残っているので、位置に数える）。
  */
-export function bindingFileIndex(bindings: Keybinding[], provenance: Record<string, string>, layer: string, command: string): number | null {
-  let n = 0;
-  for (const [i, b] of bindings.entries()) {
-    if ((provenance[`keybindings.bindings[${i}]`] ?? 'default') !== layer) continue;
-    if (b.command === command && !b.args) return n;
-    n++;
-  }
-  return null;
+export function bindingFileIndex(
+  bindings: Keybinding[],
+  provenance: Record<string, Layer>,
+  layer: Layer,
+  command: string,
+  warnings: ConfigWarning[] = [],
+): number | null {
+  const i = bindings.findIndex((b, j) => (provenance[`keybindings.bindings[${j}]`] ?? 'default') === layer && b.command === command && !b.args);
+  return i < 0 ? null : fileIndexOf('keybindings.bindings', i, provenance, layer, warnings);
 }

@@ -63,7 +63,7 @@
   }
 
   async function browse() {
-    const picked = await ports.folderPicker.pick(location);
+    const picked = await ports.folderPicker.pick('ワークツリーの場所', location);
     if (picked) {
       location = picked;
       edited.location = true;

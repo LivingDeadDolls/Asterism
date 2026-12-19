@@ -174,7 +174,8 @@ pub fn run(state: &mut State, id: &str, args: Value) -> Result<(Value, Vec<Event
         "task.setMeta" => {
             let a: SetMetaArgs = parse(args)?;
             board.set_meta(&a.task, &a.key, a.value).map_err(unknown)?;
-            Ok((Value::Null, vec![]))
+            // ほかのウィンドウにも知らせる（ワークツリーに移した後の起動の条件を、古いまま使わないように）
+            Ok((Value::Null, vec![Event::TaskMetaChanged { task: a.task }]))
         }
         "task.seed" => {
             let a: SeedArgs = parse(args)?;
@@ -233,6 +234,14 @@ mod tests {
         for bad in ["a/b", "@repo", "API", ""] {
             assert_eq!(add(&mut b, bad).unwrap_err().code, ErrorCode::InvalidArgs, "{bad}");
         }
+    }
+
+    #[test]
+    fn set_meta_tells_other_windows() {
+        let mut b = State::default();
+        run(&mut b, "task.add", json!({"project": "web", "title": "a"})).unwrap();
+        let (_, events) = run(&mut b, "task.setMeta", json!({"task": "web/a", "key": "pr", "value": 1})).unwrap();
+        assert_eq!(events, [Event::TaskMetaChanged { task: TaskId("web/a".into()) }]);
     }
 
     #[test]

@@ -12,6 +12,8 @@ impl Git for GitCli {
         if path.exists() {
             return Err(format!("{} はもうあります", path.display()));
         }
+        // フォルダを手で消したワークツリーの登録が残っていると、同じ場所に作れない（missing but already registered）
+        self.forget_missing(&root, |p, _| same_place(p, path));
         let path_s = path.to_string_lossy();
         // 分岐元: 指定の ref → 今の HEAD → コミットが無ければ空のブランチ（--orphan）
         let resolved = if self.has_commit(&root, base) {
@@ -22,7 +24,8 @@ impl Git for GitCli {
             Base::Orphan
         };
         let args: Vec<&str> = match &resolved {
-            Base::Ref { name } => vec!["worktree", "add", "-b", branch, &path_s, name],
+            // リモートの ref から作っても upstream にしない（素の git push が分岐元の main へ向かわないように）
+            Base::Ref { name } => vec!["worktree", "add", "--no-track", "-b", branch, &path_s, name],
             Base::Head { commit } => vec!["worktree", "add", "-b", branch, &path_s, commit],
             Base::Orphan => vec!["worktree", "add", "--orphan", "-b", branch, &path_s],
         };
@@ -97,8 +100,21 @@ impl Git for GitCli {
             }
         }
         let path_s = path.to_string_lossy();
+        // force でなければ、変更が無いことを git と同じ見方（サブモジュールの中も見る）で先に確かめられたときだけ --force で消す
+        // （git はサブモジュールを初期化したワークツリーを、変更が無くても --force なしでは消さないため）。
+        // 確かめられない（ワークツリーの一番上として読めない）ときは --force を付けず、git 自身の確かめに任せる
+        let mut force_arg = force;
+        if !force && self.check_top(path).is_ok() {
+            let changes = self.run(path, &["status", "--porcelain", "--ignore-submodules=none"])?;
+            if !changes.trim().is_empty() {
+                return Err(format!(
+                    "{path_s} にコミットしていない変更・新しいファイルがあるので、ワークツリーを消しません"
+                ));
+            }
+            force_arg = true;
+        }
         let mut args = vec!["worktree", "remove"];
-        if force {
+        if force_arg {
             args.push("--force");
         }
         args.push(&path_s);
@@ -112,6 +128,8 @@ impl Git for GitCli {
 
     fn delete_branch(&self, root: &Path, branch: &str, force: bool) -> Result<(), String> {
         let root = self.check_top(root)?;
+        // フォルダを手で消したワークツリーの登録が残っていると、そのブランチを消せない
+        self.forget_missing(&root, |_, b| b == Some(branch));
         self.run(&root, &["branch", if force { "-D" } else { "-d" }, branch]).map(drop)
     }
 
@@ -152,6 +170,24 @@ impl Git for GitCli {
 }
 
 impl GitCli {
+    /// フォルダが無くなったのに登録が残っているワークツリー（`git worktree list` の prunable）のうち、`want`（場所・ブランチ）に
+    /// 当たるものだけ登録を外す。git worktree prune は使わない（外したドライブの上など、ほかのワークツリーの登録まで消すため）。
+    /// 失敗しても続ける（呼ぶ側の git が理由を出す）
+    fn forget_missing(&self, root: &Path, want: impl Fn(&Path, Option<&str>) -> bool) {
+        let Ok(list) = self.run(root, &["worktree", "list", "--porcelain"]) else { return };
+        for block in list.split("\n\n") {
+            let path = block.lines().find_map(|l| l.strip_prefix("worktree "));
+            let branch = block.lines().find_map(|l| l.strip_prefix("branch refs/heads/"));
+            let missing = block.lines().any(|l| l.starts_with("prunable"));
+            if let Some(p) = path.filter(|p| missing && want(Path::new(p), branch) && !Path::new(p).exists()) {
+                // フォルダが無いワークツリーの remove は、その登録だけを外す
+                if let Err(e) = self.run(root, &["worktree", "remove", p]) {
+                    eprintln!("asterism: フォルダの無いワークツリー {p} の登録を外せません: {e}");
+                }
+            }
+        }
+    }
+
     /// `rels` が git に無視されるかを確かめる（info/exclude に書いても、.gitignore の `!` の行が勝つと無視されない）。
     /// 無視されないものがあれば誤りにする（呼ぶ側が、置いたばかりの写し・リンクを取り除く）
     fn ensure_ignored(&self, worktree: &Path, rels: &[&String]) -> Result<(), String> {
@@ -211,4 +247,10 @@ impl GitCli {
             e.to_string()
         })
     }
+}
+
+/// 同じ場所か（まだ無い場所もあるので、親のフォルダの実体で比べる。/tmp と /private/tmp など）
+fn same_place(a: &Path, b: &Path) -> bool {
+    let real = |p: &Path| p.parent().and_then(|d| d.canonicalize().ok()).zip(p.file_name()).map(|(d, n)| d.join(n));
+    a == b || real(a).is_some_and(|x| real(b) == Some(x))
 }

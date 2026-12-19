@@ -30,7 +30,7 @@ impl ScmGit for GitCli {
 
     fn name_status(&self, dir: &Path, from: &str) -> Result<Vec<u8>, String> {
         let dir = self.check_top(dir)?;
-        self.run_bytes(&dir, &["diff", "--name-status", "-z", "-M", from, "--"], &[0])
+        self.run_bytes(&dir, &["diff", "--no-ext-diff", "--no-color", "--name-status", "-z", "-M", from, "--"], &[0])
     }
 
     fn untracked(&self, dir: &Path) -> Result<Vec<String>, String> {
@@ -49,7 +49,21 @@ impl ScmGit for GitCli {
     fn grep(&self, dir: &Path, query: &str) -> Result<Vec<u8>, String> {
         let dir = self.check_top(dir)?;
         // 見つからないと 1 で終わる。-e で、- で始まる文字列もオプションと取り違えない
-        self.run_bytes(&dir, &["grep", "-z", "-n", "-I", "-i", "-F", "--untracked", "-e", query], &[0, 1])
+        // 利用者の設定（grep.column・color・submodule.recurse）で出力の形が変わらないよう、ここで決める
+        let args = [
+            "grep",
+            "--no-recurse-submodules",
+            "--no-column",
+            "--no-color",
+            "-z",
+            "-n",
+            "-I",
+            "-i",
+            "-F",
+            "--untracked",
+        ];
+        let args: Vec<&str> = args.into_iter().chain(["-e", query]).collect();
+        self.run_bytes(&dir, &args, &[0, 1])
     }
 
     fn file_diff(
@@ -62,7 +76,9 @@ impl ScmGit for GitCli {
     ) -> Result<String, String> {
         let dir = self.check_top(dir)?;
         let context = opts.context.map(|n| format!("-U{n}"));
-        let mut args = vec!["--literal-pathspecs", "diff"];
+        // 利用者の設定（diff.external・color・diff.suppressBlankEmpty）で出力の形が変わらないよう、ここで決める
+        let mut args =
+            vec!["--literal-pathspecs", "-c", "diff.suppressBlankEmpty=false", "diff", "--no-ext-diff", "--no-color"];
         args.extend(context.as_deref());
         if opts.ignore_whitespace {
             args.push("-w");
@@ -96,7 +112,11 @@ impl ScmGit for GitCli {
             return Ok(vec![]);
         }
         let range = from.map(|f| format!("{f}..HEAD")).unwrap_or_else(|| "HEAD".into());
-        let out = self.run_bytes(&dir, &["log", "-n", LOG_LIMIT, "--format=%h%x00%s%x00", &range, "--"], &[0])?;
+        let out = self.run_bytes(
+            &dir,
+            &["log", "--no-show-signature", "-n", LOG_LIMIT, "--format=%h%x00%s%x00", &range, "--"],
+            &[0],
+        )?;
         let text = String::from_utf8_lossy(&out);
         let f: Vec<&str> = text.split('\0').map(|s| s.trim_start_matches('\n')).collect();
         Ok(f.chunks(2)

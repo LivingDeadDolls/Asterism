@@ -1,7 +1,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::rule::RuleAction;
+use super::{matcher::outside, request::PermissionRequest, rule::RuleAction};
 
 /// ルールに一致しなかったときの既定の振る舞い。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
@@ -17,10 +17,13 @@ pub enum ApprovalMode {
 }
 
 impl ApprovalMode {
-    pub fn fallback(self, kind: &str) -> RuleAction {
+    pub fn fallback(self, req: &PermissionRequest) -> RuleAction {
         match self {
             ApprovalMode::Supervised => RuleAction::Ask,
-            ApprovalMode::AutoAcceptEdits if kind == "edit" => RuleAction::Allow,
+            // 作業フォルダの外のパスを含む編集は聞く（Claude Code の acceptEdits と同じ。paths を省いた allow と同じ扱い）
+            ApprovalMode::AutoAcceptEdits if req.kind == "edit" && !req.paths.iter().any(|p| outside(p)) => {
+                RuleAction::Allow
+            }
             ApprovalMode::AutoAcceptEdits => RuleAction::Ask,
             ApprovalMode::FullAccess => RuleAction::Allow,
         }

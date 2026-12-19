@@ -2,8 +2,10 @@
 //! ワークツリーごとに、始まりと終わりの印で囲んだ区画にする。ワークツリーを消すときはその区画だけを消す
 //! （ほかのワークツリーの区画と、利用者が書いた行は残す。同じ行がほかの区画にもあれば、そちらで無視が続く）。
 
+const START: &str = "# Asterism worktree.setup: ";
+
 fn start(worktree: &str) -> String {
-    format!("# Asterism worktree.setup: {worktree}")
+    format!("{START}{worktree}")
 }
 
 const END: &str = "# Asterism worktree.setup end";
@@ -39,7 +41,8 @@ pub fn with_block(old: &str, worktree: &str, lines: &[String]) -> String {
     text
 }
 
-/// `worktree` の区画を消す。終わりの印が無い（手で壊した）区画は、始まりの印の行だけを消す。
+/// `worktree` の区画を消す。終わりの印が無い（手で壊した）区画は、始まりの印の行だけを消す
+/// （次の区画の始まりより先の終わりの印は、その区画のもの。後ろの別のワークツリーの区画まで消さない）。
 pub fn without_block(old: &str, worktree: &str) -> String {
     let head = start(worktree);
     let mut out = vec![];
@@ -50,7 +53,8 @@ pub fn without_block(old: &str, worktree: &str) -> String {
             continue;
         }
         let rest: Vec<&str> = lines.clone().collect();
-        if let Some(end) = rest.iter().position(|l| *l == END) {
+        let stop = rest.iter().position(|l| *l == END || l.starts_with(START));
+        if let Some(end) = stop.filter(|&i| rest[i] == END) {
             for _ in 0..=end {
                 lines.next();
             }
@@ -81,6 +85,14 @@ mod tests {
             without_block("x\n# Asterism worktree.setup: /w/a\n/y\n", "/w/a"),
             "x\n/y\n",
             "終わりの印が無ければ始まりの行だけ"
+        );
+        assert_eq!(
+            without_block(
+                &format!("# Asterism worktree.setup: /w/a\n/y\n{}", with_block("", "/w/b", &["/.env.local".into()])),
+                "/w/a"
+            ),
+            format!("/y\n# Asterism worktree.setup: /w/b\n/.env.local\n{END}\n"),
+            "終わりの印が欠けた区画を消しても、後ろの別の区画は残す"
         );
         assert_eq!(
             with_block("no-newline", "/w/a", &["/z".into()]),

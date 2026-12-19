@@ -1,6 +1,6 @@
 //! エージェントの権限の要求から、判定に使う値を取り出す（仮決め K57・K58。DESIGN §9-3・§9-6 は未決のまま）。
 
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
 
 /// ACP の `rawInput` からコマンドの文字列を取り出す。形はエージェントごとに違うので、知っている形だけを読む:
 /// `{ "command": "npm test" }`・`{ "command": ["npm", "test"] }`・`{ "cmd": … }`。読めなければ None
@@ -36,6 +36,23 @@ pub fn relative_paths(paths: &[String], base: &Path) -> Vec<String> {
         .collect()
 }
 
+/// `..` を字面の上で畳んだパス（リンクはたどらない。根より上へは出ない）。deny / ask を `src/../.env` にも効かせるため
+/// で、allow の判定には使わない（リンクの先の `..` は字面と違う場所を指すことがある）。
+pub fn collapse_parents(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for c in path.components() {
+        match c {
+            Component::ParentDir if matches!(out.components().next_back(), Some(Component::Normal(_))) => {
+                out.pop();
+            }
+            Component::ParentDir if out.has_root() => {}
+            Component::CurDir => {}
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -68,5 +85,18 @@ mod tests {
             relative_paths(&paths, base),
             ["src/a.ts", "/w/web/other/b.ts", "/w/web/fix/../other/c.ts", ".", "rel/d.ts"]
         );
+    }
+
+    #[test]
+    fn parents_collapse_by_spelling_without_climbing_above_the_root() {
+        let cases = [
+            ("/w/fix/src/../.env", "/w/fix/.env"),
+            ("/w/./a/b/../../c", "/w/c"),
+            ("/../x", "/x"),
+            ("../a/../b", "../b"),
+        ];
+        for (input, want) in cases {
+            assert_eq!(collapse_parents(Path::new(input)), Path::new(want), "{input}");
+        }
     }
 }

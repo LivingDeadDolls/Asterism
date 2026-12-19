@@ -48,6 +48,8 @@ test('状態を読めないときと、ワークツリーを持たないタス�
   try {
     assert.deepEqual(await w.status(task({ launch: { ...launch, location: 'relative/dir' } })), NO_WORKTREE, '場所が相対パス');
     assert.deepEqual(await w.status(task({ repo: { name: 'web', git: true } })), NO_WORKTREE, 'プロジェクトのフォルダが分からない');
+    const rel = await new CoreTaskInfoAdapter(w, git).info(task({ launch: { ...launch, location: 'relative/dir' } }));
+    assert.deepEqual([rel.worktree, rel.location], ['fix（削除済み）', 'relative/dir/fix'], '情報の欄は書いたままの場所で出す');
   } finally {
     console.error = quiet;
   }

@@ -2,7 +2,8 @@ import type { Task } from '../../domain/task';
 import type { TaskInfo } from '../../domain/task-info';
 import type { RepoGitPort } from '../../ports/RepoGitPort';
 import type { TaskInfoPort } from '../../ports/TaskInfoPort';
-import type { CoreWorktreeAdapter } from './CoreWorktreeAdapter.ts';
+import { worktreeLaunch, worktreePath } from '../../domain/worktree-target.ts';
+import { NO_WORKTREE, type CoreWorktreeAdapter } from './CoreWorktreeAdapter.ts';
 
 const NO_GIT = 'なし（Git 管理外）';
 const machine = { name: 'この Mac', kind: 'local' } as const;
@@ -23,7 +24,14 @@ export class CoreTaskInfoAdapter implements TaskInfoPort {
   async info(task: Task): Promise<TaskInfo> {
     const repo = task.repo;
     // ターミナル・差分と同じ場所（記録 → 付帯情報）。worktree.get が断ったら、別の場所を見せずにエラーにする
-    const at = repo.root ? await this.worktrees.place(task) : null;
+    const at = repo.root
+      ? await this.worktrees.place(task).catch(async (e) => {
+          // 付帯情報の場所を絶対パスにできない（相対パス）ときだけ、書いたままの場所を見せる。worktree.get の断りは握りつぶさない
+          const l = worktreeLaunch(task);
+          if (!l || (await this.worktrees.where(repo, l).then(() => true, () => false))) throw e;
+          return { path: worktreePath(l.location, l.worktreeName), branch: l.branch, status: NO_WORKTREE };
+        })
+      : null;
     if (!at) {
       // プロジェクトそのもの・ワークツリーを作らずに動くタスク（git なしのプロジェクト・デモのタスク）は、リポジトリのフォルダ（本体 = main のワークツリー）で動く
       if (repo.git === false) return { branch: NO_GIT, worktree: NO_GIT, location: repo.root ?? '（不明）', machine };

@@ -23,7 +23,8 @@
 
   async function load() {
     if (!task) return;
-    info = await ports.taskInfo.info(task);
+    // 場所を決められない（同じ場所をほかのタスクも関連付けている）ときは、前のタスクの情報を残さずに空にする
+    info = await ports.taskInfo.info(task).catch((e) => (console.error(e), null));
     status = cleanable ? await ports.worktrees.status(task) : null;
   }
   $effect(() => {

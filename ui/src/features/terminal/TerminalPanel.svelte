@@ -77,7 +77,7 @@
     });
     // URL とファイルのパスをクリックで開く。パスはワークツリーからの相対で file.open に渡す
     let worktree: string | null = null;
-    void ports.taskInfo.info(task).then((i) => (worktree = i.location ?? null));
+    void ports.taskInfo.info(task).then((i) => (worktree = i.location ?? null), (e) => console.error(e));
     const links = installLinks(term, {
       openUrl: (url) => void ports.desktop.openUrl(url).catch((e) => console.error(e)),
       openFile: (path, line) => commands.run('file.open', { path, ...(line ? { line } : {}) }),

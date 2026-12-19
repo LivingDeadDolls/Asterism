@@ -131,6 +131,7 @@ export class FakeCoreAdapter implements CorePort {
         this.tasks = this.tasks.filter((t) => t.id !== id);
         this.done.delete(id);
         this.meta.delete(id);
+        this.attached.delete(id); // Rust と同じく、タスクを消したら関連付けも忘れる
         events.push({ type: 'taskRemoved', task: id });
         return null;
       }

@@ -70,7 +70,7 @@
 
 <svelte:window onkeydown={focusSearch} />
 
-<nav class="flex h-full flex-col bg-bg" aria-label="設定の分類">
+<nav class="flex h-full flex-col bg-bg" aria-label="設定のカテゴリ">
   <div class="p-3">
     <label class="flex items-center gap-2 rounded-md border border-line bg-panel px-2.5 py-1.5 text-muted focus-within:border-accent">
       <Icon name="search" size={14} />
@@ -97,7 +97,7 @@
         {/each}
       {/if}
     {:else}
-      <div class="px-2 text-xs text-muted">一致する項目はありません</div>
+      <div class="px-2 text-xs text-muted">一致する設定はありません</div>
     {/each}
   </div>
   <div class="border-t border-line p-2">

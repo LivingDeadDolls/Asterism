@@ -45,8 +45,8 @@
         {#if canReset && onReset}
           <button
             class="grid size-5 place-items-center rounded text-muted opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 hover:bg-raised hover:text-fg focus-visible:opacity-100"
-            aria-label="{label} を戻す"
-            title={ctx?.layer === 'repo' ? 'このプロジェクトの値を消して、グローバルの値に戻す' : '既定に戻す'}
+            aria-label="{label} をリセット"
+            title={ctx?.layer === 'repo' ? 'このプロジェクトの値を削除して、グローバルの値に戻す' : '既定に戻す'}
             onclick={onReset}><Icon name="reset" size={12} /></button
           >
         {/if}

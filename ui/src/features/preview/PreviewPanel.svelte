@@ -84,9 +84,9 @@
   {#if error}<div class="px-2 py-1 text-xs text-err">{error}</div>{/if}
   <div bind:this={host} class="relative min-h-0 flex-1">
     {#if !ports.preview.available}
-      <div class="p-3 text-xs text-muted">Preview はアプリでだけ使えます（ブラウザ版では開けません）</div>
+      <div class="p-3 text-xs text-muted">Preview はデスクトップアプリでのみ使えます</div>
     {:else if !opened}
-      <div class="p-3 text-xs text-muted">手元の開発サーバー（localhost）の URL を入れて「開く」</div>
+      <div class="p-3 text-xs text-muted">ローカルの開発サーバー（localhost）の URL を入力して「開く」をクリックします</div>
     {/if}
   </div>
 </div>

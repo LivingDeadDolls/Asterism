@@ -61,7 +61,7 @@
     <!-- 調査から始めたタスク: リポジトリ本体で動いている。調査が終わったらここから作る -->
     <div class="px-3 pb-1.5">
       <button class="flex w-full items-center justify-center gap-1.5 rounded-md border border-line px-2 py-1 text-xs hover:bg-raised" onclick={() => commands.run('task.createWorktree', { task: taskId })}>
-        <Icon name="tree" size={13} />ブランチとワークツリーを作る
+        <Icon name="tree" size={13} />ブランチとワークツリーを作成
       </button>
     </div>
   {/if}

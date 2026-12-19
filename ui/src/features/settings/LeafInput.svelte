@@ -70,7 +70,7 @@
   <textarea class="{input} font-mono" rows={choices ? Math.max(2, choices.length) : 2} aria-label={label} {disabled} placeholder="1 行に 1 つ" value={lines(value)}
     onchange={(e) => commit(e.currentTarget.value.split('\n').map((s) => s.trim()).filter(Boolean))}
   ></textarea>
-  {#if choices}<p class="mt-0.5 text-[11px] text-muted">選べる値: {choices.join(' / ')}（並びの順に出す）</p>{/if}
+  {#if choices}<p class="mt-0.5 text-[11px] text-muted">選択できる値: {choices.join(' / ')}（この順に表示）</p>{/if}
 {:else if kind === 'string-map'}
   <textarea class="{input} font-mono" rows="2" aria-label={label} {disabled} placeholder="KEY=VALUE を 1 行に 1 つ" value={pairs(value)}
     onchange={(e) => commit(parsePairs(e.currentTarget.value))}
@@ -82,7 +82,7 @@
       try {
         commit(text ? JSON.parse(text) : null);
       } catch {
-        e.currentTarget.setCustomValidity('JSON として読めません');
+        e.currentTarget.setCustomValidity('JSON として解析できません');
         e.currentTarget.reportValidity();
       }
     }}

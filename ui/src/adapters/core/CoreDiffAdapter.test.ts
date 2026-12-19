@@ -64,7 +64,7 @@ test('コミットと push は、ワークツリーのフォルダで core に�
   await assert.rejects(scm.commit(task, 'fix'), /変更がありません/);
   await scm.push(task);
   assert.deepEqual(seen, [['scm.commit', { path: '/ah/worktrees/web/fix', message: 'fix', all: true, amend: false }], ['scm.push', { path: '/ah/worktrees/web/fix' }]]);
-  await assert.rejects(scm.commit(demo, 'x'), /ワークツリーが無い/);
+  await assert.rejects(scm.commit(demo, 'x'), /ワークツリーがない/);
 });
 
 test('PR の状態と作成は、ワークツリーのフォルダで core に頼む', async () => {

@@ -43,9 +43,9 @@
     if (!argsText.trim()) return null;
     try {
       const v = JSON.parse(argsText);
-      return v && typeof v === 'object' && !Array.isArray(v) ? null : 'args は JSON のオブジェクトで書く';
+      return v && typeof v === 'object' && !Array.isArray(v) ? null : 'args は JSON のオブジェクトで指定してください';
     } catch {
-      return 'args を JSON として読めない';
+      return 'args を JSON として解析できません';
     }
   });
 
@@ -114,10 +114,10 @@
 </script>
 
 <section class="mt-2">
-  <p class="mb-2 text-[11px] text-muted">全階層の割り当てを連結し、同じキーと when なら後（下）のものが勝ちます。command を <code>-</code> にすると割り当てを外せます。</p>
+  <p class="mb-2 text-[11px] text-muted">すべての階層の割り当てをつなげ、キーと when が同じなら後（下）のものが優先されます。command を <code>-</code> にすると割り当てを解除できます。</p>
   <div class="mb-2 flex items-center gap-2">
     {#if recording}
-      <input class="{input} w-56 font-mono" data-keycapture readonly aria-label="押したキーで探す" placeholder="探すキーを押す" value={keyQuery ?? ''} onkeydown={recordSearch} />
+      <input class="{input} w-56 font-mono" data-keycapture readonly aria-label="押したキーで検索" placeholder="キーを押してください" value={keyQuery ?? ''} onkeydown={recordSearch} />
     {:else}
       <input class="{input} w-56" type="search" aria-label="キー割り当てを検索" placeholder="キー・コマンド・when で検索" bind:value={query} />
     {/if}
@@ -127,12 +127,12 @@
       onclick={() => {
         recording = !recording;
         keyQuery = null;
-      }}>キーで探す</button
+      }}>キーで検索</button
     >
     <span class="text-[11px] text-muted">{shown.length} / {bindings.length} 件</span>
   </div>
   <table class="w-full text-left text-xs">
-    <thead class="text-[11px] text-muted"><tr><th>キー</th><th>コマンド</th><th>条件（when）</th><th>階層</th><th>重なり</th><th></th></tr></thead>
+    <thead class="text-[11px] text-muted"><tr><th>キー</th><th>コマンド</th><th>when</th><th>階層</th><th>競合</th><th></th></tr></thead>
     <tbody>
       {#each shown as { b, i } (i)}
         {@const from = fromOf(i)}
@@ -158,18 +158,18 @@
           <td><LayerBadge layer={from} /></td>
           <td class="text-[11px] whitespace-nowrap">
             {#if o.shadowedBy !== undefined}
-              <span class="text-muted" title="同じキーと when の、後の割り当て（{bindings[o.shadowedBy].command}）が勝つ">上書きされている</span>
+              <span class="text-muted" title="キーと when が同じ後の割り当て（{bindings[o.shadowedBy].command}）が優先されます">上書きされています</span>
             {:else if o.prefixOf.length}
-              <span class="text-warn" title="2 段のキーの 1 打目なので、単独では効かない:&#10;{otherKeys(o.prefixOf)}">⚠ 2 段の 1 打目</span>
+              <span class="text-warn" title="2 段階のキーの 1 打目のため、単独では効きません:&#10;{otherKeys(o.prefixOf)}">⚠ 2 段階の 1 打目</span>
             {:else if o.sameKey.length}
-              <span class="text-warn" title="when で分かれる同じキー:&#10;{otherKeys(o.sameKey)}">⚠ 同じキー {o.sameKey.length + 1} 件</span>
+              <span class="text-warn" title="when で使い分けている同じキー:&#10;{otherKeys(o.sameKey)}">⚠ 同じキー {o.sameKey.length + 1} 件</span>
             {/if}
           </td>
           <td class="whitespace-nowrap">
             {#if editable}
               <button class="text-err" aria-label="削除" onclick={() => setBinding(fileIndex(i), null)}>✕</button>
             {:else if !disabled}
-              <button class="text-[11px] text-muted hover:text-fg" title="下の欄に写す。書き込む階層に同じキーと when で足すと、こちらが勝つ" onclick={() => overrideDraft(b)}>上書き</button>
+              <button class="text-[11px] text-muted hover:text-fg" title="下の欄にコピーします。保存先に同じキーと when で追加すると、こちらが優先されます" onclick={() => overrideDraft(b)}>上書き</button>
             {/if}
           </td>
         </tr>
@@ -177,12 +177,12 @@
     </tbody>
   </table>
   <div class="mt-3 flex flex-wrap items-center gap-2">
-    <input class="{input} w-36 font-mono" data-keycapture readonly placeholder="ここでキーを押す" value={draft.key} onkeydown={capture} {disabled} />
+    <input class="{input} w-36 font-mono" data-keycapture readonly placeholder="キーを押してください" value={draft.key} onkeydown={capture} {disabled} />
     <select class={input} bind:value={draft.command} {disabled}>
       {#each choices as c (c.id)}<option value={c.id}>{c.id} — {c.title}</option>{/each}
-      <option value="-">- — 割り当てを外す</option>
+      <option value="-">- — 割り当てを解除</option>
     </select>
-    <input class="{input} w-32 font-mono" placeholder={'args（任意。{"index":1}）'} bind:value={argsText} {disabled} />
+    <input class="{input} w-32 font-mono" placeholder={'args（任意。例: {"index":1}）'} bind:value={argsText} {disabled} />
     <input class="{input} w-44 font-mono" placeholder="when（任意）" bind:value={draft.when} {disabled} />
     <button class="rounded border border-line px-2 py-1 text-xs" onclick={add} disabled={disabled || !draft.key || !!draftWhenError || !!argsError}>＋ 追加</button>
   </div>

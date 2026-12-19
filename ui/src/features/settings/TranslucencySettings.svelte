@@ -101,12 +101,12 @@
     <div class="flex items-center gap-2 text-xs {off ? 'opacity-50' : ''}">
       <span class="max-w-40 min-w-0 truncate font-mono text-[11px] text-muted">{value.image || '（なし）'}</span>
       {#if value.image}
-        {#if thumb}<img src={thumb} alt="選んだ背景画像" class="h-8 w-12 shrink-0 rounded border border-line object-cover" />{/if}
+        {#if thumb}<img src={thumb} alt="選択した背景画像" class="h-8 w-12 shrink-0 rounded border border-line object-cover" />{/if}
         <!-- 外すときは空の名前を書く（値を消すだけだと、下の階層で選んだ画像が出てくる） -->
-        <button class="grid size-6 shrink-0 place-items-center rounded text-muted hover:text-err disabled:pointer-events-none" disabled={off} aria-label="背景画像を外す" title="背景画像を外す"
+        <button class="grid size-6 shrink-0 place-items-center rounded text-muted hover:text-err disabled:pointer-events-none" disabled={off} aria-label="背景画像を削除" title="背景画像を削除"
           onclick={() => commit(['image'], '')}><Icon name="trash" size={14} /></button>
       {/if}
-      <button class="rounded-md border border-line px-2 py-1 hover:bg-raised disabled:pointer-events-none" disabled={off || !ports.translucency.available} onclick={pick}>画像を選ぶ</button>
+      <button class="rounded-md border border-line px-2 py-1 hover:bg-raised disabled:pointer-events-none" disabled={off || !ports.translucency.available} onclick={pick}>画像を選択…</button>
     </div>
     {#if error}<p class="mt-1 text-[11px] text-err" role="alert">{error}</p>{/if}
     </div>

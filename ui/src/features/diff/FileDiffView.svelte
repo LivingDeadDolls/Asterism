@@ -54,7 +54,7 @@
   const openExternal = (tool: string) => (ui.pendingTerminal = { taskId, command: externalDiffCommand(tool, file, diff?.from ?? null) });
   const tone = (t: DiffLine['type']) => (t === 'add' ? 'bg-ok/10 text-ok' : t === 'del' ? 'bg-err/10 text-err' : '');
   const sign = (t: DiffLine['type']) => (t === 'add' ? '+' : t === 'del' ? '-' : ' ');
-  const KIND_LABEL: Record<ChangedFile['kind'], string> = { M: '変更', A: '追加', D: '削除', R: '名前の変更', '?': '未追加' };
+  const KIND_LABEL: Record<ChangedFile['kind'], string> = { M: '変更', A: '追加', D: '削除', R: '名前の変更', '?': '未追跡' };
 
   /** 行ごとの色付きの HTML（hunk ごと）。色を付けないファイル・読み込み中は null（色なしで出す） */
   let colors = $state<string[][] | null>(null);
@@ -100,8 +100,8 @@
     <span class="w-10 shrink-0 pr-1 text-right text-muted/60 select-none">{no ?? ''}</span>
     <button
       class="w-4 shrink-0 text-center text-accent opacity-0 group-hover/line:opacity-100 focus-visible:opacity-100 disabled:hidden"
-      aria-label="{file.path}:{at?.line} にメモを書く"
-      title="この行にメモを書く"
+      aria-label="{file.path}:{at?.line} にメモを追加"
+      title="この行にメモを追加"
       disabled={!at}
       onclick={() => startNote(l)}
     >+</button>
@@ -112,8 +112,8 @@
     {#each notesAt(at.side, at.line) as n (n.id)}
       <div class="mx-3 my-1 flex items-start gap-2 rounded border border-warn/40 bg-warn/10 px-2 py-1 font-sans text-fg">
         <span class="min-w-0 flex-1 whitespace-pre-wrap">{n.text}</span>
-        <button class="text-muted hover:text-fg" onclick={() => startNote(l, n)}>直す</button>
-        <button class="text-muted hover:text-err" onclick={() => removeNote(n.id)}>消す</button>
+        <button class="text-muted hover:text-fg" onclick={() => startNote(l, n)}>編集</button>
+        <button class="text-muted hover:text-err" onclick={() => removeNote(n.id)}>削除</button>
       </div>
     {/each}
     {#if editing && editing.side === at.side && editing.line === at.line}
@@ -124,7 +124,7 @@
           rows="2"
           autofocus
           class="w-full resize-y rounded border border-line bg-bg px-2 py-1 outline-none focus:border-accent"
-          placeholder="この行へのメモ（⌘Enter で保存、Esc でやめる）"
+          placeholder="この行へのメモ（⌘Enter で保存、Esc でキャンセル）"
           aria-label="この行へのメモ"
           onkeydown={(e) => {
             if (e.key === 'Enter' && e.metaKey && !e.isComposing) void saveNote();
@@ -132,7 +132,7 @@
           }}
         ></textarea>
         <div class="flex justify-end gap-1.5">
-          <button class="rounded border border-line px-2 py-0.5" onclick={() => (editing = null)}>やめる</button>
+          <button class="rounded border border-line px-2 py-0.5" onclick={() => (editing = null)}>キャンセル</button>
           <button class="rounded bg-accent px-2 py-0.5 text-bg disabled:opacity-40" disabled={!editing.text.trim()} onclick={() => void saveNote()}>保存</button>
         </div>
       </div>
@@ -146,7 +146,7 @@
       {#if file.oldPath}<span class="text-muted">{file.oldPath} → </span>{/if}{file.path}
     </button>
     <span class="text-muted">{KIND_LABEL[file.kind]}</span>
-    {#if external && diff}<button class="text-muted hover:underline" title="設定 diff.external_tool をターミナルで開く" onclick={() => openExternal(external)}>外部ツール</button>{/if}
+    {#if external && diff}<button class="text-muted hover:underline" title="diff.external_tool のツールをターミナルで開く" onclick={() => openExternal(external)}>外部ツール</button>{/if}
     {#if c}<span class="text-ok">+{c.add}</span><span class="text-err">−{c.del}</span>{/if}
   </header>
   {#if error}
@@ -154,7 +154,7 @@
   {:else if !diff}
     <div class="px-3 py-1 text-muted">読み込み中…</div>
   {:else if diff.binary}
-    <div class="px-3 py-1 text-muted">バイナリのファイル（行の差分はありません）</div>
+    <div class="px-3 py-1 text-muted">バイナリファイル（行の差分はありません）</div>
   {/if}
   {#each diff?.hunks ?? [] as h, hi (hi)}
     <!-- 色付きの HTML は highlight.js が文字をエスケープしたもの -->

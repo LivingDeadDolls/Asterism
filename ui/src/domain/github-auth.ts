@@ -48,7 +48,7 @@ export const GH_COMMANDS = {
 
 /** gh で GitHub を読めない理由（読めるなら null）。タスク作成の取り込みのメニューに出す */
 export function ghUnavailable(s: GhAuthStatus): string | null {
-  if (!s.installed) return 'GitHub CLI（gh）が入っていません（設定 > 連携 > github で入れられます）';
-  if (!s.accounts.some((a) => a.active && a.state === 'success')) return 'gh にログインしていません（設定 > 連携 > github でログインできます）';
+  if (!s.installed) return 'GitHub CLI（gh）がインストールされていません（設定 > 連携 > GitHub でインストールできます）';
+  if (!s.accounts.some((a) => a.active && a.state === 'success')) return 'gh にログインしていません（設定 > 連携 > GitHub でログインできます）';
   return null;
 }

@@ -4,7 +4,7 @@ import { editorCommand } from '../../domain/editor-command';
 import { absolutePath } from '../../domain/explorer-path';
 
 const pathArg = { path: { type: 'string', description: '作業ツリーからの相対パス' } };
-const dirArg = { dir: { type: 'string', description: '作るフォルダ（作業ツリーからの相対パス。空なら一番上）' } };
+const dirArg = { dir: { type: 'string', description: '作成先のフォルダ（作業ツリーからの相対パス。空ならルート）' } };
 // 本物の作業ツリーがあるときだけ（見本のタスクとブラウザ版では、右クリックのメニューで押せなくする）
 const when = 'explorerWritable';
 
@@ -98,7 +98,7 @@ export function registerExplorerCommands(app: AppContext): () => void {
     }),
     commands.register({
       id: 'explorer.confirmTrash',
-      title: 'ゴミ箱に移す…',
+      title: 'ゴミ箱に移動…',
       args: objectArgs(pathArg, ['path']),
       when,
       hidden: true,

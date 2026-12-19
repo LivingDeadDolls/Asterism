@@ -24,7 +24,7 @@
 <SettingsSection title="ルール">
   <div>
     <p class="px-4 pt-3 text-xs text-muted">
-      上から順に評価し、最初に一致したものを使います。{layer === 'repo' ? 'このプロジェクトのルールだけを編集できます（グローバルのルールは札で区別）。' : ''}
+      上から順に評価し、最初に一致したものを使います。{layer === 'repo' ? 'このプロジェクトのルールだけを編集できます（グローバルのルールにはラベルが付きます）。' : ''}
     </p>
     <div class="overflow-x-auto px-2 py-2"><table class="w-full min-w-[560px] text-left text-xs">
       <thead class="text-[11px] text-muted">

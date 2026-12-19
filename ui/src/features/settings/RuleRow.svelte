@@ -24,7 +24,7 @@
 
   // ACP の tool kind（値はそのまま書く。名前は画面だけ）
   const KINDS: [string, string][] = [
-    ['', '（全種類）'], ['read', '読む'], ['edit', '編集'], ['delete', '削除'], ['move', '移動'], ['search', '検索'],
+    ['', '（すべて）'], ['read', '読み取り'], ['edit', '編集'], ['delete', '削除'], ['move', '移動'], ['search', '検索'],
     ['execute', '実行'], ['think', '思考'], ['fetch', '取得'], ['other', 'その他'],
   ];
   const input = 'rounded-md border border-line bg-bg px-1.5 py-0.5 text-xs disabled:border-transparent disabled:bg-transparent';

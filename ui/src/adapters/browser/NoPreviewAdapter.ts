@@ -5,7 +5,7 @@ export class NoPreviewAdapter implements PreviewPort {
   readonly available = false;
 
   async show(): Promise<void> {
-    throw new Error('Preview はアプリでだけ使えます');
+    throw new Error('Preview はデスクトップアプリでのみ使えます');
   }
 
   async hide(): Promise<void> {}

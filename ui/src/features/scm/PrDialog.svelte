@@ -48,9 +48,9 @@
   class="m-auto w-[min(520px,92vw)] rounded-xl border border-line bg-panel p-0 text-fg shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm"
 >
   <div class="flex flex-col gap-3 p-5 text-xs">
-    <h2 id="pr-title" class="text-sm font-semibold">PR を作りますか？</h2>
+    <h2 id="pr-title" class="text-sm font-semibold">PR を作成しますか？</h2>
     <p class="leading-relaxed text-muted">
-      <code class="font-mono">{branch}</code> から PR を作ります。タイトルと本文は GitHub に公開されます（gh のログインしているアカウントで作ります）。
+      <code class="font-mono">{branch}</code> から PR を作成します。タイトルと本文は GitHub に公開されます（gh でログイン中のアカウントで作成します）。
     </p>
     <label class="flex flex-col gap-1">
       <span class="text-[11px] text-muted">タイトル</span>
@@ -60,13 +60,13 @@
       <span class="text-[11px] text-muted">本文</span>
       <textarea bind:value={body} rows="6" class="resize-y rounded-md border border-line bg-bg px-3 py-1.5 outline-none focus:border-accent"></textarea>
     </label>
-    <label class="flex items-center gap-1.5"><input type="checkbox" bind:checked={draft} />下書きの PR にする</label>
+    <label class="flex items-center gap-1.5"><input type="checkbox" bind:checked={draft} />ドラフトとして作成</label>
     {#if error}<p class="whitespace-pre-wrap text-err" role="alert">{error}</p>{/if}
     <div class="flex justify-end gap-2 pt-1">
       <!-- svelte-ignore a11y_autofocus -->
       <button class="rounded-md border border-line px-3 py-1.5" onclick={() => dialog.close()} disabled={busy} autofocus>キャンセル</button>
       <button class="rounded-md bg-accent px-3 py-1.5 font-semibold text-bg disabled:opacity-50" onclick={create} disabled={busy || !title.trim()}>
-        {busy ? '作っています…' : 'PR を作る'}
+        {busy ? '作成中…' : 'PR を作成'}
       </button>
     </div>
   </div>

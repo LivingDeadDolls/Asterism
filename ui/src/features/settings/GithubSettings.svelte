@@ -53,26 +53,26 @@
 
 <div class="max-w-2xl text-xs">
   <p class="mb-3 text-muted">
-    PR の作成・Issue・CI の表示は GitHub CLI（gh）の認証を使います。Asterism はトークンを読みません。ボタンを押すと、開いているタスクの新しいターミナルでコマンドが動きます（質問にはターミナルで答えます）。終わったら「確かめ直す」を押してください。
+    PR の作成と Issue・CI の表示には、GitHub CLI（gh）の認証を使います。Asterism はトークンを読み取りません。ボタンをクリックすると、開いているタスクの新しいターミナルでコマンドを実行します（質問にはターミナルで答えます）。終わったら「再確認」をクリックしてください。
   </p>
   <div class="mb-3 flex items-center gap-2">
-    <button class="rounded border border-line px-2 py-1" onclick={load} disabled={loading}>{loading ? '確かめています…' : '確かめ直す'}</button>
+    <button class="rounded border border-line px-2 py-1" onclick={load} disabled={loading}>{loading ? '確認中…' : '再確認'}</button>
     {#if status?.version}<span class="text-muted">{status.version}{status.path ? ` · ${status.path}` : ''}</span>{/if}
   </div>
   {#if !tasks.activeId}
-    <p class="mb-3 text-warn">タスクを開いていないので、ボタンはコマンドをコピーするだけです。ターミナルに貼り付けて動かしてください。</p>
+    <p class="mb-3 text-warn">タスクを開いていないため、ボタンはコマンドをコピーするだけです。ターミナルに貼り付けて実行してください。</p>
   {/if}
   {#if copied}<p class="mb-3 text-muted" role="status">コピーしました: <code>{copied}</code></p>{/if}
 
   {#if error}
-    <div class="text-err">確かめられません: {error}</div>
+    <div class="text-err">確認できません: {error}</div>
   {:else if status && step}
     {#if step === 'missing'}
       <section class="rounded-md border border-line p-3">
-        <h3 class="font-semibold">1. GitHub CLI を入れる</h3>
-        <p class="mt-1 text-muted">gh が見つかりません（PATH と /opt/homebrew/bin・/usr/local/bin を探しました）。</p>
-        {@render action('Homebrew で入れる', GH_COMMANDS.install, true)}
-        <button class="mt-2 text-accent underline" onclick={() => void ports.desktop.openUrl('https://cli.github.com/')}>ほかの入れ方（cli.github.com）</button>
+        <h3 class="font-semibold">1. GitHub CLI をインストール</h3>
+        <p class="mt-1 text-muted">gh が見つかりません（PATH と /opt/homebrew/bin・/usr/local/bin を検索しました）。</p>
+        {@render action('Homebrew でインストール', GH_COMMANDS.install, true)}
+        <button class="mt-2 text-accent underline" onclick={() => void ports.desktop.openUrl('https://cli.github.com/')}>ほかのインストール方法</button>
       </section>
     {:else}
       <section class="rounded-md border border-line p-3">
@@ -84,10 +84,10 @@
             <div class="min-w-0 flex-1">
               <div><span class="font-semibold">{a.login}</span> <span class="text-muted">@ {a.host}{a.active ? '（使用中）' : ''}</span></div>
               <div class="text-[11px] text-muted">
-                {a.state === 'success' ? 'ログイン済み' : `問題があります（${a.state}）`} · git: {a.gitProtocol || '-'} · トークンの置き場所: {a.tokenSource || '-'}
+                {a.state === 'success' ? 'ログイン済み' : `問題があります（${a.state}）`} · git: {a.gitProtocol || '-'} · トークンの保存場所: {a.tokenSource || '-'}
               </div>
               {#if a.scopes}<div class="text-[11px] text-muted">権限: {a.scopes}</div>{/if}
-              {#if missing.length}<div class="text-[11px] text-warn">足りない権限: {missing.join('・')}</div>{/if}
+              {#if missing.length}<div class="text-[11px] text-warn">不足している権限: {missing.join('・')}</div>{/if}
             </div>
             <button class="rounded border border-line px-2 py-0.5 text-[11px]" onclick={() => runInTerminal(GH_COMMANDS.logout(a.host, a.login))}>ログアウト</button>
           </div>
@@ -98,14 +98,14 @@
           {@render action('ブラウザでログイン', GH_COMMANDS.login, true)}
         {:else if step === 'relogin'}
           {@render action('ログインし直す', GH_COMMANDS.login, true)}
-          {@render action(`権限（${NEEDED_SCOPES.join('・')}）を足す`, GH_COMMANDS.refresh)}
+          {@render action(`権限（${NEEDED_SCOPES.join('・')}）を追加`, GH_COMMANDS.refresh)}
         {:else}
-          <p class="mt-2 text-ok">使えます。</p>
+          <p class="mt-2 text-ok">利用できます。</p>
           {@render action('別のアカウントでログイン', GH_COMMANDS.login)}
         {/if}
       </section>
     {/if}
   {:else}
-    <div class="text-muted">確かめています…</div>
+    <div class="text-muted">確認中…</div>
   {/if}
 </div>

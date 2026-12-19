@@ -342,3 +342,24 @@ fn an_array_for_a_key_that_is_not_a_list_is_dropped_with_a_warning_not_a_panic()
     assert_eq!(s.config.terminal.scrollback, 500, "ほかの値は残る");
     assert!(s.warnings.len() >= 3, "{:?}", s.warnings);
 }
+
+#[test]
+fn a_default_profile_that_does_not_exist_falls_back_to_the_lower_layer_with_a_warning() {
+    // 無い名前のままだと、その名前のタブが既定のシェルで開く
+    let snap = ConfigSnapshot::build(vec![
+        layer(Layer::Global, "[terminal]\ndefault_profile = 'bash'"),
+        layer(Layer::Repo, "[terminal]\ndefault_profile = '../..'"),
+    ]);
+    assert_eq!(snap.config.terminal.default_profile, "bash");
+    let warned: Vec<_> = snap.warnings.iter().map(|w| (w.layer, w.path.as_str())).collect();
+    assert_eq!(warned, [(Some(Layer::Repo), "terminal.default_profile")]);
+    assert!(snap.warnings[0].message.contains("../.."), "{}", snap.warnings[0].message);
+
+    // プロファイルは下の階層、既定のプロファイルは上の階層に書いてもよい
+    let snap = ConfigSnapshot::build(vec![
+        layer(Layer::Global, "[terminal.profiles.fish]\ncommand = 'fish'"),
+        layer(Layer::Task, "[terminal]\ndefault_profile = 'fish'"),
+    ]);
+    assert_eq!(snap.config.terminal.default_profile, "fish");
+    assert!(snap.warnings.is_empty(), "{:?}", snap.warnings);
+}

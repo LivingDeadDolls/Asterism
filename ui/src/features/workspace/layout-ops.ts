@@ -1,7 +1,7 @@
 import type { DockviewApi, DockviewGroupPanel } from 'dockview-core';
 import type { LayoutPreset, PanelKind } from '../../domain/config/types.gen';
 import type { Resolved } from '../../domain/config/resolved';
-import { PANEL_TITLES, panelTitle, uniqueTitle, type PanelParams } from '../../domain/panel';
+import { PANEL_TITLES, panelTitle, uniqueTitle, type PanelParams } from '../../domain/panel.ts';
 
 /** レイアウトはタスクごとに持つので、1 つ目のタブの ID は種類だけで一意になる。 */
 const panelId = (kind: PanelKind) => kind;
@@ -85,6 +85,17 @@ export function applyPreset(api: DockviewApi, preset: Resolved<LayoutPreset>, ta
     else side.group.api.setSize({ width: api.width * ratio });
   }
   main.api.setActive();
+}
+
+/**
+ * 保存した配置が無いタスクの最初の配置（設定 layout.default）。チャットで起動したタスクは、初期配置に無くても Chat タブを前に出す
+ * （既定の初期配置は Terminal だけなので、出さないと会話が見えない）
+ */
+export function showInitial(api: DockviewApi, preset: Resolved<LayoutPreset> | undefined, taskId: string, chat: boolean) {
+  if (preset) applyPreset(api, preset, taskId);
+  if (chat) openPanel(api, 'chat', taskId);
+  // 初期配置を空にしていても、タブが 1 つも無い画面にはしない
+  if (!api.panels.length) openPanel(api, 'terminal', taskId);
 }
 
 /** 保存したレイアウトにタブが 1 つでもあるか（空の配置は復元しない）。 */

@@ -78,7 +78,9 @@
   const deferred = $derived(!noGit && !branch.trim() && !worktreeName.trim());
   const half = $derived(!noGit && !branch.trim() !== !worktreeName.trim());
   // 起動できるエージェントを選んでいるときだけ作れる（止めたエージェントは一覧に出ないが、選んだままにはなり得る）
-  const ready = $derived(!!repoConfig && !!profile?.enabled && !!title.trim() && !half && (noGit || deferred || !!location.trim()));
+  /** ワークツリー名・ブランチ名で作成できない理由（WorktreeFields が決める） */
+  let fieldsProblem = $state<string | null>(null);
+  const ready = $derived(!!repoConfig && !!profile?.enabled && !!title.trim() && !half && (noGit || deferred || !!location.trim()) && (noGit || !fieldsProblem));
   /** 調査から始めるのに、ターミナルでは読み取りだけを守れないエージェント（Claude Code・Codex 以外）。チャットなら承認ルールで編集を止められる */
   const terminalUnsafe = $derived(deferred && !canStartReadOnly(terminalCommandOf(profile, agent)));
   /** 取り込んだ Issue が、このプロジェクトの Issue のリポジトリのものでないか */
@@ -295,7 +297,7 @@
       <p class="text-[11px] text-muted">このプロジェクトは Git で管理されていないため、ブランチとワークツリーを使用できません。{tasks.gitAvailable ? 'サイドバーのプロジェクトの ⋯ から Git リポジトリを初期化できます。' : ''}</p>
     {:else}
       <!-- 空欄ならリポジトリ本体で調査から始め、あとでタスクの ⋯ か右パネルの「情報」から作る -->
-      <WorktreeFields {vars} optional worktreeConfig={repoConfig?.worktree} bind:branch bind:worktreeName bind:location />
+      <WorktreeFields {vars} optional worktreeConfig={repoConfig?.worktree} repoRoot={repo.root} bind:branch bind:worktreeName bind:location bind:problem={fieldsProblem} />
     {/if}
 
     <fieldset class="flex flex-col gap-1.5">

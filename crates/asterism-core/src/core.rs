@@ -115,8 +115,13 @@ impl Core {
             registry.register(spec, handler).expect("asterism-terminal のコマンドは正しい ID を持つ");
         }
         for spec in asterism_worktree::commands::specs() {
-            let (worktrees, id) = (worktrees.clone(), spec.id.clone());
-            let handler: Handler = Arc::new(move |args| worktrees.run(&id, args));
+            let (worktrees, dispatcher, id) = (worktrees.clone(), dispatcher.clone(), spec.id.clone());
+            let handler: Handler = Arc::new(move |args| {
+                let (value, events) = worktrees.run_with_events(&id, args)?;
+                // 受け手は購読者だけ（失敗しない）。CLI で関連付け直しても、画面が情報の欄とソース管理を読み直せるように
+                events.iter().for_each(|e| drop(dispatcher.dispatch(e)));
+                Ok(value)
+            });
             registry.register(spec, handler).expect("asterism-worktree のコマンドは正しい ID を持つ");
         }
         // ソース管理: git は長く走りうる（push はネットワーク）ので、呼ぶ側（ADE）は別スレッドで呼ぶ

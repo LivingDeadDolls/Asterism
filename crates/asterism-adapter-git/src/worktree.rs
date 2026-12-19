@@ -12,6 +12,10 @@ impl Git for GitCli {
         if path.exists() {
             return Err(format!("{} はすでに存在します", path.display()));
         }
+        // git の英語の文（fatal: a branch named '…' already exists）をそのまま見せない
+        if self.has_commit(&root, &format!("refs/heads/{branch}")) {
+            return Err(format!("ブランチ {branch} はすでに存在します"));
+        }
         // フォルダを手で消したワークツリーの登録が残っていると、同じ場所に作れない（missing but already registered）
         self.forget_missing(&root, |p, _| same_place(p, path));
         let path_s = path.to_string_lossy();

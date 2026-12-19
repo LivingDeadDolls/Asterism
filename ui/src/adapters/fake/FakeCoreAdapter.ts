@@ -208,6 +208,7 @@ export class FakeCoreAdapter implements CorePort {
       // ワークツリー（Rust の asterism-worktree と同じ引数の検査。git は呼ばない）
       case 'worktree.create': {
         const [root, path, branch] = [abs(a.repoRoot), abs(a.path), branchName(a.branch)];
+        if (path.split('/').includes('..')) throw new Error(`ワークツリーの場所に .. は使えません: ${path}`);
         if (this.worktrees.has(path)) throw new Error(`${path} はすでに存在します`);
         if (this.branches.has(`${root}#${branch}`)) throw new Error(`ブランチ ${branch} はすでに存在します`);
         this.worktrees.set(path, { root, branch });
@@ -400,6 +401,7 @@ export class FakeCoreAdapter implements CorePort {
         abs(a.repoRoot);
         abs(a.path);
         this.attached.set(String(a.task), { root: String(a.repoRoot), path: String(a.path), branch: branchName(a.branch), base: a.base === undefined ? undefined : String(a.base) });
+        events.push({ type: 'worktreeChanged', task: String(a.task) });
         return null;
       case 'worktree.get': {
         const r = this.attached.get(String(a.task));

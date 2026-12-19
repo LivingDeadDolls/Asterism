@@ -29,6 +29,24 @@ fn task_commands_reach_subscribers_as_events() {
 }
 
 #[test]
+fn attaching_a_worktree_tells_subscribers_which_tasks_moved() {
+    // CLI で関連付け直しても、画面（情報の欄・ソース管理）が読み直せるように
+    let core = Core::new();
+    let seen = Arc::new(Mutex::new(vec![]));
+    let s = seen.clone();
+    core.subscribe(Arc::new(move |e: &Event| s.lock().unwrap().push(e.clone())));
+    let attach = |task: &str, branch: &str| {
+        core.run("worktree.attach", json!({"task": task, "repoRoot": "/r", "path": "/w/a", "branch": branch})).unwrap();
+    };
+    attach("web-app/a", "asterism/a");
+    // 同じ場所を別のタスクが関連付けると、前のタスクの記録は外れる
+    attach("web-app/b", "asterism/b");
+
+    let changed = |t: &str| Event::WorktreeChanged { task: TaskId(t.into()) };
+    assert_eq!(*seen.lock().unwrap(), [changed("web-app/a"), changed("web-app/a"), changed("web-app/b")]);
+}
+
+#[test]
 fn outside_registrations_use_the_same_form_and_can_call_back_into_core() {
     let core = Arc::new(Core::new());
     let inner = core.clone();

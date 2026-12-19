@@ -46,6 +46,14 @@ test('タスクを足せなかったら、作ったワークツリーとブラ�
   assert.deepEqual(calls, ['create', 'removeWorktree', 'deleteBranch']);
 });
 
+test('ワークツリー名に / や .. があれば、ワークツリーもタスクも作らない（ダイアログを通らない定期実行・後から作成でも）', async () => {
+  const { app, calls } = fakeApp();
+  await assert.rejects(createTask(app, repo, 'A', 'claude', { ...launch, worktreeName: '../x' }, 'a'), /ワークツリー名に \/ は使えません/);
+  const task = { id: 'web-app/a', repo, slug: 'a', title: 'A', agent: 'claude', launch: { ...launch, deferred: true } } as Task;
+  await assert.rejects(createWorktreeLater(app, task, { branch: 'b', worktreeName: '..', location: '/wt' }), /ワークツリー名に \. や \.\. は使えません/);
+  assert.deepEqual(calls, []);
+});
+
 test('調査のルールを書けなくても、タスクはできているので「作りました」と伝える', async () => {
   const { app } = fakeApp({ set: async () => Promise.reject(new Error('書けない')) });
   await assert.rejects(createTask(app, repo, 'A', 'claude', { ...launch, deferred: true }, 'a'), (e) => {

@@ -7,6 +7,7 @@ use crate::{
     agent_overrides::agent_layers,
     merge::merge,
     model::Config,
+    profile_check::reject_missing_default_profile,
     provenance::Provenance,
     prune::{drop_non_tables, remove_rejected},
     resolve::resolve,
@@ -50,11 +51,16 @@ impl ConfigSnapshot {
             all.extend(extra);
             override_warnings = w;
         }
-        let mut resolved = resolve(&merge(&all));
+        let resolve = |all: &[LayerSource]| {
+            let mut r = resolve(&merge(all));
+            reject_missing_default_profile(&mut r);
+            r
+        };
+        let mut resolved = resolve(&all);
         warnings.extend(resolved.warnings.clone());
         // 捨てた値は、書いた階層から外して合成し直す（壊れた値で、下の階層の正しい値まで既定値に戻さないように）
         while remove_rejected(&mut all, &resolved.rejected) {
-            resolved = resolve(&merge(&all));
+            resolved = resolve(&all);
             let new: Vec<_> = resolved.warnings.iter().filter(|w| !warnings.contains(w)).cloned().collect();
             warnings.extend(new);
         }

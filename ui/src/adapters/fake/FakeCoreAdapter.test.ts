@@ -185,6 +185,14 @@ test('Rust と同じ動き: プロジェクトの一覧が変わったときだ�
   assert.deepEqual(seen, ['projectsChanged', 'projectsChanged']);
 });
 
+test('Rust と同じ動き: worktree.attach は worktreeChanged を出す（画面が情報の欄とソース管理を読み直す）', async () => {
+  const core = new FakeCoreAdapter();
+  const seen: CoreEvent[] = [];
+  core.onEvent((e) => seen.push(e));
+  await core.run('worktree.attach', { task: 'p/a', repoRoot: '/r', path: '/w/a', branch: 'asterism/a' });
+  assert.deepEqual(seen, [{ type: 'worktreeChanged', task: 'p/a' }]);
+});
+
 test('Rust と同じ動き: ファイルの作成・名前の変更は、作業ツリーの外と .git を断る', async () => {
   const core = new FakeCoreAdapter();
   for (const file of ['../x', '/etc/x', 'a/../../x', '', '.git/hooks/pre-commit', 'sub/.GIT']) {

@@ -129,6 +129,13 @@ pub fn run(git: &dyn Git, id: &str, args: Value) -> Result<Value, CommandError> 
         "worktree.create" => {
             let a: CreateArgs = parse(args)?;
             let (root, path) = (absolute(&a.repo_root)?, absolute(&a.path)?);
+            // ワークツリー名の `..` で、場所の外に作らない（作るときだけ断る。前の版で作ったものの状態・削除は断らない）
+            if path.components().any(|c| c == std::path::Component::ParentDir) {
+                return Err(CommandError::new(
+                    ErrorCode::InvalidArgs,
+                    format!("ワークツリーの場所に .. は使えません: {}", a.path),
+                ));
+            }
             let branch = branch(&a.branch)?;
             let base = git.add_worktree(&root, &path, branch, &a.base).map_err(failed)?;
             let setup = git.setup(&root, &path, &a.setup);

@@ -3,7 +3,7 @@ import { chatTranscript, handoffPrompt, isReadOnlyRule, READ_ONLY_RULES, withRes
 import { configContextOf, type Task, type TaskLaunch } from '../domain/task.ts';
 import { LAUNCHED_PANEL_PREFIX } from '../domain/terminal-saved.ts';
 import { baseOf } from '../domain/worktree-status.ts';
-import { worktreePath } from '../domain/worktree-target.ts';
+import { worktreeNameError, worktreePath } from '../domain/worktree-target.ts';
 import { launchAgent } from './agent-launch.ts';
 import type { AppContext } from './context';
 
@@ -22,6 +22,8 @@ export async function createWorktreeLater(app: App, task: Task, where: Pick<Task
   const { ports, tasks } = app;
   const before = task.launch;
   if (!before?.deferred) throw new Error(`タスク ${task.title} は、ブランチとワークツリーを後から作成するタスクではありません`);
+  const badName = worktreeNameError(where.worktreeName);
+  if (badName) throw new Error(badName);
   // 会話は先に取る（ワークツリーに移すと、タスクの作業フォルダが変わるため）
   const research = await researchOf(app, task);
   const launch: TaskLaunch = { ...before, ...where, deferred: false };

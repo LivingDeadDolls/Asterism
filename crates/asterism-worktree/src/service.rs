@@ -7,7 +7,8 @@ use std::{
 
 use asterism_kernel::{
     error::{CommandError, ErrorCode},
-    event::Cleanup,
+    event::{Cleanup, Event},
+    id::TaskId,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -53,40 +54,53 @@ impl Worktrees {
         Ok(Self { git, store: Mutex::new(store), records: Mutex::new(records) })
     }
 
+    /// `run` と同じ。加えて、関連付けが変わったタスクを `WorktreeChanged` で返す（core が画面に配る）
+    pub fn run_with_events(&self, id: &str, args: Value) -> Result<(Value, Vec<Event>), CommandError> {
+        if id != "worktree.attach" {
+            return Ok((self.run(id, args)?, vec![]));
+        }
+        let changed = self.attach(args)?;
+        Ok((Value::Null, changed.into_iter().map(|t| Event::WorktreeChanged { task: TaskId(t) }).collect()))
+    }
+
+    /// 関連付けて、関連付けが変わったタスク（このタスクと、記録を外したタスク）を返す
+    fn attach(&self, args: Value) -> Result<Vec<String>, CommandError> {
+        let a: AttachArgs = serde_json::from_value(args).map_err(|e| invalid(e.to_string()))?;
+        for p in [&a.repo_root, &a.path] {
+            if !Path::new(p).is_absolute() {
+                return Err(invalid(format!("絶対パスで指定してください: {p}")));
+            }
+        }
+        let record = WorktreeRecord { repo_root: a.repo_root, path: a.path, branch: a.branch, base: a.base };
+        // 同じ場所を前に使っていたタスクの記録は外す（その場所の持ち主は、最後に結び付けたこのタスク。
+        // 前のタスクから、使い直したこのタスクのワークツリーを消したり片付けたりさせない）。
+        // 同じリポジトリの同じ名前のブランチの記録も外す（作り直せたのは前のブランチが消えたから。持ち主はこのタスク）
+        let mut changed: Vec<String> = self
+            .records
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .filter(|(t, r)| {
+                (self.same(&r.path, &record.path)
+                    || (r.branch == record.branch && self.same(&r.repo_root, &record.repo_root)))
+                    && **t != a.task
+            })
+            .map(|(t, _)| t.clone())
+            .collect();
+        for t in &changed {
+            self.store.lock().unwrap_or_else(|e| e.into_inner()).put(t, None).map_err(failed)?;
+            self.records.lock().unwrap_or_else(|e| e.into_inner()).remove(t);
+        }
+        // 保存してからメモリを変える（保存に失敗したら覚えない）
+        self.store.lock().unwrap_or_else(|e| e.into_inner()).put(&a.task, Some(&record)).map_err(failed)?;
+        self.records.lock().unwrap_or_else(|e| e.into_inner()).insert(a.task.clone(), record);
+        changed.push(a.task);
+        Ok(changed)
+    }
+
     pub fn run(&self, id: &str, args: Value) -> Result<Value, CommandError> {
         match id {
-            "worktree.attach" => {
-                let a: AttachArgs = serde_json::from_value(args).map_err(|e| invalid(e.to_string()))?;
-                for p in [&a.repo_root, &a.path] {
-                    if !Path::new(p).is_absolute() {
-                        return Err(invalid(format!("絶対パスで指定してください: {p}")));
-                    }
-                }
-                let record = WorktreeRecord { repo_root: a.repo_root, path: a.path, branch: a.branch, base: a.base };
-                // 同じ場所を前に使っていたタスクの記録は外す（その場所の持ち主は、最後に結び付けたこのタスク。
-                // 前のタスクから、使い直したこのタスクのワークツリーを消したり片付けたりさせない）。
-                // 同じリポジトリの同じ名前のブランチの記録も外す（作り直せたのは前のブランチが消えたから。持ち主はこのタスク）
-                let old: Vec<String> = self
-                    .records
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .iter()
-                    .filter(|(t, r)| {
-                        (self.same(&r.path, &record.path)
-                            || (r.branch == record.branch && self.same(&r.repo_root, &record.repo_root)))
-                            && **t != a.task
-                    })
-                    .map(|(t, _)| t.clone())
-                    .collect();
-                for t in &old {
-                    self.store.lock().unwrap_or_else(|e| e.into_inner()).put(t, None).map_err(failed)?;
-                    self.records.lock().unwrap_or_else(|e| e.into_inner()).remove(t);
-                }
-                // 保存してからメモリを変える（保存に失敗したら覚えない）
-                self.store.lock().unwrap_or_else(|e| e.into_inner()).put(&a.task, Some(&record)).map_err(failed)?;
-                self.records.lock().unwrap_or_else(|e| e.into_inner()).insert(a.task, record);
-                Ok(Value::Null)
-            }
+            "worktree.attach" => self.attach(args).map(|_| Value::Null),
             "worktree.get" => {
                 let a: GetArgs = serde_json::from_value(args).map_err(|e| invalid(e.to_string()))?;
                 // ロックを離してから持ち主を確かめる（taken_by_other もロックを取る）

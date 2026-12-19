@@ -4,7 +4,7 @@
   import { getAllContexts, onMount, untrack } from 'svelte';
   import { useApp } from '../../app/context';
   import type { PanelKind } from '../../domain/config/types.gen';
-  import { addExistingTerminal, applyPreset, hasPanels, openAnotherPanel, openPanel, retarget } from './layout-ops';
+  import { addExistingTerminal, hasPanels, openAnotherPanel, retarget, showInitial } from './layout-ops';
   import { LAUNCHED_PANEL_PREFIX } from '../../domain/terminal-saved';
   import type { PanelParams } from '../../domain/panel';
   import { configContextOf } from '../../domain/task';
@@ -62,10 +62,7 @@
     } catch {
       ports.layoutState.forget(taskId); // 壊れた保存は捨てて初期配置にする
     }
-    const preset = layoutConfig()?.default;
-    if (preset) applyPreset(api, preset, taskId);
-    // 初期配置を空にしていても、タブが 1 つも無い画面にはしない
-    if (!api.panels.length) openPanel(api, 'terminal', taskId);
+    showInitial(api, layoutConfig()?.default, taskId, tasks.byId(taskId)?.launch?.mode === 'chat');
   }
 
   function hide() {

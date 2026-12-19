@@ -1,5 +1,5 @@
 //! 本物の git（一時フォルダのリポジトリ）で、対応済みにしたときのワークツリーの片付けを通す:
-//! worktree.create → worktree.attach → task.markDone（cleanup）→ TaskMarkedDone の受け手が消す。
+//! worktree.create → worktree.attach → task.markDone（cleanup）→ TaskMarkedDone の受け手が消す。作成の守り（場所の外・既存のブランチ）も通す。
 
 use std::{fs, path::Path, process::Command};
 
@@ -42,6 +42,23 @@ fn create_and_attach(core: &Core, root: &str, path: &str) {
 fn branch_exists(root: &str) -> bool {
     let out = Command::new("git").args(["-C", root, "branch", "--list", "asterism/fix"]).output().unwrap();
     !String::from_utf8_lossy(&out.stdout).trim().is_empty()
+}
+
+/// CLI の `run worktree.create` も同じ道（Core::run）を通る
+#[test]
+fn creating_refuses_a_path_outside_and_an_existing_branch_in_japanese() {
+    let t = tempfile::tempdir().unwrap();
+    let (root, path) = setup(t.path());
+    let core = Core::open(&t.path().join("state.db")).unwrap();
+    let create = |path: &str, branch: &str| {
+        core.run("worktree.create", json!({ "repoRoot": root, "path": path, "branch": branch })).unwrap_err().message
+    };
+    let outside = t.path().join("wts/../x").to_string_lossy().into_owned();
+    assert!(create(&outside, "asterism/x").contains(".. は使えません"), "{}", create(&outside, "asterism/x"));
+    assert!(!t.path().join("x").exists(), "場所の外に作らない");
+    let taken = create(&path, "main");
+    assert_eq!(taken, "ブランチ main はすでに存在します");
+    assert!(!Path::new(&path).exists());
 }
 
 #[test]

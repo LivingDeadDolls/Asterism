@@ -2,6 +2,7 @@ import type { Issue } from '../domain/issue';
 import { READ_ONLY_RULES } from '../domain/research.ts';
 import { configContextOf, type RepoRef, type Task, type TaskLaunch } from '../domain/task.ts';
 import { baseOf } from '../domain/worktree-status.ts';
+import { worktreeNameError } from '../domain/worktree-target.ts';
 import type { AppContext } from './context';
 
 /**
@@ -25,6 +26,9 @@ export async function createTask(
   let base: string | null = null;
   let path = '';
   if (!noGit) {
+    // ダイアログを通らない作成（定期実行）でも、場所の外や下の階層に作らない
+    const badName = worktreeNameError(launch.worktreeName);
+    if (badName) throw new Error(badName);
     const target = (await ports.config.snapshot({ repoRoot: repo.root, repoName: repo.name })).config.worktree;
     const made = await ports.worktrees.create(repo, launch, { base: target.base_ref, setup: target.setup });
     // shortcut: 準備の失敗はコンソールに出すだけ（ワークツリーは残る）。タスクの通知ができたらそこに出す

@@ -29,6 +29,8 @@ export class TaskStore {
   active = $derived(this.byId(this.activeId ?? ''));
   /** この PC で git が使えるか（git init を勧めてよいか）。 */
   gitAvailable = $state(false);
+  /** タスクとワークツリーの関連付けが変わるたびに増やす（CLI の worktree.attach でも）。情報の欄とソース管理が場所を読み直す */
+  worktreeEpoch = $state(0);
   /** 対応済みではないタスク（⌘1〜⌘9 の番号はこの順に付く） */
   openTasks = $derived(this.list.filter((t) => !this.doneIds.includes(t.id)));
 
@@ -47,7 +49,10 @@ export class TaskStore {
     const [repos, known] = await Promise.all([this.projects.list(), this.port.list()]);
     this.repos = repos;
     this.details = Object.fromEntries(known.map((t) => [t.id, t]));
-    this.stop ??= this.core.onEvent((e) => void (e.type === 'projectsChanged' ? this.syncRepos() : this.refresh()));
+    this.stop ??= this.core.onEvent((e) => {
+      if (e.type === 'worktreeChanged') this.worktreeEpoch++;
+      void (e.type === 'projectsChanged' ? this.syncRepos() : this.refresh());
+    });
     // 手持ちのタスクを core に載せる（知らないものだけが足される。ウィンドウごとに呼んでも並びと対応済みは変わらない）
     await this.core.run('task.seed', { tasks: known.map(summaryOf) });
     await this.refresh();

@@ -55,6 +55,9 @@ export function scheduleLabel(s: Schedule): string {
  */
 export function scheduleProblem(s: Schedule, projects: string[], ids: string[]): string | null {
   if (!s.id) return 'id がありません';
+  // スキーマの制約（英数字・-・_、5 分以上）は読み込みでは確かめないので、ここで止める（1 分ごとに動き続けないように）
+  if (!/^[A-Za-z0-9_-]+$/.test(s.id)) return `id「${s.id}」は英数字・-・_ で書いてください`;
+  if (s.interval_minutes !== undefined && s.interval_minutes !== null && s.interval_minutes < 5) return 'interval_minutes は 5 分以上にしてください';
   if (ids.filter((i) => i === s.id).length > 1) return `id「${s.id}」が重複しています`;
   if (!s.interval_minutes && !/^\d{2}:\d{2}$/.test(s.time ?? '')) return 'time（HH:MM）か interval_minutes がありません';
   if (!projects.includes(s.project)) return `プロジェクト「${s.project}」がありません（フォルダの名前: ${projects.join('・') || 'なし'}）`;

@@ -157,6 +157,13 @@ impl AgentRuntime for AcpRuntime {
         std::thread::spawn(move || {
             let result =
                 futures::executor::block_on(run(ByteStreams::new(stdin, stdout), cwd, mcp, load, rx, sink.clone()));
+            // 失敗で抜けたら止める（stdin が閉じても終わらないエージェントだと、wait が戻らず失敗を知らせられない）
+            if result.is_err() {
+                // SAFETY: killpg はシグナルを送るだけで、メモリには触らない。回収の前なので pid は使い回されていない
+                unsafe {
+                    libc::killpg(pid as libc::pid_t, libc::SIGTERM);
+                }
+            }
             let _ = child.wait();
             done.store(true, Ordering::SeqCst);
             if let Err(e) = result {

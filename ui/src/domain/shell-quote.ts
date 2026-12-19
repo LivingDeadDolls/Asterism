@@ -8,7 +8,8 @@ export const shellQuote = (s: string) => `'${s.replaceAll("'", "'\\''")}'`;
  */
 export function typedShellQuote(s: string): string {
   if (!/[\x00-\x1f\x7f]/.test(s)) return shellQuote(s);
-  const named: Record<string, string> = { '\t': '\\t', '\n': '\\n', '\r': '\\r', '\\': '\\\\', "'": "\\'" };
+  // `'` は \x27 で書く（\' だと bash 3.2 の履歴展開が引用の終わりと読み、後ろの ! を展開して失敗する）
+  const named: Record<string, string> = { '\t': '\\t', '\n': '\\n', '\r': '\\r', '\\': '\\\\', "'": '\\x27' };
   const body = [...s]
     .map((c) => named[c] ?? (/[\x00-\x1f\x7f]/.test(c) ? `\\x${c.charCodeAt(0).toString(16).padStart(2, '0')}` : c))
     .join('');

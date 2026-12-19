@@ -130,6 +130,30 @@ fn mcp_servers_are_handed_to_the_agent_when_the_session_is_made() {
 }
 
 #[test]
+fn an_agent_that_fails_session_new_and_keeps_running_is_reported() {
+    let dir = tempfile::tempdir().unwrap();
+    // initialize には答え、session/new はエラーで返し、stdin が閉じても終わらない
+    let reply = r#"read l; id=$(echo "$l" | sed -E 's/^[^}]*"id":("[^"]*"|[0-9]+).*/\1/'); printf '%s\n' "$1" | sed "s/ID/$id/""#;
+    let script = format!(
+        r#"say() {{ {reply}; }}; say '{{"jsonrpc":"2.0","id":ID,"result":{{"protocolVersion":1,"agentCapabilities":{{}}}}}}'; say '{{"jsonrpc":"2.0","id":ID,"error":{{"code":-32603,"message":"no session"}}}}'; sleep 30"#
+    );
+    let spec = AgentSpec {
+        program: "/bin/sh".into(),
+        args: vec!["-c".into(), script],
+        env: vec![],
+        cwd: dir.path().to_path_buf(),
+        mcp_servers: vec![],
+    };
+    let log: Arc<Mutex<Box<dyn SessionLog>>> = Arc::new(Mutex::new(Box::new(MemorySessionLog::default())));
+    let c = Conversations::new(Arc::new(AcpRuntime), log.clone());
+    c.start("web/a", &spec, json!({})).unwrap();
+    eventually("失敗が記録される", || {
+        rows(&log).iter().any(|(k, e)| k == "error" && e.to_string().contains("no session"))
+    });
+    eventually("終わった", || c.status()[0].exited);
+}
+
+#[test]
 fn cancel_stops_a_slow_turn() {
     let dir = tempfile::tempdir().unwrap();
     let spec = AgentSpec {

@@ -96,7 +96,8 @@
     >+</button>
     <div class="min-w-0 flex-1 pr-3 {wrap ? 'whitespace-pre-wrap' : 'whitespace-pre'}">{sign(l.type)} {l.text}</div>
   </div>
-  {#if at}
+  <!-- split 表示では、変わっていない行が左右に出る。メモと書く欄は、その行の置き場所（at.side）の列にだけ出す -->
+  {#if at && at.side === side}
     {#each notesAt(at.side, at.line) as n (n.id)}
       <div class="mx-3 my-1 flex items-start gap-2 rounded border border-warn/40 bg-warn/10 px-2 py-1 font-sans text-fg">
         <span class="min-w-0 flex-1 whitespace-pre-wrap">{n.text}</span>

@@ -41,6 +41,8 @@ test('黙って動かない理由: 時刻も間隔も無い・プロジェクト
   assert.match(scheduleProblem(s, ['web-app'], ['s']) ?? '', /プロジェクト「p」がありません（フォルダの名前: web-app）/);
   assert.match(scheduleProblem(s, ['p'], ['s', 's']) ?? '', /重複/);
   assert.equal(scheduleProblem({ ...base, interval_minutes: 30 }, ['p'], ['s']), null);
+  assert.match(scheduleProblem({ ...base, interval_minutes: 1 }, ['p'], ['s']) ?? '', /5 分以上/);
+  assert.match(scheduleProblem({ ...s, id: '朝のチェック' }, ['p'], ['朝のチェック']) ?? '', /英数字/);
 });
 
 test('見張りが続いていれば、タイマーが遅れても実行する（間が大きく開いたら実行しなかった）', () => {

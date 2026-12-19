@@ -16,13 +16,13 @@ test('Rust が書き出した core のコマンドを、偽の core がすべて
   await core.run('worktree.create', { repoRoot: '/r', path: '/w/b', branch: 'asterism/b' });
   await core.run('worktree.remove', { repoRoot: '/r', path: '/w/b' });
   const args: Record<string, Record<string, unknown>> = {
+    'project.seed': { projects: [{ name: 'p', root: '/w/p' }] },
     'task.add': { project: 'p', title: 'x' },
     'task.markDone': { task: 'p/a' },
     'task.reopen': { task: 'p/a' },
     'task.move': { task: 'p/a', to: 'p/b' },
     'task.seed': { tasks: [] },
     'task.list': {},
-    'project.seed': { projects: [{ name: 'p', root: '/w/p' }] },
     'project.add': { root: '/w/q' },
     'project.list': {},
     'project.remove': { project: 'q' },
@@ -94,6 +94,7 @@ test('Rust が書き出した core のコマンドを、偽の core がすべて
 
 test('Rust と同じ動き: seed は何度渡しても並びと対応済みを変えない、並べ替えの規則、slug の重なり', async () => {
   const core = new FakeCoreAdapter();
+  await core.run('project.seed', { projects: [{ name: 'p', root: '/w/p' }, { name: 'q', root: '/w/q' }] });
   const events: CoreEvent[] = [];
   core.onEvent((e) => events.push(e));
   await core.run('task.seed', { tasks: [t('p/a'), t('p/b'), t('p/c')] });
@@ -108,12 +109,19 @@ test('Rust と同じ動き: seed は何度渡しても並びと対応済みを�
     { type: 'taskMarkedDone', task: 'p/b', cleanup: 'worktree' },
   ]);
   assert.deepEqual(await core.run('task.add', { project: 'p', title: 'x', slug: 'a' }), { id: 'p/a-2', project: 'p', title: 'x' });
+  await assert.rejects(core.run('task.add', { project: 'none', title: 'x' }), /がない/);
+  // ブラウザ版（プロジェクトを偽の core に載せない）では、一覧が空なので確かめない
+  assert.deepEqual(await new FakeCoreAdapter().run('task.add', { project: 'web-app', title: 'x' }), { id: 'web-app/x', project: 'web-app', title: 'x' });
   await assert.rejects(core.run('task.reopen', { task: 'p/none' }), /がない/);
   for (const bad of ['a/b', '@repo', 'API', '']) await assert.rejects(core.run('task.add', { project: 'p', title: 'x', slug: bad }), /slug/, bad);
+  // slug を省くとタイトルから作る。Rust と同じく NFKC をかけない（全角英数字は英数字にしない）
+  assert.deepEqual(await core.run('task.add', { project: 'q', title: 'ＡＢＣ' }), { id: 'q/task', project: 'q', title: 'ＡＢＣ' });
+  assert.deepEqual(await core.run('task.add', { project: 'q', title: 'Fix ログイン 2' }), { id: 'q/fix-2', project: 'q', title: 'Fix ログイン 2' });
 });
 
 test('Rust と同じ動き: task.add の meta を保存して task.list で返す（ないタスクには出さない）', async () => {
   const core = new FakeCoreAdapter();
+  await core.run('project.seed', { projects: [{ name: 'p', root: '/w/p' }, { name: 'q', root: '/w/q' }] });
   const meta = { agent: 'codex', issues: [{ number: 1 }] };
   await core.run('task.add', { project: 'p', title: 'a', meta });
   await core.run('task.add', { project: 'p', title: 'b' });
@@ -127,7 +135,7 @@ test('Rust と同じ動き: プロジェクトの seed・add・remove（外し�
   const core = new FakeCoreAdapter();
   const demo = { projects: [{ name: 'web-app', root: '/d/web-app' }, { name: 'cli-tool', root: '/d/cli-tool' }] };
   await core.run('project.seed', demo);
-  assert.deepEqual(await core.run('project.add', { root: '/other/web-app/' }), { name: 'web-app-2', root: '/other/web-app/' });
+  assert.deepEqual(await core.run('project.add', { root: '/other/web-app/' }), { name: 'web-app-2', root: '/other/web-app' });
   await core.run('project.remove', { project: 'cli-tool' });
   await core.run('project.seed', demo);
   assert.deepEqual(((await core.run('project.list', {})) as { name: string }[]).map((p) => p.name), ['web-app', 'web-app-2']);

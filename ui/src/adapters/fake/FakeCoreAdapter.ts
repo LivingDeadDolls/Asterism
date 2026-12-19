@@ -80,8 +80,12 @@ export class FakeCoreAdapter implements CorePort {
         // Rust（asterism-task）と同じ検査: slug は英小文字・数字・- だけ
         if (a.slug !== undefined && !/^[a-z0-9-]+$/.test(String(a.slug))) throw new Error(`slug \`${String(a.slug)}\` には英小文字・数字・- だけを使う`);
         const project = String(a.project);
+        // Rust と同じく、無い（外した）プロジェクトには作らない。ブラウザ版はプロジェクトを localStorage に持ち、偽の core に
+        // 載せない（一覧が空のまま）ので、一覧を持っているときだけ確かめる
+        if (this.projects.length && !this.projects.some((p) => p.name === project && !p.removed)) throw new Error(`プロジェクト \`${project}\` がない`);
         const taken = this.tasks.filter((t) => t.id.startsWith(`${project}/`)).map((t) => t.id.slice(project.length + 1));
-        const base = (a.slug as string | undefined) || slugify(String(a.title)) || 'task';
+        // Rust の slugify は NFKC をかけないので、小文字にした後の ASCII でない文字（全角英数字を含む）は区切りにする
+        const base = (a.slug as string | undefined) || slugify(String(a.title).toLowerCase().replace(/[^\x00-\x7f]/g, '-')) || 'task';
         if (a.meta !== undefined && (typeof a.meta !== 'object' || a.meta === null || Array.isArray(a.meta))) throw new Error('meta はオブジェクトで渡す');
         const task = { id: `${project}/${uniqueSlug(base, taken)}`, project, title: String(a.title) };
         if (a.meta) this.meta.set(task.id, a.meta as Record<string, unknown>);
@@ -153,8 +157,10 @@ export class FakeCoreAdapter implements CorePort {
       case 'project.list':
         return this.projects.filter((p) => !p.removed).map(({ name, root }) => ({ name, root }));
       case 'project.add': {
-        const root = String(a.root);
-        if (!root.startsWith('/')) throw new Error(`root は絶対パスで書く: ${root}`);
+        // Rust と同じく、末尾の / を落として比べ、/ そのものは断る
+        const root = String(a.root).replace(/\/+$/, '');
+        if (!String(a.root).startsWith('/')) throw new Error(`root は絶対パスで書く: ${String(a.root)}`);
+        if (!root) throw new Error('root に / そのものは使えない');
         const found = this.projects.find((p) => p.root === root);
         if (found) {
           found.removed = false;

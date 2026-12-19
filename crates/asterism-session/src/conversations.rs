@@ -111,6 +111,8 @@ pub struct Conversations {
     next: AtomicU64,
     /// 会話を起動するたびの番号（権限の番号 `next` とは別に数える。権限の番号は同じ会話の中で続けて振るため）
     generations: AtomicU64,
+    /// 会話ごとの、止めた起動の番号（止めたプロセスが後から送る失敗・終了を、記録とフックに出さない）
+    stopped: Mutex<BTreeMap<String, u64>>,
     me: Weak<Conversations>,
 }
 
@@ -131,6 +133,7 @@ impl Conversations {
             listeners: Mutex::default(),
             next: AtomicU64::new(1),
             generations: AtomicU64::new(0),
+            stopped: Mutex::default(),
             me: me.clone(),
         })
     }
@@ -185,17 +188,17 @@ impl Conversations {
     }
 
     fn write(&self, session: &str, kind: &str, entry: Value) {
-        let seq = {
-            let mut log = self.log.lock().unwrap_or_else(|e| e.into_inner());
-            match log.append(session, &[(kind.to_string(), entry.clone())]) {
-                Ok(seq) => seq,
-                Err(e) => {
-                    eprintln!("asterism: 会話の記録を書けません（{session}）: {e}");
-                    return;
-                }
+        // 受け口に配り終えるまで記録のロックを持つ（別のスレッドの書き込みと、受け口に届く順が seq と入れ替わらないように）
+        let mut log = self.log.lock().unwrap_or_else(|e| e.into_inner());
+        let seq = match log.append(session, &[(kind.to_string(), entry.clone())]) {
+            Ok(seq) => seq,
+            Err(e) => {
+                eprintln!("asterism: 会話の記録を書けません（{session}）: {e}");
+                return;
             }
         };
         self.notify(&ConvMessage::Row { session, seq, kind, entry: &entry });
+        drop(log);
     }
 
     fn listeners(&self) -> std::sync::MutexGuard<'_, Vec<(u64, ConvListener)>> {
@@ -276,8 +279,9 @@ impl Conversations {
         let generation = self.generations.fetch_add(1, Ordering::SeqCst);
         let sink = Arc::new(move |ev: AgentEvent| {
             let Some(me) = me.upgrade() else { return };
-            // 起動し直した後の会話には当てない（まだ一覧に入れる前の最初のイベントは、今までどおり通す）
-            let stale = me.items().get(&key).is_some_and(|c| c.generation != generation);
+            // 起動し直した後の会話・止めた会話には当てない（まだ一覧に入れる前の最初のイベントは、今までどおり通す）
+            let stale = me.items().get(&key).is_some_and(|c| c.generation != generation)
+                || me.stopped.lock().unwrap_or_else(|e| e.into_inner()).get(&key).is_some_and(|g| *g >= generation);
             if !stale {
                 me.on_event(&key, generation, ev);
             }
@@ -338,29 +342,32 @@ impl Conversations {
     pub fn cancel(&self, session: &str) -> Result<(), String> {
         self.items().get(session).ok_or_else(|| not_running(session))?.handle.cancel();
         // ACP: 止めたら、答えを待っている権限には「取り消し」を返す（返さないとエージェントが待ち続ける）。画面の承認待ちも消す
-        let ids: Vec<u64> = self.pending().iter().filter(|(_, p)| p.session == session).map(|(id, _)| *id).collect();
-        for id in ids {
-            if let Some(p) = self.pending().remove(&id) {
-                (p.reply)(None);
-                let row =
-                    json!({ "id": id, "request": p.ask, "allow": false, "reason": "止めたので取り消し", "by": "user" });
-                self.write(session, "resolve", row);
-            }
-        }
+        self.drop_pending(session, Some(("user", "止めたので取り消し")));
         Ok(())
     }
 
     pub fn stop(&self, session: &str) -> Result<(), String> {
+        // まだ行にしていない発言を、会話を外す前に書く（外した後のイベントは捨てるので）
+        self.flush_text(session);
         let mut c = self.items().remove(session).ok_or_else(|| not_running(session))?;
+        self.stopped.lock().unwrap_or_else(|e| e.into_inner()).insert(session.into(), c.generation);
         c.handle.stop();
         // 答えを待っていた権限は取り消す
+        self.drop_pending(session, None);
+        Ok(())
+    }
+
+    /// 答えを待っている権限に「取り消し」を返す。`row`（答えた人, 理由）があれば `resolve` の行も書く（画面の承認待ちを消す）
+    fn drop_pending(&self, session: &str, row: Option<(&str, &str)>) {
         let ids: Vec<u64> = self.pending().iter().filter(|(_, p)| p.session == session).map(|(id, _)| *id).collect();
         for id in ids {
-            if let Some(p) = self.pending().remove(&id) {
-                (p.reply)(None);
+            let Some(p) = self.pending().remove(&id) else { continue };
+            (p.reply)(None);
+            if let Some((by, reason)) = row {
+                let row = json!({ "id": id, "request": p.ask, "allow": false, "reason": reason, "by": by });
+                self.write(session, "resolve", row);
             }
         }
-        Ok(())
     }
 
     pub fn stop_all(&self) {
@@ -474,9 +481,13 @@ impl Conversations {
             }
             AgentEvent::Exit => {
                 self.flush_text(session);
-                if let Some(c) = self.items().get_mut(session).filter(|c| c.generation == generation) {
+                let current = self.items().get_mut(session).filter(|c| c.generation == generation).map(|c| {
                     c.exited = true;
                     c.running = false;
+                });
+                // 落ちたエージェントへの承認待ちは、答えても届かないので消す
+                if current.is_some() {
+                    self.drop_pending(session, Some(("auto", "エージェントが終わったので取り消し")));
                 }
                 self.notify_status(session);
             }

@@ -79,7 +79,8 @@
   bind:this={el}
   role="menu"
   tabindex="-1"
-  class="fixed z-50 min-w-56 rounded-md border border-line bg-panel py-1 text-xs shadow-xl"
+  class="fixed z-50 min-w-56 overflow-y-auto rounded-md border border-line bg-panel py-1 text-xs shadow-xl"
+  style:max-height="{boundary.bottom - boundary.top - 8}px"
   style:top="{pos?.top ?? 0}px"
   style:left="{pos?.left ?? 0}px"
   style:visibility={pos ? 'visible' : 'hidden'}

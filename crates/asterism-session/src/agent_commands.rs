@@ -79,10 +79,10 @@ pub fn specs() -> Vec<CommandSpec> {
     vec![
         spec::<StartArgs>("agent.start", "会話を開始"),
         spec::<SendArgs>("agent.send", "メッセージを送信"),
-        spec::<SessionArgs>("agent.cancel", "エージェントのターンを取り消す"),
+        spec::<SessionArgs>("agent.cancel", "エージェントの応答を停止"),
         spec::<SessionArgs>("agent.stop", "エージェントを停止"),
-        no_args("agent.pending", "応答待ちの権限の一覧"),
-        spec::<AnswerArgs>("agent.answer", "権限の要求に応答"),
+        no_args("agent.pending", "承認待ちの一覧"),
+        spec::<AnswerArgs>("agent.answer", "承認待ちに回答"),
         no_args("agent.status", "会話の一覧"),
     ]
 }
@@ -94,7 +94,7 @@ pub fn run(c: &Conversations, id: &str, args: Value) -> Result<Value, CommandErr
             if !std::path::Path::new(&a.cwd).is_absolute() {
                 return Err(CommandError::new(
                     ErrorCode::InvalidArgs,
-                    format!("{} には絶対パスを指定してください", a.cwd),
+                    format!("絶対パスで指定してください: {}", a.cwd),
                 ));
             }
             // 判定のときにパスを作業フォルダからの相対にするため、文脈に作業フォルダを入れる

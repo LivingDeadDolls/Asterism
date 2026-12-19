@@ -204,6 +204,9 @@ fn staging_a_file_replaced_by_a_folder_stages_only_its_deletion() {
     scm("scm.stage", json!({ "path": dir.to_str().unwrap(), "files": ["foo/extra"] }));
     assert!(run(&git(), "scm.unstage", json!({ "path": dir.to_str().unwrap(), "files": ["foo"] })).is_err());
     assert!(sh(&dir, &["diff", "--cached", "--name-only"]).contains("foo/extra"), "中の変更は残る");
+    // 中の変更も一緒に選べば外せる（全部のステージの取り消しなど）
+    scm("scm.unstage", json!({ "path": dir.to_str().unwrap(), "files": ["foo", "foo/extra"] }));
+    assert_eq!(sh(&dir, &["diff", "--cached", "--name-only"]).trim(), "", "全部外れる");
 }
 
 #[test]

@@ -4,7 +4,7 @@
 
 ## 責務
 
-SQLite への保存。責務の crate が持つ保存の port を実装する。今は asterism-task の `TaskRepository`（タスクの並び・対応済み・付帯情報の JSON と、プロジェクト）だけ（表は `tasks`・`projects`・`layouts`、1 つのトランザクションで書く）、asterism-session の `SessionLog`（表は `session_log`。追記だけ）、asterism-worktree の `RecordStore`（表は `worktrees`。タスクとワークツリーの対応）。表の版は 7。DB のパスは呼び出し側（core を組み立てる ADE）が渡す。この crate は環境変数も HOME も読まない。
+SQLite への保存。責務の crate が持つ保存の port を実装する。今は asterism-task の `TaskRepository`（タスクの並び・対応済み・付帯情報の JSON と、プロジェクト）だけ（表は `tasks`・`projects`・`layouts`・`retired_tasks`（消したタスクの ID）、1 つのトランザクションで書く）、asterism-session の `SessionLog`（表は `session_log`。追記だけ）、asterism-worktree の `RecordStore`（表は `worktrees`。タスクとワークツリーの対応）。表の版は 8。DB のパスは呼び出し側（core を組み立てる ADE）が渡す。この crate は環境変数も HOME も読まない。
 
 ## 持ってよい依存
 

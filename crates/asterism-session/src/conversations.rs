@@ -352,8 +352,8 @@ impl Conversations {
         let mut c = self.items().remove(session).ok_or_else(|| not_running(session))?;
         self.stopped.lock().unwrap_or_else(|e| e.into_inner()).insert(session.into(), c.generation);
         c.handle.stop();
-        // 答えを待っていた権限は取り消す
-        self.drop_pending(session, None);
+        // 答えを待っていた権限は取り消し、resolve の行も書く（画面の承認待ちを消す）
+        self.drop_pending(session, Some(("user", "停止したため取り消し")));
         Ok(())
     }
 

@@ -17,7 +17,8 @@ pub struct TaskBoard {
     /// 画面の付帯情報（エージェント・起動の条件・Issue など）。core は中身を見ない
     meta: BTreeMap<TaskId, Value>,
     /// 新しいタスクに使い回さない ID（消したタスクと、会話の記録が残っているもの）。
-    /// 同じ ID だと、作り直したタスクが前の会話（記録とエージェントのセッション）を引き継ぐため。保存はしない（起動時に記録から作る）
+    /// 同じ ID だと、作り直したタスクが前の会話・設定・タブの配置を引き継ぐため。
+    /// 保存する（設定と配置は記録から分からない）。会話の記録が残っているものは、起動時にも記録から足す
     retired: BTreeSet<TaskId>,
 }
 
@@ -130,9 +131,14 @@ impl TaskBoard {
         Ok(Event::TaskRemoved { task: id.clone() })
     }
 
-    /// 使い回さない ID を足す（起動時に、会話の記録が残っているもの）
+    /// 使い回さない ID を足す（保存したものと、起動時に会話の記録が残っているもの）
     pub fn retire(&mut self, ids: impl IntoIterator<Item = TaskId>) {
         self.retired.extend(ids);
+    }
+
+    /// 使い回さない ID（保存する）
+    pub fn retired(&self) -> &BTreeSet<TaskId> {
+        &self.retired
     }
 
     pub fn reopen(&mut self, id: &TaskId) -> Result<Event, UnknownTask> {

@@ -213,7 +213,8 @@ impl ScmGit for GitCli {
             // -z: 日本語などの名前を引用させない（引用されると前置きが一致せず、断れない）
             let inside =
                 self.run_bytes(&dir, &["--literal-pathspecs", "ls-files", "-z", "--cached", "--", f.as_str()], &[0])?;
-            if nul_list(&inside).iter().any(|l| l.starts_with(&format!("{f}/"))) {
+            // 中の変更も一緒に外すなら断らない（全部の取り消しなど）
+            if nul_list(&inside).iter().any(|l| l.starts_with(&format!("{f}/")) && !files.contains(l)) {
                 return Err(format!(
                     "{f} の削除は、{f}/ の中のステージ済みの変更と一緒にしかステージングを解除できません。{f}/ の中も選択してください"
                 ));

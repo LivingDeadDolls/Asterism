@@ -143,7 +143,7 @@ fn permissions_follow_the_decider_and_ask_waits_for_an_answer() {
 
 #[test]
 fn without_a_decider_everything_is_asked_and_stop_cancels_what_waits() {
-    let (c, rt, _) = setup();
+    let (c, rt, log) = setup();
     c.start("web/a", &spec(), Value::Null).unwrap();
     let sink = rt.sinks.lock().unwrap()[0].clone();
     let got = Arc::new(Mutex::new(vec![]));
@@ -152,6 +152,8 @@ fn without_a_decider_everything_is_asked_and_stop_cancels_what_waits() {
     assert!(got.lock().unwrap().is_empty(), "差し込まれるまでは全部人に聞く");
     c.stop("web/a").unwrap();
     assert_eq!(*got.lock().unwrap(), [None], "止めると、待っていた権限は取り消す");
+    let (kind, entry) = kinds(&log, "web/a").pop().unwrap();
+    assert_eq!((kind.as_str(), &entry["allow"]), ("resolve", &json!(false)), "画面の承認待ちも消す");
     assert_eq!(*rt.stopped.lock().unwrap(), 1);
     assert!(c.send("web/a", "x").is_err());
 }

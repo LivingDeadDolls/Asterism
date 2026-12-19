@@ -3,19 +3,19 @@ use serde::{Deserialize, Serialize};
 
 use super::notifications::AgentEvent;
 
-/// エージェントのイベントで実行する処理です。run と webhook のどちらか、または両方を指定します。
+/// エージェントのイベントで実行する処理です。「コマンド」と「Webhook」のどちらか、または両方を指定します。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Hook {
     #[schemars(title = "イベント")]
     pub event: AgentEvent,
-    /// エージェント名の glob です。
+    /// 対象のエージェントです（* が使えます）。
     #[serde(default = "any")]
     #[schemars(title = "エージェント")]
     pub agent: String,
-    /// リポジトリ名の glob です。
+    /// 対象のプロジェクトのフォルダ名です（* が使えます）。
     #[serde(default = "any")]
-    #[schemars(title = "リポジトリ")]
+    #[schemars(title = "プロジェクト")]
     pub repo: String,
     /// ワークツリーで実行するシェルコマンドです。イベントは環境変数 ASTERISM_EVENT で渡します。
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -43,6 +43,7 @@ fn timeout() -> u32 {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Hooks {
+    /// 承認待ち・応答の完了・エラーのときに、コマンドを実行するか Webhook を送ります。
     #[schemars(title = "フック")]
     pub on: Vec<Hook>,
 }

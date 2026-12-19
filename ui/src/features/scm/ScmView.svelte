@@ -10,6 +10,8 @@
 
   let { taskId }: { taskId: string } = $props();
   const { ports, tasks, prs, sessions, ui, commands } = useApp();
+  /** 途中の操作の表示名（規則 5: マージは日本語、rebase などは英語のまま） */
+  const opName = (op: string) => (op === 'merge' ? 'マージ' : op);
 
   // エージェントのターンが終わったら読み直す（書き換えた分が変更に出るように）
   const finished = $derived(sessions.get(taskId)?.finished ?? null);
@@ -171,9 +173,9 @@
     const op = status?.operation;
     if (!task || !op) return;
     const run = () =>
-      void act('resolve', async () => (await ports.scm.finishOperation(task, abort), abort ? `${op} を中止しました` : `${op} を続行しました`));
+      void act('resolve', async () => (await ports.scm.finishOperation(task, abort), abort ? `${opName(op)} を中止しました` : `${opName(op)} を続行しました`));
     if (!abort) return run();
-    confirming = { text: `${op} を中止して、開始前の状態に戻します。競合の解決など、途中の作業は失われます`, label: '中止', run };
+    confirming = { text: `${opName(op)} を中止して、開始前の状態に戻します。競合の解決など、途中の作業は失われます`, label: '中止', run };
   }
 
   /** 衝突したファイルを git mergetool（利用者の git の設定のツール）で、タスクのターミナルで開く */
@@ -313,7 +315,7 @@
       <div class="border-b border-line px-3 py-2">
         {#if status.operation}
           <div class="flex items-center gap-1.5">
-            <span class="min-w-0 flex-1 font-semibold text-warn">{status.operation} の途中です</span>
+            <span class="min-w-0 flex-1 font-semibold text-warn">{opName(status.operation)} の途中です</span>
             <button class="rounded border border-line px-2 py-0.5 disabled:opacity-40" disabled={!!busy || conflicts.length > 0} title={conflicts.length ? '先にすべての競合を解決してください' : ''} onclick={() => finishOperation(false)}>続行</button>
             <button class="rounded border border-line px-2 py-0.5 text-err disabled:opacity-40" disabled={!!busy} onclick={() => finishOperation(true)}>中止…</button>
           </div>

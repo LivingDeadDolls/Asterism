@@ -50,8 +50,8 @@ fn spec<A: JsonSchema>(id: &str, title: &str) -> CommandSpec {
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         spec::<ResolveArgs>("scm.resolve", "競合を解決"),
-        spec::<OperationArgs>("scm.abort", "merge・rebase などを中止"),
-        spec::<OperationArgs>("scm.continue", "merge・rebase などを続行"),
+        spec::<OperationArgs>("scm.abort", "マージ・rebase などを中止"),
+        spec::<OperationArgs>("scm.continue", "マージ・rebase などを続行"),
     ]
 }
 
@@ -80,7 +80,7 @@ pub fn run(git: &dyn ScmGit, id: &str, args: Value) -> Result<Value, CommandErro
             let Some(op) = git.operation(&dir).map_err(failed)? else {
                 return Err(CommandError::new(
                     ErrorCode::InvalidArgs,
-                    "途中の merge・rebase・cherry-pick・revert はありません",
+                    "途中のマージ・rebase・cherry-pick・revert はありません",
                 ));
             };
             git.finish(&dir, op, id == "scm.abort").map_err(failed)?;

@@ -660,7 +660,7 @@
   },
   {
     "id": "scm.abort",
-    "title": "merge・rebase などを中止",
+    "title": "マージ・rebase などを中止",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -777,7 +777,7 @@
   },
   {
     "id": "scm.continue",
-    "title": "merge・rebase などを続行",
+    "title": "マージ・rebase などを続行",
     "args": {
       "type": "object",
       "additionalProperties": false,

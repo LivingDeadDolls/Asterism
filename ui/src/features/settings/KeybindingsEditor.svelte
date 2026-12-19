@@ -110,7 +110,7 @@
     draft = { key: b.key, command: b.command, when: b.when ?? '' };
     argsText = b.args ? JSON.stringify(b.args) : '';
   }
-  const otherKeys = (js: number[]) => js.map((j) => `${bindings[j].key} → ${bindings[j].command}（when: ${bindings[j].when ?? 'なし'}）`).join('\n');
+  const otherKeys = (js: number[]) => js.map((j) => `${bindings[j].key} → ${bindings[j].command}（条件: ${bindings[j].when ?? 'なし'}）`).join('\n');
 </script>
 
 <section class="mt-2">
@@ -119,7 +119,7 @@
     {#if recording}
       <input class="{input} w-56 font-mono" data-keycapture readonly aria-label="押したキーで検索" placeholder="キーを押してください" value={keyQuery ?? ''} onkeydown={recordSearch} />
     {:else}
-      <input class="{input} w-56" type="search" aria-label="キー割り当てを検索" placeholder="キー・コマンド・when で検索" bind:value={query} />
+      <input class="{input} w-56" type="search" aria-label="キー割り当てを検索" placeholder="キー・コマンド・条件で検索" bind:value={query} />
     {/if}
     <button
       class="rounded border px-2 py-1 text-xs {recording ? 'border-accent text-accent' : 'border-line'}"
@@ -145,7 +145,7 @@
             {#if editable}
               <input
                 class="w-full rounded border bg-transparent px-1 focus:border-accent {whenDraftError(i) ? 'border-err' : 'border-transparent hover:border-line'}"
-                aria-label="{b.key} の when"
+                aria-label="{b.key} の条件"
                 placeholder="（条件なし）"
                 title={whenDraftError(i) ?? ''}
                 value={whenDraft[i] ?? b.when ?? ''}
@@ -183,7 +183,7 @@
       <option value="-">- — 割り当てを解除</option>
     </select>
     <input class="{input} w-32 font-mono" placeholder={'args（任意。例: {"index":1}）'} bind:value={argsText} {disabled} />
-    <input class="{input} w-44 font-mono" placeholder="when（任意）" bind:value={draft.when} {disabled} />
+    <input class="{input} w-44 font-mono" placeholder="条件（任意）" bind:value={draft.when} {disabled} />
     <button class="rounded border border-line px-2 py-1 text-xs" onclick={add} disabled={disabled || !draft.key || !!draftWhenError || !!argsError}>＋ 追加</button>
   </div>
   {#if draftWhenError || argsError}<p class="mt-1 text-[11px] text-err">{draftWhenError ?? argsError}</p>{/if}

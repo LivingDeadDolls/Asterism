@@ -95,7 +95,7 @@
   <FieldRow {...row('enabled')} description={ports.translucency.available ? schema.properties?.enabled?.description : 'ブラウザ版では色だけが変わります'}>
     <Switch checked={value.enabled} {disabled} label={row('enabled').label} onchange={(v) => commit(['enabled'], v)} />
   </FieldRow>
-  <FieldRow {...row('opacity')}>{@render range('opacity', row('opacity').label, off, true)}</FieldRow>
+  <FieldRow {...row('opacity')} description="背景を透けさせる度合いです。">{@render range('opacity', row('opacity').label, off, true)}</FieldRow>
   <FieldRow {...row('image')}>
     <div class="flex flex-col items-end">
     <div class="flex items-center gap-2 text-xs {off ? 'opacity-50' : ''}">

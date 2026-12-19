@@ -104,7 +104,7 @@
     <span class="truncate">{label}</span>
     <!-- git ではないプロジェクトにだけ出す（git のプロジェクトと、分からないときは何も出さない） -->
     {#if repo.git === false}
-      <span class="shrink-0 rounded border border-line px-1 text-[9px] font-normal text-muted" title="Git で管理されていないため、ブランチとワークツリーを使用できません。⋯ から Git リポジトリを初期化できます。">git なし</span>
+      <span class="shrink-0 rounded border border-line px-1 text-[9px] font-normal text-muted" title="Git で管理されていないため、ブランチとワークツリーを使用できません。⋯ から Git リポジトリを初期化できます。">Git なし</span>
     {/if}
   </button>
   <span class="min-w-0 flex-1"></span>

@@ -39,10 +39,10 @@ export class FakeFileTreeAdapter implements FileTreePort {
   }
 
   async create(): Promise<void> {
-    throw new Error('見本のタスクのファイルは変更できません');
+    throw new Error('サンプルのタスクのファイルは変更できません');
   }
 
   async rename(): Promise<void> {
-    throw new Error('見本のタスクのファイルは変更できません');
+    throw new Error('サンプルのタスクのファイルは変更できません');
   }
 }

@@ -27,9 +27,9 @@ pub struct Diff {
     /// 変更のない範囲を折りたたむ
     #[schemars(title = "変更のない範囲を折りたたむ")]
     pub collapse_unchanged: bool,
-    /// 外部の diff ツールで開くコマンドです。例: `"difft {left} {right}"`
+    /// 外部の差分ツールで開くコマンドです。例: `"difft {left} {right}"`
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(title = "外部の diff ツール")]
+    #[schemars(title = "外部の差分ツール")]
     pub external_tool: Option<String>,
 }
 

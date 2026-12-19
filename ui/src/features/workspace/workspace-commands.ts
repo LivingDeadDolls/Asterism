@@ -127,7 +127,7 @@ export function registerWorkspaceCommands(app: AppContext, dock: DockviewApi): (
     }),
     commands.register({
       id: 'tab.closeOthers',
-      title: 'その他を閉じる',
+      title: 'その他のタブを閉じる',
       args: objectArgs({ ...panelArg, force: { type: 'boolean', description: '実行中のタブがあっても確認せずに閉じる' } }),
       when: 'activeTask',
       run: (a) => {
@@ -137,7 +137,7 @@ export function registerWorkspaceCommands(app: AppContext, dock: DockviewApi): (
         const others = p.group.panels.filter((o) => o.id !== p.id);
         const reason = a.force ? null : (others.map((o) => busyReason(app, o)).find((r) => r) ?? null);
         const closeAll = () => others.forEach((o) => o.api.close());
-        if (reason) ui.dialog = { kind: 'closeTab', title: `ほかのタブ ${others.length} 個`, reason, confirm: closeAll };
+        if (reason) ui.dialog = { kind: 'closeTab', title: `その他のタブ ${others.length} 個`, reason, confirm: closeAll };
         else closeAll();
       },
     }),

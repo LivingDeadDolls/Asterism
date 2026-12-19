@@ -279,7 +279,7 @@ export interface Diff {
    */
   context_lines?: number;
   /**
-   * 外部の diff ツールで開くコマンドです。例: `"difft {left} {right}"`
+   * 外部の差分ツールで開くコマンドです。例: `"difft {left} {right}"`
    */
   external_tool?: string | null;
   ignore_whitespace?: boolean;
@@ -656,7 +656,7 @@ export interface Schedule {
    */
   days?: Weekday[];
   /**
-   * 停止しているときは false です。
+   * オフにすると実行しません。
    */
   enabled?: boolean;
   /**

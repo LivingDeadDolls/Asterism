@@ -48,7 +48,7 @@
     <div class="flex justify-end gap-2 pt-1">
       <!-- svelte-ignore a11y_autofocus -->
       <button class="rounded-md border border-line px-3 py-1.5" onclick={() => dialog.close()} disabled={busy} autofocus>キャンセル</button>
-      <button class="rounded-md border border-line px-3 py-1.5 hover:bg-raised" onclick={() => add(false)} disabled={busy}>git なしで追加</button>
+      <button class="rounded-md border border-line px-3 py-1.5 hover:bg-raised" onclick={() => add(false)} disabled={busy}>Git なしで追加</button>
       {#if gitAvailable}
         <button class="rounded-md bg-accent px-3 py-1.5 font-semibold text-bg disabled:opacity-50" onclick={() => add(true)} disabled={busy}>Git リポジトリを初期化</button>
       {/if}

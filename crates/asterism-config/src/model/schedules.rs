@@ -56,7 +56,7 @@ pub struct Schedule {
     #[schemars(range(min = 5))]
     #[schemars(title = "間隔")]
     pub interval_minutes: Option<u32>,
-    /// 停止しているときは false です。
+    /// オフにすると実行しません。
     #[serde(default = "yes")]
     #[schemars(title = "有効")]
     pub enabled: bool,

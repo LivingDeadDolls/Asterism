@@ -562,8 +562,8 @@
           "type": "integer"
         },
         "external_tool": {
-          "description": "外部の diff ツールで開くコマンドです。例: `\"difft {left} {right}\"`",
-          "title": "外部の diff ツール",
+          "description": "外部の差分ツールで開くコマンドです。例: `\"difft {left} {right}\"`",
+          "title": "外部の差分ツール",
           "type": [
             "string",
             "null"
@@ -1875,7 +1875,7 @@
         },
         "enabled": {
           "default": true,
-          "description": "停止しているときは false です。",
+          "description": "オフにすると実行しません。",
           "title": "有効",
           "type": "boolean"
         },

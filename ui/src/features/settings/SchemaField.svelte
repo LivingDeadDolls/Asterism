@@ -56,6 +56,6 @@
 >
   {#if !nested}
     <LeafInput {kind} {schema} {value} {disabled} label={titleOf(raw, root, name)} commit={(v) => commit([], v)}
-      choices={kind === 'string-list' ? enumOptions(deref(schema.items, root))?.map((o) => o.value) : undefined} />
+      choices={kind === 'string-list' ? (enumOptions(deref(schema.items, root)) ?? undefined) : undefined} ordered={!!raw['x-ordered']} />
   {/if}
 </FieldRow>

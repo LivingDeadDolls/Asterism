@@ -1,5 +1,6 @@
 <script lang="ts">
   import Switch from '../../components/Switch.svelte';
+  import { choiceRows, moveChoice, toggleChoice } from './choice-list';
   import { enumOptions, nullable, type FieldKind, type Schema } from './schema';
 
   let {
@@ -10,6 +11,7 @@
     label,
     commit,
     choices,
+    ordered = false,
   }: {
     kind: FieldKind;
     schema: Schema;
@@ -18,14 +20,17 @@
     /** 読み上げに使う項目の名前 */
     label: string;
     commit: (v: unknown) => void;
-    /** 1 行 1 値の欄で選べる値（列挙の配列のとき） */
-    choices?: string[];
+    /** 選べる値（列挙の配列のとき）。チェックボックスで選ぶ */
+    choices?: { value: string; label: string }[];
+    /** 選んだ値の順番に意味がある（↑↓ で並べ替える） */
+    ordered?: boolean;
   } = $props();
 
   // 行の右端に置く欄は幅を決める。複数行の欄（説明の下に置く）は全幅
   const box = 'rounded-md border border-line bg-bg px-2 py-1 text-xs outline-none focus:border-accent disabled:opacity-60';
   const input = `w-full ${box}`;
   const side = `w-56 ${box}`;
+  const arrow = 'grid size-5 place-items-center rounded text-muted hover:bg-raised hover:text-fg disabled:opacity-30';
 
   const lines = (v: unknown) => (Array.isArray(v) ? v.join('\n') : '');
   const pairs = (v: unknown) =>
@@ -57,6 +62,7 @@
     value={value as number}
     onchange={(e) => commit(kind === 'integer' ? parseInt(e.currentTarget.value, 10) : parseFloat(e.currentTarget.value))}
   />
+  {#if schema['x-unit']}<span class="ml-1.5 text-xs text-muted">{schema['x-unit']}</span>{/if}
 {:else if kind === 'string'}
   <input
     class={side}
@@ -66,11 +72,25 @@
     placeholder={nullable(schema) ? '（未設定）' : ''}
     onchange={(e) => commit(e.currentTarget.value === '' && nullable(schema) ? null : e.currentTarget.value)}
   />
+{:else if kind === 'string-list' && choices}
+  {@const list = Array.isArray(value) ? (value as string[]) : []}
+  <div role="group" aria-label={label} class="flex flex-col">
+    {#each choiceRows(list, choices, ordered) as row (row.value)}
+      <div class="flex items-center gap-1 py-0.5 text-xs">
+        <label class="flex flex-1 items-center gap-2">
+          <input type="checkbox" checked={row.on} {disabled} onchange={(e) => commit(toggleChoice(list, row.value, e.currentTarget.checked))} />{row.label}
+        </label>
+        {#if ordered && row.on}
+          <button class={arrow} aria-label="{row.label} を上へ" disabled={disabled || row.first} onclick={() => commit(moveChoice(list, row.value, -1))}>↑</button>
+          <button class={arrow} aria-label="{row.label} を下へ" disabled={disabled || row.last} onclick={() => commit(moveChoice(list, row.value, 1))}>↓</button>
+        {/if}
+      </div>
+    {/each}
+  </div>
 {:else if kind === 'string-list'}
-  <textarea class="{input} font-mono" rows={choices ? Math.max(2, choices.length) : 2} aria-label={label} {disabled} placeholder="1 行に 1 つ" value={lines(value)}
+  <textarea class="{input} font-mono" rows="2" aria-label={label} {disabled} placeholder="1 行に 1 つ" value={lines(value)}
     onchange={(e) => commit(e.currentTarget.value.split('\n').map((s) => s.trim()).filter(Boolean))}
   ></textarea>
-  {#if choices}<p class="mt-0.5 text-[11px] text-muted">選択できる値: {choices.join(' / ')}（この順に表示）</p>{/if}
 {:else if kind === 'string-map'}
   <textarea class="{input} font-mono" rows="2" aria-label={label} {disabled} placeholder="KEY=VALUE を 1 行に 1 つ" value={pairs(value)}
     onchange={(e) => commit(parsePairs(e.currentTarget.value))}

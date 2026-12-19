@@ -2,6 +2,7 @@
   import type { Snippet } from 'svelte';
   import Icon from '../../components/icons/Icon.svelte';
   import Menu from '../../components/Menu.svelte';
+  import Description from './Description.svelte';
   import { useRowContext } from './row-context';
 
   /**
@@ -46,7 +47,7 @@
           <button
             class="grid size-5 place-items-center rounded text-muted opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 hover:bg-raised hover:text-fg focus-visible:opacity-100"
             aria-label="{label} をリセット"
-            title={ctx?.layer === 'repo' ? 'このプロジェクトの値を削除して、グローバルの値に戻す' : '既定に戻す'}
+            title={ctx?.layer === 'repo' ? 'グローバルの値に戻す' : '既定に戻す'}
             onclick={onReset}><Icon name="reset" size={12} /></button
           >
         {/if}
@@ -60,7 +61,7 @@
           </Menu>
         {/if}
       </div>
-      {#if description && description !== label}<p class="mt-0.5 line-clamp-2 text-xs leading-snug text-muted" title={description}>{description}</p>{/if}
+      {#if description && description !== label}<Description text={description} class="mt-0.5" />{/if}
     </div>
     {#if open}
       <button class="flex max-w-[45%] shrink-0 items-center gap-1 rounded px-1 py-0.5 text-xs text-muted hover:bg-raised hover:text-fg" aria-label="{label} を開く" onclick={open}>

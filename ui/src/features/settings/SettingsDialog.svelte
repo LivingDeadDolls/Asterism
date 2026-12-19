@@ -248,7 +248,7 @@
             class="flex items-center gap-1 rounded-md border px-2 py-1 text-xs disabled:opacity-40 {resetArmed ? 'border-err text-err' : 'border-line hover:bg-raised'}"
             onclick={resetPage}
             {disabled}
-            title={project ? 'このプロジェクトで設定した値を削除して、グローバルの値に戻す' : 'グローバルの設定ファイルからこの画面の値を削除して、既定値に戻す'}
+            title={project ? 'この画面のプロジェクトの設定を削除して、グローバルの値に戻します。' : 'この画面の設定を既定値に戻します。'}
             ><Icon name="reset" size={13} />{resetArmed ? `もう一度クリックで「${pageTitle}」${sub.length ? '' : (RESET_ALSO[category] ?? '')}を戻します` : '既定に戻す'}</button
           >
         {/if}

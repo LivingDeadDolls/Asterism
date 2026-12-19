@@ -13,8 +13,8 @@ pub struct Project {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(title = "アイコン", extend("x-project" = true))]
     pub icon: Option<String>,
-    /// Issue のあるリポジトリです（`owner/name`。GitHub Enterprise なら `host/owner/name`）。タスク作成で Issue を番号だけで取り込むときはここから読み込み、
-    /// ほかのリポジトリの Issue を取り込んだときは警告を表示します。省略すると git の origin のリポジトリを使います。
+    /// Issue のあるリポジトリです（`owner/name`）。空にすると Git の origin のリポジトリを使います。
+    /// GitHub Enterprise なら `host/owner/name` です。新しいタスクで Issue を番号だけでインポートするときはここから読み込み、ほかのリポジトリの Issue をインポートしたときは警告を表示します。
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(regex(pattern = r"^([A-Za-z0-9.-]+/)?[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"))]
     #[schemars(title = "Issue のリポジトリ", extend("x-project" = true))]

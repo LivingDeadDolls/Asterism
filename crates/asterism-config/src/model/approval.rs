@@ -14,7 +14,6 @@ pub struct Approval {
     /// 全階層を連結し、locked deny → タスク → リポジトリ → グローバルの順に評価します。
     #[schemars(title = "ルール", extend("x-project" = true))]
     pub rules: Vec<ApprovalRule>,
-    /// 承認待ちになったら通知します。
     #[schemars(title = "承認待ちを通知する")]
     pub notify_on_request: bool,
 }

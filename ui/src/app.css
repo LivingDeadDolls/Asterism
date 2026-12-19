@@ -102,6 +102,14 @@ body {
   display: none;
 }
 
+/*
+ * dockview の区画（.dv-view）はスクロールさせない。中の配置は dockview が px で区画の大きさに合わせるので、はみ出すのは大きさが変わる途中だけ。
+ * overflow: auto のままだと、その途中に出たスクロールバーが区画の内側を狭め、px のままの配置がはみ出し続けてスクロールバーが消えない（別ウィンドウを開いたときに起きた）
+ */
+:root .dv-split-view-container .dv-view-container .dv-view {
+  overflow: hidden;
+}
+
 /* dockview のテーマを Asterism の色に合わせる */
 /* タブが増えても、右端の + と ⌄ は縮めず常に右端に置く（あふれたタブは横スクロール） */
 .dockview-theme-asterism .dv-tabs-container {

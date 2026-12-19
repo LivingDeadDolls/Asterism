@@ -5,25 +5,32 @@
   import ApprovalCard from './ApprovalCard.svelte';
   import ThoughtBlock from './ThoughtBlock.svelte';
   import ToolCallCard from './ToolCallCard.svelte';
+  import { TimelineScroll } from './timeline-scroll';
 
-  let { session, taskId }: { session: Session; taskId: string } = $props();
+  /** onVisible: タブが表に戻ったときの知らせ（Chat タブだけ。横のチャットは裏に回らない） */
+  let { session, taskId, onVisible }: { session: Session; taskId: string; onVisible?: (listener: () => void) => () => void } = $props();
   const { config } = useApp();
 
   const timeline = $derived(config.snapshot?.config.timeline);
   // ⌘⏎・⌘⌫ で答えるのは、いちばん古い承認待ちのカードだけ（見えているときに限る。app/approval-visible.ts）
   const keyed = $derived(session.events.find((e) => e.type === 'permission' && !e.outcome)?.id);
   let scroller: HTMLDivElement;
-  let stick = true;
+  const scroll = new TimelineScroll();
 
   // 一番下にいるときだけ追従する。上を読んでいるときは動かさない
-  const onScroll = () => {
-    stick = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40;
-  };
+  const onScroll = () => scroll.scrolled(scroller);
   $effect(() => {
     const last = session.events.at(-1);
     void (last && 'text' in last && last.text); // ストリームで伸びる本文にも追従する
-    if (stick) requestAnimationFrame(() => scroller?.scrollTo({ top: scroller.scrollHeight }));
+    if (scroll.stick) requestAnimationFrame(() => scroller?.scrollTo({ top: scroller.scrollHeight }));
   });
+  // 付け直した直後に一度戻し、配置が決まった次の描画でもう一度戻す
+  $effect(() =>
+    onVisible?.(() => {
+      scroll.restore(scroller);
+      requestAnimationFrame(() => scroller && scroll.restore(scroller));
+    }),
+  );
 </script>
 
 <div bind:this={scroller} onscroll={onScroll} class="flex-1 overflow-y-auto px-4 py-3">

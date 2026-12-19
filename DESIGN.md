@@ -83,6 +83,7 @@ adapter の crate（責務の crate の port を実装する。外の世界と�
   asterism-adapter-acp       ACP の公式 SDK でエージェントを起動・会話
   asterism-adapter-gh        gh コマンド（forge の port。トークンは持たない）
   asterism-adapter-hooks     フックの run（sh）と webhook（curl）
+  asterism-adapter-codex     Codex に、起動の引数で渡すフックの信頼の印を出させる（app-server の hooks/list）
   asterism-adapter-config-fs 設定ファイルの読み書き・監視・テーマ・プロファイル
   asterism-adapter-repo-fs   リポジトリのファイル
   ↑

@@ -4,6 +4,7 @@ import type { ConfigPort } from './ConfigPort';
 import type { ConversationPort } from './ConversationPort';
 import type { CorePort } from './CorePort';
 import type { DesktopPort } from './DesktopPort';
+import type { CodexHookTrustPort } from './CodexHookTrustPort';
 import type { UpdatePort } from './UpdatePort';
 import type { DiffPort } from './DiffPort';
 import type { PreviewPort } from './PreviewPort';
@@ -56,4 +57,6 @@ export interface Ports {
   windows: WindowPort;
   desktop: DesktopPort;
   updates: UpdatePort;
+  /** Codex のフックの信頼の印（アプリだけ。ブラウザは出さない） */
+  codexHookTrust: CodexHookTrustPort;
 }

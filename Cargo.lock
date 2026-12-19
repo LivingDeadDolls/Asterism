@@ -120,6 +120,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "asterism-adapter-codex"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "asterism-adapter-config-fs"
 version = "0.1.0"
 dependencies = [
@@ -209,9 +217,11 @@ dependencies = [
 name = "asterism-ade"
 version = "0.1.0"
 dependencies = [
+ "asterism-adapter-codex",
  "asterism-adapter-config-fs",
  "asterism-adapter-hooks",
  "asterism-adapter-macos",
+ "asterism-adapter-pty",
  "asterism-adapter-repo-fs",
  "asterism-approval",
  "asterism-config",

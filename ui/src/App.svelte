@@ -21,6 +21,7 @@
   import { noticeNewCrashes } from './app/crash-notice';
   import { focusAgentTab } from './app/focus-agent';
   import { checkForUpdate } from './app/update-check';
+  import { loadCodexHookTrust } from './app/codex-hook-trust';
   import { ReviewNotesStore } from './app/stores/review-notes.svelte';
   import { programOf } from './domain/launcher-form';
   import { TaskStore } from './app/stores/tasks.svelte';
@@ -98,6 +99,8 @@
     const unwatchTray = windowTask ? () => {} : ports.windows.onFocusRequest((r) => void focusAgentTab(app, r.task, r.panel));
     // 新しい版を確かめる（メインのウィンドウだけ。公開鍵を設定していない版では確かめない）
     if (!windowTask) void checkForUpdate(app, false);
+    // Codex に渡すフックの信頼の印を、Codex 自身に出させる（ウィンドウごとに持つ。2 つ目からは Rust が覚えたものを返す）
+    void loadCodexHookTrust(ports.codexHookTrust);
     // 前に知らせた後に増えたクラッシュを受信箱で知らせる（メインのウィンドウだけ）
     if (!windowTask) void noticeNewCrashes(ports.desktop, inbox, localStorage).catch((e) => console.error('クラッシュの一覧を読めません', e));
     commands.setContext(() => whenContext(app));

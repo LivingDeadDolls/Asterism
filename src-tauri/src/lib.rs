@@ -139,6 +139,7 @@ pub fn run() {
             commands::repo_is_git::repo_is_git,
             commands::repo_git_init::repo_git_init,
             commands::git_available::git_available,
+            commands::codex_hook_trust::codex_hook_trust,
             commands::repo_branch::repo_branch,
             commands::task_window::task_window_open,
             commands::task_window::task_window_focus,

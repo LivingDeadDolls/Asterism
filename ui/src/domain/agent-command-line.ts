@@ -17,16 +17,20 @@ const CLAUDE_SETTINGS = '"${ASTERISM_HOME:-$HOME/.asterism}/agent-hooks/claude.j
  * 入口のスクリプトは Asterism が起動時に書く（src-tauri の codex_hook.rs）。シェルが ASTERISM_HOME を展開する
  */
 const CODEX_HOOK = '"${ASTERISM_HOME:-$HOME/.asterism}/agent-hooks/codex-hook" SessionStart';
-const CODEX_HOOKS = `hooks.SessionStart=[{hooks=[{type="command",command=${JSON.stringify(CODEX_HOOK)},timeout=15}]}]`;
+export const CODEX_HOOKS = `hooks.SessionStart=[{hooks=[{type="command",command=${JSON.stringify(CODEX_HOOK)},timeout=15}]}]`;
 /**
- * Codex は確認していないフックを飛ばす。確認済みの印（フックの中身のハッシュ。-c で渡したフックのキーは /<session-flags>/…）も一緒に渡す。
+ * Codex は確認していないフックを飛ばす。確認済みの印（`-c hooks.state=…`）も一緒に渡す。
+ * 印のハッシュは数え方をまねず、Codex 自身に出させたもの（起動時に app/codex-hook-trust.ts が CODEX_HOOKS を渡して受け取る）。
  * 利用者の設定の hooks.state とは混ざり、利用者のフックの印は消えない（codex-cli 0.178.0 で確認）。
- * shortcut: ハッシュの数え方は Codex の中の作り（codex-rs/hooks の hook_hash）。変わるとフックは飛ばされ、起動のたびに
- * Codex が「Hooks need review」を出し、セッションは記録されない（ワークツリーへの引き継ぎは create-worktree-later.ts の
- * 履歴から引く予備に落ちる）。変わったら数え直す
+ * 出せていなければ渡さない: Codex が「Hooks need review」を出し、利用者が 1 回確認する（確認するまでセッションは記録されず、
+ * ワークツリーへの引き継ぎは create-worktree-later.ts の履歴から引く予備に落ちる）
  */
-const CODEX_TRUST =
-  'hooks.state={"/<session-flags>/config.toml:session_start:0:0"={trusted_hash="sha256:34671d9c219a337c82ca9d092d7ee6bbefd43e2f6f3c52885deedca452db3a1d"}}';
+let codexTrust: string | null = null;
+
+/** Codex が出した信頼の印を、これから作るコマンド行に使う（null なら渡さない） */
+export function setCodexHookTrust(trust: string | null) {
+  codexTrust = trust;
+}
 
 /**
  * ターミナルで起動するときのコマンド行（P9: エージェントの TUI）。コマンド名でエージェントを見分け、その CLI の引数を付ける:
@@ -77,7 +81,7 @@ export function agentCommandLine(command: string, launch: TaskLaunch, mode: Appr
   } else if (name === 'codex') {
     for (const s of mcp) if (CODEX_KEY.test(s.name)) parts.push('-c', shellQuote(codexMcpServer(s)));
     parts.push('-c', 'tui.notification_method=osc9', '-c', shellQuote('tui.notifications=["agent-turn-complete","approval-requested"]'), '-c', 'tui.notification_condition=always');
-    parts.push('-c', shellQuote(CODEX_HOOKS), '-c', shellQuote(CODEX_TRUST));
+    parts.push('-c', shellQuote(CODEX_HOOKS), ...(codexTrust ? ['-c', shellQuote(codexTrust)] : []));
     if (launch.model) parts.push('-m', shellQuote(launch.model));
     if (launch.effort) parts.push('-c', shellQuote(`model_reasoning_effort=${launch.effort}`));
     if (launch.deferred) parts.push('--sandbox', 'read-only');

@@ -21,7 +21,7 @@ use serde_json::{Value, json};
 pub fn register(core: &Arc<Core>, paths: ConfigPaths) {
     let spec = CommandSpec {
         id: "agent.hook".into(),
-        title: "ターミナルで動くエージェントの TUI のフックを受ける（asterism hook から）".into(),
+        title: "エージェントのフックを受け取る".into(),
         args: json!({ "type": "object" }),
         when: None,
         hidden: true,

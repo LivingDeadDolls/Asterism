@@ -72,7 +72,7 @@
   {#if ui.agentsOpen}
     <!-- サイドバーの幅より広いので、窓の左端から出す（受信箱と同じ） -->
     <div class="fixed top-[38px] left-2 z-50 flex max-h-[60vh] w-96 flex-col rounded-md border border-line bg-panel text-xs shadow-xl" role="dialog" aria-label="エージェントの一覧">
-      <div class="border-b border-line px-3 py-2 font-semibold">動いているエージェント</div>
+      <div class="border-b border-line px-3 py-2 font-semibold">実行中のエージェント</div>
       <div class="min-h-0 overflow-y-auto">
         {#each agents.running as a (a.terminal)}
           <button class="flex w-full items-center gap-2 border-b border-line/60 px-3 py-2 text-left hover:bg-raised/60" onclick={() => open(a)}>
@@ -86,7 +86,7 @@
             <span class="shrink-0 text-[10px] text-muted tabular-nums">{elapsed(a.since, now)}</span>
           </button>
         {:else}
-          <div class="px-3 py-3 text-muted">ターミナルで動いているエージェントはありません</div>
+          <div class="px-3 py-3 text-muted">ターミナルで実行中のエージェントはありません</div>
         {/each}
       </div>
     </div>

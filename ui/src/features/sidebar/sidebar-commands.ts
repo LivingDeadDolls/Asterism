@@ -3,8 +3,8 @@ import { UiStore } from '../../app/stores/ui.svelte';
 import { objectArgs, type CommandArgs } from '../../domain/command';
 import { configContextOf } from '../../domain/task';
 
-const projectArg = { project: { type: 'string', description: 'プロジェクト名。省略すると今開いているタスクのプロジェクト' } };
-const taskArg = { task: { type: 'string', description: 'タスクの ID。省略すると今開いているタスク' } };
+const projectArg = { project: { type: 'string', description: 'プロジェクト名。省略すると開いているタスクのプロジェクト' } };
+const taskArg = { task: { type: 'string', description: 'タスクの ID。省略すると開いているタスク' } };
 
 /**
  * サイドバー（プロジェクトとタスクのカード）の操作をコマンドにして登録する。戻り値で外す。
@@ -22,7 +22,7 @@ export function registerSidebarCommands(app: AppContext): () => void {
   const offs = [
     commands.register({
       id: 'project.addFromFolder',
-      title: 'プロジェクトを追加（フォルダを選ぶ）',
+      title: 'プロジェクトを追加…',
       when: '!taskWindow',
       run: async () => {
         if (!ports.folderPicker.available) return;
@@ -35,7 +35,7 @@ export function registerSidebarCommands(app: AppContext): () => void {
     }),
     commands.register({
       id: 'project.openWorkspace',
-      title: 'プロジェクトのフォルダそのもので作業する',
+      title: 'プロジェクトのフォルダで作業',
       args: objectArgs(projectArg),
       run: (a) => {
         const repo = repoOf(a);
@@ -46,8 +46,8 @@ export function registerSidebarCommands(app: AppContext): () => void {
     }),
     commands.register({
       id: 'project.toggleTasks',
-      title: 'プロジェクトのタスク一覧を開く・閉じる',
-      args: objectArgs({ ...projectArg, open: { type: 'boolean', description: '省略すると入れ替える' } }),
+      title: 'タスク一覧の表示を切り替え',
+      args: objectArgs({ ...projectArg, open: { type: 'boolean', description: '省略すると切り替える' } }),
       when: '!taskWindow',
       run: (a) => {
         const repo = repoOf(a);
@@ -66,7 +66,7 @@ export function registerSidebarCommands(app: AppContext): () => void {
     }),
     commands.register({
       id: 'project.openSettings',
-      title: 'プロジェクトの設定を開く（書き込む階層はそのリポジトリ）',
+      title: 'プロジェクトの設定を開く',
       args: objectArgs(projectArg),
       run: (a) => {
         const repo = repoOf(a);
@@ -75,7 +75,7 @@ export function registerSidebarCommands(app: AppContext): () => void {
     }),
     commands.register({
       id: 'project.gitInit',
-      title: 'プロジェクトを git で管理し始める（git init）',
+      title: 'Git リポジトリを初期化',
       args: objectArgs(projectArg),
       run: (a) => {
         const repo = repoOf(a);
@@ -94,7 +94,7 @@ export function registerSidebarCommands(app: AppContext): () => void {
     }),
     commands.register({
       id: 'task.new',
-      title: 'タスクを作る…',
+      title: '新しいタスク…',
       args: objectArgs(projectArg),
       when: '!taskWindow',
       run: (a) => {
@@ -106,7 +106,7 @@ export function registerSidebarCommands(app: AppContext): () => void {
     }),
     commands.register({
       id: 'task.createWorktree',
-      title: 'ブランチとワークツリーを作る…（調査から始めたタスク）',
+      title: 'ブランチとワークツリーを作成…',
       args: objectArgs(taskArg),
       when: 'activeTask && taskDeferred',
       run: (a) => {
@@ -116,7 +116,7 @@ export function registerSidebarCommands(app: AppContext): () => void {
     }),
     commands.register({
       id: 'task.confirmDone',
-      title: 'タスクを対応済みにする…（片付けを選ぶ）',
+      title: 'タスクを対応済みにする…',
       args: objectArgs(taskArg),
       when: 'activeTask && taskKind == task && !taskDone',
       run: async (a) => {

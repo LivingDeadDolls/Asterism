@@ -63,7 +63,7 @@
       placeholder="名前・内容で検索"
       aria-label="セッションを検索"
     />
-    <button class="rounded p-1 text-muted hover:bg-raised hover:text-fg" aria-label="読み直す" title="読み直す" onclick={() => round++}>
+    <button class="rounded p-1 text-muted hover:bg-raised hover:text-fg" aria-label="最新の情報に更新" title="最新の情報に更新" onclick={() => round++}>
       <Icon name="history" size={14} />
     </button>
   </div>
@@ -87,15 +87,15 @@
           </button>
           <button
             class="shrink-0 rounded px-1.5 py-0.5 text-muted opacity-0 group-hover:opacity-100 hover:bg-panel hover:text-fg focus-visible:opacity-100"
-            title="分岐して、別のセッションとして始める"
-            aria-label="{s.title} から分岐して始める"
+            title="分岐して別のセッションとして開始"
+            aria-label="{s.title} から分岐して開始"
             onclick={() => open(s, true)}
           >
             分岐
           </button>
         </div>
       {:else}
-        <div class="px-3 py-2 text-muted">{query.trim() ? '一致するセッションはありません' : 'このタスクで動かしたエージェントのセッションはまだありません'}</div>
+        <div class="px-3 py-2 text-muted">{query.trim() ? '一致するセッションはありません' : 'このタスクで実行したエージェントのセッションはまだありません'}</div>
       {/each}
     {/if}
   </div>

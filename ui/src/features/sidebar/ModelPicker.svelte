@@ -20,7 +20,7 @@
   <div class="max-h-32 overflow-y-auto rounded-md border border-line" role="listbox" aria-label="モデル">
     {#if !query.trim()}
       <button type="button" role="option" aria-selected={value === null} class="{row} {value === null ? 'bg-raised' : ''}" onclick={() => (value = null)}>
-        <span class="w-3 text-accent">{value === null ? '✓' : ''}</span>既定<span class="text-muted">（エージェントの設定に従う）</span>
+        <span class="w-3 text-accent">{value === null ? '✓' : ''}</span>既定<span class="ml-1.5 text-muted">エージェントの設定に従う</span>
       </button>
     {/if}
     {#each shown as m (m)}

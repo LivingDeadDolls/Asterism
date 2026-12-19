@@ -25,8 +25,8 @@
   // 残っているものだけを選択肢に出す（all は「ブランチまで消す」。ワークツリーが残っていればそれも消す）
   const options = $derived(
     [
-      { value: 'none', label: '片付けない' },
-      status.worktreeExists && { value: 'worktree', label: status.branchExists ? 'ワークツリーだけ削除（ブランチは残す）' : 'ワークツリーを削除' },
+      { value: 'none', label: '削除しない' },
+      status.worktreeExists && { value: 'worktree', label: status.branchExists ? 'ワークツリーのみ削除' : 'ワークツリーを削除' },
       status.branchExists && !branchBlocked && { value: 'all', label: status.worktreeExists ? 'ワークツリーとローカルブランチを削除' : 'ローカルブランチを削除' },
     ].filter((o): o is { value: Choice; label: string } => !!o),
   );
@@ -84,13 +84,13 @@
   >
     <h2 id="done-title" class="text-sm font-semibold">「{task.title}」を対応済みにしますか？</h2>
     <fieldset class="flex flex-col gap-2">
-      <legend class="mb-1 text-muted">あわせて片付ける</legend>
+      <legend class="mb-1 text-muted">同時に削除するもの</legend>
       {#each options as o (o.value)}
         <label class="flex items-center gap-2"><input type="radio" name="cleanup" value={o.value} bind:group={choice} />{o.label}</label>
       {/each}
     </fieldset>
     {#if status.branchExists && branchBlocked}
-      <p class="text-muted">ローカルブランチは、このブランチにしかないコミットが {status.unpushed} 件あるので消せません（push するか、設定 worktree.block_if_unpushed を false にする）。</p>
+      <p class="text-muted">このブランチにしかないコミットが {status.unpushed} 件あるため、ローカルブランチは削除できません。push するか、設定 worktree.block_if_unpushed を false にしてください。</p>
     {/if}
     {#each warnings as w (w)}
       <p class="flex items-start gap-1.5 rounded-md border border-warn/50 bg-warn/10 px-2.5 py-1.5 leading-relaxed text-warn"><Icon name="warning" size={14} />{w}</p>
@@ -100,7 +100,7 @@
       <button type="button" class="rounded-md border border-line px-3 py-1.5" onclick={() => dialog.close()} disabled={busy}>キャンセル</button>
       <!-- svelte-ignore a11y_autofocus -->
       <button type="submit" class="rounded-md bg-accent px-3 py-1.5 font-semibold text-bg disabled:opacity-50" disabled={busy} autofocus>
-        {worktree ? '片付けて対応済みにする' : '対応済みにする'}
+        {worktree ? '削除して対応済みにする' : '対応済みにする'}
       </button>
     </div>
   </form>

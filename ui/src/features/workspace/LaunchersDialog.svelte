@@ -119,8 +119,8 @@
 >
   <div class="flex flex-col gap-3 p-5 text-xs">
     <h2 id="launchers-title" class="text-sm font-semibold">起動項目のカスタマイズ</h2>
-    {#if !config.writable}<p class="text-warn">ブラウザ版では設定を書き込めません。</p>{/if}
-    {#if dropped}<p class="text-warn">グローバルの設定の layout.menus.launchers に無視されている項目があるため、並べ替え・表示の切り替え・追加・編集・削除はできません（書き直すとその項目が消えるため）。設定ファイルで直してください。</p>{/if}
+    {#if !config.writable}<p class="text-warn">ブラウザ版では設定を保存できません。</p>{/if}
+    {#if dropped}<p class="text-warn">グローバル設定の layout.menus.launchers に無視された項目があるため、ここでは編集できません（保存するとその項目が失われます）。設定ファイルで修正してください。</p>{/if}
 
     {#if list.length}
       <ul class="flex flex-col rounded-md border border-line" aria-label="起動項目（ドラッグか Alt+↑↓ で並べ替え）">
@@ -142,7 +142,7 @@
               dragging = null;
             }}
           >
-            <button class="cursor-grab text-muted" aria-label="{l.label} を動かす（Alt+↑↓）" onkeydown={(e) => moveByKey(e, i)}>
+            <button class="cursor-grab text-muted" aria-label="{l.label} を移動（Alt+↑↓）" onkeydown={(e) => moveByKey(e, i)}>
               <Icon name="grip" size={14} />
             </button>
             <span class="grid size-5 place-items-center {l.hidden ? 'opacity-40' : ''}">
@@ -150,7 +150,7 @@
             </span>
             <span class="min-w-0 flex-1 truncate {l.hidden ? 'text-muted' : ''}" title={l.kind === 'command' ? l.command : undefined}>
               {l.label}
-              {#if missing}<span class="text-muted">（この PC に {programOf(l.command ?? '')} がありません）</span>{/if}
+              {#if missing}<span class="text-muted">（{programOf(l.command ?? '')} がインストールされていません）</span>{/if}
             </span>
             {#if recording === l.id}
               <!-- svelte-ignore a11y_autofocus -->
@@ -159,7 +159,7 @@
                 autofocus
                 readonly
                 class="w-48 rounded border border-accent bg-bg px-2 py-0.5 text-center"
-                placeholder="⌘・⌃・⌥ と一緒に押す（Esc でやめる）"
+                placeholder="⌘・⌃・⌥ と組み合わせて入力（Esc でキャンセル）"
                 onkeydown={(e) => capture(e, l.id)}
                 onblur={() => (recording = null)}
               />
@@ -168,14 +168,14 @@
                 {key ?? 'キーなし'}
               </button>
               {#if fileIndex(l.id) !== null}
-                <button class={iconBtn} aria-label="{l.label} のキーを外す" title="キーを外す" onclick={() => clearKey(l.id)}><Icon name="close" size={12} /></button>
+                <button class={iconBtn} aria-label="{l.label} のキーを削除" title="キーを削除" onclick={() => clearKey(l.id)}><Icon name="close" size={12} /></button>
               {/if}
             {/if}
             <button
               class={iconBtn}
-              aria-label={l.hidden ? `${l.label} を表示する` : `${l.label} を隠す`}
+              aria-label={l.hidden ? `${l.label} を表示` : `${l.label} を非表示にする`}
               aria-pressed={!l.hidden}
-              title={l.hidden ? '表示する' : '隠す'}
+              title={l.hidden ? '表示' : '非表示にする'}
               onclick={() => save(list.map((x) => (x.id === l.id ? { ...x, hidden: !x.hidden } : x)))}
             >
               <Icon name={l.hidden ? 'eye-off' : 'eye'} size={14} />
@@ -186,7 +186,7 @@
         {/each}
       </ul>
     {:else if !form}
-      <p class="text-muted">まだありません。「項目を追加」から足すと、⌄ の一番上にアイコンで並びます。</p>
+      <p class="text-muted">項目はまだありません。「項目を追加」から追加すると、⌄ の一番上にアイコンで表示されます。</p>
     {/if}
 
     {#if form}
@@ -239,13 +239,13 @@
             </div>
           </div>
           <label class="flex flex-col gap-1">
-            追加の環境変数（任意。1 行に 1 つ 名前=値）
-            <textarea class="{input} font-mono" rows="3" bind:value={form.envText} placeholder="例: CLAUDE_CONFIG_DIR=~/.claude-work"></textarea>
+            環境変数（任意）
+            <textarea class="{input} font-mono" rows="3" bind:value={form.envText} placeholder="1 行に 1 つ（例: CLAUDE_CONFIG_DIR=~/.claude-work）"></textarea>
           </label>
-          {#if envCheck?.errors.length}<div class="text-err">{envCheck.errors.join('・')} 行目を読めません（名前=値 の形で書く）</div>{/if}
+          {#if envCheck?.errors.length}<div class="text-err">{envCheck.errors.join('・')} 行目を読み込めません。名前=値 の形式で入力してください</div>{/if}
         {/if}
         <div class="flex justify-end gap-2">
-          <button type="button" class="rounded-md border border-line px-3 py-1.5" onclick={() => (form = null)}>やめる</button>
+          <button type="button" class="rounded-md border border-line px-3 py-1.5" onclick={() => (form = null)}>キャンセル</button>
           <button type="submit" class="rounded-md bg-accent px-3 py-1.5 font-semibold text-bg disabled:opacity-40" disabled={!canSave || !config.writable}>保存</button>
         </div>
       </form>

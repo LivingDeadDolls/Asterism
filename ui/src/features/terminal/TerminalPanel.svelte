@@ -152,8 +152,8 @@
               void ports.terminal.saved(task, panelId).then((saved) => {
                 if (saved?.hibernated && saved.agent) {
                   resumable = { agent: saved.agent, label: label(saved.agent.agent), hibernated: true };
-                  term.write('\r\n\x1b[2m[しばらく使われていなかったので休止しました。上の「再開」で続きから始めます]\x1b[0m\r\n');
-                } else term.write('\r\n\x1b[2m[シェルが終わりました。タブを閉じて開き直してください]\x1b[0m\r\n');
+                  term.write('\r\n\x1b[2m[しばらく使用されていなかったため休止しました。上の「続きから再開」で再開できます]\x1b[0m\r\n');
+                } else term.write('\r\n\x1b[2m[シェルが終了しました。タブを閉じて開き直してください]\x1b[0m\r\n');
               });
             },
           },
@@ -183,7 +183,7 @@
         const own = agentKey && commandName(terminalCommandOf(profiles?.[agentKey], agentKey)) === r.agent.agent;
         launch = await config.terminalLaunchOf({ ...configContextOf(tasks.byId(taskId)), agent: own ? agentKey : profileKeyOfCommand(r.agent.agent, profiles) });
       } catch (e) {
-        error = `設定を読めないので再開しません: ${e instanceof Error ? e.message : String(e)}`;
+        error = `設定を読み込めないため再開しません: ${e instanceof Error ? e.message : String(e)}`;
         return;
       }
       if (resumable !== r) return;
@@ -239,10 +239,10 @@
   {#if resumable}
     <div class="mb-1.5 flex shrink-0 items-center gap-2 rounded-md border border-line bg-raised px-2.5 py-1.5 text-xs" role="status">
       <span class="min-w-0 flex-1 truncate">
-        {resumable.hibernated ? `しばらく使われていなかったので、${resumable.label} を休止しました` : `前回、${resumable.label} が動いていました`}
+        {resumable.hibernated ? `しばらく使用されていなかったため、${resumable.label} を休止しました` : `前回、${resumable.label} が実行中でした`}
       </span>
       <button class="rounded bg-accent px-2 py-0.5 font-semibold text-bg" onclick={() => resume(false)}>続きから再開</button>
-      <button class="rounded border border-line px-2 py-0.5" onclick={() => resume(true)} title="同じ会話から分かれた、別のセッションとして始める">分岐して始める</button>
+      <button class="rounded border border-line px-2 py-0.5" onclick={() => resume(true)} title="同じ会話から分岐した別のセッションとして開始します">分岐して開始</button>
       <button class="rounded p-0.5 text-muted hover:text-fg" aria-label="再開しない" title="再開しない" onclick={() => dismiss()}>
         <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
       </button>

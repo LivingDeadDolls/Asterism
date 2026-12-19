@@ -21,8 +21,9 @@ const CODEX_HOOKS = `hooks.SessionStart=[{hooks=[{type="command",command=${JSON.
 /**
  * Codex は確認していないフックを飛ばす。確認済みの印（フックの中身のハッシュ。-c で渡したフックのキーは /<session-flags>/…）も一緒に渡す。
  * 利用者の設定の hooks.state とは混ざり、利用者のフックの印は消えない（codex-cli 0.178.0 で確認）。
- * shortcut: ハッシュの数え方は Codex の中の作り（codex-rs/hooks の hook_hash）。変わると黙って飛ばされ、Codex のセッションは
- * 記録されない（ワークツリーへの引き継ぎは create-worktree-later.ts の履歴から引く予備に落ちる）。変わったら数え直す
+ * shortcut: ハッシュの数え方は Codex の中の作り（codex-rs/hooks の hook_hash）。変わるとフックは飛ばされ、起動のたびに
+ * Codex が「Hooks need review」を出し、セッションは記録されない（ワークツリーへの引き継ぎは create-worktree-later.ts の
+ * 履歴から引く予備に落ちる）。変わったら数え直す
  */
 const CODEX_TRUST =
   'hooks.state={"/<session-flags>/config.toml:session_start:0:0"={trusted_hash="sha256:34671d9c219a337c82ca9d092d7ee6bbefd43e2f6f3c52885deedca452db3a1d"}}';

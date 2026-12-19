@@ -41,6 +41,8 @@ pub fn register(core: &Arc<Core>, paths: ConfigPaths) {
             let _ = terminals.set_agent_session(id, session);
         }
         // Codex は SessionStart だけを渡している（承認と状態の分岐は Claude Code の入力の形。Codex の状態は端末の通知で分かる）
+        // shortcut: 終わったことは前面がシェルに戻ったこと（poll_status、1 秒ごと）で知り、覚えた ID を消す。1 秒の間に起動し直すと、
+        // 最初のターンまで前の ID が残る。困ったら SessionEnd も渡して Report::End にする
         if args["tui"] == "codex" {
             return Ok(json!({ "stdout": "" }));
         }

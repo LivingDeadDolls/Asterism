@@ -1,6 +1,6 @@
 <script lang="ts">
   import { useApp } from '../../app/context';
-  import { describeReason, type Decision } from '../../domain/approval';
+  import { ACTION_LABELS, describeReason, type Decision } from '../../domain/approval';
   import { RULE_TOOL_KINDS } from '../../domain/tool-kind';
 
   const { ports, config } = useApp();
@@ -21,7 +21,6 @@
     });
   }
   const input = 'rounded-md border border-line bg-bg px-2 py-1 text-xs';
-  const label: Record<string, string> = { allow: '許可', deny: '拒否', ask: '確認' };
 </script>
 
 <div class="px-4 py-3">
@@ -37,7 +36,7 @@
   </div>
   {#if result}
     <div class="mt-2 text-xs">
-      → <b class={result.action === 'allow' ? 'text-ok' : result.action === 'deny' ? 'text-err' : 'text-warn'}>{label[result.action] ?? result.action}</b>
+      → <b class={result.action === 'allow' ? 'text-ok' : result.action === 'deny' ? 'text-err' : 'text-warn'}>{ACTION_LABELS[result.action] ?? result.action}</b>
       （{describeReason(result.reason)}）
     </div>
   {/if}

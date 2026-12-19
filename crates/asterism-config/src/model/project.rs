@@ -9,7 +9,7 @@ pub struct Project {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(title = "表示名", extend("x-project" = true))]
     pub name: Option<String>,
-    /// サイドバーに表示するアイコン画像です。リポジトリからの相対パスか絶対パスで指定します。省略した場合（または読めない場合）は、GitHub のオーナーのアバター（git の origin、フォークなら upstream）、リポジトリの favicon・icon・logo の順に探します。
+    /// サイドバーに表示するアイコン画像です。プロジェクトのフォルダからの相対パスか絶対パスで指定します。省略した場合（または読めない場合）は、GitHub のオーナーのアバター（git の origin、フォークなら upstream）、プロジェクトのフォルダの favicon・icon・logo の順に探します。
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(title = "アイコン", extend("x-project" = true))]
     pub icon: Option<String>,

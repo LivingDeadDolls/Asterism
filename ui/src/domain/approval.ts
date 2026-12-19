@@ -30,7 +30,8 @@ export const APPROVAL_MODE_LABELS: Record<ApprovalModeName, string> = {
 /** 「ルールを試す」と同じ名前 */
 export const ACTION_LABELS: Record<RuleAction, string> = { allow: '許可', deny: '拒否', ask: '確認' };
 
-const LAYER_LABELS: Record<Layer, string> = { default: '既定', global: 'グローバル', repo: 'プロジェクト', task: 'タスク' };
+/** 設定の階層の画面の名前（階層の札・判定の理由で共通） */
+export const LAYER_LABELS: Record<Layer, string> = { default: '既定', global: 'グローバル', repo: 'プロジェクト', task: 'タスク' };
 
 export function describeReason(r: DecisionReason): string {
   switch (r.type) {

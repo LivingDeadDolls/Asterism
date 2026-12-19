@@ -195,7 +195,7 @@
       }
     } catch (e) {
       // 選んだ権限にできないまま起動しない（上の階層の全許可で動いてしまうため）
-      launchError = `タスクは作成しましたが、承認の方法を設定できなかったため起動していません。タスクの設定で「承認の方法」を確認してから起動してください。理由: ${e instanceof Error ? e.message : String(e)}`;
+      launchError = `タスクは作成しましたが、承認の方法を設定できなかったため起動していません。設定の「承認の方法」を確認してから起動してください。理由: ${e instanceof Error ? e.message : String(e)}`;
       return;
     }
     if (mode === 'chat') {

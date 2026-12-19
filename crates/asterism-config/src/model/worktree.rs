@@ -17,7 +17,7 @@ pub enum CleanupPolicy {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Setup {
-    /// 元のリポジトリからコピーするファイルです（glob）。例: `.env*`
+    /// プロジェクトのフォルダからコピーするファイルです（glob）。例: `.env*`
     #[schemars(title = "コピーするファイル")]
     pub copy: Vec<String>,
     /// シンボリックリンクで共有するフォルダです。例: `node_modules`

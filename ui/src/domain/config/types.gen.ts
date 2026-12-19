@@ -364,7 +364,7 @@ export interface Project {
    */
   name?: string | null;
   /**
-   * サイドバーに表示するアイコン画像です。リポジトリからの相対パスか絶対パスで指定します。省略した場合（または読めない場合）は、GitHub のオーナーのアバター（git の origin、フォークなら upstream）、リポジトリの favicon・icon・logo の順に探します。
+   * サイドバーに表示するアイコン画像です。プロジェクトのフォルダからの相対パスか絶対パスで指定します。省略した場合（または読めない場合）は、GitHub のオーナーのアバター（git の origin、フォークなら upstream）、プロジェクトのフォルダの favicon・icon・logo の順に探します。
    */
   icon?: string | null;
   /**
@@ -501,7 +501,7 @@ export interface Approval {
    */
   mode?: 'supervised' | 'auto_accept_edits' | 'full_access';
   /**
-   * 全階層を連結し、locked deny → タスク → リポジトリ → グローバルの順に評価します。
+   * 全階層を連結し、固定の拒否 → タスク → プロジェクト → グローバルの順に照合します。
    */
   rules?: ApprovalRule[];
   notify_on_request?: boolean;
@@ -569,7 +569,7 @@ export interface Worktree {
  */
 export interface Setup {
   /**
-   * 元のリポジトリからコピーするファイルです（glob）。例: `.env*`
+   * プロジェクトのフォルダからコピーするファイルです（glob）。例: `.env*`
    */
   copy?: string[];
   /**

@@ -55,12 +55,12 @@
       {
         "key": "cmd+enter",
         "command": "approval.allow",
-        "when": "approvalPending && approvalVisible && !inputFocus && !dialogOpen"
+        "when": "approvalPending && approvalVisible && !dialogOpen && (!inputFocus || approvalComposerFocus)"
       },
       {
         "key": "cmd+backspace",
         "command": "approval.deny",
-        "when": "approvalPending && approvalVisible && !inputFocus && !dialogOpen"
+        "when": "approvalPending && approvalVisible && !dialogOpen && (!inputFocus || approvalComposerFocus)"
       },
       {
         "key": "cmd+shift+l",

@@ -48,6 +48,8 @@ struct Proc {
     writer: Arc<Mutex<Box<dyn Write + Send>>>,
     /// 前面のグループとその名前（グループが変わったときだけ ps を呼ぶ）
     front: std::cell::RefCell<Option<(libc::pid_t, String)>>,
+    /// シェル自身のコマンド名（初めて前面にほかのものが出たときに読む。起動した直後はまだ exec していないことがある）
+    shell: std::cell::RefCell<Option<String>>,
     /// シェルを回収した（pid はもう別のプロセスに使い回されうるので、シグナルを送らない）
     reaped: Arc<std::sync::atomic::AtomicBool>,
 }
@@ -180,6 +182,7 @@ impl Pty for NativePty {
             master: pair.master,
             writer: Arc::new(Mutex::new(writer)),
             front: Default::default(),
+            shell: Default::default(),
             reaped,
         }))
     }
@@ -220,15 +223,24 @@ impl PtyProcess for Proc {
 
     fn foreground(&self) -> Option<String> {
         let group = self.master.process_group_leader()?;
+        let mut front = self.front.borrow_mut();
         if Some(group as u32) == self.pid {
+            // シェルに戻ったら忘れる（グループの番号は使い回される）
+            *front = None;
             return None;
         }
-        let mut front = self.front.borrow_mut();
         match &*front {
             Some((g, name)) if *g == group => Some(name.clone()),
             _ => {
                 let name = command_name(group).unwrap_or_else(|| format!("pid {group}"));
-                *front = Some((group, name.clone()));
+                let mut shell = self.shell.borrow_mut();
+                if shell.is_none() {
+                    *shell = self.pid.and_then(|p| command_name(p as libc::pid_t));
+                }
+                // fork から exec までのあいだはシェルと同じ名前が読める。覚えると exec した後も古い名前のままになるので、覚えずに次も読む
+                if shell.as_deref() != Some(name.as_str()) {
+                    *front = Some((group, name.clone()));
+                }
                 Some(name)
             }
         }

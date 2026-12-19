@@ -77,6 +77,8 @@ impl Git for GitCli {
         } else {
             0
         };
+        // サブモジュールにしか無いコミットは、ワークツリーを消すと（git dir ごと消えるので）失われる
+        let unpushed = unpushed + worktree.map(|p| self.submodule_local_commits(p)).transpose()?.unwrap_or(0);
         Ok(WorktreeStatus {
             uncommitted,
             unpushed,
@@ -128,10 +130,21 @@ impl Git for GitCli {
                     "{path_s} にコミットしていない変更・新しいファイルがあるため、ワークツリーを削除しません"
                 ));
             }
-            // 「-」で始まる行は初期化していないサブモジュール。読めなければ上げない（git が断る側に倒れる）
-            force_arg = self
-                .run(path, &["submodule", "status"])
-                .is_ok_and(|out| out.lines().any(|l| !l.is_empty() && !l.starts_with('-')));
+            // サブモジュールの git dir は --force で消えるので、そこにしか無いコミットがあれば消さない（数えられなくても消さない）
+            let local = self.submodule_local_commits(path).map_err(|e| {
+                format!("サブモジュールにしか無いコミットがあるかを確認できないため、ワークツリーを削除しません: {e}")
+            })?;
+            if local > 0 {
+                return Err(format!(
+                    "サブモジュールの中に、どのリモートにも無いコミットが {local} 件あるため、ワークツリーを削除しません。サブモジュールで push してから削除してください"
+                ));
+            }
+            // git は、サブモジュールの git dir（modules/。deinit しても残る）があるか、初期化したサブモジュール（「-」で始まらない行）が
+            // あると --force なしでは消さない。読めなければ上げない（git が断る側に倒れる）
+            force_arg = self.git_dir(path).is_ok_and(|d| d.join("modules").exists())
+                || self
+                    .run(path, &["submodule", "status"])
+                    .is_ok_and(|out| out.lines().any(|l| !l.is_empty() && !l.starts_with('-')));
         }
         // git 自身の変更の確かめ（--force なしのとき）も、未追跡のファイルを見るようにする
         let mut args = vec!["-c", "status.showUntrackedFiles=all", "worktree", "remove"];
@@ -191,6 +204,29 @@ impl Git for GitCli {
 }
 
 impl GitCli {
+    fn git_dir(&self, worktree: &Path) -> Result<std::path::PathBuf, String> {
+        self.run(worktree, &["rev-parse", "--absolute-git-dir"]).map(Into::into)
+    }
+
+    /// ワークツリーのサブモジュール（初期化したもの・deinit したもの、入れ子も）の、どのリモートにも無いコミットの数。
+    /// 見るのは、ワークツリーの git dir の `modules/` の下にある git dir と、初期化したサブモジュールの git dir
+    /// （手で clone して中に .git を持つものは modules/ の下に無い）
+    fn submodule_local_commits(&self, worktree: &Path) -> Result<usize, String> {
+        let mut dirs = std::collections::BTreeSet::new();
+        collect_git_dirs(&self.git_dir(worktree)?.join("modules"), &mut dirs);
+        let initialized = self
+            .run(worktree, &["submodule", "foreach", "--quiet", "--recursive", "git rev-parse --absolute-git-dir"])?;
+        dirs.extend(initialized.lines().filter_map(|l| Path::new(l).canonicalize().ok()));
+        let mut total = 0;
+        for dir in dirs {
+            let git_dir = format!("--git-dir={}", dir.display());
+            let n = self
+                .run(worktree, &[&git_dir, "rev-list", "--count", "HEAD", "--branches", "--not", "--remotes", "--"])?;
+            total += n.parse::<usize>().map_err(|_| format!("git rev-list の出力を読み取れません: {n}"))?;
+        }
+        Ok(total)
+    }
+
     /// フォルダが無くなったのに登録が残っているワークツリー（`git worktree list` の prunable）のうち、`want`（場所・ブランチ）に
     /// 当たるものだけ登録を外す。git worktree prune は使わない（外したドライブの上など、ほかのワークツリーの登録まで消すため）。
     /// 失敗しても続ける（呼ぶ側の git が理由を出す）
@@ -267,6 +303,23 @@ impl GitCli {
             let _ = std::fs::remove_file(&tmp);
             e.to_string()
         })
+    }
+}
+
+/// `dir` の下の git dir（HEAD と objects を持つフォルダ）を集める。名前に `/` を含むサブモジュールと、入れ子（`<git dir>/modules/`）もたどる
+fn collect_git_dirs(dir: &Path, out: &mut std::collections::BTreeSet<std::path::PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for e in entries.flatten() {
+        if !e.file_type().is_ok_and(|t| t.is_dir()) {
+            continue;
+        }
+        let p = e.path();
+        if p.join("HEAD").is_file() && p.join("objects").is_dir() {
+            collect_git_dirs(&p.join("modules"), out);
+            out.extend(p.canonicalize().ok());
+        } else {
+            collect_git_dirs(&p, out);
+        }
     }
 }
 

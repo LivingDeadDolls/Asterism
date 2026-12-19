@@ -129,6 +129,18 @@ type Observers = Arc<Mutex<Vec<AgentObserver>>>;
 pub type SubagentObserver = Arc<dyn Fn(&str, &str) + Send + Sync>;
 type SubagentObservers = Arc<Mutex<Vec<SubagentObserver>>>;
 
+/// 前面に出たエージェントの名前（npm で入れた CLI や Node で書いたエージェントは、起動したコマンドの名前ではなく node になる）。
+/// 覚えるのは、起動した後と、エージェントの TUI が状態を知らせ始めた（起動し直した）後に、最初に前面に出たシェル以外のもの。
+/// 前面が別のものに変わったら（シェルに戻った・別のものが出た）忘れ、後から起動した node の REPL や vim は覚え直さない。
+// shortcut: `env X=1 node …` のように exec を重ねるものや、rc の中で前面に出たものを先に覚えると、エージェントの名前と合わずに断る側に倒れる。
+// 起動したコマンドが見つからずに終わり、その後で利用者が起動したものは覚えてしまう。困るようならプロセスグループの番号で比べる
+#[derive(Default)]
+struct AgentFront {
+    name: Option<String>,
+    /// 次に前面に出たものを覚える
+    armed: bool,
+}
+
 #[derive(Default)]
 struct Shared {
     id: String,
@@ -163,6 +175,10 @@ struct Shared {
     launched_agent: Mutex<Option<String>>,
     /// シェルを起動したときの作業フォルダ（文脈の `cwd`）
     cwd: String,
+    /// エージェントとして起動したターミナルで、前面に出たエージェントの名前（`write_to_agent` が前面と比べる）
+    agent_front: Mutex<AgentFront>,
+    /// シェルのコマンド名（前面がこれのときは、fork から exec までのあいだの古い名前かもしれないので覚えない）
+    shell: String,
     observers: Observers,
     /// 一覧から外した（閉じた・休止した）。後から届く出力の合図で状態を生き返らせない
     closed: AtomicBool,
@@ -228,6 +244,11 @@ impl Shared {
             self.turns.fetch_add(1, Ordering::SeqCst);
         }
         self.agent_ended.store(state.is_none() && before.is_some(), Ordering::SeqCst);
+        // エージェントが現れた（起動し直した）。まだ名前を覚えていなければ、今の前面を覚える
+        if before.is_none() && state.is_some() {
+            let mut front = self.agent_front.lock().unwrap_or_else(|e| e.into_inner());
+            front.armed |= front.name.is_none();
+        }
         if state.is_none() {
             *self.agent_session.lock().unwrap_or_else(|e| e.into_inner()) = None;
             // SessionEnd が来ない終わり方（強制終了など）でも、動作中のサブエージェントを終わりにする
@@ -258,6 +279,21 @@ impl Shared {
             }
             let observers = self.subagent_observers.lock().unwrap_or_else(|e| e.into_inner()).clone();
             observers.iter().for_each(|o| o(&self.id, &self.task));
+        }
+    }
+
+    /// 前面を見るたびに呼ぶ。エージェントとして起動したターミナルで、前面に出たエージェントの名前を覚える・忘れる（`AgentFront`）
+    fn see_front(&self, now: Option<&str>) {
+        if self.launched_agent.lock().unwrap_or_else(|e| e.into_inner()).is_none() {
+            return;
+        }
+        let mut front = self.agent_front.lock().unwrap_or_else(|e| e.into_inner());
+        if front.name.as_deref() != now {
+            front.name = None;
+        }
+        if let Some(now) = now.filter(|n| front.armed && front.name.is_none() && *n != self.shell) {
+            front.name = Some(now.to_string());
+            front.armed = false;
         }
     }
 
@@ -420,6 +456,10 @@ impl Terminals {
             cwd: spec.cwd.to_string_lossy().into_owned(),
             // 文脈を渡されない開き方（CLI）でも、フックは作業フォルダで動かす
             context: Mutex::new(serde_json::json!({ "cwd": spec.cwd.to_string_lossy() })),
+            shell: std::path::Path::new(&spec.program)
+                .file_name()
+                .map(|n| n.to_string_lossy().trim_start_matches('-').to_string())
+                .unwrap_or_default(),
             observers: self.observers.clone(),
             subagent_observers: self.subagent_observers.clone(),
             ..Shared::default()
@@ -623,25 +663,41 @@ impl Terminals {
         self.write_if(id, data, |_| Ok(()))
     }
 
-    /// エージェントの TUI に書く。前面がエージェント（起動したもの・claude・codex）でなければ書かずに Err
+    /// エージェントの TUI に書く。前面がエージェント（起動したもの・前面に出たエージェントの名前・claude・codex）でなければ書かずに Err
     /// （終わってシェルやほかのプログラムに戻っていると、指示の文がコマンドとして実行されるため）。
+    /// 承認待ちのときも書かない（貼り付けて Enter を送ると、選んでいる答えで答えてしまう）。
     /// 確認は一覧のロックの中で、書く口を取るのと一緒に行う（待たない）
     pub fn write_to_agent(&self, id: &str, data: &[u8]) -> Result<(), String> {
         self.write_if(id, data, |s| {
             let foreground = if s.shared.exited.load(Ordering::SeqCst) { None } else { s.proc.foreground() };
+            s.shared.see_front(foreground.as_deref());
             let launched = s.shared.launched_agent.lock().unwrap_or_else(|e| e.into_inner()).clone();
+            let learned = s.shared.agent_front.lock().unwrap_or_else(|e| e.into_inner()).name.clone();
             match foreground {
                 None => Err(format!("ターミナル {id} ではエージェントが動いていません（シェルに戻っています）")),
-                Some(f) if launched.as_deref() == Some(f.as_str()) || RESUMABLE_AGENTS.contains(&f.as_str()) => Ok(()),
+                Some(f)
+                    if launched.as_deref() == Some(f.as_str())
+                        || learned.as_deref() == Some(f.as_str())
+                        || RESUMABLE_AGENTS.contains(&f.as_str()) =>
+                {
+                    match s.shared.agent() {
+                        Some(AgentState::Waiting { .. }) => {
+                            Err(format!("ターミナル {id} のエージェントは承認待ちです。承認に答えてから送ってください"))
+                        }
+                        _ => Ok(()),
+                    }
+                }
                 Some(f) => Err(format!("ターミナル {id} の前面ではエージェントではなく {f} が動いています")),
             }
         })
     }
 
-    /// エージェントとして起動したときの、前面に出るコマンド名を覚える（`write_to_agent` が前面と比べる）
+    /// エージェントとして起動したときの、前面に出るコマンド名を覚える（`write_to_agent` が前面と比べる）。
+    /// 起動した後に最初に前面に出たシェル以外のものも、エージェントの名前として覚える（`AgentFront`）
     pub fn set_launched_agent(&self, id: &str, command: String) -> Result<(), String> {
         let shared = self.shared(id)?;
         *shared.launched_agent.lock().unwrap_or_else(|e| e.into_inner()) = Some(command);
+        *shared.agent_front.lock().unwrap_or_else(|e| e.into_inner()) = AgentFront { name: None, armed: true };
         Ok(())
     }
 
@@ -745,6 +801,7 @@ impl Terminals {
     pub fn poll_status(&self) {
         for s in self.sessions().values().filter(|s| !s.shared.exited.load(Ordering::SeqCst)) {
             let now = s.proc.foreground();
+            s.shared.see_front(now.as_deref());
             let mut last = s.shared.status.lock().unwrap_or_else(|e| e.into_inner());
             if *last != now {
                 last.clone_from(&now);

@@ -89,6 +89,17 @@ fn a_real_shell_runs_commands_reports_the_foreground_and_stops_on_close() {
 }
 
 #[test]
+fn the_foreground_name_read_before_exec_is_not_kept() {
+    // 前面のグループの先頭が、しばらくシェルと同じ名前（fork した後、exec する前）でいてから exec する
+    let dir = tempfile::tempdir().unwrap();
+    let t = Terminals::new(Arc::new(NativePty));
+    let (id, _) = t.open("web/a", "exec", &spec(dir.path()), Some("sh -c 'sleep 1; exec sleep 30'")).unwrap();
+    eventually("前面が sh", || t.foreground(&id).unwrap().as_deref() == Some("sh"));
+    eventually("exec した後は前面が sleep", || t.foreground(&id).unwrap().as_deref() == Some("sleep"));
+    t.close(&id).unwrap();
+}
+
+#[test]
 fn a_long_start_command_runs_once_the_line_editor_is_waiting() {
     // 行の入力のままだと、macOS は 1 行 1023 バイトを超えた分を改行ごと捨てる。zsh の行エディタが待ち始めてから書けば動く
     let dir = tempfile::tempdir().unwrap();

@@ -778,3 +778,60 @@ fn agent_prompt_accepts_the_launched_agent_and_drops_control_characters() {
     commands::run(&t, "agent.prompt", json!({ "terminal": id, "text": "a\n\tb\u{1b}[201~rm -rf ~\r" })).unwrap();
     assert_eq!(pty.written.lock().unwrap().as_slice(), ["\u{1b}[200~a\n\tb[201~rm -rf ~\u{1b}[201~", "\r"]);
 }
+
+#[test]
+fn agent_prompt_learns_the_first_program_in_front_of_a_launched_agent_and_forgets_it_when_it_leaves() {
+    let pty = Arc::new(FakePty::default());
+    let t = Terminals::new(pty.clone());
+    let opened = commands::run(
+        &t,
+        "terminal.open",
+        json!({ "task": "web/a", "panel": "p", "cwd": "/w", "program": "/bin/zsh", "run": "my-agent", "agent": "my-agent" }),
+    )
+    .unwrap();
+    let id = opened["id"].as_str().unwrap();
+    let front = |f: Option<&str>| *pty.front.lock().unwrap() = f.map(String::from);
+    let prompt = |text: &str| commands::run(&t, "agent.prompt", json!({ "terminal": id, "text": text }));
+    // fork から exec までのあいだはシェルの名前が見える。覚えない
+    front(Some("zsh"));
+    assert!(prompt("x").is_err());
+    // npm で入れた CLI は前面が node になる
+    front(Some("node"));
+    t.poll_status();
+    prompt("ok").unwrap();
+    // エージェントが終わってシェルに戻ったら忘れる。後から起動した node の REPL・vim は覚え直さない
+    front(None);
+    t.poll_status();
+    for f in ["node", "vim", "node"] {
+        front(Some(f));
+        assert!(prompt("rm -rf x").is_err(), "{f}");
+    }
+    // シェルに戻ったのを見ないまま別のものが前面に出ても忘れる
+    let (b, _) = t.open("web/a", "q", &spec(), None).unwrap();
+    t.set_launched_agent(&b, "my-agent".into()).unwrap();
+    front(Some("node"));
+    commands::run(&t, "agent.prompt", json!({ "terminal": b, "text": "ok" })).unwrap();
+    front(Some("vim"));
+    assert!(commands::run(&t, "agent.prompt", json!({ "terminal": b, "text": "x" })).is_err());
+    front(Some("node"));
+    assert!(commands::run(&t, "agent.prompt", json!({ "terminal": b, "text": "x" })).is_err());
+    // エージェントを起動し直した（TUI が状態を知らせた）と分かったら、そのとき前面のものを覚え直す
+    t.report(id, &crate::agent::Report::Stop, None).unwrap();
+    prompt("again").unwrap();
+    assert!(!pty.written.lock().unwrap().iter().any(|w| w.contains("rm -rf x")));
+}
+
+#[test]
+fn agent_prompt_is_refused_while_the_agent_waits_for_approval() {
+    let pty = Arc::new(FakePty::default());
+    let t = Terminals::new(pty.clone());
+    let (id, _) = t.open("web/a", "p", &spec(), None).unwrap();
+    *pty.front.lock().unwrap() = Some("claude".into());
+    t.report(&id, &crate::agent::Report::Permission, Some("Bash: rm".into())).unwrap();
+    // 貼り付けて Enter を送ると、承認の画面で選んでいる答えで答えてしまう
+    let refused = commands::run(&t, "agent.prompt", json!({ "terminal": id, "text": "next" })).unwrap_err();
+    assert!(refused.message.contains("承認待ち"), "{}", refused.message);
+    assert!(pty.written.lock().unwrap().is_empty());
+    t.report(&id, &crate::agent::Report::Prompt, None).unwrap();
+    commands::run(&t, "agent.prompt", json!({ "terminal": id, "text": "next" })).unwrap();
+}

@@ -41,7 +41,7 @@
   const task = $derived(tasks.byId(taskId));
 </script>
 
-<div class="flex h-full flex-col bg-panel">
+<div class="flex h-full flex-col bg-panel" data-chat>
   {#if session && task}
     <Timeline {session} {taskId} />
     <Composer {task} onSend={(text) => sessions.send(taskId, text)} onCancel={sessions.canCancel(taskId) ? () => sessions.cancel(taskId) : null} />

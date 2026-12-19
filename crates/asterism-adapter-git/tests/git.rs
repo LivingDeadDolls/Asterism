@@ -377,3 +377,54 @@ fn a_clean_worktree_with_an_initialized_submodule_is_removed_without_force() {
     git().remove_worktree(&root, &wt, false).unwrap();
     assert!(!wt.exists());
 }
+
+/// サブモジュール lib を記録したリポジトリと、サブモジュールを初期化したワークツリー（asterism/sub）。
+fn worktree_with_submodule(t: &Path) -> (std::path::PathBuf, std::path::PathBuf) {
+    let (lib, root, wt) = (t.join("lib"), t.join("repo"), t.join("wt"));
+    fs::create_dir_all(&lib).unwrap();
+    sh(&lib, &["init", "-q", "-b", "main"]);
+    sh(&lib, &["commit", "-q", "--allow-empty", "-m", "first"]);
+    fs::create_dir_all(&root).unwrap();
+    repo_with_commit(&root);
+    sh(&root, &["-c", "protocol.file.allow=always", "submodule", "add", "-q", lib.to_str().unwrap(), "lib"]);
+    sh(&root, &["commit", "-q", "-m", "add lib"]);
+    git().add_worktree(&root, &wt, "asterism/sub", "HEAD").unwrap();
+    sh(&wt, &["-c", "protocol.file.allow=always", "submodule", "update", "-q", "--init"]);
+    (root, wt)
+}
+
+#[test]
+fn a_commit_only_in_a_submodule_is_counted_and_blocks_removal_without_force() {
+    let t = tempfile::tempdir().unwrap();
+    let (root, wt) = worktree_with_submodule(t.path());
+    // サブモジュールの中でコミットし、親でもその版を記録してコミットする（status は空になる）
+    sh(&wt.join("lib"), &["commit", "-q", "--allow-empty", "-m", "local"]);
+    sh(&wt, &["add", "lib"]);
+    sh(&wt, &["commit", "-q", "-m", "bump lib"]);
+    let s = git().status(&root, Some(&wt), "asterism/sub").unwrap();
+    assert_eq!((s.uncommitted, s.unpushed), (0, 2), "親のコミット 1 件と、サブモジュールにしか無いコミット 1 件");
+    let err = git().remove_worktree(&root, &wt, false).unwrap_err();
+    assert!(err.contains("サブモジュール"), "{err}");
+    assert!(wt.join("lib").exists(), "強制を選んでいなければ消さない");
+    git().remove_worktree(&root, &wt, true).unwrap();
+    assert!(!wt.exists());
+}
+
+#[test]
+fn a_worktree_whose_submodule_was_deinitialized_is_removed_unless_it_holds_local_commits() {
+    let t = tempfile::tempdir().unwrap();
+    let (root, wt) = worktree_with_submodule(t.path());
+    // deinit しても git dir（modules/）は残り、git は --force なしでは消さない
+    sh(&wt, &["submodule", "deinit", "-q", "lib"]);
+    git().remove_worktree(&root, &wt, false).unwrap();
+    assert!(!wt.exists());
+
+    let t = tempfile::tempdir().unwrap();
+    let (root, wt) = worktree_with_submodule(t.path());
+    // deinit した後も、modules/ にしか無いコミットは失われるので数えて断る
+    sh(&wt.join("lib"), &["commit", "-q", "--allow-empty", "-m", "local"]);
+    sh(&wt, &["submodule", "deinit", "-q", "-f", "lib"]);
+    assert_eq!(git().status(&root, Some(&wt), "asterism/sub").unwrap().unpushed, 1);
+    assert!(git().remove_worktree(&root, &wt, false).unwrap_err().contains("サブモジュール"));
+    assert!(wt.exists());
+}

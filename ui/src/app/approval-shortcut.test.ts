@@ -27,6 +27,18 @@ test('既定の ⌘⏎・⌘⌫ は、承認のカードを見ているときだ
   }
 });
 
+test('カードと同じ Chat パネルの入力欄が空なら、そこにフォーカスがあっても ⌘⏎・⌘⌫ で承認に答える', () => {
+  // 入力欄が空なら Composer の submit は何もしない（文字があれば approvalComposerFocus が false で、⌘⏎ は送信だけ）
+  const emptyComposer: WhenContext = { ...typing, approvalComposerFocus: true };
+  assert.deepEqual(resolveKey(bindings, [], 'cmd+enter', emptyComposer), { kind: 'run', command: 'approval.allow', args: {} });
+  assert.deepEqual(resolveKey(bindings, [], 'cmd+backspace', emptyComposer), { kind: 'run', command: 'approval.deny', args: {} });
+  assert.equal(evalWhen(APPROVAL_WHEN, emptyComposer), true);
+  for (const ctx of [typing, { ...emptyComposer, dialogOpen: true }, { ...emptyComposer, approvalVisible: false }]) {
+    assert.equal(evalWhen(APPROVAL_WHEN, ctx), false);
+    assert.deepEqual(resolveKey(bindings, [], 'cmd+enter', ctx), { kind: 'none' });
+  }
+});
+
 test('利用者が自分で割り当てたキー（when なし）も、入力欄とダイアログでは承認に答えない', () => {
   // キーから呼ぶときは、割り当ての when の後にコマンドの when も見る（CommandRegistry.run の checkWhen）。
   // 承認のカードのボタンは when を見ずに呼ぶので、入力欄にフォーカスがあっても押せる

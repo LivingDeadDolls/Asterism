@@ -46,7 +46,13 @@ export function describeReason(r: DecisionReason): string {
 
 /**
  * 承認のコマンド（approval.allow / deny）の when。開いているタスクの承認待ちのカードが見えているときだけ答える。
- * 入力欄（コミットのメッセージ・Chat の入力欄・ターミナル）やダイアログの ⌘⏎、Chat が裏のタブにあるときに、見ていない承認まで通らないように。
+ * 入力欄（コミットのメッセージ・ターミナルなど）やダイアログの ⌘⏎、Chat が裏のタブにあるときに、見ていない承認まで通らないように。
+ * 例外は、カードと同じ Chat パネルの入力欄（Composer）が空でフォーカスを持つとき（カードの「許可 ⌘⏎」を、入力欄にいても使えるように）。
+ * 入力欄に文字があれば ⌘⏎ は送信だけになる（Composer は空のとき送らないので、送信と承認は両方は走らない）。
+ * - `approvalPending`: 開いているタスクに承認待ちがある
+ * - `approvalVisible`: そのタスクの承認待ちのカードが画面に出ている
+ * - `inputFocus`: フォーカスが入力欄・ターミナルにある / `dialogOpen`: 開いているダイアログがある
+ * - `approvalComposerFocus`: フォーカスが、そのタスクの見えている承認待ちのカードと同じ Chat パネルの、空の入力欄にある
  * 既定のキー割り当て（crates/asterism-config/src/model/keybindings.rs）も同じ式にする。
  */
-export const APPROVAL_WHEN = 'approvalPending && approvalVisible && !inputFocus && !dialogOpen';
+export const APPROVAL_WHEN = 'approvalPending && approvalVisible && !dialogOpen && (!inputFocus || approvalComposerFocus)';

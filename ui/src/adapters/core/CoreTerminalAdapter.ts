@@ -88,7 +88,7 @@ ${panel}`;
     // ターミナルの中のエージェントや CLI が、どのタスクの中かを知れるように（起動元のアプリの変数は Rust の側で消す）
     const env = { ...extra, ASTERISM_PROJECT: task.repo.name, ASTERISM_TASK: task.id, ASTERISM_WORKTREE: cwd, ...(opts.agent ? { ASTERISM_AGENT: opts.agent } : {}) };
     // エージェントとして起動するなら、前面に出るコマンド名を渡す（agent.prompt は、前面がそれのときだけ送る）。
-    // shortcut: コマンド行の先頭の語で見る。`FOO=1 claude` やラッパーのコマンドでは前面の名前と合わない（claude・codex は名前でも通る）
+    // コマンド行の先頭の語と合わないもの（npm の CLI は node になる）は、起動した後に最初に前面に出た名前を core が覚えて通す
     const launched = opts.agent && run ? { agent: commandName(run) } : {};
     const { id, resumable } = (await this.core.run('terminal.open', { task: task.id, panel, cwd, program, args, cols, rows, context, env, ...(run ? { run } : {}), ...launched })) as {
       id: string;

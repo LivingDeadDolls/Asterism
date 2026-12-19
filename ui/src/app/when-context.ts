@@ -11,6 +11,11 @@ function focusArea(el: Element | null): string {
   return 'other';
 }
 
+/** `root` の中に、そのタスクの承認待ちのカードが見えているか（Chat が裏のタブにあると、カードは DOM に無いか getClientRects が空） */
+function approvalCardIn(root: ParentNode | null, taskId: string): boolean {
+  return !!root && [...root.querySelectorAll<HTMLElement>('[data-approval]')].some((c) => c.dataset.approval === taskId && c.getClientRects().length > 0);
+}
+
 let lastConfig: unknown = null;
 let lastFlat: Record<string, WhenValue> = {};
 
@@ -18,7 +23,8 @@ let lastFlat: Record<string, WhenValue> = {};
  * when 式の文脈を作る。キー:
  * - `focus`（terminal / dialog / sidebar / workspace / rightPanel / palette / other / none）、`terminalFocus`、`inputFocus`
  * - `activeTask`、`taskKind`（task / repo）、`taskDone`、`taskDeferred`（ブランチとワークツリーをまだ作っていない）、`taskStatus`（idle / running / waiting / done / error）、`agent`
- * - `approvalPending`、`approvalVisible`（そのタスクの承認待ちのカードが画面に出ている）、`taskWindow`（タスク専用の別ウィンドウ）、`settingsOpen`、`paletteOpen`、`dialogOpen`（開いているダイアログがある）
+ * - `approvalPending`、`approvalVisible`（そのタスクの承認待ちのカードが画面に出ている）、`approvalComposerFocus`（フォーカスが、
+ *   そのカードと同じ Chat パネルの空の入力欄にある）、`taskWindow`（タスク専用の別ウィンドウ）、`settingsOpen`、`paletteOpen`、`dialogOpen`（開いているダイアログがある）
  * - `config.<設定のパス>`（例: `config.appearance.theme`）
  *
  * `taskId` を渡すと、タスクの項目はそのタスクのものになる（カードの右クリックメニューなど）。
@@ -45,10 +51,14 @@ export function whenContext(app: Pick<AppContext, 'tasks' | 'sessions' | 'ui' | 
     taskStatus: session?.status ?? null,
     agent: task?.agent ?? null,
     approvalPending: !!session?.pending,
-    // Chat が裏のタブにあると、カードは DOM に無いか表示されていない（getClientRects が空）
-    approvalVisible:
+    approvalVisible: !!task && approvalCardIn(document, task.id),
+    // 空かどうかは Composer の submit と同じ見方（空白だけなら送らない）
+    approvalComposerFocus:
       !!task &&
-      [...document.querySelectorAll<HTMLElement>('[data-approval]')].some((c) => c.dataset.approval === task.id && c.getClientRects().length > 0),
+      el instanceof HTMLTextAreaElement &&
+      el.dataset.composer !== undefined &&
+      !el.value.trim() &&
+      approvalCardIn(el.closest('[data-chat]'), task.id),
     taskWindow: ui.taskWindow,
     settingsOpen: ui.settingsOpen,
     paletteOpen: ui.palette !== null,

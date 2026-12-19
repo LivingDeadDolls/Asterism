@@ -31,7 +31,7 @@ pub fn validate(src: &str) -> Result<(), ParseError> {
         }
     });
     match bad {
-        Some(p) => Err(ParseError { at: 0, message: format!("正規表現 /{p}/ を読めない") }),
+        Some(p) => Err(ParseError { at: 0, message: format!("正規表現 /{p}/ を解析できません") }),
         None => Ok(()),
     }
 }

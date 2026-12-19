@@ -68,11 +68,11 @@ pub struct TaskSummary {
     pub title: String,
 }
 
-/// 対応済みにするときの片付け（DESIGN §2「対応済みにする」の 3 択）。
+/// 対応済みにするときのクリーンアップ（DESIGN §2「対応済みにする」の 3 択）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub enum Cleanup {
-    /// 片付けない
+    /// クリーンアップしない
     #[default]
     None,
     /// ワークツリーだけ削除

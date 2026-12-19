@@ -11,7 +11,7 @@ use crate::state::AppState;
 #[tauri::command]
 pub fn paste_image_save(state: State<'_, AppState>, request: Request<'_>) -> Result<String, String> {
     let InvokeBody::Raw(bytes) = request.body() else {
-        return Err("画像のバイト列がありません".into());
+        return Err("画像のデータがありません".into());
     };
     let mime = request.headers().get("x-mime").and_then(|v| v.to_str().ok()).unwrap_or_default();
     let path = save_pasted_image(&state.paths.home.join("pastes"), bytes, mime)?;

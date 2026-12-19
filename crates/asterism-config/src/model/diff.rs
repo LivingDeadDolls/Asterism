@@ -4,10 +4,10 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum DiffStyle {
-    /// 1 列（unified）
+    /// インライン（unified）
     #[default]
     Unified,
-    /// 左右に並べる（split）
+    /// 左右に並べて表示（split）
     Split,
 }
 
@@ -15,21 +15,21 @@ pub enum DiffStyle {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Diff {
-    #[schemars(title = "表示の形")]
+    #[schemars(title = "表示形式")]
     pub style: DiffStyle,
     #[schemars(title = "空白の違いを無視する")]
     pub ignore_whitespace: bool,
-    #[schemars(title = "折り返す")]
+    #[schemars(title = "折り返し")]
     pub wrap: bool,
-    /// 変更の前後に表示する行数
+    /// 変更の前後に表示する行数です。
     #[schemars(title = "前後の行数")]
     pub context_lines: u8,
     /// 変更のない範囲を折りたたむ
     #[schemars(title = "変更のない範囲を折りたたむ")]
     pub collapse_unchanged: bool,
-    /// 外部の diff ツールで開くコマンド。例: `"difft {left} {right}"`
+    /// 外部の差分ツールで開くコマンドです。例: `"difft {left} {right}"`
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(title = "外部の diff ツール")]
+    #[schemars(title = "外部の差分ツール")]
     pub external_tool: Option<String>,
 }
 

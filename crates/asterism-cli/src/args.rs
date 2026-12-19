@@ -97,13 +97,13 @@ pub fn parse(args: &[String]) -> Result<Cli, UsageError> {
         },
         "run" => {
             let Some((command, rest)) = rest.split_first() else {
-                return err("run の後にコマンド ID を書いてください");
+                return err("run の後にコマンド ID を指定してください");
             };
             Ok(Cli::Run { command: command.clone(), args: run_args(rest)? })
         }
         "hook" => match rest {
             [agent, event] => Ok(Cli::Hook { agent: agent.clone(), event: event.clone() }),
-            _ => err("hook の後にエージェントとイベントを書いてください（例: hook claude PermissionRequest）"),
+            _ => err("hook の後にエージェントとイベントを指定してください（例: hook claude PermissionRequest）"),
         },
         "config" => parse_config(rest),
         "secret" => match rest {
@@ -111,13 +111,13 @@ pub fn parse(args: &[String]) -> Result<Cli, UsageError> {
                 let rest = rest.strip_prefix(&["--".to_string()]).unwrap_or(rest);
                 match rest.split_first() {
                     Some((program, args)) => Ok(Cli::SecretExec { program: program.clone(), args: args.to_vec() }),
-                    None => err("secret exec の後に起動するコマンドを書いてください"),
+                    None => err("secret exec の後に起動するコマンドを指定してください"),
                 }
             }
             [sub, name] if sub == "set" => Ok(Cli::SecretSet { name: name.clone() }),
-            _ => err("secret の後は exec -- <コマンド> か set <名前> です"),
+            _ => err("secret の後には exec -- <コマンド> か set <名前> を指定してください"),
         },
-        other => err(&format!("知らないサブコマンドです: {other}")),
+        other => err(&format!("不明なサブコマンドです: {other}")),
     }
 }
 
@@ -138,12 +138,12 @@ fn run_args(rest: &[String]) -> Result<Value, UsageError> {
         return serde_json::from_str::<Value>(one)
             .ok()
             .filter(Value::is_object)
-            .ok_or_else(|| UsageError(format!("引数の JSON をオブジェクトとして読めません: {one}")));
+            .ok_or_else(|| UsageError(format!("引数の JSON をオブジェクトとして読み取れません: {one}")));
     }
     let mut map = Map::new();
     for kv in rest {
         let Some((k, v)) = kv.split_once('=') else {
-            return Err(UsageError(format!("引数は key=value か JSON のオブジェクトで書いてください: {kv}")));
+            return Err(UsageError(format!("引数は key=value か JSON のオブジェクトで指定してください: {kv}")));
         };
         map.insert(k.to_string(), serde_json::from_str(v).unwrap_or_else(|_| Value::String(v.to_string())));
     }
@@ -152,7 +152,7 @@ fn run_args(rest: &[String]) -> Result<Value, UsageError> {
 
 fn parse_config(rest: &[String]) -> Result<Cli, UsageError> {
     let Some((sub, rest)) = rest.split_first() else {
-        return Err(UsageError("config の後に get / set / validate / schema を書いてください".into()));
+        return Err(UsageError("config の後に get / set / validate / schema を指定してください".into()));
     };
     let mut positional = vec![];
     let mut scope = Scope::default();
@@ -162,7 +162,7 @@ fn parse_config(rest: &[String]) -> Result<Cli, UsageError> {
     let mut it = rest.iter();
     while let Some(a) = it.next() {
         let mut value =
-            |name: &str| it.next().cloned().ok_or_else(|| UsageError(format!("{name} の後に値を書いてください")));
+            |name: &str| it.next().cloned().ok_or_else(|| UsageError(format!("{name} の後に値を指定してください")));
         match a.as_str() {
             // 画面と同じ絶対パスにそろえる（`.` のまま覚えると、別のリポジトリでも同じ結び付けが効く）
             "--repo" => scope.repo = Some(absolute_repo(&value("--repo")?)?),
@@ -175,7 +175,11 @@ fn parse_config(rest: &[String]) -> Result<Cli, UsageError> {
                     "global" => Layer::Global,
                     "repo" => Layer::Repo,
                     "task" => Layer::Task,
-                    l => return Err(UsageError(format!("--layer は global / repo / task のどれかです: {l}"))),
+                    l => {
+                        return Err(UsageError(format!(
+                            "--layer には global / repo / task のどれかを指定してください: {l}"
+                        )));
+                    }
                 }
             }
             "--unset" => unset = true,
@@ -183,17 +187,17 @@ fn parse_config(rest: &[String]) -> Result<Cli, UsageError> {
         }
     }
     if scope.task.is_some() && scope.repo.is_none() {
-        return Err(UsageError("--task には --repo も要ります（タスクの階層はリポジトリごと）".into()));
+        return Err(UsageError("--task には --repo も必要です（タスクの階層はリポジトリごとにあるため）".into()));
     }
     // 効かない引数を黙って受けない（書く階層を選んだつもりで、別の場所を読み書きしないように）
     if layer_given && sub != "set" {
-        return Err(UsageError("--layer は config set にだけ付けられます".into()));
+        return Err(UsageError("--layer は config set でのみ使えます".into()));
     }
     match (sub.as_str(), positional.as_slice(), unset) {
         ("get", [key], false) => Ok(Cli::ConfigGet { key: key.clone(), scope }),
         ("set", [key, v], false) => match serde_json::from_str(v).unwrap_or_else(|_| Value::String(v.clone())) {
             // null を書くと、黙ってその値を消す（分類なら中身を全部消す）ことになるので、--unset を使わせる
-            Value::Null => Err(UsageError("null は書けません。消すときは --unset を使ってください".into())),
+            Value::Null => Err(UsageError("null は指定できません。削除するときは --unset を使ってください".into())),
             value => Ok(Cli::ConfigSet { key: key.clone(), value: Some(value), layer, scope }),
         },
         ("set", [key], true) => Ok(Cli::ConfigSet { key: key.clone(), value: None, layer, scope }),
@@ -208,19 +212,19 @@ fn parse_config(rest: &[String]) -> Result<Cli, UsageError> {
                     (["bind", name], false) => ProfileCmd::Bind(Some(name.to_string())),
                     (["bind"], true) => ProfileCmd::Bind(None),
                     _ => return Err(UsageError(
-                        "config profile は list / use <名前> / export <名前> / bind <名前>|--unset --repo <パス> です"
+                        "config profile の後には list / use <名前> / export <名前> / bind <名前>|--unset --repo <パス> を指定してください"
                             .into(),
                     )),
                 };
             if matches!(cmd, ProfileCmd::Bind(_)) && scope.repo.is_none() {
-                return Err(UsageError("config profile bind には --repo が要ります".into()));
+                return Err(UsageError("config profile bind には --repo が必要です".into()));
             }
             Ok(Cli::ConfigProfile { cmd, scope })
         }
         ("get" | "set" | "validate" | "schema", ..) => {
-            Err(UsageError(format!("config {sub} の引数が違います（asterism help）")))
+            Err(UsageError(format!("config {sub} の引数が正しくありません（asterism help で確認できます）")))
         }
-        _ => Err(UsageError(format!("知らない config のサブコマンドです: {sub}"))),
+        _ => Err(UsageError(format!("不明な config のサブコマンドです: {sub}"))),
     }
 }
 
@@ -228,8 +232,9 @@ fn parse_config(rest: &[String]) -> Result<Cli, UsageError> {
 /// `..` は、直前の要素がリンクのときだけ実体を解いてから 1 つ上がる。画面と同じ書かれたままの形にそろえ、結び付けのキーをずらさない）
 fn absolute_repo(path: &str) -> Result<PathBuf, UsageError> {
     let abs =
-        std::path::absolute(path).map_err(|e| UsageError(format!("--repo のパスを決められません（{path}）: {e}")))?;
-    let unresolvable = |e: std::io::Error| UsageError(format!("--repo の .. を含むパスを解けません（{path}）: {e}"));
+        std::path::absolute(path).map_err(|e| UsageError(format!("--repo のパスを解決できません（{path}）: {e}")))?;
+    let unresolvable =
+        |e: std::io::Error| UsageError(format!("--repo の .. を含むパスを解決できません（{path}）: {e}"));
     let mut out = PathBuf::new();
     for c in abs.components() {
         match c {

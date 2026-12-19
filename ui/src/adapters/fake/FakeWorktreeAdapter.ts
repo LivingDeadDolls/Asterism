@@ -35,14 +35,14 @@ export class FakeWorktreeAdapter implements WorktreePort {
 
   async removeWorktree(task: Task, force: boolean): Promise<void> {
     const s = await this.status(task);
-    if (s.uncommitted && !force) throw new Error('コミットしていない変更があるため消せません');
+    if (s.uncommitted && !force) throw new Error('コミットしていない変更があるため削除できません');
     removedWorktrees.add(task.id);
   }
 
   async deleteBranch(task: Task, force: boolean, blockIfUnpushed: boolean): Promise<void> {
     const s = await this.status(task);
-    if (s.worktreeExists) throw new Error('ワークツリーで使っているブランチは消せません。先にワークツリーを削除してください');
-    if (s.unpushed && (!force || blockIfUnpushed)) throw new Error('push していないコミットがあるため消せません');
+    if (s.worktreeExists) throw new Error('ワークツリーで使用中のブランチは削除できません。先にワークツリーを削除してください');
+    if (s.unpushed && (!force || blockIfUnpushed)) throw new Error('push していないコミットがあるため削除できません');
     removedBranches.add(task.id);
   }
 }

@@ -64,11 +64,11 @@ export class CoreTerminalAdapter implements TerminalPort {
   async cwd(task: Task): Promise<string> {
     const l = worktreeLaunch(task);
     if (l) {
-      if (!(await this.worktrees.status(task)).worktreeExists) throw new Error('このタスクのワークツリーがありません（消したか、まだできていません）');
+      if (!(await this.worktrees.status(task)).worktreeExists) throw new Error('このタスクのワークツリーがありません（削除されたか、まだ作成されていません）');
       return (await this.worktrees.where(task.repo, l)).path;
     }
     if (task.repo.root) return task.repo.root;
-    throw new Error(`プロジェクト ${task.repo.name} のフォルダが分かりません`);
+    throw new Error(`プロジェクト ${task.repo.name} のフォルダが見つかりません`);
   }
 
   async open(task: Task, opts: TerminalOpen, sink: TerminalSink): Promise<TerminalSession> {
@@ -80,7 +80,7 @@ ${panel}`;
     const cwd = await this.cwd(task);
     // 調べている間に閉じられた（タブを置き換えた）なら開かない。遅れて開くと、空のシェルが同じパネルを取り、
     // 後から開いた側の起動コマンドが流れない
-    if ((this.closes.get(key) ?? 0) !== closes) throw new Error('開き終わる前にタブを閉じたので、ターミナルを開きません');
+    if ((this.closes.get(key) ?? 0) !== closes) throw new Error('開き終わる前にタブが閉じられたため、ターミナルを開きませんでした');
     // 設定の文脈は、エージェントのフック（ASTERISM_CONTEXT）と、状態の知らせ（フック・通知の規則）に使う
     const context = configContextOf(task);
     // ターミナルの中のエージェントや CLI が、どのタスクの中かを知れるように（起動元のアプリの変数は Rust の側で消す）

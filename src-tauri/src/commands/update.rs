@@ -32,10 +32,10 @@ pub async fn update_check(app: AppHandle) -> Result<UpdateCheck, String> {
 #[tauri::command]
 pub async fn update_install(app: AppHandle) -> Result<(), String> {
     if !enabled(app.config()) {
-        return Err("更新を確かめる設定がありません".into());
+        return Err("アップデートを確認する設定がありません".into());
     }
     let update = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?;
-    let update = update.ok_or("新しい版はありません")?;
+    let update = update.ok_or("Asterism は最新バージョンです")?;
     update.download_and_install(|_, _| {}, || {}).await.map_err(|e| e.to_string())?;
     app.request_restart();
     Ok(())

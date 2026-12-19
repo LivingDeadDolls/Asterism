@@ -11,7 +11,7 @@ use crate::{
     conversations::Conversations,
 };
 
-/// `agent.start` の引数。
+/// `agent.start` の引数。エージェントとの会話を開始します。前の会話があれば session/load で再開します。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct StartArgs {
@@ -26,14 +26,15 @@ struct StartArgs {
     /// 承認ルールの判定に渡す文脈（`repoRoot`・`repoName`・`task`・`agent`）
     #[serde(default)]
     context: Value,
-    /// エージェントに渡す環境変数（設定 `agents.profiles.<名前>.env`）。`keychain:<名前>` の値は、そのまま渡す（`asterism secret exec` で包んだ program が起動するときに読む）
+    /// エージェントに渡す環境変数（設定 `agents.profiles.<名前>.env`）。`keychain:<名前>` の値はそのまま渡します（`asterism secret exec` で包んだ program が起動するときに読みます）
     #[serde(default)]
     env: std::collections::BTreeMap<String, String>,
-    /// セッションを作るときにエージェントへ渡す MCP サーバー（設定 `mcp.servers` のうち、このエージェントに渡すもの）
+    /// セッションを作成するときにエージェントへ渡す MCP サーバー（設定 `mcp.servers` のうち、このエージェントに渡すもの）
     #[serde(default, rename = "mcpServers")]
     mcp_servers: Vec<McpServerSpec>,
 }
 
+/// `agent.send` の引数。エージェントにメッセージを送信します。ターンの終了は待ちません。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct SendArgs {
@@ -76,13 +77,13 @@ fn no_args(id: &str, title: &str) -> CommandSpec {
 /// エージェントの会話のコマンド（画面と CLI が使う。パレットには出さない）。
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        spec::<StartArgs>("agent.start", "エージェントとの会話を始める（前の会話があれば session/load で戻す）"),
-        spec::<SendArgs>("agent.send", "エージェントに発言を送る（ターンの終わりは待たない）"),
+        spec::<StartArgs>("agent.start", "会話を開始"),
+        spec::<SendArgs>("agent.send", "メッセージを送信"),
         spec::<SessionArgs>("agent.cancel", "エージェントのターンを取り消す"),
-        spec::<SessionArgs>("agent.stop", "エージェントを止める"),
-        no_args("agent.pending", "答えを待っている権限の一覧"),
-        spec::<AnswerArgs>("agent.answer", "権限に答える"),
-        no_args("agent.status", "会話の一覧（エージェントのセッション・ターンの途中か）"),
+        spec::<SessionArgs>("agent.stop", "エージェントを停止"),
+        no_args("agent.pending", "応答待ちの権限の一覧"),
+        spec::<AnswerArgs>("agent.answer", "権限の要求に応答"),
+        no_args("agent.status", "会話の一覧"),
     ]
 }
 
@@ -91,7 +92,10 @@ pub fn run(c: &Conversations, id: &str, args: Value) -> Result<Value, CommandErr
         "agent.start" => {
             let a: StartArgs = parse(args)?;
             if !std::path::Path::new(&a.cwd).is_absolute() {
-                return Err(CommandError::new(ErrorCode::InvalidArgs, format!("{} は絶対パスで書いてください", a.cwd)));
+                return Err(CommandError::new(
+                    ErrorCode::InvalidArgs,
+                    format!("{} には絶対パスを指定してください", a.cwd),
+                ));
             }
             // 判定のときにパスを作業フォルダからの相対にするため、文脈に作業フォルダを入れる
             let mut context = if a.context.is_object() { a.context } else { json!({}) };

@@ -33,8 +33,8 @@ pub enum ServeError {
 impl std::fmt::Display for ServeError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::AlreadyRunning(p) => write!(f, "別の Asterism がもう {} で受け付けている", p.display()),
-            Self::Io(e) => write!(f, "ソケットを開けない: {e}"),
+            Self::AlreadyRunning(p) => write!(f, "別の Asterism がすでに {} で待ち受けています", p.display()),
+            Self::Io(e) => write!(f, "ソケットを開けません: {e}"),
         }
     }
 }

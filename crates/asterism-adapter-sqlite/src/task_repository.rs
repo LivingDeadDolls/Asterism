@@ -1,4 +1,7 @@
-use std::{collections::BTreeMap, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+};
 
 use asterism_kernel::{event::TaskSummary, id::TaskId};
 use asterism_task::{
@@ -80,6 +83,12 @@ impl SqliteTaskRepository {
             .map_err(err)?;
         rows.collect::<Result<_, _>>().map_err(err)
     }
+
+    fn load_retired(&self) -> Result<BTreeSet<TaskId>, RepositoryError> {
+        let mut stmt = self.conn.prepare("SELECT id FROM retired_tasks").map_err(err)?;
+        let rows = stmt.query_map([], |r| Ok(TaskId(r.get(0)?))).map_err(err)?;
+        rows.collect::<Result<_, _>>().map_err(err)
+    }
 }
 
 fn save_tasks(tx: &Transaction, tasks: &[TaskView]) -> Result<(), RepositoryError> {
@@ -115,9 +124,23 @@ fn save_layouts(tx: &Transaction, layouts: &BTreeMap<String, Value>) -> Result<(
     Ok(())
 }
 
+fn save_retired(tx: &Transaction, retired: &BTreeSet<TaskId>) -> Result<(), RepositoryError> {
+    tx.execute("DELETE FROM retired_tasks", []).map_err(err)?;
+    let mut insert = tx.prepare("INSERT INTO retired_tasks (id) VALUES (?1)").map_err(err)?;
+    for id in retired {
+        insert.execute(params![id.as_str()]).map_err(err)?;
+    }
+    Ok(())
+}
+
 impl TaskRepository for SqliteTaskRepository {
     fn load(&self) -> Result<StateRows, RepositoryError> {
-        Ok(StateRows { tasks: self.load_tasks()?, projects: self.load_projects()?, layouts: self.load_layouts()? })
+        Ok(StateRows {
+            tasks: self.load_tasks()?,
+            projects: self.load_projects()?,
+            layouts: self.load_layouts()?,
+            retired: self.load_retired()?,
+        })
     }
 
     /// タスクとプロジェクトを丸ごと書き直す（1 つのトランザクションで。途中で失敗したら前の内容のまま）。
@@ -126,6 +149,7 @@ impl TaskRepository for SqliteTaskRepository {
         save_tasks(&tx, &state.tasks)?;
         save_projects(&tx, &state.projects)?;
         save_layouts(&tx, &state.layouts)?;
+        save_retired(&tx, &state.retired)?;
         tx.commit().map_err(err)
     }
 }
@@ -161,6 +185,7 @@ mod tests {
             tasks: vec![with_meta, view("p/b", true)],
             projects: vec![project("web-app", false), project("cli-tool", true)],
             layouts: BTreeMap::from([("web-app/a".to_string(), serde_json::json!({"grid": {"root": 1}}))]),
+            retired: BTreeSet::from([TaskId("p/gone".into())]),
         };
         repo.save(&state).unwrap();
         assert_eq!(SqliteTaskRepository::open(&path).unwrap().load().unwrap(), state);

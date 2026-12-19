@@ -11,6 +11,7 @@ use std::{
 
 use serde::Serialize;
 
+use crate::approval_screen::shows_approval;
 use crate::{
     agent::{AgentChange, AgentObserver, AgentState, Report, after_report, after_signal},
     pty::{InputFn, Pty, PtyProcess, ReadyFn, SpawnSpec},
@@ -101,6 +102,17 @@ pub struct PortInfo {
     pub panel: String,
 }
 
+/// 指示を送る先の候補（`agent.targets`）。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PromptTarget {
+    pub terminal: String,
+    pub panel: String,
+    /// エージェントの名前（前面の claude・codex、起動したコマンド、フックが知らせたもの）
+    pub agent: String,
+    /// 送れない理由（送れるなら無し）
+    pub reason: Option<String>,
+}
+
 /// 一覧の 1 行（CLI の `terminal.list`）。
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct TerminalInfo {
@@ -128,6 +140,25 @@ type Observers = Arc<Mutex<Vec<AgentObserver>>>;
 /// サブエージェントの一覧が変わったときに呼ばれる口（引数はターミナルとタスク）。
 pub type SubagentObserver = Arc<dyn Fn(&str, &str) + Send + Sync>;
 type SubagentObservers = Arc<Mutex<Vec<SubagentObserver>>>;
+
+/// 前面に出たエージェントの名前（npm で入れた CLI や Node で書いたエージェントは、起動したコマンドの名前ではなく node になる）。
+/// 覚えるのは、起動した後と、エージェントの TUI が状態を知らせ始めた（起動し直した）後に、最初に前面に出たシェル以外のもの。
+/// 前面が別のものに変わったら（シェルに戻った・別のものが出た）忘れ、後から起動した node の REPL や vim は覚え直さない。
+/// 覚える前にシェルがプロンプトで待ち続けたら（起動できなかった・すぐ終わった。`PROMPT_SETTLE`）、覚えるのをやめる。
+// shortcut: `env X=1 node …` のように exec を重ねるものや、rc の中で前面に出たものを先に覚えると、エージェントの名前と合わずに断る側に倒れる。
+// 困るようならプロセスグループの番号で比べる
+#[derive(Default)]
+struct AgentFront {
+    name: Option<String>,
+    /// 次に前面に出たものを覚える
+    armed: bool,
+    /// 覚える前に、シェルがプロンプトで待っているのを見始めた時刻
+    prompt_since: Option<Instant>,
+}
+
+/// シェルがプロンプトで待つのがこれだけ続いたら、起動したものは終わったとみなす（起動した直後の、プロンプトが起動のコマンドを
+/// 読む前の一瞬と取り違えないように）
+const PROMPT_SETTLE: Duration = Duration::from_millis(500);
 
 #[derive(Default)]
 struct Shared {
@@ -159,6 +190,16 @@ struct Shared {
     /// エージェントがいて、終わった（次にエージェントが現れるまで）
     agent_ended: AtomicBool,
     context: Mutex<serde_json::Value>,
+    /// エージェントとして起動したときの、前面に出るコマンド名（`write_to_agent` が前面と比べる）
+    launched_agent: Mutex<Option<String>>,
+    /// シェルを起動したときの作業フォルダ（文脈の `cwd`）
+    cwd: String,
+    /// 前面に出たエージェントの名前（`write_to_agent` が前面と比べる）
+    agent_front: Mutex<AgentFront>,
+    /// 今のエージェントが承認待ちを知らせる手段を持つ（フックが届いた・OSC 7501 を読んだ）。無ければ `write_to_agent` は書かない
+    status_known: AtomicBool,
+    /// シェルのコマンド名（前面がこれのときは、fork から exec までのあいだの古い名前かもしれないので覚えない）
+    shell: String,
     observers: Observers,
     /// 一覧から外した（閉じた・休止した）。後から届く出力の合図で状態を生き返らせない
     closed: AtomicBool,
@@ -193,7 +234,14 @@ impl Shared {
         if self.closed.load(Ordering::SeqCst) {
             return;
         }
-        let signals = self.signals.lock().unwrap_or_else(|e| e.into_inner()).feed(data);
+        let signals = {
+            let mut reader = self.signals.lock().unwrap_or_else(|e| e.into_inner());
+            let signals = reader.feed(data);
+            if std::mem::take(&mut reader.saw_status) {
+                self.status_known.store(true, Ordering::SeqCst);
+            }
+            signals
+        };
         // 同じ塊の中の通知の文（OSC 9）は、続く「待ち」の文として使う（Codex は 7501 の blocked と OSC 9 を並べて出す）
         let notice = signals.iter().find_map(|s| if let Signal::Notice(n) = s { Some(n.clone()) } else { None });
         for signal in &signals {
@@ -224,7 +272,15 @@ impl Shared {
             self.turns.fetch_add(1, Ordering::SeqCst);
         }
         self.agent_ended.store(state.is_none() && before.is_some(), Ordering::SeqCst);
+        // エージェントが現れた（起動し直した）。まだ名前を覚えていなければ、今の前面を覚える
+        if before.is_none() && state.is_some() {
+            let mut front = self.agent_front.lock().unwrap_or_else(|e| e.into_inner());
+            if front.name.is_none() {
+                *front = AgentFront { armed: true, ..AgentFront::default() };
+            }
+        }
         if state.is_none() {
+            self.status_known.store(false, Ordering::SeqCst);
             *self.agent_session.lock().unwrap_or_else(|e| e.into_inner()) = None;
             // SessionEnd が来ない終わり方（強制終了など）でも、動作中のサブエージェントを終わりにする
             self.subagent_hook("SessionEnd", &serde_json::Value::Null);
@@ -248,9 +304,38 @@ impl Shared {
             .map(|d| d.as_millis() as u64)
             .unwrap_or(0);
         if self.subagents.lock().unwrap_or_else(|e| e.into_inner()).hook(event, input, now) {
+            // 子が始まった・終わったら、使っていない時間を数え直す（親が子の結果を受け取る前に休止しないように）
+            if let Some(since) = self.idle_since.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+                *since = Instant::now();
+            }
             let observers = self.subagent_observers.lock().unwrap_or_else(|e| e.into_inner()).clone();
             observers.iter().for_each(|o| o(&self.id, &self.task));
         }
+    }
+
+    /// 前面を見るたびに呼ぶ。前面に出たエージェントの名前を覚える・忘れる（`AgentFront`）。起動のコマンドなしで開いた
+    /// ターミナル（開き直した後・「再開」・手で起動）でも、エージェントが状態を知らせ始めたら覚える
+    fn see_front(&self, now: Option<&str>, line_editor_ready: impl FnOnce() -> bool) {
+        let mut front = self.agent_front.lock().unwrap_or_else(|e| e.into_inner());
+        if front.name.as_deref() != now {
+            front.name = None;
+        }
+        match now {
+            // シェルがプロンプトで待ち続けている: 起動したものは終わった（起動できなかった）。この後に利用者が起動したものは覚えない
+            None if front.armed && line_editor_ready() => {
+                let since = *front.prompt_since.get_or_insert_with(Instant::now);
+                if since.elapsed() >= PROMPT_SETTLE {
+                    front.armed = false;
+                }
+                return;
+            }
+            Some(now) if front.armed && front.name.is_none() && now != self.shell => {
+                front.name = Some(now.to_string());
+                front.armed = false;
+            }
+            _ => {}
+        }
+        front.prompt_since = None;
     }
 
     /// 一覧から外すときに呼ぶ。エージェントはいなくなったものとし、この後の合図は読まない
@@ -327,10 +412,11 @@ impl Terminals {
         self.store()?.get(task, panel)
     }
 
-    /// エージェントのセッションを覚える（フックの `session_id`）。再開と休止に使う
+    /// エージェントのセッションを覚える（フックの `session_id`）。再開と休止に使う。フックが届いたので、承認待ちも分かる
     pub fn set_agent_session(&self, id: &str, session: AgentSession) -> Result<(), String> {
         let shared = self.sessions().get(id).ok_or_else(|| unknown(id))?.shared.clone();
         *shared.agent_session.lock().unwrap_or_else(|e| e.into_inner()) = Some(session);
+        shared.status_known.store(true, Ordering::SeqCst);
         Ok(())
     }
 
@@ -347,6 +433,8 @@ impl Terminals {
                 !s.shared.exited.load(Ordering::SeqCst)
                     && s.shared.agent() == Some(AgentState::Idle)
                     && since.is_some_and(|t| t.elapsed() >= after)
+                    // shortcut: 裏の子の SubagentStop が来ないままだと、SessionEnd まで休止しない。困ったら子に期限を付ける
+                    && !s.shared.subagents.lock().unwrap_or_else(|e| e.into_inner()).running()
                     && session
                         .is_some_and(|a| a.id.is_some() && s.proc.foreground().as_deref() == Some(a.agent.as_str()))
             })
@@ -407,6 +495,13 @@ impl Terminals {
             id: id.clone(),
             task: task.into(),
             panel: panel.into(),
+            cwd: spec.cwd.to_string_lossy().into_owned(),
+            // 文脈を渡されない開き方（CLI）でも、フックは作業フォルダで動かす
+            context: Mutex::new(serde_json::json!({ "cwd": spec.cwd.to_string_lossy() })),
+            shell: std::path::Path::new(&spec.program)
+                .file_name()
+                .map(|n| n.to_string_lossy().trim_start_matches('-').to_string())
+                .unwrap_or_default(),
             observers: self.observers.clone(),
             subagent_observers: self.subagent_observers.clone(),
             ..Shared::default()
@@ -607,9 +702,62 @@ impl Terminals {
     }
 
     pub fn write(&self, id: &str, data: &[u8]) -> Result<(), String> {
+        self.write_if(id, data, |_| Ok(()))
+    }
+
+    /// エージェントの TUI に書く。送れないとき（`prompt_refusal`）は書かずに Err。
+    /// `read_screen` なら画面の文字でも承認の画面を見分ける（貼り付けた後の Enter では渡さない。画面に出た自分の文で断らないように）。
+    /// 確認は一覧のロックの中で、書く口を取るのと一緒に行う（待たない）
+    pub fn write_to_agent(&self, id: &str, data: &[u8], read_screen: bool) -> Result<(), String> {
+        self.write_if(id, data, |s| match prompt_refusal(s, read_screen) {
+            Some(reason) => Err(reason),
+            None => Ok(()),
+        })
+    }
+
+    /// そのタスクで、エージェントを起動した・エージェントが動いているターミナルと、送れないならその理由（`agent.targets`。画面の送り先の一覧）
+    pub fn prompt_targets(&self, task: &str) -> Vec<PromptTarget> {
+        let mut targets = self
+            .sessions()
+            .iter()
+            .filter(|(_, s)| s.task == task && !s.shared.exited.load(Ordering::SeqCst))
+            .filter_map(|(id, s)| {
+                let foreground = s.proc.foreground();
+                let launched = s.shared.launched_agent.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                let session = s.shared.agent_session.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                let agent = foreground
+                    .filter(|f| RESUMABLE_AGENTS.contains(&f.as_str()))
+                    .or(launched)
+                    .or(session.map(|a| a.agent))
+                    .or_else(|| s.shared.agent().map(|_| "エージェント".to_string()))?;
+                Some(PromptTarget {
+                    terminal: id.clone(),
+                    panel: s.panel.clone(),
+                    agent,
+                    reason: prompt_refusal(s, true),
+                })
+            })
+            .collect::<Vec<_>>();
+        // 開いた順（t9 → t10）に並べる。一覧は ID の文字列の順で t10 が t9 より前に来る
+        targets.sort_by_key(|t| (t.terminal.len(), t.terminal.clone()));
+        targets
+    }
+
+    /// エージェントとして起動したときの、前面に出るコマンド名を覚える（`write_to_agent` が前面と比べる）。
+    /// 起動した後に最初に前面に出たシェル以外のものも、エージェントの名前として覚える（`AgentFront`）
+    pub fn set_launched_agent(&self, id: &str, command: String) -> Result<(), String> {
+        let shared = self.shared(id)?;
+        *shared.launched_agent.lock().unwrap_or_else(|e| e.into_inner()) = Some(command);
+        *shared.agent_front.lock().unwrap_or_else(|e| e.into_inner()) =
+            AgentFront { armed: true, ..AgentFront::default() };
+        Ok(())
+    }
+
+    fn write_if(&self, id: &str, data: &[u8], check: impl Fn(&Session) -> Result<(), String>) -> Result<(), String> {
         let input = {
             let mut sessions = self.sessions();
             let s = sessions.get_mut(id).ok_or_else(|| unknown(id))?;
+            check(s)?;
             // 入力待ちのエージェントに打ち始めたら、使っていない時間を数え直す（書きかけの指示ごと休止しないように）
             if let Some(since) = s.shared.idle_since.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
                 *since = Instant::now();
@@ -705,6 +853,12 @@ impl Terminals {
     pub fn poll_status(&self) {
         for s in self.sessions().values().filter(|s| !s.shared.exited.load(Ordering::SeqCst)) {
             let now = s.proc.foreground();
+            s.shared.see_front(now.as_deref(), || s.proc.line_editor_ready().is_some_and(|r| r()));
+            // シェルが前面なら、承認待ちを知らせる手段はもう無い（前面が変わるのを見た後に届いた SessionEnd のフックで立っても下ろす）
+            // shortcut: 終わってからこの間隔（1 秒）の間に手で起動し直したものは、前のフックの印を受け継ぐ。困ったらフックの pid と前面を比べる
+            if now.is_none() {
+                s.shared.status_known.store(false, Ordering::SeqCst);
+            }
             let mut last = s.shared.status.lock().unwrap_or_else(|e| e.into_inner());
             if *last != now {
                 last.clone_from(&now);
@@ -735,9 +889,16 @@ impl Terminals {
         Ok(())
     }
 
-    /// 設定の文脈（中身は見ない）を覚える。エージェントの状態を知らせるときに一緒に渡す。
-    pub fn set_context(&self, id: &str, context: serde_json::Value) -> Result<(), String> {
+    /// 設定の文脈を覚える。エージェントの状態を知らせるときに一緒に渡す（フックはその `cwd` で動く）。
+    /// `cwd` はシェルを起動したときの作業フォルダにする（付け直しで渡ってくるフォルダは、タスクをワークツリーへ移した後なら違う）
+    pub fn set_context(&self, id: &str, mut context: serde_json::Value) -> Result<(), String> {
         let shared = self.sessions().get(id).ok_or_else(|| unknown(id))?.shared.clone();
+        if context.is_null() {
+            context = serde_json::json!({});
+        }
+        if let Some(c) = context.as_object_mut() {
+            c.insert("cwd".into(), shared.cwd.clone().into());
+        }
         *shared.context.lock().unwrap_or_else(|e| e.into_inner()) = context;
         Ok(())
     }
@@ -745,6 +906,7 @@ impl Terminals {
     /// エージェントのフックからの報告で状態を変える。
     pub fn report(&self, id: &str, report: &Report, message: Option<String>) -> Result<(), String> {
         let shared = self.sessions().get(id).ok_or_else(|| unknown(id))?.shared.clone();
+        shared.status_known.store(true, Ordering::SeqCst);
         if let Some(next) = after_report(shared.agent().as_ref(), report, message) {
             shared.set_agent(next);
         }
@@ -814,6 +976,42 @@ impl Terminals {
         *shared.resumable.lock().unwrap_or_else(|e| e.into_inner()) = None;
         Ok(())
     }
+}
+
+/// エージェントの TUI に指示を送れない理由（送れるなら None）。
+/// - 前面がエージェント（起動したもの・前面に出たエージェントの名前・claude・codex）でない（終わってシェルやほかのプログラムに戻っていると、
+///   指示の文がコマンドとして実行されるため）
+/// - 承認待ちかどうかを確かめられない（フックも OSC 7501 も届いていない。手で起動した claude・gemini など）、承認待ち、
+///   `read_screen` なら画面に承認の画面が出ている（貼り付けて Enter を送ると、選んでいる答えで答えてしまう）
+///
+/// 文は送り先のメニューの小さい欄に出すので短くし、内部の ID は入れない
+fn prompt_refusal(s: &Session, read_screen: bool) -> Option<String> {
+    let foreground = if s.shared.exited.load(Ordering::SeqCst) { None } else { s.proc.foreground() };
+    s.shared.see_front(foreground.as_deref(), || s.proc.line_editor_ready().is_some_and(|r| r()));
+    let launched = s.shared.launched_agent.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let learned = s.shared.agent_front.lock().unwrap_or_else(|e| e.into_inner()).name.clone();
+    let reason = match foreground {
+        None => {
+            s.shared.status_known.store(false, Ordering::SeqCst);
+            "エージェントが終了し、シェルに戻っています".to_string()
+        }
+        Some(f)
+            if !(launched.as_deref() == Some(f.as_str())
+                || learned.as_deref() == Some(f.as_str())
+                || RESUMABLE_AGENTS.contains(&f.as_str())) =>
+        {
+            format!("前面で {f} が実行中です")
+        }
+        _ if !s.shared.status_known.load(Ordering::SeqCst) => {
+            "承認待ちかどうかを確認できないため、送信しません".to_string()
+        }
+        _ if matches!(s.shared.agent(), Some(AgentState::Waiting { .. })) => "承認待ちのため、送信しません".to_string(),
+        _ if read_screen && s.proc.screen().is_some_and(|t| shows_approval(&t)) => {
+            "承認の画面が表示されているため、送信しません".to_string()
+        }
+        _ => return None,
+    };
+    Some(reason)
 }
 
 fn unknown(id: &str) -> String {

@@ -43,3 +43,37 @@ export function describeReason(r: DecisionReason): string {
       return `承認の方法「${APPROVAL_MODE_LABELS[r.mode as ApprovalModeName] ?? r.mode}」`;
   }
 }
+
+/** 新しいタスクの「設定に従う」で実際に起動するモード。設定が全許可でも、安全のため「すべて確認する」で起動する */
+export function followSettingsMode(mode: ApprovalModeName | undefined): ApprovalModeName {
+  return !mode || mode === 'full_access' ? 'supervised' : mode;
+}
+
+type Box = { top: number; bottom: number; left: number; right: number };
+
+/** カードの全体が、スクロール領域の見える範囲に入っているか（一部だけでは、隠れたボタンを ⌘⏎ で押せてしまう）。大きさ 0 は裏のタブ */
+export function insideView(card: Box, view: Box): boolean {
+  const slack = 1; // 小数の座標の端数
+  return (
+    card.bottom > card.top &&
+    card.top >= view.top - slack &&
+    card.bottom <= view.bottom + slack &&
+    card.left >= view.left - slack &&
+    card.right <= view.right + slack
+  );
+}
+
+/**
+ * 承認のコマンド（approval.allow / deny）の when。開いているタスクの承認待ちのカードが見えていて、
+ * フォーカスがそのカードのある Chat パネルの中にあるときだけ答える。サイドバー・ソース管理・ターミナル・ダイアログでの ⌘⏎、
+ * Chat が裏のタブにある・スクロールで外れているときに、見ていない承認まで通らないように。
+ * 入力欄は、カードと同じ Chat パネルの入力欄（Composer）が空のときだけ例外にする（カードの「許可 ⌘⏎」を、入力欄にいても使えるように）。
+ * 入力欄に文字があれば ⌘⏎ は送信だけになる（Composer は空のとき送らないので、送信と承認は両方は走らない）。
+ * - `approvalPending`: 開いているタスクに承認待ちがある
+ * - `approvalVisible`: そのタスクの承認待ちのカードが画面に見えている
+ * - `approvalChatFocus`: フォーカスが、そのタスクの見えている承認待ちのカードと同じ Chat パネルの中にある（body は数えない）
+ * - `inputFocus`: フォーカスが入力欄・ターミナルにある / `dialogOpen`: 開いているダイアログがある
+ * - `approvalComposerFocus`: フォーカスが、そのタスクの見えている承認待ちのカードと同じ Chat パネルの、空の入力欄にある
+ * 既定のキー割り当て（crates/asterism-config/src/model/keybindings.rs）も同じ式にする。
+ */
+export const APPROVAL_WHEN = 'approvalPending && approvalChatFocus && !dialogOpen && (!inputFocus || approvalComposerFocus)';

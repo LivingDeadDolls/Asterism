@@ -27,6 +27,8 @@ pub struct SignalReader {
     osc: Option<Vec<u8>>,
     /// 直前の塊が ESC で終わった
     esc: bool,
+    /// OSC 7501 の状態を読んだ（エージェントが承認待ちを知らせる手段を持つ。読んだ側が下ろす）
+    pub saw_status: bool,
 }
 
 impl SignalReader {
@@ -49,7 +51,10 @@ impl SignalReader {
                         let body = std::mem::take(buf);
                         self.osc = None;
                         self.esc = false;
-                        out.extend(parse(&String::from_utf8_lossy(&body)));
+                        let body = String::from_utf8_lossy(&body);
+                        let signal = parse(&body);
+                        self.saw_status |= signal.is_some() && body.starts_with("7501;");
+                        out.extend(signal);
                         continue;
                     }
                     self.esc = b == 0x1b;

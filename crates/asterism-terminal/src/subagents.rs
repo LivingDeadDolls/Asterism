@@ -82,6 +82,11 @@ impl Subagents {
         self.list.clone()
     }
 
+    /// 動作中のものがある（親が入力待ちでも、子が作業している）
+    pub fn running(&self) -> bool {
+        self.list.iter().any(|s| s.status == SubagentStatus::Running)
+    }
+
     /// フックの入力を読む。一覧が変わったら true（`now` は UNIX 時刻のミリ秒）
     pub fn hook(&mut self, event: &str, input: &Value, now: u64) -> bool {
         // 同じターミナルで起動し直した・/clear した: 前のセッションのものは出さない

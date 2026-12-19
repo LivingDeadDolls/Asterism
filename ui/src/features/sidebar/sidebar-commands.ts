@@ -2,6 +2,7 @@ import type { AppContext } from '../../app/context';
 import { UiStore } from '../../app/stores/ui.svelte';
 import { objectArgs, type CommandArgs } from '../../domain/command';
 import { configContextOf } from '../../domain/task';
+import { markDoneAndAdvance } from './mark-done';
 
 const projectArg = { project: { type: 'string', description: 'プロジェクト名。省略すると開いているタスクのプロジェクト' } };
 const taskArg = { task: { type: 'string', description: 'タスクの ID。省略すると開いているタスク' } };
@@ -126,7 +127,7 @@ export function registerSidebarCommands(app: AppContext): () => void {
         const cleanup = task.repo.git === false ? 'never' : (await ports.config.snapshot(configContextOf(task))).config.worktree.cleanup;
         const s = cleanup === 'never' ? null : await ports.worktrees.status(task);
         if (s && (s.worktreeExists || s.branchExists)) ui.dialog = { kind: 'markDone', task: task.id, status: s, preselect: cleanup === 'auto' };
-        else await tasks.setDone(task.id, true);
+        else await markDoneAndAdvance(app, task.id);
       },
     }),
     commands.register({

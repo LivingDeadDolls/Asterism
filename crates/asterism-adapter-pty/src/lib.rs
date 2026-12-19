@@ -48,12 +48,20 @@ struct Proc {
     writer: Arc<Mutex<Box<dyn Write + Send>>>,
     /// 前面のグループとその名前（グループが変わったときだけ ps を呼ぶ）
     front: std::cell::RefCell<Option<(libc::pid_t, String)>>,
+    /// シェル自身のコマンド名（初めて前面にほかのものが出たときに読む。起動した直後はまだ exec していないことがある）
+    shell: std::cell::RefCell<Option<String>>,
     /// シェルを回収した（pid はもう別のプロセスに使い回されうるので、シグナルを送らない）
     reaped: Arc<std::sync::atomic::AtomicBool>,
+    /// 出力を流し込んだ画面（`screen`。エージェントの承認の画面を見分けるため。消された行は残らない）
+    screen: Arc<Mutex<vt100::Parser>>,
 }
 
 fn lock(p: &Mutex<Pending>) -> std::sync::MutexGuard<'_, Pending> {
     p.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn screen_size(n: u16) -> std::num::NonZeroU16 {
+    std::num::NonZeroU16::new(n).unwrap_or(std::num::NonZeroU16::MIN)
 }
 
 fn size(cols: u16, rows: u16) -> PtySize {
@@ -98,6 +106,8 @@ impl Pty for NativePty {
         let mut reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
         let writer = pair.master.take_writer().map_err(|e| e.to_string())?;
         let pending = Arc::new((Mutex::new(Pending::default()), Condvar::new()));
+        let screen = Arc::new(Mutex::new(vt100::Parser::new(screen_size(spec.rows), screen_size(spec.cols), 0)));
+        let painted = screen.clone();
         let p = pending.clone();
         std::thread::spawn(move || {
             let mut buf = vec![0u8; READ_CHUNK];
@@ -163,6 +173,7 @@ impl Pty for NativePty {
                         g.closed = true;
                     }
                     drop(g);
+                    painted.lock().unwrap_or_else(|e| e.into_inner()).process(&chunk);
                     on_output(&chunk);
                     if !done {
                         continue;
@@ -180,7 +191,9 @@ impl Pty for NativePty {
             master: pair.master,
             writer: Arc::new(Mutex::new(writer)),
             front: Default::default(),
+            shell: Default::default(),
             reaped,
+            screen,
         }))
     }
 }
@@ -215,20 +228,34 @@ impl PtyProcess for Proc {
     }
 
     fn resize(&mut self, cols: u16, rows: u16) -> Result<(), String> {
+        self.screen.lock().unwrap_or_else(|e| e.into_inner()).set_size(screen_size(rows), screen_size(cols));
         self.master.resize(size(cols, rows)).map_err(|e| e.to_string())
+    }
+
+    fn screen(&self) -> Option<String> {
+        Some(self.screen.lock().unwrap_or_else(|e| e.into_inner()).screen().contents())
     }
 
     fn foreground(&self) -> Option<String> {
         let group = self.master.process_group_leader()?;
+        let mut front = self.front.borrow_mut();
         if Some(group as u32) == self.pid {
+            // シェルに戻ったら忘れる（グループの番号は使い回される）
+            *front = None;
             return None;
         }
-        let mut front = self.front.borrow_mut();
         match &*front {
             Some((g, name)) if *g == group => Some(name.clone()),
             _ => {
                 let name = command_name(group).unwrap_or_else(|| format!("pid {group}"));
-                *front = Some((group, name.clone()));
+                let mut shell = self.shell.borrow_mut();
+                if shell.is_none() {
+                    *shell = self.pid.and_then(|p| command_name(p as libc::pid_t));
+                }
+                // fork から exec までのあいだはシェルと同じ名前が読める。覚えると exec した後も古い名前のままになるので、覚えずに次も読む
+                if shell.as_deref() != Some(name.as_str()) {
+                    *front = Some((group, name.clone()));
+                }
                 Some(name)
             }
         }

@@ -54,6 +54,7 @@ import { BrowserDesktopAdapter } from '../adapters/browser/BrowserDesktopAdapter
 import { TauriUpdateAdapter } from '../adapters/tauri/TauriUpdateAdapter';
 import { NoUpdateAdapter } from '../adapters/browser/NoUpdateAdapter';
 import { TauriWindowAdapter } from '../adapters/tauri/TauriWindowAdapter';
+import { TauriCodexHookTrustAdapter } from '../adapters/tauri/TauriCodexHookTrustAdapter';
 import { isTauri } from '../adapters/tauri/isTauri';
 import type { Ports } from '../ports';
 import type { RepoPort } from '../ports/RepoPort';
@@ -101,6 +102,7 @@ export function createPorts(): Ports {
     trash: tauri ? new TauriTrashAdapter() : new NoTrashAdapter(),
     desktop: tauri ? new TauriDesktopAdapter() : new BrowserDesktopAdapter(),
     updates: tauri ? new TauriUpdateAdapter() : new NoUpdateAdapter(),
+    codexHookTrust: tauri ? new TauriCodexHookTrustAdapter() : { trust: async () => null },
     repoGit,
     worktrees: worktrees ?? new FakeWorktreeAdapter(),
     windows: tauri ? new TauriWindowAdapter() : new BrowserWindowAdapter(),

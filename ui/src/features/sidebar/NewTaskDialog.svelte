@@ -12,11 +12,13 @@
   import { slugify } from '../../domain/slug';
   import { agentCommandLine, canStartReadOnly, terminalCommandOf } from '../../domain/agent-command-line';
   import { mcpServersFor, type McpServerSpec } from '../../domain/agent-launch';
-  import { APPROVAL_MODE_LABELS } from '../../domain/approval';
+  import type { ApprovalModeName } from '../../domain/agent-command-line';
+  import { APPROVAL_MODE_LABELS, followSettingsMode } from '../../domain/approval';
   import { configContextOf, EFFORT_LABELS, EFFORTS, type Effort, type RepoRef, type Task, type TaskLaunch } from '../../domain/task';
   import { dateStamp } from '../../domain/template';
   import GithubIssueImport from './GithubIssueImport.svelte';
   import { IMPORT_SOURCES, type ImportSource } from './import-sources';
+  import { initialAgent } from './initial-agent';
   import ModelPicker from './ModelPicker.svelte';
   import WorktreeFields from './WorktreeFields.svelte';
 
@@ -75,7 +77,8 @@
   // ブランチ名とワークツリー名が両方空なら、ブランチとワークツリーは作らずに調査から始める（片方だけは作れない）
   const deferred = $derived(!noGit && !branch.trim() && !worktreeName.trim());
   const half = $derived(!noGit && !branch.trim() !== !worktreeName.trim());
-  const ready = $derived(!!repoConfig && !!title.trim() && !half && (noGit || deferred || !!location.trim()));
+  // 起動できるエージェントを選んでいるときだけ作れる（止めたエージェントは一覧に出ないが、選んだままにはなり得る）
+  const ready = $derived(!!repoConfig && !!profile?.enabled && !!title.trim() && !half && (noGit || deferred || !!location.trim()));
   /** 調査から始めるのに、ターミナルでは読み取りだけを守れないエージェント（Claude Code・Codex 以外）。チャットなら承認ルールで編集を止められる */
   const terminalUnsafe = $derived(deferred && !canStartReadOnly(terminalCommandOf(profile, agent)));
   /** 取り込んだ Issue が、このプロジェクトの Issue のリポジトリのものでないか */
@@ -85,6 +88,18 @@
   $effect(() => {
     void agent;
     model = null;
+  });
+
+  /** 「設定に従う」のときの、このプロジェクトとエージェントの承認の方法（エージェント別の上書きまで重ねる。起動と同じ読み方） */
+  let settingsMode = $state<ApprovalModeName | null>(null);
+  $effect(() => {
+    let stale = false;
+    settingsMode = null;
+    void ports.config.snapshot({ repoRoot: repo.root, repoName: repo.name, agent }).then(
+      (s) => !stale && (settingsMode = s.config.approval.mode ?? 'supervised'),
+      () => {},
+    );
+    return () => (stale = true);
   });
 
   onMount(() => {
@@ -99,7 +114,8 @@
         issueRepo = s.config.project.issue_repo ?? null;
         issueRepoError = null;
         // 初期値も、このプロジェクトの設定から決め直す
-        agent = s.config.agents.default ?? agent;
+        // 止めてある既定のエージェントは選ばない（Enter の起動は欄を見ずに、選んでいるものをそのまま起動するため）
+        agent = initialAgent(s.config.agents.profiles, s.config.agents.default) ?? agent;
         effort = s.config.agents.default_effort ?? effort;
         permission = s.config.approval.mode === 'full_access' ? 'full' : 'normal';
         repoConfig = s.config;
@@ -183,7 +199,7 @@
       const cfg = (await ports.config.snapshot(ctx)).config;
       mcp = mcpServersFor(cfg, chosenAgent);
       const inherited = cfg.approval.mode ?? 'supervised';
-      chosen = chosenPermission === 'full' ? 'full_access' : inherited === 'full_access' ? 'supervised' : inherited;
+      chosen = chosenPermission === 'full' ? 'full_access' : followSettingsMode(inherited);
       if (chosen !== inherited) {
         await ports.config.set('task', ctx, ['approval', 'mode'], chosen);
         // エージェント別の上書き（agents.profiles.<名前>.overrides）は全階層の後ろに重なるので、そこに全許可があると上で書いても負ける。
@@ -307,6 +323,11 @@
       <div class="flex flex-col gap-1">
         <span class={fieldLabel}>承認</span>
         <SegmentedControl label="承認" bind:value={permission} options={[{ value: 'normal', label: '設定に従う' }, { value: 'full', label: 'すべて自動で許可する' }]} />
+        {#if permission === 'normal' && settingsMode}
+          <span class="text-[11px] text-muted">
+            「{APPROVAL_MODE_LABELS[followSettingsMode(settingsMode)]}」で起動します。{#if settingsMode === 'full_access'}設定の「{APPROVAL_MODE_LABELS.full_access}」は使いません。{/if}
+          </span>
+        {/if}
       </div>
     </div>
 

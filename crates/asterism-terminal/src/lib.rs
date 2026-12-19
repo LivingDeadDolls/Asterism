@@ -2,6 +2,7 @@
 //! PTY そのものは port（`pty::Pty`）越しに呼ぶ。実装は asterism-adapter-pty。
 
 pub mod agent;
+mod approval_screen;
 pub mod commands;
 pub mod env;
 pub mod pty;

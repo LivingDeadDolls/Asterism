@@ -50,6 +50,8 @@ export function registerLauncherCommands(app: AppContext, dock: DockviewApi, lau
           openAnotherPanel(dock, 'terminal', taskId, {
             group,
             extra: { profile: cfg?.terminal.default_profile, ...(command ? { command, launcher: l.id } : {}) },
+            // 起動項目のタブは、見出しに出す起動項目の名前をタブ名にする（メモの送り先などで見出しと同じ名前で見分けるため）
+            ...(command ? { title: l.label } : {}),
             titleTemplate: cfg?.terminal.tab_title,
             beforeAdd: (id) => ui.freshTerminals.add(`${taskId}\n${id}`),
           });

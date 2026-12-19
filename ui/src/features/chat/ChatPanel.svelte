@@ -41,7 +41,8 @@
   const task = $derived(tasks.byId(taskId));
 </script>
 
-<div class="flex h-full flex-col bg-panel">
+<!-- tabindex: パネルの中の文字などをクリックしても、フォーカスをパネルの中に残す（body に落ちると ⌘⏎ の承認が効かない） -->
+<div class="flex h-full flex-col bg-panel outline-none" data-chat tabindex="-1">
   {#if session && task}
     <Timeline {session} {taskId} />
     <Composer {task} onSend={(text) => sessions.send(taskId, text)} onCancel={sessions.canCancel(taskId) ? () => sessions.cancel(taskId) : null} />

@@ -31,6 +31,11 @@ pub struct Keybindings {
     pub bindings: Vec<Keybinding>,
 }
 
+/// 承認の ⌘⏎・⌘⌫ の条件。フォーカスが承認待ちのカードの見えている Chat パネルの中にあり、ダイアログが無く、入力欄に無いか、カードと同じ Chat パネルの
+/// 空の入力欄にあるときだけ（画面のコマンドの when と同じ。キーの意味は ui/src/domain/approval.ts）
+const APPROVAL_WHEN: &str =
+    "approvalPending && approvalChatFocus && !dialogOpen && (!inputFocus || approvalComposerFocus)";
+
 fn bind(key: &str, command: &str, when: Option<&str>) -> Keybinding {
     Keybinding { key: key.into(), command: command.into(), args: None, when: when.map(Into::into) }
 }
@@ -44,8 +49,8 @@ impl Default for Keybindings {
             bind("cmd+t", "panel.openChat", None),
             bind("cmd+shift+t", "panel.openTerminal", None),
             bind("cmd+shift+d", "panel.openDiff", None),
-            bind("cmd+enter", "approval.allow", Some("approvalPending")),
-            bind("cmd+backspace", "approval.deny", Some("approvalPending")),
+            bind("cmd+enter", "approval.allow", Some(APPROVAL_WHEN)),
+            bind("cmd+backspace", "approval.deny", Some(APPROVAL_WHEN)),
             bind("cmd+shift+l", "layout.reset", None),
             bind("cmd+k cmd+s", "settings.open", None).with_args(json!({ "category": "keybindings" })),
         ];

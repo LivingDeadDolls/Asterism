@@ -64,13 +64,17 @@ impl Worktrees {
                 }
                 let record = WorktreeRecord { repo_root: a.repo_root, path: a.path, branch: a.branch, base: a.base };
                 // 同じ場所を前に使っていたタスクの記録は外す（その場所の持ち主は、最後に結び付けたこのタスク。
-                // 前のタスクから、使い直したこのタスクのワークツリーを消したり片付けたりさせない）
+                // 前のタスクから、使い直したこのタスクのワークツリーを消したり片付けたりさせない）。
+                // 同じリポジトリの同じ名前のブランチの記録も外す（作り直せたのは前のブランチが消えたから。持ち主はこのタスク）
                 let old: Vec<String> = self
                     .records
                     .lock()
                     .unwrap_or_else(|e| e.into_inner())
                     .iter()
-                    .filter(|(t, r)| r.path == record.path && **t != a.task)
+                    .filter(|(t, r)| {
+                        (r.path == record.path || (r.repo_root == record.repo_root && r.branch == record.branch))
+                            && **t != a.task
+                    })
                     .map(|(t, _)| t.clone())
                     .collect();
                 for t in &old {
@@ -87,12 +91,16 @@ impl Worktrees {
                 Ok(json!(self.records.lock().unwrap_or_else(|e| e.into_inner()).get(&a.task)))
             }
             "worktree.status" => {
-                let (path, branch) =
-                    (args["path"].as_str().map(String::from), args["branch"].as_str().map(String::from));
+                let (task, root, path, branch) = (
+                    args["task"].as_str().map(String::from),
+                    args["repoRoot"].as_str().map(String::from),
+                    args["path"].as_str().map(String::from),
+                    args["branch"].as_str().map(String::from),
+                );
                 let mut status: WorktreeStatus = serde_json::from_value(commands::run(self.git.as_ref(), id, args)?)
                     .map_err(|e| failed(e.to_string()))?;
-                if let (Some(path), Some(branch)) = (path, branch)
-                    && self.taken_by_other(&path, &branch)
+                if let (Some(path), Some(branch)) = (path, branch.as_deref())
+                    && self.taken_by_other(task.as_deref(), &path, Some(branch))
                 {
                     status = WorktreeStatus {
                         branch_exists: status.branch_exists,
@@ -101,14 +109,29 @@ impl Worktrees {
                         ..Default::default()
                     };
                 }
+                // 同じ名前のブランチを別のタスクが作り直していたら、それも無いものとして見せる（消す選択肢を出さない）
+                if let (Some(task), Some(root), Some(branch)) = (task, root, branch)
+                    && self.branch_taken(&task, &root, &branch)
+                {
+                    status = WorktreeStatus { branch_exists: false, unpushed: 0, ..status };
+                }
                 Ok(json!(status))
             }
             "worktree.remove" | "worktree.teardown" => {
                 // 同じ場所を別のタスクが使い直していたら、そちらのワークツリーを消さない・そこで流さない
-                if let (Some(path), Some(branch)) = (args["path"].as_str(), args["branch"].as_str())
-                    && self.taken_by_other(path, branch)
+                if let Some(path) = args["path"].as_str()
+                    && self.taken_by_other(args["task"].as_str(), path, args["branch"].as_str())
                 {
                     return Err(failed(format!("{path} は別のタスクのワークツリーになっているため、操作しません")));
+                }
+                commands::run(self.git.as_ref(), id, args)
+            }
+            "worktree.deleteBranch" => {
+                if let (Some(task), Some(root), Some(branch)) =
+                    (args["task"].as_str(), args["repoRoot"].as_str(), args["branch"].as_str())
+                    && self.branch_taken(task, root, branch)
+                {
+                    return Err(failed(format!("ブランチ {branch} は別のタスクが使用しているため、削除しません")));
                 }
                 commands::run(self.git.as_ref(), id, args)
             }
@@ -116,10 +139,26 @@ impl Worktrees {
         }
     }
 
-    /// その場所のワークツリーが、このタスク（`branch`）ではなく別のタスクのものか: 同じ場所を別のブランチで結び付けた記録がある
-    /// （場所の持ち主は最後に結び付けたタスク。今いるブランチでは決めない: 中でブランチを切り替えても持ち主は変わらない）
-    fn taken_by_other(&self, path: &str, branch: &str) -> bool {
-        self.records.lock().unwrap_or_else(|e| e.into_inner()).values().any(|r| r.path == path && r.branch != branch)
+    /// その場所のワークツリーが、このタスクではなく別のタスクのものか（場所の持ち主は最後に結び付けたタスク）。
+    /// タスクの ID を渡されたら、その場所を別のタスクが結び付けた記録があるかで決める（同じブランチ名で作り直されても見分ける）。
+    /// 記録の無いタスク（結び付ける前の版で作ったもの）も、ほかのタスクの記録が無い場所なら自分のものとして扱える。
+    /// ID が無い呼び出し（CLI・作りかけのタスクの巻き戻し）は、同じ場所を別のブランチで結び付けた記録があるかで決める
+    /// （今いるブランチでは決めない: 中でブランチを切り替えても持ち主は変わらない）
+    fn taken_by_other(&self, task: Option<&str>, path: &str, branch: Option<&str>) -> bool {
+        self.records
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .any(|(t, r)| r.path == path && task.map_or(branch.is_some_and(|b| r.branch != b), |task| t != task))
+    }
+
+    /// 同じリポジトリの同じ名前のブランチを、別のタスクが結び付けているか（片付けた後に、別のタスクが同じ名前で作り直した）
+    fn branch_taken(&self, task: &str, root: &str, branch: &str) -> bool {
+        self.records
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .any(|(t, r)| t != task && r.repo_root == root && r.branch == branch)
     }
 
     /// タスクを消したとき（`TaskRemoved` の受け手）、そのタスクとワークツリーの結び付きを忘れる。ワークツリーとブランチは消さない
@@ -143,13 +182,16 @@ impl Worktrees {
         let (root, path) = (Path::new(&rec.repo_root), Path::new(&rec.path));
         let status = self.git.status(root, Some(path), &rec.branch)?;
         // 同じ場所を別のタスクが使い直していたら、そちらは片付けない
-        if self.taken_by_other(&rec.path, &rec.branch) {
+        if self.taken_by_other(Some(task), &rec.path, Some(&rec.branch)) {
             return Ok(());
         }
         if status.worktree_exists {
-            self.git.remove_worktree(root, path, false)?;
+            self.git.remove_worktree(root, path, false, false)?;
         }
-        if cleanup == Cleanup::WorktreeAndBranch && status.branch_exists {
+        if cleanup == Cleanup::WorktreeAndBranch
+            && status.branch_exists
+            && !self.branch_taken(task, &rec.repo_root, &rec.branch)
+        {
             if status.unpushed > 0 {
                 return Err(format!(
                     "{} にしかないコミットが {} 件あるため、ブランチは削除しません",
@@ -193,7 +235,7 @@ mod tests {
         fn status(&self, _: &Path, _: Option<&Path>, _: &str) -> Result<WorktreeStatus, String> {
             Ok(self.status.clone())
         }
-        fn remove_worktree(&self, _: &Path, p: &Path, force: bool) -> Result<(), String> {
+        fn remove_worktree(&self, _: &Path, p: &Path, force: bool, _: bool) -> Result<(), String> {
             self.calls.lock().unwrap().push(format!("remove {} {force}", p.display()));
             Ok(())
         }
@@ -262,6 +304,58 @@ mod tests {
         let (w, _) = service(WorktreeStatus { head: Some("feature/x".into()), ..live() });
         let s = w.run("worktree.status", json!({ "repoRoot": "/r", "path": "/w/a", "branch": "asterism/a" })).unwrap();
         assert_eq!(s["worktreeExists"], true);
+    }
+
+    #[test]
+    fn a_place_and_branch_reused_by_another_task_is_judged_by_task_id() {
+        // web/a を片付けた後、web/b が同じ場所に同じ名前のブランチで作り直した
+        let (w, git) = service(live());
+        w.run("worktree.attach", json!({ "task": "web/b", "repoRoot": "/r", "path": "/w/a", "branch": "asterism/a" }))
+            .unwrap();
+        let of = |task: &str| json!({ "task": task, "repoRoot": "/r", "path": "/w/a", "branch": "asterism/a" });
+        let s = w.run("worktree.status", of("web/a")).unwrap();
+        assert_eq!(
+            (s["worktreeExists"].clone(), s["branchExists"].clone(), s["taken"].clone()),
+            (json!(false), json!(false), json!(true))
+        );
+        assert_eq!(w.run("worktree.status", of("web/b")).unwrap()["worktreeExists"], true);
+        let with = |task: &str, extra: Value| {
+            let mut v = of(task);
+            v.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            v
+        };
+        assert!(
+            w.run("worktree.remove", with("web/a", json!({ "force": true }))).is_err(),
+            "web/b のワークツリーを消さない"
+        );
+        assert!(w.run("worktree.teardown", with("web/a", json!({ "commands": ["make stop"] }))).is_err());
+        let no_branch = json!({ "task": "web/a", "repoRoot": "/r", "path": "/w/a" });
+        assert!(w.run("worktree.remove", no_branch).is_err(), "ブランチを渡さなくても、タスクの ID で断る");
+        let branch = json!({ "task": "web/a", "repoRoot": "/r", "branch": "asterism/a", "force": true });
+        assert!(w.run("worktree.deleteBranch", branch).is_err(), "web/b のブランチを消さない");
+        assert!(git.calls.lock().unwrap().is_empty());
+        w.run("worktree.remove", with("web/b", json!({}))).unwrap();
+        assert_eq!(*git.calls.lock().unwrap(), ["remove /w/a false"]);
+
+        // 同じ名前のブランチを別の場所で作り直したときも、ブランチの持ち主は後のタスク
+        let (w, _) = service(live());
+        w.run("worktree.attach", json!({ "task": "web/b", "repoRoot": "/r", "path": "/w/b", "branch": "asterism/a" }))
+            .unwrap();
+        assert_eq!(w.run("worktree.get", json!({ "task": "web/a" })).unwrap(), Value::Null);
+        let b = json!({ "task": "web/b", "repoRoot": "/r", "path": "/w/b", "branch": "asterism/a" });
+        assert_eq!(w.run("worktree.status", b).unwrap()["branchExists"], true);
+        let a = json!({ "task": "web/a", "repoRoot": "/r", "path": "/w/a", "branch": "asterism/a" });
+        assert_eq!(w.run("worktree.status", a).unwrap()["branchExists"], false);
+
+        // 記録の無いタスク（結び付ける前の版で作ったもの）は、ほかのタスクの記録が無い場所なら今までどおり扱える
+        let (w, git) = service(live());
+        let old = json!({ "task": "web/old", "repoRoot": "/r", "path": "/w/old", "branch": "asterism/old" });
+        assert_eq!(w.run("worktree.status", old.clone()).unwrap()["worktreeExists"], true);
+        w.run("worktree.remove", old).unwrap();
+        // 記録の無いタスクでも、ほかのタスクが結び付けた場所は断る
+        let old = json!({ "task": "web/old", "repoRoot": "/r", "path": "/w/a", "branch": "asterism/a" });
+        assert!(w.run("worktree.remove", old).is_err());
+        assert_eq!(*git.calls.lock().unwrap(), ["remove /w/old false"]);
     }
 
     #[test]

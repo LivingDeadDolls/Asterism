@@ -7,7 +7,7 @@
 
   /**
    * 設定項目の 1 行。左に太字の名前とその下に灰色の説明、右端に操作する部品。
-   * キー（path）は名前にマウスを乗せたときだけ出す。wide は部品を説明の下に全幅で置く（複数行の欄）。
+   * キー（path）は画面に出さず、プロジェクトの上書きを探すのにだけ使う。wide は部品を説明の下に全幅で置く（複数行の欄）。
    * open があれば右端は「今の値 ＞」になり、押すと下の画面へ進む
    */
   let {
@@ -42,7 +42,7 @@
   <div class="flex items-center gap-4">
     <div class="min-w-0 flex-1">
       <div class="flex flex-wrap items-center gap-1.5">
-        <span class="text-[13px] font-semibold" title={path ?? undefined}>{label}</span>
+        <span class="text-[13px] font-semibold">{label}</span>
         {#if canReset && onReset}
           <button
             class="grid size-5 place-items-center rounded text-muted opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 hover:bg-raised hover:text-fg focus-visible:opacity-100"

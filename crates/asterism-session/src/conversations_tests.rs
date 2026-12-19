@@ -47,7 +47,15 @@ impl AgentRuntime for FakeRuntime {
 }
 
 fn spec() -> AgentSpec {
-    AgentSpec { program: "fake".into(), args: vec![], env: vec![], cwd: "/w".into(), mcp_servers: vec![] }
+    AgentSpec {
+        program: "fake".into(),
+        args: vec![],
+        env: vec![],
+        cwd: "/w".into(),
+        mcp_servers: vec![],
+        model: None,
+        effort: None,
+    }
 }
 
 fn ask(command: &str) -> PermissionAsk {
@@ -143,7 +151,7 @@ fn permissions_follow_the_decider_and_ask_waits_for_an_answer() {
 
 #[test]
 fn without_a_decider_everything_is_asked_and_stop_cancels_what_waits() {
-    let (c, rt, _) = setup();
+    let (c, rt, log) = setup();
     c.start("web/a", &spec(), Value::Null).unwrap();
     let sink = rt.sinks.lock().unwrap()[0].clone();
     let got = Arc::new(Mutex::new(vec![]));
@@ -152,6 +160,8 @@ fn without_a_decider_everything_is_asked_and_stop_cancels_what_waits() {
     assert!(got.lock().unwrap().is_empty(), "差し込まれるまでは全部人に聞く");
     c.stop("web/a").unwrap();
     assert_eq!(*got.lock().unwrap(), [None], "止めると、待っていた権限は取り消す");
+    let (kind, entry) = kinds(&log, "web/a").pop().unwrap();
+    assert_eq!((kind.as_str(), &entry["allow"]), ("resolve", &json!(false)), "画面の承認待ちも消す");
     assert_eq!(*rt.stopped.lock().unwrap(), 1);
     assert!(c.send("web/a", "x").is_err());
 }
@@ -253,6 +263,21 @@ fn a_turn_that_fails_ends_the_turn_so_the_next_send_is_accepted() {
     c.send("web/a", "do it").unwrap();
     sink(AgentEvent::Failed("API Error: 529 overloaded".into()));
     c.send("web/a", "again").unwrap();
+}
+
+#[test]
+fn a_notice_is_its_own_row_and_keeps_the_turn_going() {
+    let (c, rt, log) = setup();
+    c.start("web/a", &spec(), Value::Null).unwrap();
+    let sink = rt.sinks.lock().unwrap()[0].clone();
+    c.send("web/a", "do it").unwrap();
+    sink(AgentEvent::Notice("モデルを当てられませんでした".into()));
+    // 画面が error の行でタスクを「エラー」にしないよう、別の種類で書く
+    assert_eq!(
+        kinds(&log, "web/a").last().unwrap(),
+        &("notice".to_string(), json!({ "message": "モデルを当てられませんでした" }))
+    );
+    assert!(c.send("web/a", "again").unwrap_err().contains("応答の途中"), "ターンは続いている");
 }
 
 #[test]

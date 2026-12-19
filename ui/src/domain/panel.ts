@@ -55,7 +55,11 @@ export function panelTitle(params: Pick<PanelParams, 'kind' | 'profile' | 'comma
   const command = params.command?.trim().split(/\s+/)[0].split('/').pop() || params.profile;
   const vars: Record<string, string | undefined> = { command, profile: params.profile };
   const named = params.kind === 'terminal' ? terminalTemplate.replace(/\{(\w+)\}/g, (_, k: string) => vars[k] ?? '').trim() : '';
-  const base = named || PANEL_TITLES[params.kind];
+  return uniqueTitle(named || PANEL_TITLES[params.kind], taken);
+}
+
+/** ほかのタブと同じ名前なら「名前 2」「名前 3」と番号を付ける（開くときも、前面のコマンドに追従して付け直すときも） */
+export function uniqueTitle(base: string, taken: string[]): string {
   if (!taken.includes(base)) return base;
   let n = 2;
   while (taken.includes(`${base} ${n}`)) n++;

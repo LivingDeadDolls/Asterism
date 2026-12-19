@@ -6,6 +6,7 @@ import type { CorePort } from '../../ports/CorePort';
 import type { TerminalOpen, TerminalPort, TerminalSession, TerminalSink } from '../../ports/TerminalPort';
 import type { CoreWorktreeAdapter } from './CoreWorktreeAdapter.ts';
 import { worktreeLaunch } from '../../domain/worktree-target.ts';
+import { commandName } from '../../domain/agent-command-line.ts';
 
 /**
  * 本物のシェル（core の terminal.* → asterism-adapter-pty）。アプリ（Tauri）で使う。
@@ -81,11 +82,15 @@ ${panel}`;
     // 調べている間に閉じられた（タブを置き換えた）なら開かない。遅れて開くと、空のシェルが同じパネルを取り、
     // 後から開いた側の起動コマンドが流れない
     if ((this.closes.get(key) ?? 0) !== closes) throw new Error('開き終わる前にタブが閉じられたため、ターミナルを開きませんでした');
-    // 設定の文脈は、エージェントのフック（ASTERISM_CONTEXT）と、状態の知らせ（フック・通知の規則）に使う
-    const context = configContextOf(task);
+    // 設定の文脈は、エージェントのフック（ASTERISM_CONTEXT）と、状態の知らせ（フック・通知の規則）に使う。
+    // エージェントは起動したプロファイル（タスクのエージェントと違うことがある）。作業フォルダは core が起動したときのものを足す
+    const context = { ...configContextOf(task), ...(opts.agent ? { agent: opts.agent } : {}) };
     // ターミナルの中のエージェントや CLI が、どのタスクの中かを知れるように（起動元のアプリの変数は Rust の側で消す）
     const env = { ...extra, ASTERISM_PROJECT: task.repo.name, ASTERISM_TASK: task.id, ASTERISM_WORKTREE: cwd, ...(opts.agent ? { ASTERISM_AGENT: opts.agent } : {}) };
-    const { id, resumable } = (await this.core.run('terminal.open', { task: task.id, panel, cwd, program, args, cols, rows, context, env, ...(run ? { run } : {}) })) as {
+    // エージェントとして起動するなら、前面に出るコマンド名を渡す（agent.prompt は、前面がそれのときだけ送る）。
+    // コマンド行の先頭の語と合わないもの（npm の CLI は node になる）は、起動した後に最初に前面に出た名前を core が覚えて通す
+    const launched = opts.agent && run ? { agent: commandName(run) } : {};
+    const { id, resumable } = (await this.core.run('terminal.open', { task: task.id, panel, cwd, program, args, cols, rows, context, env, ...(run ? { run } : {}), ...launched })) as {
       id: string;
       resumable?: Resumable | null;
     };

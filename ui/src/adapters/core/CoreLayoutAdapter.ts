@@ -48,9 +48,13 @@ export class CoreLayoutAdapter implements LayoutStatePort {
     }
   }
 
-  /** core から読み直す。まだ書いていない（0.5 秒待っている）配置は、手元のほうが新しいので残す */
+  /**
+   * core から読み直す。まだ書き終えていない（0.5 秒待っている・書いている途中の）配置は、手元のほうが新しいので残す。
+   * core に無くなったキー（別のウィンドウで最後のタブを閉じて消した配置）は、手元からも消す
+   */
   private async refresh(): Promise<void> {
     const saved = (await this.core.run('layout.list', {})) as Record<string, unknown>;
+    for (const k of [...this.cache.keys()]) if (!Object.hasOwn(saved, k) && !this.timers.has(k)) this.cache.delete(k);
     for (const [k, v] of Object.entries(saved)) if (!this.timers.has(k)) this.cache.set(k, v);
   }
 
@@ -90,12 +94,12 @@ export class CoreLayoutAdapter implements LayoutStatePort {
 
   private later(key: string, write: () => Promise<unknown>) {
     clearTimeout(this.timers.get(key));
-    this.timers.set(
-      key,
-      setTimeout(() => {
-        this.timers.delete(key);
-        write().catch((e) => console.error('タブの配置を保存できない', e));
-      }, SAVE_DELAY_MS),
-    );
+    const timer = setTimeout(() => {
+      // 書き終えるまで待っている扱いのまま（書いている途中に読み直すと、まだ core に無い新しい配置を消すため）
+      void write()
+        .catch((e) => console.error('タブの配置を保存できない', e))
+        .finally(() => this.timers.get(key) === timer && this.timers.delete(key));
+    }, SAVE_DELAY_MS);
+    this.timers.set(key, timer);
   }
 }

@@ -41,6 +41,10 @@ struct StatusArgs {
     #[serde(default)]
     path: Option<String>,
     branch: String,
+    /// 見ているタスクの ID。渡すと、その場所が別のタスクのワークツリーなら「無い」と返します（`taken` が true）
+    #[serde(default)]
+    #[allow(dead_code)] // 読むのは service（記録と照らす）
+    task: Option<String>,
 }
 
 /// `worktree.remove` の引数。`git worktree remove` で削除します。
@@ -52,9 +56,16 @@ struct RemoveArgs {
     /// このタスクのブランチ。渡すと、その場所が別のブランチのワークツリー（同じ場所を使い直した別のタスク）なら削除しません
     #[serde(default)]
     branch: Option<String>,
+    /// このタスクの ID。渡すと、その場所が別のタスクのワークツリーなら削除しません
+    #[serde(default)]
+    #[allow(dead_code)] // 読むのは service（記録と照らす）
+    task: Option<String>,
     /// コミットしていない変更があっても削除する
     #[serde(default)]
     force: bool,
+    /// サブモジュールにしか無いコミットがある（数えられない）ときも削除する（force とは別に、失われると知らせたときだけ渡す）
+    #[serde(default)]
+    drop_submodule_commits: bool,
 }
 
 /// `worktree.teardown` の引数。ワークツリーを削除する前のコマンド（worktree.teardown）を、ワークツリーの中で実行します。
@@ -66,6 +77,10 @@ struct TeardownArgs {
     /// このタスクのブランチ。渡すと、その場所が別のブランチのワークツリーなら実行しません
     #[serde(default)]
     branch: Option<String>,
+    /// このタスクの ID。渡すと、その場所が別のタスクのワークツリーなら実行しません
+    #[serde(default)]
+    #[allow(dead_code)] // 読むのは service（記録と照らす）
+    task: Option<String>,
     /// ワークツリーの中で順に実行するコマンド（設定 `worktree.teardown.commands`）。失敗したらそこで停止します
     commands: Vec<String>,
 }
@@ -76,6 +91,10 @@ struct TeardownArgs {
 struct DeleteBranchArgs {
     repo_root: String,
     branch: String,
+    /// このタスクの ID。渡すと、同じ名前のブランチを別のタスクが使っていれば削除しません
+    #[serde(default)]
+    #[allow(dead_code)] // 読むのは service（記録と照らす）
+    task: Option<String>,
     /// マージしていなくても削除する（`git branch -D`）
     #[serde(default)]
     force: bool,
@@ -125,7 +144,7 @@ pub fn run(git: &dyn Git, id: &str, args: Value) -> Result<Value, CommandError> 
             let a: RemoveArgs = parse(args)?;
             let (root, path) = (absolute(&a.repo_root)?, absolute(&a.path)?);
             ensure_own(git, &root, &path, a.branch.as_deref())?;
-            git.remove_worktree(&root, &path, a.force).map_err(failed)?;
+            git.remove_worktree(&root, &path, a.force, a.drop_submodule_commits).map_err(failed)?;
             Ok(Value::Null)
         }
         "worktree.teardown" => {
@@ -245,7 +264,7 @@ mod tests {
         fn status(&self, _: &Path, _: Option<&Path>, _: &str) -> Result<WorktreeStatus, String> {
             Ok(WorktreeStatus { unpushed: self.unpushed, ..Default::default() })
         }
-        fn remove_worktree(&self, _: &Path, path: &Path, force: bool) -> Result<(), String> {
+        fn remove_worktree(&self, _: &Path, path: &Path, force: bool, _: bool) -> Result<(), String> {
             self.calls.lock().unwrap().push(format!("remove {} {force}", path.display()));
             Ok(())
         }

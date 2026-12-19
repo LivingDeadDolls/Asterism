@@ -9,10 +9,10 @@ asterism — Asterism の CLI
                                           引数は key=value の並びか、JSON のオブジェクト 1 つ
                                           例: asterism run task.markDone task=web-app/fix-login
   asterism hook <エージェント> <イベント>   エージェントの TUI のフック用（stdin をアプリへ渡す）
-  asterism config get <キー> [--repo <パス>] [--task <slug>] [--agent <名前>]
-  asterism config set <キー> <値> [--layer global|repo|task] [--repo <パス>] [--task <slug>]
+  asterism config get <キー> [--repo <パス>] [--task <プロジェクト>/<slug>] [--agent <名前>]
+  asterism config set <キー> <値> [--layer global|repo|task] [--repo <パス>] [--task <プロジェクト>/<slug>]
   asterism config set <キー> --unset [...]   その階層の値を削除
-  asterism config validate [--repo <パス>] [--task <slug>] [--agent <名前>]
+  asterism config validate [--repo <パス>] [--task <プロジェクト>/<slug>] [--agent <名前>]
   asterism config schema                  設定の JSON Schema を表示
   asterism config profile [list]          設定プロファイルの一覧（使用中のものに *）
   asterism config profile use <名前>      使用する設定プロファイルを切り替え（default は config.toml）

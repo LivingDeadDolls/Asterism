@@ -25,10 +25,12 @@ pub fn run(socket: Option<&Path>, agent: &str, event: &str) -> i32 {
     let _ = std::io::stdin().read_to_string(&mut stdin);
     let Some(socket) = socket else { return crate::exit::OK };
     // 起動したプロファイルのキー（画面がタスク作成・割り振りで付ける）があればそれで判定する。起動の承認モードと同じ上書きを読むため
-    let agent =
+    let profile =
         std::env::var("ASTERISM_AGENT").ok().filter(|a| !a.trim().is_empty()).unwrap_or_else(|| agent.to_string());
     let args = json!({
-        "agent": agent,
+        "agent": profile,
+        // フックを送った TUI（claude・codex）。セッションの記録は、プロファイルのキーではなくこちらで覚える（再開・休止がコマンド名で比べるため）
+        "tui": agent,
         "event": event,
         "input": serde_json::from_str::<Value>(&stdin).unwrap_or(Value::Null),
         "terminal": std::env::var("ASTERISM_TERMINAL").ok(),

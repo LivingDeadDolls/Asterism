@@ -124,6 +124,28 @@ mod tests {
     }
 
     #[test]
+    fn removed_task_ids_are_not_reused_after_reopening() {
+        let mem = Memory::default();
+        let mut b = PersistentBoard::open(Box::new(mem.clone())).unwrap();
+        b.run("project.add", json!({"root": "/w/web-app"})).unwrap();
+        let add = |b: &mut PersistentBoard| b.run("task.add", json!({"project": "web-app", "title": "Fix"})).unwrap().0;
+        assert_eq!(add(&mut b)["id"], "web-app/fix");
+        b.run("task.remove", json!({"task": "web-app/fix"})).unwrap();
+        let mut again = PersistentBoard::open(Box::new(mem.clone())).unwrap();
+        assert_eq!(add(&mut again)["id"], "web-app/fix-2", "消したタスクの ID（設定・配置が結び付く）を使い回さない");
+
+        // 前の版の保存（消した ID の記録が無い）: 一覧に無いタスクの配置が残っていれば、その ID も使い回さない
+        let mut rows = mem.saved.lock().unwrap().last().cloned().unwrap();
+        rows.retired.clear();
+        rows.layouts.insert("web-app/old".into(), json!({"grid": 1}));
+        rows.layouts.insert("web-app/@repo".into(), json!({"grid": 1}));
+        let old = Memory { saved: Arc::new(Mutex::new(vec![rows])), fail: false };
+        let mut b = PersistentBoard::open(Box::new(old)).unwrap();
+        let (v, _) = b.run("task.add", json!({"project": "web-app", "title": "x", "slug": "old"})).unwrap();
+        assert_eq!(v["id"], "web-app/old-2");
+    }
+
+    #[test]
     fn a_failed_save_leaves_memory_and_events_untouched() {
         let mut b = PersistentBoard::open(Box::new(Memory { fail: true, ..Default::default() })).unwrap();
         let err = seed(&mut b).unwrap_err();

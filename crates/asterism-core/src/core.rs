@@ -72,7 +72,9 @@ impl Core {
         let terminals = Arc::new(Terminals::new(Arc::new(NativePty)));
         let log = Arc::new(Mutex::new(log));
         // エージェントとの会話: 記録の書き手はここ 1 か所（同じ記録を session.* のコマンドが読む）
-        let conversations = Conversations::new(Arc::new(AcpRuntime), log.clone());
+        // エージェントはターミナルと同じログインシェルの PATH で探して起こす（Finder から起動した .app の PATH には Homebrew の npx・node が無い）
+        let acp = AcpRuntime::with_path(|| std::env::join_paths(asterism_adapter_pty::which::search_dirs()).ok());
+        let conversations = Conversations::new(Arc::new(acp), log.clone());
         let dispatcher = Arc::new(Dispatcher::new(worktrees.clone(), terminals.clone(), conversations.clone()));
         let mut registry = Registry::default();
         // 並びと保存を 1 つのロックで守る（分けると、2 つのスレッドの保存が前後してディスクが古くなりうる）

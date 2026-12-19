@@ -4,6 +4,9 @@
 //!   答え（allow / reject / cancelled）を流してから終える
 //! - 発言に `slow` を含むと、終える前に 3 秒待つ（cancel の確認用。cancel が来たら `cancelled` で終える）
 //! - `session/load` を受け付ける（`loadSession` の能力を出す）。読み込んだら `続きから: <ID>` を流す
+//! - 設定の選択肢（モデル `fake-small`・`fake-large`、推論の強さはモデルごとに `low`・`high` と `high`・`max`）を出し、
+//!   `session/set_config_option` を受け付ける（選択肢に無い値は断る）。返事には今のすべての設定を入れる（ACP のとおり。
+//!   モデルを変えると推論の強さの選択肢が変わる）。発言が `config` なら今の値を答える
 
 use std::{
     sync::{
@@ -17,8 +20,9 @@ use agent_client_protocol::v1::schema::{
     AgentCapabilities, CancelNotification, ContentBlock, ContentChunk, InitializeRequest, InitializeResponse,
     LoadSessionRequest, LoadSessionResponse, NewSessionRequest, NewSessionResponse, PermissionOption,
     PermissionOptionKind, PromptRequest, PromptResponse, RequestPermissionOutcome, RequestPermissionRequest,
-    SessionNotification, SessionUpdate, StopReason, TextContent, ToolCall, ToolCallStatus, ToolCallUpdate,
-    ToolCallUpdateFields, ToolKind,
+    SessionConfigOption, SessionConfigOptionCategory, SessionConfigSelectOption, SessionNotification, SessionUpdate,
+    SetSessionConfigOptionRequest, SetSessionConfigOptionResponse, StopReason, TextContent, ToolCall, ToolCallStatus,
+    ToolCallUpdate, ToolCallUpdateFields, ToolKind,
 };
 use agent_client_protocol::{Agent, Stdio};
 
@@ -30,6 +34,32 @@ fn remember_mcp(servers: &[agent_client_protocol::v1::schema::McpServer]) {
         serde_json::to_value(s).ok()?.get("name")?.as_str().map(String::from)
     };
     *MCP.lock().unwrap() = servers.iter().filter_map(name).collect();
+}
+
+/// 今のモデルと推論の強さ
+static CONFIG: std::sync::Mutex<(String, String)> = std::sync::Mutex::new((String::new(), String::new()));
+
+fn config_options() -> Vec<SessionConfigOption> {
+    let mut c = CONFIG.lock().unwrap();
+    if c.0.is_empty() {
+        *c = ("fake-small".into(), "low".into());
+    }
+    fn select(id: &str, category: SessionConfigOptionCategory, current: &str, values: &[&str]) -> SessionConfigOption {
+        let options: Vec<_> =
+            values.iter().map(|v| SessionConfigSelectOption::new(v.to_string(), v.to_string())).collect();
+        SessionConfigOption::select(id.to_string(), id.to_string(), current.to_string(), options).category(category)
+    }
+    vec![
+        select("model", SessionConfigOptionCategory::Model, &c.0, MODELS),
+        select("effort", SessionConfigOptionCategory::ThoughtLevel, &c.1, efforts(&c.0)),
+    ]
+}
+
+const MODELS: &[&str] = &["fake-small", "fake-large"];
+
+/// モデルごとの推論の強さ（実物の Claude のアダプタも、選択肢をそのときのモデルから作る）
+fn efforts(model: &str) -> &'static [&'static str] {
+    if model == "fake-large" { &["high", "max"] } else { &["low", "high"] }
 }
 
 /// ツール呼び出しの通し番号
@@ -72,7 +102,8 @@ fn main() -> agent_client_protocol::Result<()> {
                 async move |new: NewSessionRequest, responder, _cx| {
                     remember_mcp(&new.mcp_servers);
                     let n = sessions.fetch_add(1, Ordering::SeqCst);
-                    responder.respond(NewSessionResponse::new(format!("fake-session-{n}")))
+                    responder
+                        .respond(NewSessionResponse::new(format!("fake-session-{n}")).config_options(config_options()))
                 },
                 agent_client_protocol::on_receive_request!(),
             )
@@ -80,7 +111,32 @@ fn main() -> agent_client_protocol::Result<()> {
                 async move |load: LoadSessionRequest, responder, cx| {
                     remember_mcp(&load.mcp_servers);
                     cx.send_notification(chunk(&load.session_id, &format!("続きから: {}", load.session_id)))?;
-                    responder.respond(LoadSessionResponse::new())
+                    responder.respond(LoadSessionResponse::new().config_options(config_options()))
+                },
+                agent_client_protocol::on_receive_request!(),
+            )
+            .on_receive_request(
+                async move |set: SetSessionConfigOptionRequest, responder, _cx| {
+                    let value = serde_json::to_value(&set.value).ok();
+                    let value = value.as_ref().and_then(|v| v["value"].as_str()).unwrap_or_default().to_string();
+                    {
+                        let mut c = CONFIG.lock().unwrap();
+                        let is_model = &*set.config_id.0 == "model";
+                        if !(if is_model { MODELS } else { efforts(&c.0) }).contains(&value.as_str()) {
+                            drop(c);
+                            return responder.respond_with_error(agent_client_protocol::Error::invalid_params());
+                        }
+                        if is_model {
+                            // 新しいモデルに無い推論の強さは、そのモデルの最初の値に戻す
+                            if !efforts(&value).contains(&c.1.as_str()) {
+                                c.1 = efforts(&value)[0].into();
+                            }
+                            c.0 = value;
+                        } else {
+                            c.1 = value
+                        }
+                    }
+                    responder.respond(SetSessionConfigOptionResponse::new(config_options()))
                 },
                 agent_client_protocol::on_receive_request!(),
             )
@@ -109,6 +165,10 @@ fn main() -> agent_client_protocol::Result<()> {
                         ))?;
                         cx.send_notification(chunk(&session, "受け取りました: "))?;
                         cx.send_notification(chunk(&session, &text))?;
+                        if text.trim() == "config" {
+                            let (model, effort) = CONFIG.lock().unwrap().clone();
+                            cx.send_notification(chunk(&session, &format!(" / model={model} effort={effort}")))?;
+                        }
                         if text.trim() == "mcp" {
                             let names = MCP.lock().unwrap().join(",");
                             cx.send_notification(chunk(&session, &format!(" / MCP: {names}")))?;

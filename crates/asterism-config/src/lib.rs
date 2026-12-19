@@ -7,6 +7,7 @@ pub mod provenance;
 mod prune;
 pub mod resolve;
 pub mod rules;
+mod schedule_check;
 pub mod schema;
 pub mod snapshot;
 pub mod source;

@@ -4,7 +4,7 @@
   import { useApp } from '../../app/context';
   import { defaultPrBody, PR_STATE_LABEL, type NewPullRequest } from '../../domain/pr';
   import PrDialog from './PrDialog.svelte';
-  import { ciSummary, messageExcludes, sideLabels, takeWarning, type ChangeKind, type CiCheck, type Conflict, type ScmStatus } from '../../domain/scm';
+  import { canCommit, ciSummary, messageExcludes, sideLabels, takeWarning, type ChangeKind, type CiCheck, type Conflict, type ScmStatus } from '../../domain/scm';
   import { shellQuote } from '../../domain/shell-quote';
   import Icon from '../../components/icons/Icon.svelte';
 
@@ -44,9 +44,11 @@
     const t = tasks.byId(taskId);
     return t ? JSON.stringify([t.repo.root, t.launch ?? null]) : null;
   });
+  // 最新の状態を取れた読み直しの回。round++ した瞬間に今の回とずれ、取れるまで（失敗したらそのまま）コミットさせない
+  const wanted = $derived(`${round}:${place}`);
+  let loaded = $state<string | null>(null);
   $effect(() => {
-    void place;
-    void round;
+    const key = wanted;
     const task = untrack(() => tasks.byId(taskId));
     if (!task) return;
     let stale = false;
@@ -54,6 +56,7 @@
       (s) => {
         if (stale) return;
         status = s;
+        loaded = key;
         loadError = null;
       },
       (e) => !stale && (loadError = e instanceof Error ? e.message : String(e)),
@@ -89,10 +92,7 @@
   const commitAll = $derived(staged.length === 0);
   const conflicts = $derived(status?.conflicts ?? []);
   const sides = $derived(sideLabels(status?.operation));
-  // 衝突が残っている間の全部コミットは、衝突の印ごと解決済みにしてしまうので止める（core も断る）
-  const canCommit = $derived(
-    !busy && !(commitAll && conflicts.length) && (amend || (!!message.trim() && (status?.changes.length ?? 0) > 0)),
-  );
+  const commitReady = $derived(canCommit({ status, fresh: loaded === wanted, busy: !!busy, amend, message }));
 
   /** コミット・push・PR の共通部分: 二度押しを防ぎ、失敗は理由をそのまま出し、終わったら読み直す */
   async function act(kind: 'commit' | 'push' | 'stage' | 'resolve', run: () => Promise<string>) {
@@ -111,7 +111,7 @@
 
   function commit() {
     const task = tasks.byId(taskId);
-    if (!task || !canCommit) return;
+    if (!task || !commitReady) return;
     void act('commit', async () => {
       const hash = await ports.scm.commit(task, message.trim(), { all: commitAll, amend });
       message = '';
@@ -278,7 +278,7 @@
         <input type="checkbox" bind:checked={amend} disabled={!(status.amendable ?? status.commits.length > 0)} />直前のコミットを修正
       </label>
       <div class="mt-1 flex gap-1.5">
-        <button class="flex-1 rounded bg-accent px-2 py-1 text-bg disabled:opacity-40" disabled={!canCommit} onclick={commit}>
+        <button class="flex-1 rounded bg-accent px-2 py-1 text-bg disabled:opacity-40" disabled={!commitReady} onclick={commit}>
           {busy === 'commit' ? 'コミット中…' : amend ? '直前のコミットを修正' : commitAll ? 'すべてコミット' : 'ステージ済みをコミット'}
         </button>
         <button class="rounded border border-line px-2 py-1 disabled:opacity-40" disabled={!!busy} onclick={push}>{busy === 'push' ? 'push 中…' : 'push'}</button>

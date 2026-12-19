@@ -1,0 +1,11 @@
+[package]
+name = "asterism-adapter-codex"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

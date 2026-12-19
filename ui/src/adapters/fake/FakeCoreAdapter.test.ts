@@ -57,6 +57,7 @@ test('Rust が書き出した core のコマンドを、偽の core がすべて
     'terminal.clearResumable': { id: 't2' },
     'terminal.wait': { id: 't2', timeoutMs: 10 },
     'agent.prompt': { terminal: 't2', text: 'x' },
+    'agent.targets': { task: 'web/a' },
     'agent.wait': { terminal: 't2', timeoutMs: 10 },
     'terminal.close': { id: 't1' },
     'terminal.closeTask': { task: 'p/zzz' },

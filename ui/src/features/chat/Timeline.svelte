@@ -24,7 +24,7 @@
   });
 </script>
 
-<div bind:this={scroller} onscroll={onScroll} class="flex-1 overflow-y-auto px-4 py-3">
+<div bind:this={scroller} onscroll={onScroll} class="flex-1 overflow-y-auto px-4 py-3" data-chat-scroll>
   <div class="mx-auto flex flex-col gap-2.5" style:max-width={timeline?.max_width ? `${timeline.max_width}px` : 'none'}>
     {#if session.trimmed}
       <div class="text-center text-xs text-muted">古いイベント {session.trimmed} 件を省略しました（timeline.max_events_in_memory）</div>
@@ -44,6 +44,8 @@
         <div class="text-center text-xs text-muted">― 応答完了 ―</div>
       {:else if ev.type === 'error'}
         <div class="flex items-start gap-1.5 rounded-md border border-err/50 px-3 py-2 text-err"><Icon name="warning" size={14} />{ev.text}</div>
+      {:else if ev.type === 'notice'}
+        <div class="flex items-start gap-1.5 rounded-md border border-warn/50 px-3 py-2 text-warn"><Icon name="warning" size={14} />{ev.text}</div>
       {/if}
     {/each}
   </div>

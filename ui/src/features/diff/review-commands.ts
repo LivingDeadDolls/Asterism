@@ -88,13 +88,12 @@ export function registerReviewCommands(app: AppContext, showMenu: ShowMenu = sho
         .map((t) => ({ ...t, tab: tabOf(t), name: tabs[tabOf(t)]?.title ?? t.agent }))
         .sort((a, b) => (a.tab < 0 ? tabs.length : a.tab) - (b.tab < 0 ? tabs.length : b.tab));
       const items: MenuItem[] = rows.map((t) => {
-        // 同じ名前は、同じ名前の中の何番目かで見分ける。タブ名は前面のコマンドに追従して同じになるので、送り先でないタブも数える
-        // （数えるのは tab.focus の並び＝画面の左から右、同じ列なら上から下）
-        const same = t.tab >= 0 ? tabs.filter((p) => p.title === t.name).map((p) => p.value) : rows.filter((o) => o.name === t.name).map((o) => o.terminal);
-        const n = same.indexOf(t.tab >= 0 ? t.panel : t.terminal) + 1;
+        // タブ名は重ならない（付け直すときも番号を付ける）ので、そのまま見分けに使う。タブ名を引けない（開いていないタスク）ときだけ、
+        // 同じエージェントの中の開いた順の番号を添える
+        const same = t.tab >= 0 ? [] : rows.filter((o) => o.tab < 0 && o.name === t.name).map((o) => o.terminal);
         return {
           label: t.name,
-          detail: same.length < 2 ? 'ターミナル' : t.tab >= 0 ? `同じ名前の ${n} つ目のタブ` : `ターミナル ${n}`,
+          detail: same.length < 2 ? 'ターミナル' : `ターミナル ${same.indexOf(t.terminal) + 1}`,
           disabled: t.reason !== null,
           title: t.reason ?? undefined,
           run: () => void sendTo(taskId, t.terminal),

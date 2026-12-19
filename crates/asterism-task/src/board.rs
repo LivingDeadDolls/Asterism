@@ -110,8 +110,12 @@ impl TaskBoard {
         Ok(())
     }
 
+    /// 対応済みにして一覧の末尾へ移す。対応済みの日時は持たないので、一覧の順が対応済みにした順になる（画面は逆順で新しい順に出す）。
+    /// 未対応のタスクどうしの順は変わらない。
     pub fn mark_done(&mut self, id: &TaskId, cleanup: Cleanup) -> Result<Event, UnknownTask> {
-        self.find(id)?;
+        let at = self.find(id)?;
+        let task = self.tasks.remove(at);
+        self.tasks.push(task);
         self.done.insert(id.clone());
         Ok(Event::TaskMarkedDone { task: id.clone(), cleanup })
     }
@@ -162,6 +166,17 @@ mod tests {
 
     fn ids(b: &TaskBoard) -> Vec<String> {
         b.list().into_iter().map(|v| v.task.id.0).collect()
+    }
+
+    #[test]
+    fn marking_done_moves_the_task_to_the_end_in_done_order() {
+        let mut b = TaskBoard::default();
+        b.seed(vec![t("web/a"), t("web/b"), t("web/c"), t("web/d")]);
+        b.mark_done(&TaskId("web/b".into()), Cleanup::None).unwrap();
+        b.mark_done(&TaskId("web/a".into()), Cleanup::None).unwrap();
+        assert_eq!(ids(&b), ["web/c", "web/d", "web/b", "web/a"]);
+        b.reopen(&TaskId("web/b".into())).unwrap();
+        assert_eq!(ids(&b), ["web/c", "web/d", "web/b", "web/a"]);
     }
 
     #[test]

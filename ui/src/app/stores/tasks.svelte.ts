@@ -17,7 +17,7 @@ export class TaskStore {
   repos = $state<RepoRef[]>([]);
   /** core の写し: タスクの並び */
   private order = $state<(TaskSummary & { meta?: unknown })[]>([]);
-  /** core の写し: 対応済みにしたタスクの ID（サイドバーの「対応済み」の中に移す） */
+  /** core の写し: 対応済みにしたタスクの ID（サイドバーの一覧から外し、プロジェクトの ⋯ の「対応済み」に出す） */
   doneIds = $state<string[]>([]);
   /** 画面だけが持つ付帯情報（ID で引く） */
   private details = $state<Record<string, Task>>({});

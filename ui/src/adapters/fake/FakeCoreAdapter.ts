@@ -103,6 +103,20 @@ export class FakeCoreAdapter implements CorePort {
         events.push({ type: 'taskMetaChanged', task: String(a.task) });
         return null;
       }
+      case 'task.editMetaList': {
+        // Rust と同じく、中身まで等しい要素を消し、put を同じ id の要素と置き換える（無ければ末尾）。配列でない値は空として扱う
+        this.find(a.task);
+        const put = a.put as Record<string, unknown> | undefined;
+        if (put !== undefined && typeof put?.id !== 'string') throw new Error('put には文字列の id を付けてください');
+        const current = this.meta.get(String(a.task))?.[String(a.key)];
+        const equal = (x: unknown, y: unknown) => JSON.stringify(sortKeys(x)) === JSON.stringify(sortKeys(y));
+        const list = (Array.isArray(current) ? current : []).filter((v) => !((a.remove as unknown[] | undefined) ?? []).some((r) => equal(r, v)));
+        const at = put ? list.findIndex((v) => (v as { id?: unknown })?.id === put.id) : -1;
+        if (put && at >= 0) list[at] = put;
+        else if (put) list.push(put);
+        this.exec('task.setMeta', { task: a.task, key: a.key, value: list.length ? list : null }, events);
+        return list;
+      }
       case 'task.markDone': {
         // 本物と同じく末尾へ移す（一覧の順が対応済みにした順になる）
         const task = this.find(a.task);
@@ -422,4 +436,11 @@ function branchName(v: unknown): string {
   const s = String(v ?? '');
   if (!s || s.startsWith('-') || /\s/.test(s)) throw new Error(`ブランチ名にできません: ${s}`);
   return s;
+}
+
+/** キーの順をそろえた写し（Rust の serde_json の値の比較は、オブジェクトのキーの順を見ない） */
+function sortKeys(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(sortKeys);
+  if (v === null || typeof v !== 'object') return v;
+  return Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, sortKeys(x)]));
 }

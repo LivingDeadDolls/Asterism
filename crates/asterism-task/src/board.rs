@@ -111,6 +111,32 @@ impl TaskBoard {
         Ok(())
     }
 
+    /// 付帯情報の配列（`key`）を 1 件ずつ変え、変えた後の配列を返す。`remove` と中身まで等しい要素を消し、
+    /// `put` を同じ `id` の要素と置き換える（無ければ末尾に足す）。配列でない値は空として扱う。
+    /// 画面が配列を読んでから書くと、その間にほかのウィンドウが書いた分を消すので、ここで当てる。
+    pub fn edit_meta_list(
+        &mut self,
+        id: &TaskId,
+        key: &str,
+        put: Option<Value>,
+        remove: &[Value],
+    ) -> Result<Vec<Value>, UnknownTask> {
+        self.find(id)?;
+        let mut list = match self.meta.get(id).and_then(|m| m.get(key)) {
+            Some(Value::Array(a)) => a.clone(),
+            _ => vec![],
+        };
+        list.retain(|v| !remove.contains(v));
+        if let Some(p) = put {
+            match list.iter_mut().find(|v| v.get("id") == p.get("id")) {
+                Some(v) => *v = p,
+                None => list.push(p),
+            }
+        }
+        self.set_meta(id, key, if list.is_empty() { Value::Null } else { Value::Array(list.clone()) })?;
+        Ok(list)
+    }
+
     /// 対応済みにして一覧の末尾へ移す。対応済みの日時は持たないので、一覧の順が対応済みにした順になる（画面は逆順で新しい順に出す）。
     /// 未対応のタスクどうしの順は変わらない。
     pub fn mark_done(&mut self, id: &TaskId, cleanup: Cleanup) -> Result<Event, UnknownTask> {

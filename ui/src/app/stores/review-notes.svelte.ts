@@ -1,5 +1,4 @@
 import { SvelteMap } from 'svelte/reactivity';
-import type { TaskView } from '../../domain/core-event';
 import type { ReviewNote } from '../../domain/review-notes';
 import { readTaskMeta, type Task } from '../../domain/task.ts';
 import type { CorePort } from '../../ports/CorePort';
@@ -11,17 +10,23 @@ interface Written {
   seen?: Task;
 }
 
+/** core の task.editMetaList に渡す変更（1 件の追加・更新か、中身まで等しいメモの削除） */
+type Edit = { put: ReviewNote } | { remove: ReviewNote[] };
+
+const same = (a: ReviewNote, b: ReviewNote) =>
+  a.id === b.id && a.path === b.path && a.side === b.side && a.line === b.line && a.excerpt === b.excerpt && a.text === b.text;
+
 /**
  * 差分の行に書いたメモ（タスクごと）。core のタスクの付帯情報 `reviewNotes` に保存する（起動し直しても残る）。
  * 書いた分は、一覧を取り直すまでここにも持つ（取り直す前に画面に出すため。PR の写しと同じ）。
- * 保存は 1 件の追加・更新と ID を指定した削除で、そのつど core の最新のメモに当てて書く（ほかのウィンドウが足したメモを消さないように）。
- * shortcut: プロジェクトそのもの（core のタスクではない）のメモは保存しない。別のウィンドウと同時に書くと、読んでから書くまでの間に書かれた分は消える。core に追加・削除のコマンドを足せば無くせる
+ * 保存は core の task.editMetaList で 1 件ずつ当てる（読んでから書くと、その間にほかのウィンドウが書いた分を消すため）。
+ * shortcut: プロジェクトそのもの（core のタスクではない）のメモは保存しない。core にタスクとして載せれば保存できる
  */
 export class ReviewNotesStore {
   private readonly written = new SvelteMap<string, Written>();
   private readonly core: CorePort;
   private readonly task: (id: string) => Task | undefined;
-  /** このウィンドウの保存を 1 つずつ流す（重なると、後の保存が先の保存の前の最新を読んで消す） */
+  /** このウィンドウの保存を 1 つずつ流す（足した直後の削除が、足すより先に core に届かないように） */
   private queue: Promise<unknown> = Promise.resolve();
 
   constructor(core: CorePort, task: (id: string) => Task | undefined) {
@@ -39,20 +44,19 @@ export class ReviewNotesStore {
 
   /** 1 件を足す（同じ ID があれば置き換える） */
   put(taskId: string, note: ReviewNote): Promise<void> {
-    return this.change(taskId, (notes) => (notes.some((n) => n.id === note.id) ? notes.map((n) => (n.id === note.id ? note : n)) : [...notes, note]));
+    return this.change(taskId, { put: note }, (notes) => (notes.some((n) => n.id === note.id) ? notes.map((n) => (n.id === note.id ? note : n)) : [...notes, note]));
   }
 
-  /** 指定した ID のメモを消す（ほかのウィンドウで足された、ここに無いメモは残す） */
-  remove(taskId: string, ids: string[]): Promise<void> {
-    const gone = new Set(ids);
-    return this.change(taskId, (notes) => notes.filter((n) => !gone.has(n.id)));
+  /** 渡したメモを消す。中身まで同じものだけ（送っている間に書き換えたメモと、ほかのウィンドウで足されたメモは残す） */
+  remove(taskId: string, notes: ReviewNote[]): Promise<void> {
+    return this.change(taskId, { remove: notes }, (list) => list.filter((n) => !notes.some((g) => same(g, n))));
   }
 
-  private change(taskId: string, apply: (notes: ReviewNote[]) => ReviewNote[]): Promise<void> {
+  private change(taskId: string, edit: Edit, apply: (notes: ReviewNote[]) => ReviewNote[]): Promise<void> {
     this.written.set(taskId, { notes: apply(this.list(taskId)), pending: true });
     if (this.task(taskId)?.kind === 'repo') return Promise.resolve();
     this.inflight.set(taskId, (this.inflight.get(taskId) ?? 0) + 1);
-    const run = this.queue.then(() => this.save(taskId, apply));
+    const run = this.queue.then(() => this.save(taskId, edit));
     this.queue = run.catch(() => {});
     return run;
   }
@@ -60,12 +64,10 @@ export class ReviewNotesStore {
   /** タスクごとの、終わっていない保存の数 */
   private readonly inflight = new Map<string, number>();
 
-  private async save(taskId: string, apply: (notes: ReviewNote[]) => ReviewNote[]) {
+  private async save(taskId: string, edit: Edit) {
     try {
-      const views = (await this.core.run('task.list', {})) as TaskView[];
-      const notes = apply(readTaskMeta(views.find((v) => v.id === taskId)?.meta).reviewNotes ?? []);
-      this.written.set(taskId, { notes, pending: true });
-      await this.core.run('task.setMeta', { task: taskId, key: 'reviewNotes', value: notes.length ? notes : null });
+      const saved = await this.core.run('task.editMetaList', { task: taskId, key: 'reviewNotes', ...edit });
+      this.written.set(taskId, { notes: readTaskMeta({ reviewNotes: saved }).reviewNotes ?? [], pending: true });
     } finally {
       const left = (this.inflight.get(taskId) ?? 1) - 1;
       this.inflight.set(taskId, left);

@@ -7,15 +7,21 @@ import { ReviewNotesStore } from './review-notes.svelte.ts';
 
 const note = (id: string): ReviewNote => ({ id, path: 'a.ts', side: 'new', line: 1, excerpt: 'x', text: id });
 
-/** core の task.list・task.setMeta だけを持つ偽物と、それを共有するウィンドウ（一覧を取り直すまでは、そのウィンドウの写しは古いまま） */
+/** core の task.list・task.editMetaList（Rust と同じく 1 回の呼び出しで当てる）だけを持つ偽物と、それを共有するウィンドウ（一覧を取り直すまでは、そのウィンドウの写しは古いまま） */
 function setup() {
   let meta: Record<string, unknown> = {};
   let fail = false;
   const core = {
-    run: async (id: string, a: { key: string; value: unknown }) => {
+    run: async (id: string, a: { key: string; put?: ReviewNote; remove?: ReviewNote[] }) => {
       if (id === 'task.list') return [{ id: 'web-app/t', project: 'web-app', title: 't', done: false, meta }];
-      if (id === 'task.setMeta' && fail) throw new Error('書けなかった');
-      if (id === 'task.setMeta') meta = { ...meta, [a.key]: a.value };
+      if (id !== 'task.editMetaList') throw new Error(`${id} は使わない`);
+      if (fail) throw new Error('書けなかった');
+      const gone = new Set((a.remove ?? []).map((n) => JSON.stringify(n)));
+      const list = ((meta[a.key] as ReviewNote[] | undefined) ?? []).filter((n) => !gone.has(JSON.stringify(n)));
+      const put = a.put;
+      const next = put ? (list.some((n) => n.id === put.id) ? list.map((n) => (n.id === put.id ? put : n)) : [...list, put]) : list;
+      meta = { ...meta, [a.key]: next.length ? next : undefined };
+      return next;
     },
   } as unknown as CorePort;
   const window = () => {
@@ -36,7 +42,7 @@ test('最初のメモを足した後に別のウィンドウで全部消した�
   const b = window();
   await a.store.put('web-app/t', note('n1'));
   b.refresh();
-  await b.store.remove('web-app/t', ids(b.store.list('web-app/t')));
+  await b.store.remove('web-app/t', b.store.list('web-app/t'));
   assert.deepEqual(saved(), []);
   a.refresh();
   assert.deepEqual(ids(a.store.list('web-app/t')), []);
@@ -79,8 +85,28 @@ test('消すのは指定した ID だけ。こちらで見ていない別のウ�
   const b = window();
   await a.store.put('web-app/t', note('n1'));
   await b.store.put('web-app/t', note('n2'));
-  await a.store.remove('web-app/t', a.store.list('web-app/t').map((n) => n.id));
+  await a.store.remove('web-app/t', a.store.list('web-app/t'));
   assert.deepEqual(saved(), ['n2']);
+});
+
+test('2 つのウィンドウが同時に足しても、片方の保存がもう片方を消さない', async () => {
+  const { window, saved } = setup();
+  const a = window();
+  const b = window();
+  await Promise.all([a.store.put('web-app/t', note('n1')), b.store.put('web-app/t', note('n2'))]);
+  assert.deepEqual(saved().sort(), ['n1', 'n2']);
+});
+
+test('送った時点のメモを消しても、送っている間に別のウィンドウで書き換えたメモは残す', async () => {
+  const { window, saved } = setup();
+  const a = window();
+  const b = window();
+  await a.store.put('web-app/t', note('n1'));
+  const sent = a.store.list('web-app/t');
+  b.refresh();
+  await b.store.put('web-app/t', { ...note('n1'), text: '書き換えた' });
+  await a.store.remove('web-app/t', sent);
+  assert.deepEqual(saved(), ['n1']);
 });
 
 test('同じウィンドウで続けて書いても、先に書いた分を消さない', async () => {

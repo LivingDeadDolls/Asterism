@@ -48,7 +48,7 @@
     editing = null;
     await reviewNotes.put(taskId, note);
   }
-  const removeNote = (id: string) => reviewNotes.remove(taskId, [id]);
+  const removeNote = (note: ReviewNote) => reviewNotes.remove(taskId, [note]);
   // 外部の diff ツールは、そのタスクのターミナル（作業フォルダはワークツリー）で動かす
   const openExternal = (tool: string) => (ui.pendingTerminal = { taskId, command: externalDiffCommand(tool, file, diff?.from ?? null) });
   const tone = (t: DiffLine['type']) => (t === 'add' ? 'bg-ok/10 text-ok' : t === 'del' ? 'bg-err/10 text-err' : '');
@@ -112,7 +112,7 @@
       <div class="mx-3 my-1 flex items-start gap-2 rounded border border-warn/40 bg-warn/10 px-2 py-1 font-sans text-fg">
         <span class="min-w-0 flex-1 whitespace-pre-wrap">{n.text}</span>
         <button class="text-muted hover:text-fg" onclick={() => startNote(l, n)}>編集</button>
-        <button class="text-muted hover:text-err" onclick={() => removeNote(n.id)}>削除</button>
+        <button class="text-muted hover:text-err" onclick={() => removeNote(n)}>削除</button>
       </div>
     {/each}
     {#if editing && editing.side === at.side && editing.line === at.line}

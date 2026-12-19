@@ -15,7 +15,7 @@ interface Target {
 const appOf = (targets: Target[], chat: { real: boolean }, agentPrompt: (args: unknown) => unknown = () => ({ turn: 0 }), tabs: { value: string; title: string }[] = []) => {
   let run: ((a: Record<string, unknown>) => Promise<void>) | undefined;
   const calls: [string, unknown][] = [];
-  const state = { removed: null as string[] | null, chatSent: 0, real: chat.real, at: undefined as unknown };
+  const state = { removed: null as string[] | null, removedTexts: null as string[] | null, text: '直す', chatSent: 0, real: chat.real, at: undefined as unknown };
   const ui = { notice: '' };
   let menu: MenuAction[] | null = null;
   const app = {
@@ -26,8 +26,9 @@ const appOf = (targets: Target[], chat: { real: boolean }, agentPrompt: (args: u
     },
     tasks: { activeId: 't1' },
     reviewNotes: {
-      list: () => [{ id: 'n1', path: 'a.ts', side: 'new', line: 1, excerpt: 'x', text: '直す' }],
-      remove: async (_task: string, ids: string[]) => void (state.removed = ids),
+      list: () => [{ id: 'n1', path: 'a.ts', side: 'new', line: 1, excerpt: 'x', text: state.text }],
+      // 消すメモは中身ごと渡す（送っている間に書き換えたものを消さないように）
+      remove: async (_task: string, notes: { id: string; text: string }[]) => void ((state.removed = notes.map((n) => n.id)), (state.removedTexts = notes.map((n) => n.text))),
     },
     ports: {
       core: {
@@ -121,6 +122,15 @@ test('ターミナルを選ぶと、前面と承認待ちを確かめる agent.p
   assert.deepEqual(calls.map(([id, a]) => [id, (a as { terminal: string }).terminal]), [['agent.prompt', 't3']]);
   assert.deepEqual(state.removed, ['n1']);
   assert.match(ui.notice, /ターミナルのエージェントに送信しました/);
+});
+
+test('送っている間にメモを書き換えたら、消すのは送った時点の中身（書き換えた分は残る）', async () => {
+  let state: { text: string } | undefined;
+  const app = appOf([claude('t3')], { real: false }, () => ((state!.text = '書き換えた'), { turn: 0 }));
+  state = app.state;
+  await app.send();
+  await app.pick('claude');
+  assert.deepEqual(app.state.removedTexts, ['直す']);
 });
 
 test('選んだ時点で agent.prompt に断られたら（承認待ちになった・確認できない）、メモを残して理由を出す', async () => {

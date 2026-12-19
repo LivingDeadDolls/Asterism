@@ -52,8 +52,8 @@ export function registerReviewCommands(app: AppContext, showMenu: ShowMenu = sho
       }
       ui.notice = `メモ ${notes.length} 件をターミナルのエージェントに送信しました`;
     }
-    // 送った分だけ消す（送っている間にほかのウィンドウで足されたメモは残す）
-    await reviewNotes.remove(taskId, notes.map((n) => n.id));
+    // 送った時点の中身だけ消す（送っている間に足したメモ・書き換えたメモは残す）
+    await reviewNotes.remove(taskId, notes);
   }
 
   const off = commands.register({

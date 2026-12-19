@@ -12,5 +12,5 @@ pub fn path_resolve(state: State<'_, AppState>, path: String) -> Result<String, 
         .paths
         .expand_user_path(&path, home.as_deref())
         .map(|p| p.to_string_lossy().into_owned())
-        .ok_or_else(|| format!("{path} を絶対パスにできません（~/ か / で始めてください）"))
+        .ok_or_else(|| format!("{path} を絶対パスに変換できません（~/ か / で始めてください）"))
 }

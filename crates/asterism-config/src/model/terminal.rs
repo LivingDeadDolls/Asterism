@@ -76,7 +76,7 @@ pub struct Terminal {
     /// エージェントの TUI（claude・codex）が入力待ちのまま、この時間（分）使われなければ休止します。出力とセッションは残り、タブから再開できます。0 にすると休止しません。
     #[schemars(title = "休止までの時間")]
     pub hibernate_after_minutes: u32,
-    /// 新しく開くタブの名前です。`{command}` は起動するコマンド名（無ければプロファイル名）、`{profile}` はプロファイル名に置き換わります。
+    /// 新しいタブの名前です。`{command}` はコマンド名（無ければプロファイル名）、`{profile}` はプロファイル名になります。
     #[schemars(title = "タブの名前")]
     pub tab_title: String,
     /// キーが名前になります（コマンド ID は `user.<名前>`）。例: `[terminal.commands.test] command = "pnpm test"`

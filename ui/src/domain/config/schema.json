@@ -502,7 +502,7 @@
       "properties": {
         "command": {
           "default": "claude -p --model haiku --tools \"\" --strict-mcp-config --no-session-persistence",
-          "description": "メッセージを生成するコマンドです（ワークツリーを作業フォルダにしてシェルで実行します）。指示と差分を標準入力で渡し、標準出力を入力欄に入れます。",
+          "description": "メッセージを生成するコマンドです。ワークツリーで実行し、指示と差分を標準入力で渡して、標準出力を入力欄に入れます。",
           "title": "コマンド",
           "type": "string"
         }
@@ -2139,7 +2139,7 @@
         },
         "tab_title": {
           "default": "{command}",
-          "description": "新しく開くタブの名前です。`{command}` は起動するコマンド名（無ければプロファイル名）、`{profile}` はプロファイル名に置き換わります。",
+          "description": "新しいタブの名前です。`{command}` はコマンド名（無ければプロファイル名）、`{profile}` はプロファイル名になります。",
           "title": "タブの名前",
           "type": "string"
         }
@@ -2324,7 +2324,7 @@
         },
         "opacity": {
           "default": 0.7,
-          "description": "サイドバー・タブ列・右パネル・ターミナルの背景の濃さです（0 で完全に透明、1 で不透明）。設定画面では逆向きの「透明度」として表示します。",
+          "description": "背景の濃さです（0 で透明、1 で不透明）。設定画面では逆向きの「透明度」として表示します。",
           "format": "double",
           "maximum": 1.0,
           "minimum": 0.0,

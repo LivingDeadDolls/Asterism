@@ -517,8 +517,12 @@ fn local_tags_and_stashes_in_a_submodule_are_not_lost() {
     let s = git().status(&root, Some(&wt), "asterism/local-tag").unwrap();
     assert_eq!(s.submodule_unpushed, 1, "手元のタグが指すコミットも失われるものに数える");
     assert!(git().remove_worktree(&root, &wt, true, false).unwrap_err().contains("サブモジュール"));
-
+    // 親で submodule update したように HEAD が固定の版に戻っても、タグだけが指すコミットを数え続ける
     sh(&lib, &["-c", "advice.detachedHead=false", "checkout", "-q", "HEAD~1"]);
+    let s = git().status(&root, Some(&wt), "asterism/local-tag").unwrap();
+    assert_eq!(s.submodule_unpushed, 1, "HEAD が離れた後も、手元のタグが指すコミットを数える");
+    assert!(git().remove_worktree(&root, &wt, true, false).unwrap_err().contains("サブモジュール"));
+
     sh(&lib, &["tag", "-d", "v9"]);
     std::fs::write(lib.join("wip.txt"), "x").unwrap();
     sh(&lib, &["add", "wip.txt"]);

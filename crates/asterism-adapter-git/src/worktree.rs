@@ -239,8 +239,9 @@ impl GitCli {
     /// 数えられなかった（一覧を取れなかったものを 1 と数える）数。
     /// 見るのは、ワークツリーの git dir の `modules/` の下にある git dir と、初期化したサブモジュールの git dir
     /// （手で clone して中に .git を持つものは modules/ の下に無い）。
-    /// リモートのブランチ・タグから辿れるものと、shallow で取った境目のコミット（`shallow` に並ぶもの）から辿れるものは数えない
-    /// （タグだけが指す版や、shallow で取った古い版に固定しただけのものを、失われるとみなさない）。
+    /// 数えるのは HEAD・ブランチ・タグ・stash から辿れるもののうち、リモートのブランチからも、shallow で取った境目のコミット
+    /// （`shallow` に並ぶもの）からも辿れないもの。タグは手元で打ったものと取ってきたものを見分けられないので、
+    /// 失われる側に数える（タグだけが指す版に固定しただけのものも数えるが、知らせたうえでなら消せる）。
     /// 親が記録している版は根拠にしない（親のブランチを push しても、サブモジュールのコミットはこのワークツリーにしか無いことがある）
     fn submodule_local_commits(&self, worktree: &Path) -> (usize, usize) {
         let mut unknown = 0;
@@ -258,8 +259,8 @@ impl GitCli {
         let mut total = 0;
         for dir in dirs {
             let git_dir = format!("--git-dir={}", dir.display());
-            // shallow の境目は、取ってきたコミット（ここで作ったものではない）。タグは根拠にしない（手元で打ったタグと
-            // 取ってきたタグを見分けられず、手元のタグが指すコミットを知らせずに消すため）。stash も失われるものに数える
+            // shallow の境目は、取ってきたコミット（ここで作ったものではない）。タグは除く根拠にせず、数える側に入れる
+            // （手元で打ったタグが指すコミットを、HEAD が離れた後も知らせずに消さないため）。stash も失われるものに数える
             let shallow = std::fs::read_to_string(dir.join("shallow")).unwrap_or_default();
             let mut args = vec![
                 git_dir.as_str(),
@@ -267,6 +268,7 @@ impl GitCli {
                 "--count",
                 "HEAD",
                 "--branches",
+                "--tags",
                 "--glob=refs/sta[s]h", // [ を含めて、末尾に /* を足さない（refs/stash そのものに当てる）
                 "--not",
                 "--remotes",

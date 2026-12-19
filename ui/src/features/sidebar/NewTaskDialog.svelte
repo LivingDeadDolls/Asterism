@@ -12,7 +12,8 @@
   import { slugify } from '../../domain/slug';
   import { agentCommandLine, canStartReadOnly, terminalCommandOf } from '../../domain/agent-command-line';
   import { mcpServersFor, type McpServerSpec } from '../../domain/agent-launch';
-  import { APPROVAL_MODE_LABELS } from '../../domain/approval';
+  import type { ApprovalModeName } from '../../domain/agent-command-line';
+  import { APPROVAL_MODE_LABELS, followSettingsMode } from '../../domain/approval';
   import { configContextOf, EFFORT_LABELS, EFFORTS, type Effort, type RepoRef, type Task, type TaskLaunch } from '../../domain/task';
   import { dateStamp } from '../../domain/template';
   import GithubIssueImport from './GithubIssueImport.svelte';
@@ -87,6 +88,18 @@
   $effect(() => {
     void agent;
     model = null;
+  });
+
+  /** 「設定に従う」のときの、このプロジェクトとエージェントの承認の方法（エージェント別の上書きまで重ねる。起動と同じ読み方） */
+  let settingsMode = $state<ApprovalModeName | null>(null);
+  $effect(() => {
+    let stale = false;
+    settingsMode = null;
+    void ports.config.snapshot({ repoRoot: repo.root, repoName: repo.name, agent }).then(
+      (s) => !stale && (settingsMode = s.config.approval.mode ?? 'supervised'),
+      () => {},
+    );
+    return () => (stale = true);
   });
 
   onMount(() => {
@@ -186,7 +199,7 @@
       const cfg = (await ports.config.snapshot(ctx)).config;
       mcp = mcpServersFor(cfg, chosenAgent);
       const inherited = cfg.approval.mode ?? 'supervised';
-      chosen = chosenPermission === 'full' ? 'full_access' : inherited === 'full_access' ? 'supervised' : inherited;
+      chosen = chosenPermission === 'full' ? 'full_access' : followSettingsMode(inherited);
       if (chosen !== inherited) {
         await ports.config.set('task', ctx, ['approval', 'mode'], chosen);
         // エージェント別の上書き（agents.profiles.<名前>.overrides）は全階層の後ろに重なるので、そこに全許可があると上で書いても負ける。
@@ -310,6 +323,11 @@
       <div class="flex flex-col gap-1">
         <span class={fieldLabel}>承認</span>
         <SegmentedControl label="承認" bind:value={permission} options={[{ value: 'normal', label: '設定に従う' }, { value: 'full', label: 'すべて自動で許可する' }]} />
+        {#if permission === 'normal' && settingsMode}
+          <span class="text-[11px] text-muted">
+            「{APPROVAL_MODE_LABELS[followSettingsMode(settingsMode)]}」で起動します。{#if settingsMode === 'full_access'}設定の「{APPROVAL_MODE_LABELS.full_access}」は使いません。{/if}
+          </span>
+        {/if}
       </div>
     </div>
 

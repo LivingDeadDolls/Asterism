@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import { useApp } from '../../app/context';
   import { ACTION_LABELS, describeReason } from '../../domain/approval';
   import { toolKindLabel } from '../../domain/tool-kind';
@@ -10,9 +11,40 @@
 
   const subject = $derived(event.request.command ?? event.request.paths.join(', '));
   const pending = $derived(!event.outcome);
+
+  let card: HTMLDivElement;
+  let allow = $state<HTMLButtonElement>();
+  const composerOf = () => card.closest('[data-chat]')?.querySelector<HTMLTextAreaElement>('textarea[data-composer]');
+
+  // カードが出たら「許可」にフォーカスを移す。操作中の場所が同じ Chat パネルの中にあり、入力欄に下書きが無いときだけ
+  // （ほかの場所での作業や、書きかけの文字のキーを奪わない）。body は数えない（when の approvalChatFocus と同じ）
+  $effect(() => {
+    if (!pending || !allow) return;
+    const active = document.activeElement;
+    if (active && active !== document.body && card.closest('[data-chat]')?.contains(active) && !composerOf()?.value.trim()) allow.focus();
+  });
+  // カードの中にフォーカスがあるまま答えたら、ボタンが消える前に入力欄へ戻す（body に落ちると、次のカードにフォーカスが移らない）
+  $effect.pre(() => {
+    if (pending || !card?.contains(document.activeElement)) return;
+    const composer = composerOf();
+    void tick().then(() => composer?.focus({ preventScroll: true }));
+  });
+
+  // 押しっぱなしのキーのリピートでは、フォーカスが移ってきたボタンを押させない（押し直したときだけ押せる）。Space は離したときに押される
+  let spaceOn: EventTarget | null = null;
+  function guardDown(e: KeyboardEvent) {
+    if (e.key === ' ' && !e.repeat) spaceOn = e.currentTarget;
+    if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
+  }
+  function guardUp(e: KeyboardEvent) {
+    if (e.key !== ' ') return;
+    if (spaceOn !== e.currentTarget) e.preventDefault();
+    spaceOn = null;
+  }
 </script>
 
 <div
+  bind:this={card}
   class="rounded-md border px-3 py-2 {pending ? 'border-warn bg-warn/10' : 'border-line'}"
   role={pending ? 'alert' : undefined}
   data-approval={pending ? taskId : undefined}
@@ -32,8 +64,19 @@
   {/if}
   {#if pending}
     <div class="mt-2 flex gap-2">
-      <button class="rounded bg-accent px-3 py-1 text-xs font-semibold text-bg" onclick={() => commands.run('approval.allow', { session: taskId, request: event.id })}>許可 ⌘⏎</button>
-      <button class="rounded border border-line px-3 py-1 text-xs" onclick={() => commands.run('approval.deny', { session: taskId, request: event.id })}>拒否 ⌘⌫</button>
+      <button
+        bind:this={allow}
+        class="rounded bg-accent px-3 py-1 text-xs font-semibold text-bg"
+        onkeydown={guardDown}
+        onkeyup={guardUp}
+        onclick={() => commands.run('approval.allow', { session: taskId, request: event.id })}>許可 ⌘⏎</button
+      >
+      <button
+        class="rounded border border-line px-3 py-1 text-xs"
+        onkeydown={guardDown}
+        onkeyup={guardUp}
+        onclick={() => commands.run('approval.deny', { session: taskId, request: event.id })}>拒否 ⌘⌫</button
+      >
     </div>
   {/if}
 </div>

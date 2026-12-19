@@ -31,10 +31,10 @@ pub struct Keybindings {
     pub bindings: Vec<Keybinding>,
 }
 
-/// 承認の ⌘⏎・⌘⌫ の条件。承認待ちのカードが見えていて、ダイアログが無く、フォーカスが入力欄に無いか、カードと同じ Chat パネルの
+/// 承認の ⌘⏎・⌘⌫ の条件。フォーカスが承認待ちのカードの見えている Chat パネルの中にあり、ダイアログが無く、入力欄に無いか、カードと同じ Chat パネルの
 /// 空の入力欄にあるときだけ（画面のコマンドの when と同じ。キーの意味は ui/src/domain/approval.ts）
 const APPROVAL_WHEN: &str =
-    "approvalPending && approvalVisible && !dialogOpen && (!inputFocus || approvalComposerFocus)";
+    "approvalPending && approvalChatFocus && !dialogOpen && (!inputFocus || approvalComposerFocus)";
 
 fn bind(key: &str, command: &str, when: Option<&str>) -> Keybinding {
     Keybinding { key: key.into(), command: command.into(), args: None, when: when.map(Into::into) }

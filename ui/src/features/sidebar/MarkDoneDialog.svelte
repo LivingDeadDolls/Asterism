@@ -3,6 +3,7 @@
   import { useApp } from '../../app/context';
   import { configContextOf } from '../../domain/task';
   import { teardownWorktree } from '../../app/worktree-teardown';
+  import { markDoneAndAdvance } from './mark-done';
   import Icon from '../../components/icons/Icon.svelte';
   import type { Task } from '../../domain/task';
   import { lossWarnings, removeOptions, type WorktreeStatus } from '../../domain/worktree-status';
@@ -12,7 +13,8 @@
    * ブランチはワークツリーで使っている間は消せないので、選択肢は「片付けない / ワークツリーだけ / 両方」の 3 つにする。リモートのブランチには触らない。
    */
   let { task, status, preselect, onClose }: { task: Task; status: WorktreeStatus; preselect: boolean; onClose: () => void } = $props();
-  const { ports, tasks } = useApp();
+  const app = useApp();
+  const { ports } = app;
   // 設定 worktree.block_if_unpushed: このブランチにしかないコミットがあれば、ブランチは消さない（core も止める）。
   // 開いているタスクではなく、このタスクの設定で決める（読めるまでは止める側）
   let block = $state(true);
@@ -61,7 +63,7 @@
         await ports.worktrees.removeWorktree(task, force, dropSubmoduleCommits);
       }
       if (deleteBranch) await ports.worktrees.deleteBranch(task, true, block);
-      await tasks.setDone(task.id, true, choice === 'all' ? 'worktreeAndBranch' : choice);
+      await markDoneAndAdvance(app, task.id, choice === 'all' ? 'worktreeAndBranch' : choice);
       dialog.close();
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);

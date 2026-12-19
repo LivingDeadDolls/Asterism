@@ -112,7 +112,7 @@
         {/each}
       </div>
     {:else}
-      <!-- 行の右端の操作（× など）は、マウスを乗せた行だけに出す -->
+      <!-- 行の右端の操作（× など）は、マウスを乗せた行だけに出す（always ならいつも） -->
       <div title={item.title} class="group/item relative {item.checked ? 'bg-fg/[0.08]' : 'hover:bg-fg/[0.05]'}">
         <button
           role="menuitem"

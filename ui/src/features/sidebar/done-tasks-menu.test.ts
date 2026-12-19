@@ -29,3 +29,19 @@ test('0 件なら押せない形で出し、横に開かない', () => {
   assert.equal(item.disabled, true);
   assert.equal(item.submenu, undefined);
 });
+
+test('開いている対応済みのタスクの行に印を付ける', () => {
+  const item = doneTasksMenu(
+    [
+      { id: 'p/a', title: 'A' },
+      { id: 'p/b', title: 'B' },
+    ],
+    () => {},
+    async () => {},
+    'p/a',
+  );
+  assert.deepEqual((item.submenu as MenuAction[]).map((r) => [r.label, r.checked]), [
+    ['B', false],
+    ['A', true],
+  ]);
+});

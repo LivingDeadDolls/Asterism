@@ -45,8 +45,9 @@
     doneTasksMenu(
       tasks.list.filter((t) => t.repo.name === repo.name && tasks.isDone(t.id)),
       (task) => void commands.run('task.focus', { task }),
-      // 一覧を取り直してから、メニューを作り直す（件数と行を戻した後のものにする）
-      (task) => tasks.setDone(task, false).then(() => tasks.refresh()),
+      // 一覧を取り直してから、メニューを作り直す（件数と行を戻した後のものにする）。折りたたんでいたら展開して、戻った行を見せる
+      (task) => tasks.setDone(task, false).then(() => (commands.run('project.toggleTasks', { ...project, open: true }), tasks.refresh())),
+      tasks.activeId,
     ),
     'separator',
     ...configMenu(

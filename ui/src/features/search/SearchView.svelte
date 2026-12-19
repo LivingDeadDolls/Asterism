@@ -51,7 +51,7 @@
     <div class="mt-2 text-err">{error}</div>
   {:else if result}
     <div class="mt-2 mb-1 text-[11px] text-muted">
-      {result.matches.length} 行 · {groups.length} ファイル{result.truncated ? '（多いので途中まで）' : ''}
+      {result.matches.length} 行 · {groups.length} ファイル{result.truncated ? '（多いため一部のみ表示）' : ''}
     </div>
     {#each groups as g (g.path)}
       <div class="mt-1.5 truncate font-semibold" title={g.path}>{g.path}</div>

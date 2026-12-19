@@ -118,6 +118,6 @@
       </div>
     </SettingsSection>
   {/each}
-  <button class={button} {disabled} onclick={() => commit([], [...plain(), blankValue(schema.items ?? {}, root)])}>＋ 足す</button>
-  <p class="mt-1 text-[11px] text-muted">並びを変える・足すと、この一覧をまとめて書きます（一覧は後の階層が丸ごと置き換える）。</p>
+  <button class={button} {disabled} onclick={() => commit([], [...plain(), blankValue(schema.items ?? {}, root)])}>＋ 追加</button>
+  <p class="mt-1 text-[11px] text-muted">並べ替えや追加をすると、この一覧全体を保存します（一覧は後の階層の値で丸ごと置き換わります）。</p>
 {/if}

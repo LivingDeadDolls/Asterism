@@ -54,7 +54,7 @@
 
 <QuickPick
   {items}
-  placeholder={mode === 'commands' ? 'コマンドを検索（名前か ID）' : mode === 'files' ? 'ファイルを名前で探して開く' : 'タスクを検索して切り替える'}
+  placeholder={mode === 'commands' ? 'コマンドを検索（名前または ID）' : mode === 'files' ? 'ファイル名で検索' : 'タスクを検索'}
   onPick={pick}
   onClose={() => (ui.palette = null)}
 />

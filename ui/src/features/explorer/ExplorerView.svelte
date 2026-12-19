@@ -41,7 +41,7 @@
 
 <div class="py-1.5 text-xs" role="tree" aria-label="ファイル">
   {#if error}
-    <p class="px-3 py-1 text-muted">ファイルの一覧を読めません: {error}</p>
+    <p class="px-3 py-1 text-muted">ファイルの一覧を読み込めません: {error}</p>
   {/if}
   {#each nodes as node (node.path)}
     <FileTreeNode {node} depth={0} {writable} />

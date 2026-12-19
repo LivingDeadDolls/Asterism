@@ -24,7 +24,7 @@
 </script>
 
 <div class="px-4 py-3">
-  <p class="mb-2 text-xs text-muted">この画面のルールで、コマンドがどう扱われるかを確かめます。</p>
+  <p class="mb-2 text-xs text-muted">この画面のルールで、コマンドがどう扱われるかを確認します。</p>
   <div class="flex flex-wrap gap-2">
     <input class="{input} w-24" bind:value={agent} placeholder="エージェント" aria-label="エージェント" />
     <input class="{input} w-24" bind:value={kind} placeholder="種類" aria-label="種類（read・execute など）" />

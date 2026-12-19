@@ -21,8 +21,8 @@ export function registerReviewCommands(app: AppContext): () => void {
   const { commands, tasks, reviewNotes, ports, sessions, ui } = app;
   const off = commands.register({
     id: 'review.sendNotes',
-    title: '差分のメモをエージェントに送る',
-    args: objectArgs({ task: { type: 'string', description: 'タスクの ID。省略すると今開いているタスク' } }),
+    title: 'メモをエージェントに送信',
+    args: objectArgs({ task: { type: 'string', description: 'タスクの ID（省略時は開いているタスク）' } }),
     when: 'activeTask',
     run: async (a) => {
       const taskId = typeof a.task === 'string' ? a.task : tasks.activeId;
@@ -33,7 +33,7 @@ export function registerReviewCommands(app: AppContext): () => void {
       const agent = terminals.find((t) => t.task === taskId && (t.agent || ['claude', 'codex'].includes(t.foreground ?? '')));
       if (agent?.agent?.state === 'waiting') {
         // 承認を待っている画面に貼り付けと Enter を送ると、選んでいる答え（許可など）で答えてしまう
-        ui.notice = 'ターミナルのエージェントが承認を待っているので送りませんでした（メモは残しています）';
+        ui.notice = 'ターミナルのエージェントが承認を待っているため、送信しませんでした（メモは残っています）';
         return;
       }
       if (agent) {
@@ -41,17 +41,17 @@ export function registerReviewCommands(app: AppContext): () => void {
         // 貼り付けを受け取ってから送る（同じ書き込みに Enter を含めると、貼り付けの途中として扱うエージェントがある）
         await new Promise((r) => setTimeout(r, 150));
         await ports.core.run('terminal.write', { id: agent.id, data: '\r' });
-        ui.notice = `メモ ${notes.length} 件を、ターミナルのエージェントに送りました`;
+        ui.notice = `メモ ${notes.length} 件をターミナルのエージェントに送信しました`;
       } else if (sessions.get(taskId)) {
         // 送れなかったら、メモは消さずに残す
         if (!(await sessions.send(taskId, text))) {
-          ui.notice = 'チャットのエージェントに送れませんでした（メモは残しています）';
+          ui.notice = 'チャットのエージェントに送信できませんでした（メモは残っています）';
           return;
         }
-        ui.notice = `メモ ${notes.length} 件を、チャットのエージェントに送りました`;
+        ui.notice = `メモ ${notes.length} 件をチャットのエージェントに送信しました`;
       } else {
         await navigator.clipboard.writeText(text);
-        ui.notice = 'このタスクで動いているエージェントが無いので、メモをクリップボードに写しました';
+        ui.notice = 'このタスクで実行中のエージェントがないため、メモをクリップボードにコピーしました';
         return;
       }
       await reviewNotes.set(taskId, []);

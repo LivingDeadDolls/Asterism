@@ -17,9 +17,9 @@
   const VIEWS: Record<RightView, { label: string; icon: IconName }> = {
     explorer: { label: 'エクスプローラー', icon: 'files' },
     scm: { label: 'ソース管理', icon: 'git' },
-    search: { label: '検索（ファイルの中身）', icon: 'search' },
-    sessions: { label: 'セッション（エージェントの履歴）', icon: 'history' },
-    ports: { label: 'ポート（ターミナルで起動したサーバー）', icon: 'plug' },
+    search: { label: '検索', icon: 'search' },
+    sessions: { label: 'セッション', icon: 'history' },
+    ports: { label: 'ポート', icon: 'plug' },
     sidechat: { label: 'サイドチャット', icon: 'chat' },
     subagents: { label: 'サブエージェント', icon: 'bot' },
   };

@@ -32,15 +32,15 @@
   class="m-auto w-[min(460px,92vw)] rounded-xl border border-line bg-panel p-0 text-fg shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm"
 >
   <div class="flex flex-col gap-3 p-5 text-xs">
-    <h2 id="update-title" class="text-sm font-semibold">Asterism {version} があります</h2>
+    <h2 id="update-title" class="text-sm font-semibold">Asterism {version} を利用できます</h2>
     {#if notes}<pre class="max-h-60 overflow-y-auto rounded-md border border-line bg-bg p-2 font-sans whitespace-pre-wrap">{notes}</pre>{/if}
-    <p class="leading-relaxed text-muted">入れ替えると Asterism が起動し直し、動いているターミナルとエージェントは止まります。</p>
-    {#if error}<p class="text-err" role="alert">入れ替えられません: {error}</p>{/if}
+    <p class="leading-relaxed text-muted">アップデートすると Asterism が再起動し、実行中のターミナルとエージェントは停止します。</p>
+    {#if error}<p class="text-err" role="alert">アップデートできません: {error}</p>{/if}
     <div class="flex justify-end gap-2 pt-1">
       <!-- svelte-ignore a11y_autofocus -->
-      <button class="rounded-md border border-line px-3 py-1.5 disabled:opacity-40" disabled={installing} onclick={() => dialog.close()} autofocus>あとで</button>
+      <button class="rounded-md border border-line px-3 py-1.5 disabled:opacity-40" disabled={installing} onclick={() => dialog.close()} autofocus>後で</button>
       <button class="rounded-md bg-accent px-3 py-1.5 font-semibold text-bg disabled:opacity-60" disabled={installing} onclick={install}>
-        {installing ? '入れ替えています…' : '入れ替えて起動し直す'}
+        {installing ? 'アップデートしています…' : 'アップデートして再起動'}
       </button>
     </div>
   </div>

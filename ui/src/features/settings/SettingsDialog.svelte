@@ -83,7 +83,7 @@
   const RESET_ALSO: Record<string, string> = {
     approval: '（承認ルールもすべて）',
     keybindings: '（キー割り当てもすべて）',
-    project: '（ここに並べたワークツリーの項目も）',
+    project: '（ここに表示しているワークツリーの項目も）',
   };
   /** 汎用の欄の代わりに、この画面で別の部品を置く項目 */
   const SKIP: Record<string, string[]> = { appearance: ['translucency'], approval: ['rules'] };
@@ -197,14 +197,14 @@
       ? [
           {
             label: `設定プロファイル（${config.profiles.current}）`,
-            title: 'グローバル階層のファイルを切り替える（default は config.toml、ほかは profiles/<名前>.toml）',
+            title: 'グローバル設定のファイルを切り替える（default は config.toml、ほかは profiles/<名前>.toml）',
             submenu: config.profiles.names.map((n) => ({ label: n, checked: n === config.profiles?.active, disabled, run: () => void config.useProfile(n) })),
           },
         ]
       : []),
     'separator',
     // 新しい版があれば、入れ替えるかを聞くダイアログが設定の上に出る
-    { label: '新しい版を確かめる', icon: 'history', run: () => void checkForUpdate(app, true).then((m) => m && (notice = m)) },
+    { label: 'アップデートを確認…', icon: 'history', run: () => void checkForUpdate(app, true).then((m) => m && (notice = m)) },
   ];
   const crumb = 'rounded px-1 py-0.5 hover:bg-raised hover:text-fg';
 </script>
@@ -222,7 +222,7 @@
     </div>
     <div class="flex min-h-0 min-w-0 flex-col">
       <header class="flex items-center gap-2 border-b border-line px-4 py-2">
-        <nav class="flex min-w-0 flex-1 items-center gap-0.5 text-xs text-muted" aria-label="パンくず">
+        <nav class="flex min-w-0 flex-1 items-center gap-0.5 text-xs text-muted" aria-label="パンくずリスト">
           <button class={crumb} onclick={openGlobal}>設定</button>
           {#if project}
             <Icon name="chevron-right" size={12} /><button class="{crumb} truncate" onclick={() => (sub = [])}>{project.name}</button>
@@ -248,8 +248,8 @@
             class="flex items-center gap-1 rounded-md border px-2 py-1 text-xs disabled:opacity-40 {resetArmed ? 'border-err text-err' : 'border-line hover:bg-raised'}"
             onclick={resetPage}
             {disabled}
-            title={project ? 'このプロジェクトで決めた値を消して、グローバルの値に戻す' : 'グローバルの設定ファイルからこの画面の値を消して、既定値に戻す'}
-            ><Icon name="reset" size={13} />{resetArmed ? `もう一度押すと「${pageTitle}」${sub.length ? '' : (RESET_ALSO[category] ?? '')}を戻します` : '既定に戻す'}</button
+            title={project ? 'このプロジェクトで設定した値を削除して、グローバルの値に戻す' : 'グローバルの設定ファイルからこの画面の値を削除して、既定値に戻す'}
+            ><Icon name="reset" size={13} />{resetArmed ? `もう一度クリックで「${pageTitle}」${sub.length ? '' : (RESET_ALSO[category] ?? '')}を戻します` : '既定に戻す'}</button
           >
         {/if}
         <button class="grid size-7 place-items-center rounded-md text-muted hover:bg-raised hover:text-fg" aria-label="閉じる" onclick={() => dialog.close()}><Icon name="close" size={16} /></button>
@@ -257,7 +257,7 @@
       <div class="min-h-0 flex-1 overflow-y-auto">
         <div class="mx-auto w-full max-w-[720px] px-8 pt-6 pb-10">
           <h1 class="mb-1 text-xl font-semibold">{pageTitle}</h1>
-          {#if project && !sub.length}<p class="mb-5 text-xs text-muted">{project.name} だけに効かせる値です（リポジトリの .asterism.toml に書きます）。ほかの項目はグローバルの設定で変えます。</p>
+          {#if project && !sub.length}<p class="mb-5 text-xs text-muted">{project.name} にだけ適用する値です（リポジトリの .asterism.toml に保存します）。ほかの項目はグローバルの設定で変更します。</p>
           {:else}<div class="mb-5"></div>{/if}
           {#if category === 'github'}
             <GithubSettings close={() => dialog.close()} />
@@ -283,12 +283,12 @@
                   {#if category === 'schedules' && snap.config.schedules.list.length}
                     {@const ids = snap.config.schedules.list.map((s) => s.id)}
                     <SettingsSection title="今すぐ実行">
-                      <p class="px-4 py-2 text-xs text-muted">新しいタスクを作り、エージェントに指示を送ります。時刻どおりに動くのは、グローバルに書いた予定だけです（アプリを開いている間）。</p>
+                      <p class="px-4 py-2 text-xs text-muted">新しいタスクを作成して、エージェントに指示を送ります。決まった時刻に実行されるのは、グローバルの設定に書いた予定だけです（アプリの起動中のみ）。</p>
                       {#each snap.config.schedules.list as s, i (i)}
                         {@const problem = scheduleProblem(s, tasks.repos.map((r) => r.name), ids)}
                         <div class="flex items-center gap-2 px-4 py-2 text-xs">
-                          <span class="min-w-0 flex-1 truncate">{s.name || s.id || '（名前なし）'}<span class="ml-2 text-muted">{scheduleLabel(s)}{s.enabled === false ? '（止めている）' : ''}</span>
-                            {#if problem}<span class="ml-2 text-warn">動きません: {problem}</span>{/if}</span>
+                          <span class="min-w-0 flex-1 truncate">{s.name || s.id || '（名前なし）'}<span class="ml-2 text-muted">{scheduleLabel(s)}{s.enabled === false ? '（停止中）' : ''}</span>
+                            {#if problem}<span class="ml-2 text-warn">実行できません: {problem}</span>{/if}</span>
                           <button class="rounded-md border border-line px-2 py-0.5 hover:bg-raised disabled:opacity-40" disabled={!!problem} onclick={() => commands.run('schedule.runNow', { id: s.id })}>今すぐ実行</button>
                         </div>
                       {/each}

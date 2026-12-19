@@ -77,7 +77,7 @@ fn run_inner(list: &mut ProjectList, id: &str, args: Value) -> Result<Value, Com
             // 末尾の / を落とす（/w/app と /w/app/ を別のプロジェクトにしない）。/ そのものはプロジェクトにしない
             let root = a.root.trim_end_matches('/');
             if !a.root.starts_with('/') || root.is_empty() {
-                return Err(invalid(format!("root には / 以外の絶対パスを指定してください: {}", a.root)));
+                return Err(invalid(format!("/ 以外の絶対パスで指定してください: {}", a.root)));
             }
             Ok(json!(list.add(root)))
         }

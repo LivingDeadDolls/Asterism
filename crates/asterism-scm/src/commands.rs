@@ -117,11 +117,11 @@ pub fn specs() -> Vec<CommandSpec> {
     vec![
         spec::<TreeArgs>("scm.changes", "変更のあるファイル"),
         spec::<DiffArgs>("scm.diff", "ファイルの差分"),
-        spec::<TreeArgs>("scm.status", "作業ツリーの状態"),
+        spec::<TreeArgs>("scm.status", "ワークツリーの状態"),
         spec::<CommitArgs>("scm.commit", "コミット"),
         spec::<StageArgs>("scm.stage", "変更をステージ"),
         spec::<StageArgs>("scm.unstage", "変更のステージング解除"),
-        spec::<PushArgs>("scm.push", "今のブランチを push"),
+        spec::<PushArgs>("scm.push", "現在のブランチを push"),
         spec::<SearchArgs>("scm.search", "ファイルの中身を検索"),
         spec::<PathArgs>("scm.files", "ファイルの一覧"),
     ]
@@ -204,7 +204,7 @@ pub fn run(git: &dyn ScmGit, id: &str, args: Value) -> Result<Value, CommandErro
             {
                 return Err(CommandError::new(
                     ErrorCode::InvalidArgs,
-                    format!("{bad} には作業ツリーからの相対パスを指定してください"),
+                    format!("{bad} にはワークツリーからの相対パスを指定してください"),
                 ));
             }
             let dir = absolute(&a.path)?;
@@ -288,7 +288,7 @@ pub(crate) fn absolute(s: &str) -> Result<PathBuf, CommandError> {
     if p.is_absolute() {
         Ok(p.to_path_buf())
     } else {
-        Err(CommandError::new(ErrorCode::InvalidArgs, format!("{s} には絶対パスを指定してください")))
+        Err(CommandError::new(ErrorCode::InvalidArgs, format!("絶対パスで指定してください: {s}")))
     }
 }
 
@@ -300,7 +300,7 @@ pub(crate) fn relative(s: &str) -> Result<&str, CommandError> {
     if inside {
         Ok(s)
     } else {
-        Err(CommandError::new(ErrorCode::InvalidArgs, format!("作業ツリーの中の相対パスを指定してください: {s:?}")))
+        Err(CommandError::new(ErrorCode::InvalidArgs, format!("ワークツリーの中の相対パスを指定してください: {s:?}")))
     }
 }
 

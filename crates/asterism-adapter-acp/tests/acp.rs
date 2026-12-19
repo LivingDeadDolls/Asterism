@@ -147,7 +147,7 @@ fn the_chosen_model_and_effort_are_set_and_values_the_agent_does_not_offer_are_r
             effort: Some(effort.into()),
         };
         let log: Arc<Mutex<Box<dyn SessionLog>>> = Arc::new(Mutex::new(Box::new(MemorySessionLog::default())));
-        let c = Conversations::new(Arc::new(AcpRuntime), log.clone());
+        let c = Conversations::new(Arc::new(AcpRuntime::default()), log.clone());
         c.start("web/a", &spec, json!({})).unwrap();
         eventually("セッションができる", || rows(&log).iter().any(|(k, _)| k == "acp"));
         c.send("web/a", "config").unwrap();
@@ -217,6 +217,8 @@ fn a_program_by_name_is_found_in_the_given_search_dirs_and_its_children_see_them
         env: vec![],
         cwd: dir.path().to_path_buf(),
         mcp_servers: vec![],
+        model: None,
+        effort: None,
     };
     let path = std::env::join_paths([bin.path().to_path_buf(), "/usr/bin".into(), "/bin".into()]).unwrap();
     let runtime = AcpRuntime::with_path(move || Some(path.clone()));

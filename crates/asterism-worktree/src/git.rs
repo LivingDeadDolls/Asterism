@@ -24,7 +24,7 @@ pub struct WorktreeStatus {
     pub taken: bool,
 }
 
-/// ワークツリーを作った直後の準備（設定 `worktree.setup` と同じ形）。
+/// ワークツリーを作成した直後のセットアップ（設定 `worktree.setup` と同じ形）。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Setup {
@@ -32,7 +32,7 @@ pub struct Setup {
     pub copy: Vec<String>,
     /// シンボリックリンクで共有するディレクトリ（リポジトリからの相対）。例: `["node_modules"]`
     pub symlink: Vec<String>,
-    /// ワークツリーの中で順に実行するコマンド（`sh -c`）。失敗したらそこで止める
+    /// ワークツリーの中で順に実行するコマンド（`sh -c`）。失敗したらそこで停止します
     pub commands: Vec<String>,
 }
 

@@ -18,13 +18,13 @@ pub type Layouts = BTreeMap<String, Value>;
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct SaveArgs {
-    /// 作業場所の ID（タスクの ID、またはプロジェクトの `<名前>/@repo`）
+    /// ワークスペースの ID（タスクの ID、またはプロジェクトの `<名前>/@repo`）
     key: String,
     /// 画面のタブの配置（JSON のオブジェクト）
     layout: serde_json::Map<String, Value>,
 }
 
-/// `layout.forget` の引数。
+/// `layout.forget` の引数。保存したレイアウトを削除し、初期配置に戻します。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct KeyArgs {
@@ -40,13 +40,13 @@ pub(crate) fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec {
             id: "layout.list".into(),
-            title: "保存したタブの配置の一覧".into(),
+            title: "保存したレイアウトの一覧".into(),
             args: json!({ "type": "object", "additionalProperties": false }),
             when: None,
             hidden: true,
         },
-        spec::<SaveArgs>("layout.save", "タブの配置を保存する"),
-        spec::<KeyArgs>("layout.forget", "保存したタブの配置を消す（初期配置に戻す）"),
+        spec::<SaveArgs>("layout.save", "レイアウトを保存"),
+        spec::<KeyArgs>("layout.forget", "保存したレイアウトを削除"),
     ]
 }
 
@@ -66,7 +66,7 @@ pub(crate) fn run(layouts: &mut Layouts, id: &str, args: Value) -> Result<(Value
             layouts.remove(&a.key);
             Ok((Value::Null, vec![]))
         }
-        _ => Err(CommandError::new(ErrorCode::NotFound, format!("asterism-task は `{id}` を持っていない"))),
+        _ => Err(CommandError::new(ErrorCode::NotFound, format!("{id} は asterism-task のコマンドではありません"))),
     }
 }
 

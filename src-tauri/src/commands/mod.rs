@@ -2,11 +2,16 @@
 
 pub mod approval_decide;
 pub mod config_open;
+pub mod config_profile_bind;
+pub mod config_profile_export;
+pub mod config_profile_use;
+pub mod config_profiles;
 pub mod config_schema;
 pub mod config_set;
 pub mod config_snapshot;
 pub mod core_commands;
 pub mod core_run;
+pub mod custom_css_read;
 pub mod demo_repos;
 pub mod git_available;
 pub mod project_trash;
@@ -15,3 +20,4 @@ pub mod repo_git_init;
 pub mod repo_icon;
 pub mod repo_is_git;
 pub mod task_window;
+pub mod themes_list;

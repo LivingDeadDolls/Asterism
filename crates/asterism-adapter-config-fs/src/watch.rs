@@ -19,7 +19,8 @@ pub fn watch_config(
         if matches!(event.kind, EventKind::Access(_)) {
             return;
         }
-        for path in event.paths.iter().filter(|p| p.extension().is_some_and(|e| e == "toml")) {
+        // 設定とテーマ（.toml）と、ユーザー CSS（.css。見ているフォルダに置いたときだけ）
+        for path in event.paths.iter().filter(|p| p.extension().is_some_and(|e| e == "toml" || e == "css")) {
             let content = std::fs::read_to_string(path).unwrap_or_default();
             if seen.update(path, &content) {
                 on_change(path);

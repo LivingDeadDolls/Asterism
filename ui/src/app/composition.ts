@@ -4,6 +4,7 @@ import { CoreProjectAdapter } from '../adapters/core/CoreProjectAdapter';
 import { StaticConfigAdapter } from '../adapters/browser/StaticConfigAdapter';
 import { NoFolderPickerAdapter } from '../adapters/browser/NoFolderPickerAdapter';
 import { NoRepoIconAdapter } from '../adapters/browser/NoRepoIconAdapter';
+import { SampleThemeAdapter } from '../adapters/browser/SampleThemeAdapter';
 import { NoTrashAdapter } from '../adapters/browser/NoTrashAdapter';
 import { StaticRepoAdapter } from '../adapters/browser/StaticRepoAdapter';
 import { BrowserWindowAdapter } from '../adapters/browser/BrowserWindowAdapter';
@@ -28,6 +29,7 @@ import { TauriDemoRepoAdapter } from '../adapters/tauri/TauriDemoRepoAdapter';
 import { TauriFolderPickerAdapter } from '../adapters/tauri/TauriFolderPickerAdapter';
 import { TauriRepoGitAdapter } from '../adapters/tauri/TauriRepoGitAdapter';
 import { TauriRepoIconAdapter } from '../adapters/tauri/TauriRepoIconAdapter';
+import { TauriThemeAdapter } from '../adapters/tauri/TauriThemeAdapter';
 import { TauriTrashAdapter } from '../adapters/tauri/TauriTrashAdapter';
 import { TauriWindowAdapter } from '../adapters/tauri/TauriWindowAdapter';
 import { isTauri } from '../adapters/tauri/isTauri';
@@ -52,6 +54,7 @@ export function createPorts(): Ports {
     // アプリでは core に保存する（再起動しても残る）。ブラウザは今までどおり localStorage
     layoutState: tauri ? new CoreLayoutAdapter(core, localStorage) : new LocalStorageLayoutAdapter(),
     repoIcon: tauri ? new TauriRepoIconAdapter() : new NoRepoIconAdapter(),
+    themes: tauri ? new TauriThemeAdapter() : new SampleThemeAdapter(),
     files: new FakeFileTreeAdapter(),
     scm: new FakeScmAdapter(),
     subagents: new FakeSubagentAdapter(),

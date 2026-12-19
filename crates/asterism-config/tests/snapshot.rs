@@ -95,3 +95,76 @@ fn rules_are_not_part_of_the_merged_config() {
     assert!(snap.config.approval.rules.is_empty());
     assert!(!snap.provenance.keys().any(|k| k.starts_with("approval.rules")));
 }
+
+#[test]
+fn menus_and_view_lists_replace_whole_and_drop_bad_elements() {
+    let snap = ConfigSnapshot::build(vec![layer(
+        Layer::Repo,
+        "[layout.right_panel]\nviews = ['scm', 'explorer']\n\
+         [[layout.menus.task_context]]\ncommand = 'task.openInNewWindow'\n\
+         [[layout.menus.task_context]]\ncommand = '-'\n\
+         [[layout.menus.task_context]]\nlabel = 'command が無い'\n\
+         [appearance]\ntask_card_meta = ['approval', 'pr']",
+    )]);
+    use asterism_config::model::{appearance::CardMeta, layout::RightView};
+    assert_eq!(snap.config.layout.right_panel.views, [RightView::Scm, RightView::Explorer]);
+    let commands: Vec<_> = snap.config.layout.menus.task_context.iter().map(|e| e.command.as_str()).collect();
+    assert_eq!(commands, ["task.openInNewWindow", "-"], "壊れた行だけ捨てる");
+    assert_eq!(snap.config.appearance.task_card_meta, [CardMeta::Approval], "知らない項目だけ捨てる");
+    assert_eq!(snap.config.layout.menus.tab_new.len(), 7, "書かなかったメニューは既定のまま");
+    assert_eq!(snap.config.layout.sidebar.width, 260);
+}
+
+#[test]
+fn user_commands_merge_by_name_across_layers() {
+    let snap = ConfigSnapshot::build(vec![
+        layer(
+            Layer::Global,
+            "[terminal.commands.build]\ncommand = 'make'\n[terminal.commands.test]\ncommand = 'make test'",
+        ),
+        layer(
+            Layer::Repo,
+            "[terminal.commands.test]\ncommand = 'pnpm test'\ntitle = 'テスト'\n[terminal.commands.broken]\ntitle = 'command が無い'",
+        ),
+    ]);
+    let cmds = &snap.config.terminal.commands;
+    assert_eq!(cmds.keys().collect::<Vec<_>>(), ["build", "test"], "壊れたものだけ捨てる");
+    assert_eq!(cmds["test"].command, "pnpm test");
+    assert_eq!(cmds["test"].title.as_deref(), Some("テスト"));
+    assert_eq!(snap.provenance["terminal.commands.build.command"], Layer::Global);
+}
+
+#[test]
+fn agent_overrides_apply_after_all_layers_for_that_agent_only() {
+    let layers = || {
+        vec![
+            layer(
+                Layer::Global,
+                "[approval]\nmode = 'full_access'\n\
+                 [agents.profiles.codex.overrides.approval]\nmode = 'supervised'\n\
+                 [agents.profiles.codex.overrides.terminal]\nfont_size = 15",
+            ),
+            layer(
+                Layer::Repo,
+                "[terminal]\nfont_size = 13\n\
+                 [agents.profiles.codex.overrides.agents]\ndefault = 'x'\n\
+                 [[agents.profiles.codex.overrides.approval.rules]]\naction = 'allow'",
+            ),
+        ]
+    };
+    use asterism_approval::mode::ApprovalMode;
+    let plain = ConfigSnapshot::build(layers());
+    assert_eq!(plain.config.approval.mode, ApprovalMode::FullAccess);
+    assert_eq!(plain.config.terminal.font_size, 13);
+
+    let claude = ConfigSnapshot::build_for(layers(), Some("claude"));
+    assert_eq!(claude.config.approval.mode, ApprovalMode::FullAccess, "ほかのエージェントの上書きは効かない");
+
+    let codex = ConfigSnapshot::build_for(layers(), Some("codex"));
+    assert_eq!(codex.config.approval.mode, ApprovalMode::Supervised);
+    assert_eq!(codex.config.terminal.font_size, 15, "グローバルの上書きも、上書きの無いリポジトリの値より強い");
+    assert_eq!(codex.provenance["terminal.font_size"], Layer::Global);
+    assert_eq!(codex.config.agents.default, "claude", "上書きの中の agents は使わない");
+    let paths: Vec<_> = codex.warnings.iter().map(|w| w.path.as_str()).collect();
+    assert_eq!(paths, ["agents.profiles.codex.overrides.agents", "agents.profiles.codex.overrides.approval.rules"]);
+}

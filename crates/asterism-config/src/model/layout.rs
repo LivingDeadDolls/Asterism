@@ -3,6 +3,8 @@ use std::collections::BTreeMap;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use super::menu::Menus;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PanelKind {
@@ -44,6 +46,47 @@ impl Default for LayoutPreset {
     }
 }
 
+/// サイドバー（タスクの一覧）
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct Sidebar {
+    /// 幅の既定（px）。境目をつかんで 180〜480 の間で変えられ、ダブルクリックでこの幅に戻る
+    #[schemars(range(min = 180, max = 480))]
+    pub width: u16,
+    /// プロジェクトの「対応済み」の区画を初めは閉じておく
+    pub done_collapsed: bool,
+}
+
+impl Default for Sidebar {
+    fn default() -> Self {
+        Self { width: 260, done_collapsed: true }
+    }
+}
+
+/// 右パネルのビュー
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RightView {
+    Explorer,
+    Scm,
+    Sidechat,
+    Subagents,
+}
+
+/// 右パネル
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct RightPanel {
+    /// 上に並べるビューと、その順。書かなかったビューは出さない
+    pub views: Vec<RightView>,
+}
+
+impl Default for RightPanel {
+    fn default() -> Self {
+        Self { views: vec![RightView::Explorer, RightView::Scm, RightView::Sidechat, RightView::Subagents] }
+    }
+}
+
 /// レイアウト
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
@@ -54,6 +97,9 @@ pub struct Layout {
     pub presets: BTreeMap<String, LayoutPreset>,
     /// タスクごとに最後のレイアウトを覚える
     pub remember_per_task: bool,
+    pub sidebar: Sidebar,
+    pub right_panel: RightPanel,
+    pub menus: Menus,
 }
 
 impl Default for Layout {
@@ -69,6 +115,9 @@ impl Default for Layout {
             default: LayoutPreset::default(),
             presets: BTreeMap::from([("focus".into(), focus), ("terminal".into(), terminal)]),
             remember_per_task: true,
+            sidebar: Sidebar::default(),
+            right_panel: RightPanel::default(),
+            menus: Menus::default(),
         }
     }
 }

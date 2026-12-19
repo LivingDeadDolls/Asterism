@@ -5,6 +5,7 @@
   import { useApp } from '../../app/context';
   import type { PanelKind } from '../../domain/config/types.gen';
   import { applyPreset, hasPanels, openAnotherPanel, retarget } from './layout-ops';
+  import { registerUserCommands } from './user-commands';
   import { registerWorkspaceCommands } from './workspace-commands';
   import { PANELS } from './panel-registry';
   import { keepActiveTabVisible } from './scroll-active-tab';
@@ -89,6 +90,14 @@
     };
   });
 
+  // ユーザーコマンド（設定 terminal.commands）。中身が変わったときだけ外して登録し直す
+  const userCommandsKey = $derived(JSON.stringify(config.snapshot?.config.terminal.commands ?? {}));
+  $effect(() => {
+    const defs = JSON.parse(userCommandsKey);
+    const dock = api;
+    if (dock) return untrack(() => registerUserCommands(app, dock, defs));
+  });
+
   // 設定の読み直しでは配置を作り直さない（ターミナルが消えるため）。タスクが変わったときだけ
   $effect(() => {
     const id = tasks.activeId;
@@ -104,7 +113,7 @@
     if (!api || !pending || tasks.activeId !== pending.taskId) return;
     untrack(() => {
       ui.pendingTerminal = null;
-      openAnotherPanel(api!, 'terminal', pending.taskId, { extra: { command: pending.command } });
+      openAnotherPanel(api!, 'terminal', pending.taskId, { extra: { command: pending.command }, titleTemplate: config.snapshot?.config.terminal.tab_title });
     });
   });
 </script>

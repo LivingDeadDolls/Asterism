@@ -13,7 +13,7 @@
   import { TaskStore } from './app/stores/tasks.svelte';
   import { UiStore } from './app/stores/ui.svelte';
   import { WindowStore } from './app/stores/windows.svelte';
-  import { applyAppearance } from './app/theme';
+  import { applyAppearance, applyCustomCss } from './app/theme';
   import { configContextOf } from './domain/task';
   import Shell from './features/shell/Shell.svelte';
 
@@ -70,8 +70,28 @@
     untrack(() => void config.useContext(ctx)); // useContext は ctx を書き換えるので追跡しない
   });
 
+  // 外観と配色テーマ。設定が変わるたびにテーマの一覧も読み直す（themes/ のファイルの変更も設定の変更として届く）
   $effect(() => {
-    if (config.snapshot) applyAppearance(config.snapshot.config.appearance);
+    const appearance = config.snapshot?.config.appearance;
+    if (!appearance) return;
+    applyAppearance(appearance, untrack(() => ui.themes));
+    let stale = false;
+    void ports.themes.list().then((themes) => {
+      if (stale) return;
+      ui.themes = themes;
+      applyAppearance(appearance, themes);
+    });
+    const css = appearance.custom_css;
+    void (css ? ports.themes.customCss(css) : Promise.resolve(null)).then((text) => !stale && applyCustomCss(text));
+    return () => (stale = true);
+  });
+
+  // サイドバーの既定（設定 layout.sidebar）。ドラッグで変えた幅と、開け閉めした「対応済み」はそのまま
+  $effect(() => {
+    const sidebar = config.snapshot?.config.layout.sidebar;
+    if (!sidebar) return;
+    ui.defaultLeftWidth = sidebar.width;
+    ui.doneCollapsedByDefault = sidebar.done_collapsed;
   });
 
   // 一覧にあるタスクのチャットを始める（起動時のものも、CLI や別ウィンドウで後から足されたものも）。

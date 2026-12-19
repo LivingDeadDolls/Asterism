@@ -86,7 +86,7 @@ export const repoWorkspaceId = (repo: RepoRef) => `${repo.name}/@repo`;
 export function configContextOf(task: Task | undefined): ConfigContext {
   if (!task) return {};
   // リポジトリそのものにはタスクの階層の設定はない
-  return { repoRoot: task.repo.root, repoName: task.repo.name, task: task.kind === 'repo' ? undefined : task.slug };
+  return { repoRoot: task.repo.root, repoName: task.repo.name, task: task.kind === 'repo' ? undefined : task.slug, agent: task.agent };
 }
 
 /** ターミナルで起動するときのコマンド行（例: `claude --model x`）。 */

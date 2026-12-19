@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { configMenu } from '../../app/config-menu';
   import { useApp } from '../../app/context';
   import Menu, { type MenuItem } from '../../components/Menu.svelte';
   import RepoAvatar from '../../components/RepoAvatar.svelte';
@@ -34,16 +35,14 @@
   // プロジェクトそのものを開いているとき、タスク行と同じ選択中の見た目にする
   const active = $derived(tasks.activeId === repoWorkspaceId(repo));
 
-  const menu: MenuItem[] = $derived([
-    { label: open ? 'タスク一覧を閉じる' : 'タスク一覧を開く', run: () => commands.run('project.toggleTasks', project) },
-    { label: 'プロジェクトの設定ファイルを開く', run: () => commands.run('project.openConfig', project), disabled: !repo.root },
-    // git なしのプロジェクトでも、この PC に git があれば後から git init できる
-    ...(repo.git === false && tasks.gitAvailable
-      ? [{ label: 'git で管理を始める（git init）', icon: 'git', run: () => commands.run('project.gitInit', project) } satisfies MenuItem]
-      : []),
-    'separator',
-    { label: '削除...', icon: 'trash', run: () => commands.run('project.confirmRemove', project) },
-  ]);
+  // ⋯ を押すたびに、設定 layout.menus.project_context から作る。when の文脈に、このプロジェクトの状態を足す
+  const menu = (): MenuItem[] =>
+    configMenu(
+      commands,
+      config.snapshot?.config.layout.menus.project_context ?? [],
+      { ...commands.currentContext(), projectTasksOpen: open, projectHasRoot: !!repo.root, projectIsGit: repo.git !== false, gitAvailable: tasks.gitAvailable },
+      project,
+    );
   const iconBtn = 'rounded p-0.5 text-muted hover:bg-raised hover:text-fg';
 </script>
 

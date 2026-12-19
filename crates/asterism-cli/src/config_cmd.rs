@@ -6,11 +6,13 @@ use serde_json::Value;
 
 use crate::{args::Scope, exit};
 
-fn context(scope: &Scope) -> ConfigContext {
+pub(crate) fn context(scope: &Scope) -> ConfigContext {
     ConfigContext {
         repo_name: scope.repo.as_ref().and_then(|r| r.file_name()).map(|n| n.to_string_lossy().into_owned()),
         repo_root: scope.repo.clone(),
         task: scope.task.clone(),
+        agent: scope.agent.clone(),
+        profile: scope.profile.clone(),
     }
 }
 

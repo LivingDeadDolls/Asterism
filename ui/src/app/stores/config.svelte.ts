@@ -1,4 +1,4 @@
-import type { ConfigContext, ConfigSnapshot, EditableLayer } from '../../domain/config/snapshot';
+import type { ConfigContext, ConfigSnapshot, EditableLayer, ProfileInfo } from '../../domain/config/snapshot';
 import type { ConfigPort } from '../../ports/ConfigPort';
 
 /** いま開いているタスクの文脈で有効な設定。ファイルが変わったら読み直す。 */
@@ -7,6 +7,8 @@ export class ConfigStore {
   schema = $state<Record<string, unknown> | null>(null);
   ctx = $state<ConfigContext>({});
   error = $state<string | null>(null);
+  /** 設定プロファイルの一覧と、この文脈で使っているもの */
+  profiles = $state<ProfileInfo | null>(null);
 
   constructor(private readonly port: ConfigPort) {
     port.onChange(() => void this.reload());
@@ -28,7 +30,9 @@ export class ConfigStore {
 
   async reload() {
     try {
-      this.snapshot = await this.port.snapshot(this.ctx);
+      const [snapshot, profiles] = await Promise.all([this.port.snapshot(this.ctx), this.port.profiles(this.ctx)]);
+      this.snapshot = snapshot;
+      this.profiles = profiles;
       this.error = null;
     } catch (e) {
       this.error = String(e);
@@ -38,6 +42,28 @@ export class ConfigStore {
   async set(layer: EditableLayer, key: string[], value: unknown) {
     try {
       await this.port.set(layer, this.ctx, key, value);
+      await this.reload();
+    } catch (e) {
+      this.error = String(e);
+    }
+  }
+
+  /** 設定プロファイルを切り替える・リポジトリに結び付ける（null で外す）。終わったら読み直す */
+  async useProfile(name: string) {
+    await this.guard(() => this.port.useProfile(name));
+  }
+
+  async bindProfile(name: string | null) {
+    await this.guard(() => this.port.bindProfile(this.ctx, name));
+  }
+
+  exportProfile(name: string) {
+    return this.port.exportProfile(name);
+  }
+
+  private async guard(op: () => Promise<void>) {
+    try {
+      await op();
       await this.reload();
     } catch (e) {
       this.error = String(e);

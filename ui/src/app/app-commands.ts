@@ -19,6 +19,37 @@ export function registerAppCommands(app: AppContext): () => void {
       args: objectArgs({ category: { type: 'string', description: '最初に出すカテゴリ（例: keybindings）' } }),
       run: (a) => ui.openSettings((a.category as string | undefined) ?? null),
     }),
+    commands.register({
+      id: 'appearance.colorTheme',
+      title: '配色テーマを選ぶ',
+      args: objectArgs({ theme: { type: 'string', description: 'themes/<名前>.toml の名前。空にすると組み込みの配色' } }, ['theme']),
+      argChoices: { theme: () => [{ value: '', title: '組み込みの配色' }, ...ui.themes.map((t) => ({ value: t.id, title: t.label ?? t.id }))] },
+      // グローバルの階層に書く（VS Code の配色テーマと同じく、ふだんはどこでも同じ見た目にするため）
+      run: (a) => config.set('global', ['appearance', 'color_theme'], a.theme ? a.theme : null),
+    }),
+    // 設定プロファイル（グローバル階層のファイルの切り替え。エージェントやターミナルの profiles とは別物）
+    commands.register({
+      id: 'configProfile.use',
+      title: '設定プロファイルを切り替える',
+      args: objectArgs({ name: { type: 'string', description: 'default（config.toml）か profiles/<名前>.toml の名前' } }, ['name']),
+      argChoices: { name: () => (config.profiles?.names ?? []).map((n) => ({ value: n, title: n })) },
+      run: (a) => config.useProfile(String(a.name)),
+    }),
+    commands.register({
+      id: 'configProfile.bindRepo',
+      title: '開いているリポジトリに設定プロファイルを結び付ける',
+      args: objectArgs({ name: { type: 'string', description: '設定プロファイルの名前。空にすると結び付けを外す' } }, ['name']),
+      argChoices: { name: () => [{ value: '', title: '結び付けを外す' }, ...(config.profiles?.names ?? []).map((n) => ({ value: n, title: n }))] },
+      when: 'activeTask',
+      run: (a) => config.bindProfile(a.name ? String(a.name) : null),
+    }),
+    commands.register({
+      id: 'configProfile.export',
+      title: '設定プロファイルを TOML でコピー',
+      args: objectArgs({ name: { type: 'string', description: '設定プロファイルの名前' } }, ['name']),
+      argChoices: { name: () => (config.profiles?.names ?? []).map((n) => ({ value: n, title: n })) },
+      run: async (a) => navigator.clipboard.writeText(await config.exportProfile(String(a.name))),
+    }),
     commands.register({ id: 'palette.commands', title: 'コマンドパレットを開く', run: () => (ui.palette = 'commands') }),
     commands.register({ id: 'palette.tasks', title: 'タスクを切り替える…', when: '!taskWindow', run: () => (ui.palette = 'tasks') }),
     commands.register({

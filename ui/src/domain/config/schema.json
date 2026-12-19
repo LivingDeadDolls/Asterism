@@ -72,6 +72,12 @@
           },
           "type": "array"
         },
+        "overrides": {
+          "additionalProperties": true,
+          "default": {},
+          "description": "このエージェントのタスクでだけ効かせる設定（VS Code の言語別の設定に当たる）。書き方は設定ファイルと同じ。\n例: `[agents.profiles.codex.overrides.approval] mode = \"supervised\"`。\n各階層の分を、4 つの階層を合成した後に同じ順で重ねる。中の `agents` と `approval.rules` は使えない（ルールは `agent` で絞る）",
+          "type": "object"
+        },
         "provider": {
           "description": "ロゴの表示に使うプロバイダー（anthropic / openai / google など）",
           "type": [
@@ -116,6 +122,7 @@
                 "claude-sonnet-5-5",
                 "claude-haiku-5-5"
               ],
+              "overrides": {},
               "provider": "anthropic",
               "terminal_command": "claude"
             },
@@ -133,6 +140,7 @@
                 "gpt-5-codex",
                 "gpt-5"
               ],
+              "overrides": {},
               "provider": "openai",
               "terminal_command": "codex"
             },
@@ -149,6 +157,7 @@
                 "gemini-2.5-pro",
                 "gemini-2.5-flash"
               ],
+              "overrides": {},
               "provider": "google",
               "terminal_command": "gemini"
             }
@@ -168,16 +177,23 @@
           "description": "アクセント色（CSS の色）",
           "type": "string"
         },
+        "color_theme": {
+          "description": "配色テーマ（`~/.asterism/themes/<名前>.toml` の名前）。省略すると組み込みの配色",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "colors": {
           "additionalProperties": {
             "type": "string"
           },
           "default": {},
-          "description": "CSS 変数の上書き。例: `{ \"--background\" = \"#101418\" }`",
+          "description": "CSS 変数の上書き（どのテーマにも効く。テーマとテーマごとの上書きより強い）。例: `{ \"--a-bg\" = \"#101418\" }`。\n変数: `--a-bg`・`--a-panel`・`--a-raised`・`--a-fg`・`--a-muted`・`--a-border`・`--a-warn`・`--a-ok`・`--a-err`・`--a-info`",
           "type": "object"
         },
         "custom_css": {
-          "description": "追加で読み込むユーザー CSS のパス",
+          "description": "追加で読み込むユーザー CSS のパス（拡張子は .css。`~/` で始めるとホームから、相対パスは ASTERISM_HOME から）",
           "type": [
             "string",
             "null"
@@ -187,6 +203,11 @@
           "$ref": "#/$defs/Density",
           "default": "comfortable",
           "description": "表示密度"
+        },
+        "file_icons": {
+          "$ref": "#/$defs/FileIcons",
+          "default": "colored",
+          "description": "エクスプローラーのファイルアイコン"
         },
         "font_mono": {
           "default": "'SF Mono', Menlo, monospace",
@@ -206,6 +227,18 @@
           "description": "UI のフォント",
           "type": "string"
         },
+        "task_card_meta": {
+          "default": [
+            "issue",
+            "branch",
+            "approval"
+          ],
+          "description": "タスクのカードの 2 行目に出す項目と、その順。空なら 2 行目を出さない",
+          "items": {
+            "$ref": "#/$defs/CardMeta"
+          },
+          "type": "array"
+        },
         "task_title_overflow": {
           "$ref": "#/$defs/TitleOverflow",
           "default": "ellipsis",
@@ -215,6 +248,14 @@
           "$ref": "#/$defs/ThemeMode",
           "default": "system",
           "description": "テーマ"
+        },
+        "theme_overrides": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ThemeOverride"
+          },
+          "default": {},
+          "description": "テーマごとの上書き。キーはテーマの名前。例: `[appearance.theme_overrides.solarized.colors]`",
+          "type": "object"
         },
         "ui_zoom": {
           "default": 1.0,
@@ -313,6 +354,26 @@
       ],
       "type": "object"
     },
+    "CardMeta": {
+      "description": "タスクのカードの 2 行目に出す項目",
+      "oneOf": [
+        {
+          "const": "issue",
+          "description": "紐付いた Issue",
+          "type": "string"
+        },
+        {
+          "const": "branch",
+          "description": "Issue に紐付いたブランチ",
+          "type": "string"
+        },
+        {
+          "const": "approval",
+          "description": "承認待ちの印",
+          "type": "string"
+        }
+      ]
+    },
     "Channel": {
       "enum": [
         "system",
@@ -400,6 +461,26 @@
         "split"
       ],
       "type": "string"
+    },
+    "FileIcons": {
+      "description": "ファイルアイコンのテーマ（組み込みのものから選ぶ）",
+      "oneOf": [
+        {
+          "const": "colored",
+          "description": "種類ごとに形と色を変える",
+          "type": "string"
+        },
+        {
+          "const": "monochrome",
+          "description": "形だけ変え、色は文字と同じ",
+          "type": "string"
+        },
+        {
+          "const": "none",
+          "description": "アイコンを出さない",
+          "type": "string"
+        }
+      ]
     },
     "Hook": {
       "additionalProperties": false,
@@ -640,6 +721,114 @@
           },
           "description": "新しいタスクの初期レイアウト"
         },
+        "menus": {
+          "$ref": "#/$defs/Menus",
+          "default": {
+            "project_context": [
+              {
+                "args": {
+                  "open": false
+                },
+                "command": "project.toggleTasks",
+                "label": "タスク一覧を閉じる",
+                "when": "projectTasksOpen"
+              },
+              {
+                "args": {
+                  "open": true
+                },
+                "command": "project.toggleTasks",
+                "label": "タスク一覧を開く",
+                "when": "!projectTasksOpen"
+              },
+              {
+                "command": "project.openConfig",
+                "label": "プロジェクトの設定ファイルを開く",
+                "when": "projectHasRoot"
+              },
+              {
+                "command": "project.gitInit",
+                "icon": "git",
+                "label": "git で管理を始める（git init）",
+                "when": "!projectIsGit && gitAvailable"
+              },
+              {
+                "command": "-"
+              },
+              {
+                "command": "project.confirmRemove",
+                "icon": "trash",
+                "label": "削除..."
+              }
+            ],
+            "tab_new": [
+              {
+                "command": "terminal.new",
+                "expand": "profile",
+                "icon": "terminal",
+                "label": "新しいターミナル"
+              },
+              {
+                "args": {
+                  "direction": "right"
+                },
+                "command": "terminal.new",
+                "icon": "split-right",
+                "label": "ターミナルを右に分割"
+              },
+              {
+                "args": {
+                  "direction": "below"
+                },
+                "command": "terminal.new",
+                "icon": "split-down",
+                "label": "ターミナルを下に分割"
+              },
+              {
+                "command": "-"
+              },
+              {
+                "command": "panel.openDiff",
+                "icon": "diff",
+                "label": "Diff"
+              },
+              {
+                "command": "-"
+              },
+              {
+                "args": {
+                  "category": "terminal"
+                },
+                "command": "settings.open",
+                "icon": "gear",
+                "label": "ターミナルの設定..."
+              }
+            ],
+            "task_context": [
+              {
+                "command": "task.openInNewWindow",
+                "icon": "new-window",
+                "label": "新しいウィンドウで開く"
+              },
+              {
+                "command": "-"
+              },
+              {
+                "command": "task.confirmDone",
+                "icon": "check",
+                "label": "対応済みにする",
+                "when": "!taskDone"
+              },
+              {
+                "command": "task.reopen",
+                "icon": "undo",
+                "label": "元に戻す",
+                "when": "taskDone"
+              }
+            ],
+            "toolbar": []
+          }
+        },
         "presets": {
           "additionalProperties": {
             "$ref": "#/$defs/LayoutPreset"
@@ -671,6 +860,24 @@
           "default": true,
           "description": "タスクごとに最後のレイアウトを覚える",
           "type": "boolean"
+        },
+        "right_panel": {
+          "$ref": "#/$defs/RightPanel",
+          "default": {
+            "views": [
+              "explorer",
+              "scm",
+              "sidechat",
+              "subagents"
+            ]
+          }
+        },
+        "sidebar": {
+          "$ref": "#/$defs/Sidebar",
+          "default": {
+            "done_collapsed": true,
+            "width": 260
+          }
         }
       },
       "type": "object"
@@ -710,6 +917,189 @@
           "description": "分割した側の大きさ（全体に対する割合）",
           "format": "double",
           "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "MenuEntry": {
+      "additionalProperties": false,
+      "description": "メニューの 1 行。`command = \"-\"` は区切り線",
+      "properties": {
+        "args": {
+          "description": "コマンドに渡す引数。例: `{ direction = \"right\" }`"
+        },
+        "command": {
+          "description": "実行するコマンド ID（例: `\"terminal.new\"`）。`\"-\"` は区切り線",
+          "type": "string"
+        },
+        "expand": {
+          "description": "この引数の選べる値ごとの行を、横に開くメニューにする（例: `\"profile\"`）",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "icon": {
+          "description": "アイコンの名前（例: `\"terminal\"`）。知らない名前なら出さない",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "description": "出す名前。省略するとコマンドの名前",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "when": {
+          "description": "出す条件（when 式）。成り立たないときは行を出さない",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "command"
+      ],
+      "type": "object"
+    },
+    "Menus": {
+      "additionalProperties": false,
+      "description": "メニューの中身。項目はコマンド ID で書く",
+      "properties": {
+        "project_context": {
+          "default": [
+            {
+              "args": {
+                "open": false
+              },
+              "command": "project.toggleTasks",
+              "label": "タスク一覧を閉じる",
+              "when": "projectTasksOpen"
+            },
+            {
+              "args": {
+                "open": true
+              },
+              "command": "project.toggleTasks",
+              "label": "タスク一覧を開く",
+              "when": "!projectTasksOpen"
+            },
+            {
+              "command": "project.openConfig",
+              "label": "プロジェクトの設定ファイルを開く",
+              "when": "projectHasRoot"
+            },
+            {
+              "command": "project.gitInit",
+              "icon": "git",
+              "label": "git で管理を始める（git init）",
+              "when": "!projectIsGit && gitAvailable"
+            },
+            {
+              "command": "-"
+            },
+            {
+              "command": "project.confirmRemove",
+              "icon": "trash",
+              "label": "削除..."
+            }
+          ],
+          "description": "プロジェクトの見出しの ⋯。引数 `project` はそのプロジェクトになり、when 式の文脈に\n`projectTasksOpen`（タスク一覧を開いている）・`projectHasRoot`（フォルダがある）・`projectIsGit`・`gitAvailable` が入る",
+          "items": {
+            "$ref": "#/$defs/MenuEntry"
+          },
+          "type": "array"
+        },
+        "tab_new": {
+          "default": [
+            {
+              "command": "terminal.new",
+              "expand": "profile",
+              "icon": "terminal",
+              "label": "新しいターミナル"
+            },
+            {
+              "args": {
+                "direction": "right"
+              },
+              "command": "terminal.new",
+              "icon": "split-right",
+              "label": "ターミナルを右に分割"
+            },
+            {
+              "args": {
+                "direction": "below"
+              },
+              "command": "terminal.new",
+              "icon": "split-down",
+              "label": "ターミナルを下に分割"
+            },
+            {
+              "command": "-"
+            },
+            {
+              "command": "panel.openDiff",
+              "icon": "diff",
+              "label": "Diff"
+            },
+            {
+              "command": "-"
+            },
+            {
+              "args": {
+                "category": "terminal"
+              },
+              "command": "settings.open",
+              "icon": "gear",
+              "label": "ターミナルの設定..."
+            }
+          ],
+          "description": "タブ列の ⌄（新規作成）。引数 `group` はそのタブ列で埋まる",
+          "items": {
+            "$ref": "#/$defs/MenuEntry"
+          },
+          "type": "array"
+        },
+        "task_context": {
+          "default": [
+            {
+              "command": "task.openInNewWindow",
+              "icon": "new-window",
+              "label": "新しいウィンドウで開く"
+            },
+            {
+              "command": "-"
+            },
+            {
+              "command": "task.confirmDone",
+              "icon": "check",
+              "label": "対応済みにする",
+              "when": "!taskDone"
+            },
+            {
+              "command": "task.reopen",
+              "icon": "undo",
+              "label": "元に戻す",
+              "when": "taskDone"
+            }
+          ],
+          "description": "タスクのカードの右クリック。引数 `task` と when 式の文脈は、そのカードのタスクになる",
+          "items": {
+            "$ref": "#/$defs/MenuEntry"
+          },
+          "type": "array"
+        },
+        "toolbar": {
+          "default": [],
+          "description": "窓の右上の開閉アイコンの左に並べるボタン（アイコンがあればアイコン、なければ名前を出す）。`expand` の行は押すとメニューを開く",
+          "items": {
+            "$ref": "#/$defs/MenuEntry"
+          },
+          "type": "array"
         }
       },
       "type": "object"
@@ -812,6 +1202,36 @@
       },
       "type": "object"
     },
+    "RightPanel": {
+      "additionalProperties": false,
+      "description": "右パネル",
+      "properties": {
+        "views": {
+          "default": [
+            "explorer",
+            "scm",
+            "sidechat",
+            "subagents"
+          ],
+          "description": "上に並べるビューと、その順。書かなかったビューは出さない",
+          "items": {
+            "$ref": "#/$defs/RightView"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "RightView": {
+      "description": "右パネルのビュー",
+      "enum": [
+        "explorer",
+        "scm",
+        "sidechat",
+        "subagents"
+      ],
+      "type": "string"
+    },
     "RuleAction": {
       "enum": [
         "allow",
@@ -851,6 +1271,26 @@
       },
       "type": "object"
     },
+    "Sidebar": {
+      "additionalProperties": false,
+      "description": "サイドバー（タスクの一覧）",
+      "properties": {
+        "done_collapsed": {
+          "default": true,
+          "description": "プロジェクトの「対応済み」の区画を初めは閉じておく",
+          "type": "boolean"
+        },
+        "width": {
+          "default": 260,
+          "description": "幅の既定（px）。境目をつかんで 180〜480 の間で変えられ、ダブルクリックでこの幅に戻る",
+          "format": "uint16",
+          "maximum": 480,
+          "minimum": 180,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
     "SplitDirection": {
       "enum": [
         "right",
@@ -862,6 +1302,14 @@
       "additionalProperties": false,
       "description": "ターミナル",
       "properties": {
+        "commands": {
+          "additionalProperties": {
+            "$ref": "#/$defs/UserCommand"
+          },
+          "default": {},
+          "description": "ユーザーコマンド。キーが名前（コマンド ID は `user.<名前>`）。例: `[terminal.commands.test] command = \"pnpm test\"`",
+          "type": "object"
+        },
         "copy_on_select": {
           "default": false,
           "type": "boolean"
@@ -929,6 +1377,11 @@
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
+        },
+        "tab_title": {
+          "default": "{command}",
+          "description": "新しく開くタブの名前。`{command}` は起動するコマンド名（無ければプロファイル名）、`{profile}` はプロファイル名",
+          "type": "string"
         }
       },
       "type": "object"
@@ -960,6 +1413,21 @@
         "light"
       ],
       "type": "string"
+    },
+    "ThemeOverride": {
+      "additionalProperties": false,
+      "description": "配色テーマ 1 つへの上書き",
+      "properties": {
+        "colors": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "description": "そのテーマの CSS 変数の上書き",
+          "type": "object"
+        }
+      },
+      "type": "object"
     },
     "ThoughtDisplay": {
       "enum": [
@@ -1021,6 +1489,41 @@
         "detailed"
       ],
       "type": "string"
+    },
+    "UserCommand": {
+      "additionalProperties": false,
+      "description": "ユーザーコマンド（VS Code の tasks に当たる）。コマンド `user.<名前>` になり、パレット・キー割り当て・メニューから呼べる。\n実行すると、開いているタスクのワークツリーで新しいターミナルのタブを開き、`command` を流す",
+      "properties": {
+        "command": {
+          "description": "ターミナルで流すコマンド行。例: `\"pnpm test\"`",
+          "type": "string"
+        },
+        "profile": {
+          "description": "使うプロファイル（profiles のキー）。省略すると default_profile",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "description": "パレットに出す名前。省略するとキーの名前",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "when": {
+          "description": "実行できる条件（when 式。キー割り当てとパレットで見る）",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "command"
+      ],
+      "type": "object"
     },
     "Worktree": {
       "additionalProperties": false,
@@ -1092,6 +1595,7 @@
               "claude-sonnet-5-5",
               "claude-haiku-5-5"
             ],
+            "overrides": {},
             "provider": "anthropic",
             "terminal_command": "claude"
           },
@@ -1109,6 +1613,7 @@
               "gpt-5-codex",
               "gpt-5"
             ],
+            "overrides": {},
             "provider": "openai",
             "terminal_command": "codex"
           },
@@ -1125,6 +1630,7 @@
               "gemini-2.5-pro",
               "gemini-2.5-flash"
             ],
+            "overrides": {},
             "provider": "google",
             "terminal_command": "gemini"
           }
@@ -1137,11 +1643,18 @@
         "accent": "#5eead4",
         "colors": {},
         "density": "comfortable",
+        "file_icons": "colored",
         "font_mono": "'SF Mono', Menlo, monospace",
         "font_size": 13,
         "font_ui": "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', sans-serif",
+        "task_card_meta": [
+          "issue",
+          "branch",
+          "approval"
+        ],
         "task_title_overflow": "ellipsis",
         "theme": "system",
+        "theme_overrides": {},
         "ui_zoom": 1.0
       }
     },
@@ -1308,6 +1821,111 @@
           ],
           "side_ratio": 0.4
         },
+        "menus": {
+          "project_context": [
+            {
+              "args": {
+                "open": false
+              },
+              "command": "project.toggleTasks",
+              "label": "タスク一覧を閉じる",
+              "when": "projectTasksOpen"
+            },
+            {
+              "args": {
+                "open": true
+              },
+              "command": "project.toggleTasks",
+              "label": "タスク一覧を開く",
+              "when": "!projectTasksOpen"
+            },
+            {
+              "command": "project.openConfig",
+              "label": "プロジェクトの設定ファイルを開く",
+              "when": "projectHasRoot"
+            },
+            {
+              "command": "project.gitInit",
+              "icon": "git",
+              "label": "git で管理を始める（git init）",
+              "when": "!projectIsGit && gitAvailable"
+            },
+            {
+              "command": "-"
+            },
+            {
+              "command": "project.confirmRemove",
+              "icon": "trash",
+              "label": "削除..."
+            }
+          ],
+          "tab_new": [
+            {
+              "command": "terminal.new",
+              "expand": "profile",
+              "icon": "terminal",
+              "label": "新しいターミナル"
+            },
+            {
+              "args": {
+                "direction": "right"
+              },
+              "command": "terminal.new",
+              "icon": "split-right",
+              "label": "ターミナルを右に分割"
+            },
+            {
+              "args": {
+                "direction": "below"
+              },
+              "command": "terminal.new",
+              "icon": "split-down",
+              "label": "ターミナルを下に分割"
+            },
+            {
+              "command": "-"
+            },
+            {
+              "command": "panel.openDiff",
+              "icon": "diff",
+              "label": "Diff"
+            },
+            {
+              "command": "-"
+            },
+            {
+              "args": {
+                "category": "terminal"
+              },
+              "command": "settings.open",
+              "icon": "gear",
+              "label": "ターミナルの設定..."
+            }
+          ],
+          "task_context": [
+            {
+              "command": "task.openInNewWindow",
+              "icon": "new-window",
+              "label": "新しいウィンドウで開く"
+            },
+            {
+              "command": "-"
+            },
+            {
+              "command": "task.confirmDone",
+              "icon": "check",
+              "label": "対応済みにする",
+              "when": "!taskDone"
+            },
+            {
+              "command": "task.reopen",
+              "icon": "undo",
+              "label": "元に戻す",
+              "when": "taskDone"
+            }
+          ],
+          "toolbar": []
+        },
         "presets": {
           "focus": {
             "direction": "right",
@@ -1328,7 +1946,19 @@
             "side_ratio": 0.4
           }
         },
-        "remember_per_task": true
+        "remember_per_task": true,
+        "right_panel": {
+          "views": [
+            "explorer",
+            "scm",
+            "sidechat",
+            "subagents"
+          ]
+        },
+        "sidebar": {
+          "done_collapsed": true,
+          "width": 260
+        }
       }
     },
     "notifications": {
@@ -1358,6 +1988,7 @@
     "terminal": {
       "$ref": "#/$defs/Terminal",
       "default": {
+        "commands": {},
         "copy_on_select": false,
         "cursor_blink": true,
         "cursor_style": "block",
@@ -1386,7 +2017,8 @@
             "command": "/bin/zsh"
           }
         },
-        "scrollback": 5000
+        "scrollback": 5000,
+        "tab_title": "{command}"
       }
     },
     "timeline": {

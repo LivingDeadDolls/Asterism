@@ -1,7 +1,7 @@
 // node --test で実行する（Node の型除去で TS のまま動かす）
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { eventToKey, isModifierOnly, resolveKey } from './keybinding.ts';
+import { eventToKey, isModifierOnly, keyOverlaps, resolveKey } from './keybinding.ts';
 
 const ev = (key: string, mods: Partial<Record<'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey', boolean>> = {}) => ({
   key,
@@ -63,4 +63,23 @@ test('keyLabel', async () => {
   assert.equal(keyLabel('cmd+shift+p'), '⌘⇧P');
   assert.equal(keyLabel('cmd+k cmd+s'), '⌘K ⌘S');
   assert.equal(keyLabel('cmd+enter'), '⌘⏎');
+});
+
+test('keyOverlaps: 同じキーと when は後が勝ち、when が違えば知らせるだけ、2 段のキーの 1 打目は効かない', () => {
+  const o = keyOverlaps([
+    { key: 'cmd+t', command: 'panel.openChat' }, // 0: 3 に負ける
+    { key: 'cmd+t', command: 'panel.openDiff', when: 'terminalFocus' }, // 1: 0 と 3 とは when が違う
+    { key: 'cmd+k', command: 'settings.open' }, // 2: 4 の 1 打目
+    { key: 'cmd+t', command: 'panel.openTerminal' }, // 3
+    { key: 'cmd+k  cmd+s', command: 'settings.open' }, // 4
+    { key: 'cmd+e', command: 'a' }, // 5: 6 の - で外される
+    { key: 'cmd+e', command: '-' }, // 6
+  ]);
+  assert.deepEqual(o[0], { shadowedBy: 3, sameKey: [1], prefixOf: [] });
+  assert.deepEqual(o[1], { sameKey: [3], prefixOf: [] }, '負けている 0 は数えない');
+  assert.deepEqual(o[2], { sameKey: [], prefixOf: [4] });
+  assert.deepEqual(o[3], { sameKey: [1], prefixOf: [] });
+  assert.deepEqual(o[4], { sameKey: [], prefixOf: [] });
+  assert.deepEqual(o[5], { shadowedBy: 6, sameKey: [], prefixOf: [] });
+  assert.deepEqual(o[6], { sameKey: [], prefixOf: [] });
 });

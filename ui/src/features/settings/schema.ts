@@ -60,6 +60,8 @@ export function kindOf(raw: Schema, root: Schema): FieldKind {
   if (t.includes('object') && typeof s.additionalProperties === 'object') {
     return kindOf(s.additionalProperties, root) === 'string' ? 'string-map' : 'object-map';
   }
+  // 中身の型を決めない表（エージェント別の上書きなど）は JSON で書く
+  if (t.includes('object') && s.additionalProperties === true) return 'json';
   if (t.includes('array')) return kindOf(s.items ?? {}, root) === 'object' ? 'object-list' : 'string-list';
   for (const k of ['boolean', 'integer', 'number', 'string'] as const) if (t.includes(k)) return k;
   if (!t.length && !s.$ref && !s.oneOf) return 'json';

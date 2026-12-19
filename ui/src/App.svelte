@@ -170,12 +170,10 @@
     if (defs) installed.check(defs.filter((d) => d.kind === 'command').map((d) => programOf(d.command ?? '')));
   });
 
-  // サイドバーの既定（設定 layout.sidebar）。ドラッグで変えた幅と、開け閉めした「対応済み」はそのまま
+  // サイドバーの既定の幅（設定 layout.sidebar）。ドラッグで変えた幅はそのまま
   $effect(() => {
     const sidebar = config.snapshot?.config.layout.sidebar;
-    if (!sidebar) return;
-    ui.defaultLeftWidth = sidebar.width;
-    ui.doneCollapsedByDefault = sidebar.done_collapsed;
+    if (sidebar) ui.defaultLeftWidth = sidebar.width;
   });
 
   // 一覧にあるタスクのチャットを始める（起動時のものも、CLI や別ウィンドウで後から足されたものも）。

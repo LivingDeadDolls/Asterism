@@ -56,16 +56,6 @@ export function registerSidebarCommands(app: AppContext): () => void {
       },
     }),
     commands.register({
-      id: 'project.toggleDoneTasks',
-      title: '「対応済み」の中を開く・閉じる',
-      args: objectArgs(projectArg),
-      when: '!taskWindow',
-      run: (a) => {
-        const repo = repoOf(a);
-        if (repo) ui.doneToggledRepos = UiStore.toggle(ui.doneToggledRepos, repo.name);
-      },
-    }),
-    commands.register({
       id: 'project.openConfig',
       title: 'プロジェクトの設定ファイルを開く',
       args: objectArgs(projectArg),

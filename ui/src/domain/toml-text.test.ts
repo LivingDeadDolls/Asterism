@@ -11,8 +11,8 @@ test('1 つの値は親の見出しとキー', () => {
 
 test('表は見出しに、中の表は下に分け、null は書かない', () => {
   assert.equal(
-    toTomlText(['layout', 'sidebar'], { width: 320, done_collapsed: false, note: null }),
-    '[layout.sidebar]\nwidth = 320\ndone_collapsed = false\n',
+    toTomlText(['layout', 'sidebar'], { width: 320, compact: false, note: null }),
+    '[layout.sidebar]\nwidth = 320\ncompact = false\n',
   );
   assert.equal(
     toTomlText(['terminal'], { font_size: 12, profiles: { zsh: { command: '/bin/zsh', args: ['-l'] } } }),

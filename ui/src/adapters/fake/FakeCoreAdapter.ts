@@ -103,11 +103,14 @@ export class FakeCoreAdapter implements CorePort {
         events.push({ type: 'taskMetaChanged', task: String(a.task) });
         return null;
       }
-      case 'task.markDone':
-        this.find(a.task);
-        this.done.add(String(a.task));
-        events.push({ type: 'taskMarkedDone', task: String(a.task), cleanup: (a.cleanup as Cleanup) ?? 'none' });
+      case 'task.markDone': {
+        // 本物と同じく末尾へ移す（一覧の順が対応済みにした順になる）
+        const task = this.find(a.task);
+        this.tasks = [...this.tasks.filter((t) => t !== task), task];
+        this.done.add(task.id);
+        events.push({ type: 'taskMarkedDone', task: task.id, cleanup: (a.cleanup as Cleanup) ?? 'none' });
         return null;
+      }
       case 'task.remove': {
         this.find(a.task);
         const id = String(a.task);

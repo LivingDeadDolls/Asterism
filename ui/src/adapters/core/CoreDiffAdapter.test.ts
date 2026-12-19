@@ -100,7 +100,7 @@ test('コミットと push は、ワークツリーのフォルダで core に�
 
 test('コミットは、画面が見ていたステージ済みを core に渡す（ターミナルで変わっていたら core が断る）', async () => {
   const { core, seen } = spy();
-  const scm = new CoreScmAdapter(core, new CoreWorktreeAdapter(core, resolve), new FakeScmAdapter());
+  const scm = new CoreScmAdapter(core, new CoreWorktreeAdapter(core, resolve));
   await assert.rejects(scm.commit(task, 'fix', { all: true, staged: [] }), /変更がありません/);
   await assert.rejects(scm.commit(task, 'fix', { all: false, staged: ['a.ts'] }), /ステージ済みのファイルが表示と異なります/);
   assert.deepEqual(

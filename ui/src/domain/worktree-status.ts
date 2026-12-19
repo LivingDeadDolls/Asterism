@@ -25,7 +25,7 @@ export function lossWarnings(status: WorktreeStatus, target: 'worktree' | 'branc
         : `push していないコミットが ${status.unpushed} 件あります。このブランチにしかないコミットは失われます。`
       : null,
     isWorktree && status.submoduleUnpushed
-      ? `サブモジュールに、どのリモートにも無いコミットが ${status.submoduleUnpushed} 件あります。ワークツリーを削除すると失われます。`
+      ? `サブモジュールに、リモートにあると確かめられないコミットが ${status.submoduleUnpushed} 件あります。ワークツリーを削除すると失われます。`
       : null,
     isWorktree && status.submoduleUnknown
       ? 'どのリモートにも無いコミットがあるかを確かめられないサブモジュールがあります。ワークツリーを削除すると、そのコミットは失われます。'

@@ -9,11 +9,11 @@ pub struct Scm {
     pub commit_message: CommitMessage,
 }
 
-/// コミットのメッセージを作る（ソース管理の「メッセージを作る」）
+/// ソース管理ビューでコミットメッセージを生成するときの設定です。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct CommitMessage {
-    /// メッセージを作るコマンド（シェルで、ワークツリーを作業フォルダにして動かす）。指示と差分を標準入力で渡し、標準出力を入力欄に入れる
+    /// メッセージを生成するコマンドです。ワークツリーで実行し、指示と差分を標準入力で渡して、標準出力を入力欄に入れます。
     #[schemars(title = "コマンド")]
     pub command: String,
 }

@@ -25,7 +25,7 @@ pub struct McpServerSpec {
     pub command: String,
     #[serde(default)]
     pub args: Vec<String>,
-    /// 環境変数。`keychain:<名前>` の値は、そのまま渡す（`asterism secret exec` で包んだ command が起動するときに読む）
+    /// 環境変数。`keychain:<名前>` の値はそのまま渡します（`asterism secret exec` で包んだ command が起動するときに読みます）
     #[serde(default)]
     pub env: std::collections::BTreeMap<String, String>,
 }

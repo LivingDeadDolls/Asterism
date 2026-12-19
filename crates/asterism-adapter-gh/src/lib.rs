@@ -57,14 +57,14 @@ impl GhCli {
         // gh は親フォルダへ遡ってリポジトリを探すので、git の作業ツリーの一番上（`.git` がある。ワークツリーではファイル）でなければ断る
         // （git でないプロジェクトから、外側の別のリポジトリの PR や Issue を読み書きしないように）
         if !dir.join(".git").exists() {
-            return Err(format!("{} は git のリポジトリ（の一番上）ではありません", dir.display()));
+            return Err(format!("{} は git のリポジトリのルートではありません", dir.display()));
         }
         self.exec(Some(dir), args)
     }
 
     fn exec(&self, dir: Option<&Path>, args: &[&str]) -> Result<String, String> {
         let program = self.locate().ok_or(
-            "gh が見つかりません（GitHub CLI を入れて `gh auth login` してください。設定の「GitHub」からできます）",
+            "gh が見つかりません。GitHub CLI をインストールして `gh auth login` を実行してください（設定の「GitHub」から行えます）",
         )?;
         let mut cmd = Command::new(program);
         if let Some(dir) = dir {
@@ -79,7 +79,7 @@ impl GhCli {
             .stdin(Stdio::null())
             .output()
             .map_err(|e| {
-                format!("gh を実行できません（GitHub CLI を入れて `gh auth login` してください。設定の「GitHub」からできます）: {e}")
+                format!("gh を実行できません。GitHub CLI をインストールして `gh auth login` を実行してください（設定の「GitHub」から行えます）: {e}")
             })?;
         if out.status.success() {
             Ok(String::from_utf8_lossy(&out.stdout).into_owned())
@@ -157,13 +157,13 @@ impl Forge for GhCli {
         }
         self.run(dir, &args)?;
         // 作った PR を読み直して、番号と状態を返す（create の出力は URL だけ）
-        self.pr_for_branch(dir)?.ok_or_else(|| "PR を作りましたが、読み直せませんでした".into())
+        self.pr_for_branch(dir)?.ok_or_else(|| "PR を作成しましたが、内容を取得できませんでした".into())
     }
 
     fn pr_for_branch(&self, dir: &Path) -> Result<Option<PullRequest>, String> {
         match self.run(dir, &["pr", "view", "--json", "number,url,state,isDraft"]) {
             Ok(out) => {
-                let pr: GhPr = serde_json::from_str(&out).map_err(|e| format!("gh の出力を読めません: {e}"))?;
+                let pr: GhPr = serde_json::from_str(&out).map_err(|e| format!("gh の出力を読み取れません: {e}"))?;
                 Ok(Some(pr.into()))
             }
             Err(e) if e.contains("no pull requests found") => Ok(None),
@@ -177,7 +177,7 @@ impl Forge for GhCli {
             dir,
             &["issue", "list", "--state", "open", "--limit", &limit, "--json", "number,title,labels,author"],
         )?;
-        let list: Vec<GhIssue> = serde_json::from_str(&out).map_err(|e| format!("gh の出力を読めません: {e}"))?;
+        let list: Vec<GhIssue> = serde_json::from_str(&out).map_err(|e| format!("gh の出力を読み取れません: {e}"))?;
         Ok(list
             .into_iter()
             .map(|i| Issue {
@@ -193,7 +193,8 @@ impl Forge for GhCli {
         let number = number.to_string();
         let out =
             self.exec(None, &["issue", "view", &number, "--repo", repo, "--json", "number,title,body,state,url"])?;
-        let mut issue: IssueDetail = serde_json::from_str(&out).map_err(|e| format!("gh の出力を読めません: {e}"))?;
+        let mut issue: IssueDetail =
+            serde_json::from_str(&out).map_err(|e| format!("gh の出力を読み取れません: {e}"))?;
         // gh は OPEN・CLOSED で返す
         issue.state = issue.state.to_lowercase();
         Ok(issue)
@@ -220,9 +221,9 @@ impl Forge for GhCli {
         // --json は 2025 年 9 月より前の gh には無い（そのときは unknown flag で失敗する）。更新すれば直ると分かる文にする
         let out = self.exec(None, &["auth", "status", "--json", "hosts"]).map_err(|e| {
             let v = version.as_deref().unwrap_or("gh");
-            format!("{v} ではログインの状態を読めません。gh を新しい版に更新してください（gh auth status --json に対応した版が要ります）: {e}")
+            format!("{v} ではログイン状態を取得できません。gh をアップデートしてください（gh auth status --json に対応したバージョンが必要です）: {e}")
         })?;
-        let auth: GhAuth = serde_json::from_str(&out).map_err(|e| format!("gh の出力を読めません: {e}"))?;
+        let auth: GhAuth = serde_json::from_str(&out).map_err(|e| format!("gh の出力を読み取れません: {e}"))?;
         Ok(AuthStatus {
             installed: true,
             path: Some(path.display().to_string()),
@@ -248,7 +249,7 @@ impl Forge for GhCli {
             dir,
             &["run", "list", "--commit", &head, "--limit", "50", "--json", "workflowName,status,conclusion,url"],
         )?;
-        let runs: Vec<GhRun> = serde_json::from_str(&out).map_err(|e| format!("gh の出力を読めません: {e}"))?;
+        let runs: Vec<GhRun> = serde_json::from_str(&out).map_err(|e| format!("gh の出力を読み取れません: {e}"))?;
         Ok(latest_per_workflow(runs))
     }
 }

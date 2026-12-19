@@ -21,7 +21,7 @@ use crate::{
 struct TreeArgs {
     /// ワークツリー（作業ツリーの一番上）の絶対パス
     path: String,
-    /// 比べるベース（ワークツリーを作ったときの分岐元）。無い・見つからなければ HEAD、コミットが無ければ空のツリー
+    /// 比べるベース（ワークツリーを作成したときのベースブランチ）。無い・見つからなければ HEAD、コミットが無ければ空のツリーと比べます
     #[serde(default)]
     base: Option<String>,
 }
@@ -34,10 +34,10 @@ struct DiffArgs {
     base: Option<String>,
     /// 作業ツリーからの相対パス
     file: String,
-    /// まだ git に追加していないファイル（空のファイルとの差を出す）
+    /// まだ git に追加していないファイル（空のファイルとの差を表示する）
     #[serde(default)]
     untracked: bool,
-    /// 変更の前後に出す行数（設定 `diff.context_lines`）
+    /// 変更の前後に表示する行数（設定 `diff.context_lines`）
     #[serde(default)]
     context: Option<u32>,
     /// 空白だけの違いを無視する（設定 `diff.ignore_whitespace`）
@@ -48,6 +48,7 @@ struct DiffArgs {
     old_file: Option<String>,
 }
 
+/// `scm.files` の引数。作業ツリーのファイルを名前順に返します（.gitignore の対象を除き、中にファイルの無いフォルダは末尾に / を付けます）。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct PathArgs {
@@ -55,6 +56,7 @@ struct PathArgs {
     path: String,
 }
 
+/// `scm.commit` の引数。amend で直前のコミットを修正できます。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct CommitArgs {
@@ -63,7 +65,7 @@ struct CommitArgs {
     /// まだ追加していないファイルも含めて全部コミットする（false ならステージ済みだけ）
     #[serde(default = "yes")]
     all: bool,
-    /// 直前のコミットを直す（メッセージが空なら直前のメッセージのまま）
+    /// 直前のコミットを修正する（メッセージが空なら直前のメッセージのまま）
     #[serde(default)]
     amend: bool,
 }
@@ -77,18 +79,19 @@ struct StageArgs {
     files: Vec<String>,
 }
 
-/// `scm.search` の引数。
+/// `scm.search` の引数。作業ツリーのファイルの中身から文字列を検索します（.gitignore の対象とバイナリは除きます）。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct SearchArgs {
     path: String,
-    /// 探す文字列（そのまま。大文字小文字は区別しない）
+    /// 検索する文字列（そのまま。大文字小文字は区別しない）
     query: String,
     /// 返す行の数の上限（既定 500）
     #[serde(default)]
     limit: Option<usize>,
 }
 
+/// `scm.push` の引数。今のブランチを push し、追跡するブランチに設定します。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct PushArgs {
@@ -112,21 +115,15 @@ fn spec<A: JsonSchema>(id: &str, title: &str) -> CommandSpec {
 /// この crate のコマンド（画面と CLI が使う。パレットには出さない）。
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        spec::<TreeArgs>("scm.changes", "ベースからの変更があるファイル（まだ追加していないものを含む）"),
-        spec::<DiffArgs>("scm.diff", "1 ファイルのベースからの差分"),
-        spec::<TreeArgs>("scm.status", "ブランチ・ベースとの差・ステージ済みと未ステージの変更・ベースからのコミット"),
-        spec::<CommitArgs>("scm.commit", "コミットする（amend で直前のコミットを直す）"),
-        spec::<StageArgs>("scm.stage", "ファイルをステージする"),
-        spec::<StageArgs>("scm.unstage", "ファイルのステージを外す（変更は残す）"),
-        spec::<PushArgs>("scm.push", "今のブランチを push する（追跡するブランチにする）"),
-        spec::<SearchArgs>(
-            "scm.search",
-            "作業ツリーのファイルの中身から文字列を探す（全文検索。.gitignore のものとバイナリは除く）",
-        ),
-        spec::<PathArgs>(
-            "scm.files",
-            "作業ツリーのファイル（.gitignore のものを除く。名前順。中にファイルの無いフォルダは末尾に / を付ける）",
-        ),
+        spec::<TreeArgs>("scm.changes", "変更のあるファイル"),
+        spec::<DiffArgs>("scm.diff", "ファイルの差分"),
+        spec::<TreeArgs>("scm.status", "作業ツリーの状態"),
+        spec::<CommitArgs>("scm.commit", "コミット"),
+        spec::<StageArgs>("scm.stage", "変更をステージ"),
+        spec::<StageArgs>("scm.unstage", "変更のステージング解除"),
+        spec::<PushArgs>("scm.push", "今のブランチを push"),
+        spec::<SearchArgs>("scm.search", "ファイルの中身を検索"),
+        spec::<PathArgs>("scm.files", "ファイルの一覧"),
     ]
 }
 
@@ -189,7 +186,7 @@ pub fn run(git: &dyn ScmGit, id: &str, args: Value) -> Result<Value, CommandErro
             if a.all && !parse::conflicts(&git.status(&dir).map_err(failed)?).is_empty() {
                 return Err(CommandError::new(
                     ErrorCode::InvalidArgs,
-                    "衝突しているファイルがあります。先に解決してください",
+                    "競合しているファイルがあります。先に解決してください",
                 ));
             }
             let hash = git.commit(&dir, &a.message, a.all, a.amend).map_err(failed)?;
@@ -207,7 +204,7 @@ pub fn run(git: &dyn ScmGit, id: &str, args: Value) -> Result<Value, CommandErro
             {
                 return Err(CommandError::new(
                     ErrorCode::InvalidArgs,
-                    format!("{bad} は作業ツリーからの相対パスで書いてください"),
+                    format!("{bad} には作業ツリーからの相対パスを指定してください"),
                 ));
             }
             let dir = absolute(&a.path)?;
@@ -229,7 +226,7 @@ pub fn run(git: &dyn ScmGit, id: &str, args: Value) -> Result<Value, CommandErro
             if a.remote.is_empty() || a.remote.starts_with('-') {
                 return Err(CommandError::new(
                     ErrorCode::InvalidArgs,
-                    format!("リモートの名前にできません: {:?}", a.remote),
+                    format!("リモート名に使えません: {:?}", a.remote),
                 ));
             }
             git.push(&absolute(&a.path)?, &a.remote).map_err(failed)?;
@@ -238,7 +235,7 @@ pub fn run(git: &dyn ScmGit, id: &str, args: Value) -> Result<Value, CommandErro
         "scm.search" => {
             let a: SearchArgs = parse_args(args)?;
             if a.query.trim().is_empty() {
-                return Err(CommandError::new(ErrorCode::InvalidArgs, "探す文字列が空です"));
+                return Err(CommandError::new(ErrorCode::InvalidArgs, "検索する文字列が空です"));
             }
             let (raw, capped) = git.grep(&absolute(&a.path)?, &a.query).map_err(failed)?;
             let (matches, truncated) = parse::grep(&raw, a.limit.unwrap_or(500));
@@ -291,7 +288,7 @@ pub(crate) fn absolute(s: &str) -> Result<PathBuf, CommandError> {
     if p.is_absolute() {
         Ok(p.to_path_buf())
     } else {
-        Err(CommandError::new(ErrorCode::InvalidArgs, format!("{s} は絶対パスで書いてください")))
+        Err(CommandError::new(ErrorCode::InvalidArgs, format!("{s} には絶対パスを指定してください")))
     }
 }
 
@@ -303,7 +300,7 @@ pub(crate) fn relative(s: &str) -> Result<&str, CommandError> {
     if inside {
         Ok(s)
     } else {
-        Err(CommandError::new(ErrorCode::InvalidArgs, format!("作業ツリーの中の相対パスで書いてください: {s:?}")))
+        Err(CommandError::new(ErrorCode::InvalidArgs, format!("作業ツリーの中の相対パスを指定してください: {s:?}")))
     }
 }
 

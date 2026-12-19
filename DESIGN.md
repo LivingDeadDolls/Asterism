@@ -218,7 +218,7 @@ locked  = false        # true にできるのはグローバルの deny だけ
 | 10 | 設定と状態が混ざっている | 設定は TOML だけ。状態は SQLite（モックでは localStorage） | 実装済み |
 | — | キーバインド | `keybindings.bindings`（`when` 式あり、階層ごとに連結） | 実装済み |
 | — | テーマ | `appearance`（CSS 変数とユーザー CSS）、`appearance.color_theme`・`theme_overrides`・`file_icons`（`themes/<名前>.toml`） | 実装済み |
-| — | 画面の部品 | `layout.menus`（`tab_new`・`task_context`・`project_context`・`toolbar`）、`layout.sidebar`（`width`・`done_collapsed`）、`layout.right_panel.views`、`appearance.task_card_meta`、`terminal.tab_title` | 実装済み |
+| — | 画面の部品 | `layout.menus`（`tab_new`・`task_context`・`project_context`・`toolbar`）、`layout.sidebar`（`width`）、`layout.right_panel.views`、`appearance.task_card_meta`、`terminal.tab_title` | 実装済み |
 | — | ユーザーコマンド | `terminal.commands`（新しいターミナルのタブで流す） | 実装済み |
 | — | エージェント別の上書き | `agents.profiles.<名前>.overrides`（4 階層の後ろに同じ順で重ねる） | 実装済み |
 

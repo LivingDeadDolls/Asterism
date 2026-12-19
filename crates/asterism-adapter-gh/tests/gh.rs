@@ -77,7 +77,7 @@ fn a_folder_that_is_not_the_top_of_a_repository_is_refused_before_gh_runs() {
     let sub = t.path().join("not-a-repo");
     fs::create_dir(&sub).unwrap();
     let err = fake(t.path()).issues(&sub, 1).unwrap_err();
-    assert!(err.contains("一番上"), "{err}");
+    assert!(err.contains("ルート"), "{err}");
     assert!(log(t.path()).is_empty(), "gh を呼ばない（親のリポジトリへ遡らせない）");
 }
 

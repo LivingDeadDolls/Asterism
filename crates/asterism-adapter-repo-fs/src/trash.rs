@@ -7,13 +7,13 @@ pub fn check_removable(path: &Path, home: Option<&Path>) -> Result<(), String> {
         return Err("絶対パスではありません".into());
     }
     if path.components().any(|c| matches!(c, Component::ParentDir)) {
-        return Err("`..` を含むパスは消せません".into());
+        return Err("`..` を含むパスは削除できません".into());
     }
     if path.components().count() < 4 {
-        return Err("このフォルダは消せません（階層が浅すぎます）".into());
+        return Err("このフォルダは削除できません（階層が浅すぎます）".into());
     }
     if home.is_some_and(|h| h == path) {
-        return Err("ホームフォルダは消せません".into());
+        return Err("ホームフォルダは削除できません".into());
     }
     // リンクはたどらない（リンクそのものを移す）
     if path.symlink_metadata().is_err() {
@@ -28,9 +28,9 @@ pub fn move_to_trash(path: &Path) -> Result<(), String> {
     check_removable(path, home.as_deref())?;
     // リンクはリンクそのものを外す（先には触らない。ゴミ箱へ移す方法が先を移さないと確かめられないため）
     if path.symlink_metadata().is_ok_and(|m| m.file_type().is_symlink()) {
-        return std::fs::remove_file(path).map_err(|e| format!("リンクを外せませんでした: {e}"));
+        return std::fs::remove_file(path).map_err(|e| format!("シンボリックリンクを削除できませんでした: {e}"));
     }
-    trash::delete(path).map_err(|e| format!("ゴミ箱に移せませんでした: {e}"))
+    trash::delete(path).map_err(|e| format!("ゴミ箱に移動できませんでした: {e}"))
 }
 
 #[cfg(test)]

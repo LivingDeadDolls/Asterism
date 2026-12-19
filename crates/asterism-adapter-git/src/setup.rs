@@ -38,7 +38,7 @@ pub fn run_setup(
         let ok = run.ok;
         report.ran.push(run);
         if !ok {
-            report.error = Some(format!("準備のコマンドが失敗しました: {command}"));
+            report.error = Some(format!("セットアップのコマンドが失敗しました: {command}"));
             break;
         }
     }
@@ -73,9 +73,9 @@ fn copy(root: &Path, path: &Path, globs: &[String], report: &mut SetupReport) ->
     let mut set = GlobSetBuilder::new();
     for g in globs {
         if !inside(g) {
-            return Err(format!("コピーの glob はリポジトリの中を指してください: {g}"));
+            return Err(format!("コピーの glob にはリポジトリの中を指定してください: {g}"));
         }
-        set.add(Glob::new(g).map_err(|e| format!("コピーの glob を読めません: {g}: {e}"))?);
+        set.add(Glob::new(g).map_err(|e| format!("コピーの glob を読み取れません: {g}: {e}"))?);
     }
     let set = set.build().map_err(|e| e.to_string())?;
     let mut found = vec![];
@@ -123,7 +123,7 @@ fn walk(root: &Path, dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
 fn link(root: &Path, path: &Path, dirs: &[String], report: &mut SetupReport) -> Result<(), String> {
     for d in dirs {
         if !inside(d) {
-            return Err(format!("リンクするフォルダはリポジトリの中を指してください: {d}"));
+            return Err(format!("リンクするフォルダにはリポジトリの中を指定してください: {d}"));
         }
         // 末尾の / は落とす（`node_modules/` のままだとリンク自体を作れず、無視の行・後片付けとも名前が合わない）
         let d = &d.trim_end_matches('/').to_string();

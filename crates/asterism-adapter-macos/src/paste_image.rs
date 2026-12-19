@@ -18,10 +18,10 @@ pub fn save_pasted_image(dir: &Path, bytes: &[u8], mime: &str) -> Result<PathBuf
         "image/gif" => "gif",
         "image/webp" => "webp",
         "image/tiff" => "tiff",
-        _ => return Err(format!("{mime} は画像として保存しません")),
+        _ => return Err(format!("{mime} は画像として保存できません")),
     };
     if bytes.is_empty() || bytes.len() > MAX_BYTES {
-        return Err(format!("画像の大きさが範囲外です（{} バイト）", bytes.len()));
+        return Err(format!("画像のサイズが範囲外です（{} バイト）", bytes.len()));
     }
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|e| e.to_string())?;

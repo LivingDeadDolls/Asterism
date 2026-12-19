@@ -239,9 +239,10 @@ impl GitCli {
     /// 数えられなかった（一覧を取れなかったものを 1 と数える）数。
     /// 見るのは、ワークツリーの git dir の `modules/` の下にある git dir と、初期化したサブモジュールの git dir
     /// （手で clone して中に .git を持つものは modules/ の下に無い）。
-    /// 数えるのは HEAD・ブランチ・タグ・stash から辿れるもののうち、リモートのブランチからも、shallow で取った境目のコミット
-    /// （`shallow` に並ぶもの）からも辿れないもの。タグは手元で打ったものと取ってきたものを見分けられないので、
-    /// 失われる側に数える（タグだけが指す版に固定しただけのものも数えるが、知らせたうえでなら消せる）。
+    /// 数えるのは、リモートのブランチからも shallow で取った境目のコミット（`shallow` に並ぶもの）からも辿れないもののうち、
+    /// HEAD・ブランチ・stash から辿れるものと、タグから辿れて HEAD などが通ったこと（reflog）があるもの。
+    /// タグは手元で打ったものと取ってきたものを見分けられないので、reflog で手元で通ったものだけを数える
+    /// （取ってきただけのタグを失われるとみなさず、手元で打ったタグのコミットは HEAD が離れた後も数える）。
     /// 親が記録している版は根拠にしない（親のブランチを push しても、サブモジュールのコミットはこのワークツリーにしか無いことがある）
     fn submodule_local_commits(&self, worktree: &Path) -> (usize, usize) {
         let mut unknown = 0;
@@ -259,26 +260,27 @@ impl GitCli {
         let mut total = 0;
         for dir in dirs {
             let git_dir = format!("--git-dir={}", dir.display());
-            // shallow の境目は、取ってきたコミット（ここで作ったものではない）。タグは除く根拠にせず、数える側に入れる
-            // （手元で打ったタグが指すコミットを、HEAD が離れた後も知らせずに消さないため）。stash も失われるものに数える
+            // shallow の境目は、取ってきたコミット（ここで作ったものではない）
             let shallow = std::fs::read_to_string(dir.join("shallow")).unwrap_or_default();
-            let mut args = vec![
-                git_dir.as_str(),
-                "rev-list",
-                "--count",
-                "HEAD",
-                "--branches",
-                "--tags",
-                "--glob=refs/sta[s]h", // [ を含めて、末尾に /* を足さない（refs/stash そのものに当てる）
-                "--not",
-                "--remotes",
-            ];
-            args.extend(shallow.split_whitespace());
-            args.push("--");
-            match self.run(worktree, &args).map(|n| n.parse::<usize>()) {
-                Ok(Ok(n)) => total += n,
-                _ => unknown += 1,
-            }
+            // `from` から辿れて、リモートのブランチと shallow の境目からは辿れないコミット
+            let local = |from: &[&str]| -> Option<std::collections::HashSet<String>> {
+                let mut args = vec![git_dir.as_str(), "rev-list"];
+                args.extend(from);
+                args.extend(["--not", "--remotes"]);
+                args.extend(shallow.split_whitespace());
+                args.push("--");
+                self.run(worktree, &args).ok().map(|out| out.lines().map(str::to_string).collect())
+            };
+            // [ を含めて、--glob の末尾に /* を足さない（refs/stash そのものに当てる）
+            let (Some(own), Some(tagged), Some(visited)) =
+                (local(&["HEAD", "--branches", "--glob=refs/sta[s]h"]), local(&["--tags"]), local(&["--reflog"]))
+            else {
+                unknown += 1;
+                continue;
+            };
+            // shortcut: reflog の期限（gc.reflogExpire、既定 90 日）が切れて gc が走ると、手元のタグだけが指すコミットを
+            // また数えなくなる。困る例が出たら、手元で打ったタグを別に覚える
+            total += own.len() + tagged.intersection(&visited).filter(|c| !own.contains(*c)).count();
         }
         (total, unknown)
     }

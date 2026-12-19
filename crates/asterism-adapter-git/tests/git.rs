@@ -504,6 +504,28 @@ fn a_submodule_pinned_to_a_tag_only_is_counted_and_removed_after_the_warning() {
 }
 
 #[test]
+fn an_untouched_submodule_with_upstream_tags_outside_its_branches_is_not_counted() {
+    // 上流に、どのブランチからも辿れないタグ（リリースの枝を消した後のタグなど）があるだけのもの
+    let t = tempfile::tempdir().unwrap();
+    let root = repo_pinning_lib(t.path(), |lib| {
+        sh(lib, &["checkout", "-q", "-b", "release"]);
+        sh(lib, &["commit", "-q", "--allow-empty", "-m", "R"]);
+        sh(lib, &["tag", "v1"]);
+        sh(lib, &["checkout", "-q", "main"]);
+        sh(lib, &["branch", "-q", "-D", "release"]);
+        sh(lib, &["rev-parse", "HEAD"])
+    });
+    let wt = t.path().join("wt");
+    git().add_worktree(&root, &wt, "asterism/upstream-tag", "HEAD").unwrap();
+    sh(&wt, &["-c", "protocol.file.allow=always", "submodule", "update", "-q", "--init"]);
+    assert!(!sh(&wt.join("lib"), &["tag", "--list", "v1"]).is_empty(), "上流のタグを取ってきている");
+    let s = git().status(&root, Some(&wt), "asterism/upstream-tag").unwrap();
+    assert_eq!((s.uncommitted, s.unpushed, s.submodule_unpushed, s.submodule_unknown), (0, 0, 0, 0));
+    git().remove_worktree(&root, &wt, false, false).unwrap();
+    assert!(!wt.exists());
+}
+
+#[test]
 fn local_tags_and_stashes_in_a_submodule_are_not_lost() {
     // サブモジュールの中でコミットしてタグを打ったもの（npm version など）と、stash だけがあるもの
     let t = tempfile::tempdir().unwrap();

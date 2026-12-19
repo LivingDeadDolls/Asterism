@@ -34,7 +34,7 @@ fn resolve(
         let Some(name) = value.strip_prefix(PREFIX) else { continue };
         match source.read(name) {
             Ok(v) => ok.push((key, v)),
-            Err(why) => errors.push(format!("環境変数 {key} のキーチェーンの値（{name}）を読めません: {why}")),
+            Err(why) => errors.push(format!("環境変数 {key} のキーチェーンの値（{name}）を読み取れません: {why}")),
         }
     }
     if errors.is_empty() { Ok(ok) } else { Err(errors) }
@@ -44,13 +44,13 @@ fn resolve(
 pub fn set(name: &str) -> i32 {
     let echo_off = EchoOff::new();
     if echo_off.is_some() {
-        eprint!("{name} の値（画面には出ません）: ");
+        eprint!("{name} の値（入力は表示されません）: ");
     }
     let mut line = String::new();
     let read = std::io::stdin().lock().read_line(&mut line);
     drop(echo_off);
     if let Err(e) = read {
-        eprintln!("asterism: 標準入力を読めません: {e}");
+        eprintln!("asterism: 標準入力を読み取れません: {e}");
         return exit::FAILED;
     }
     let value = line.strip_suffix('\n').unwrap_or(&line);
@@ -58,13 +58,13 @@ pub fn set(name: &str) -> i32 {
     match keychain::store(name, value) {
         Ok(()) => {
             println!(
-                "キーチェーンに書きました（サービス {}・アカウント {name}）。設定では keychain:{name} と書きます",
+                "キーチェーンに保存しました（サービス {}・アカウント {name}）。設定では keychain:{name} と書きます",
                 keychain::SERVICE
             );
             exit::OK
         }
         Err(why) => {
-            eprintln!("asterism: キーチェーンの {name} に書けません: {why}");
+            eprintln!("asterism: キーチェーンの {name} に保存できません: {why}");
             exit::FAILED
         }
     }

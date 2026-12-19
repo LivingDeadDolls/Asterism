@@ -43,7 +43,7 @@ fn failures_and_timeouts_carry_the_reason() {
         .run
         .unwrap()
         .unwrap_err();
-    assert!(slow.contains("止めました"), "{slow}");
+    assert!(slow.contains("停止しました"), "{slow}");
     let pid = fs::read_to_string(t.path().join("child.pid")).unwrap().trim().to_string();
     let alive = || std::process::Command::new("kill").args(["-0", &pid]).status().unwrap().success();
     let start = std::time::Instant::now();

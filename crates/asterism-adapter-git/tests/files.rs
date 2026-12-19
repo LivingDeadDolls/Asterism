@@ -33,7 +33,7 @@ fn creates_and_renames_inside_the_tree_without_overwriting_or_following_links() 
     assert!(fs::read_dir(&outside).unwrap().next().is_none());
 
     // 移す先にあれば断る（fs::rename は黙って上書きする）
-    assert!(err("scm.rename", json!({ "path": path, "from": "a.ts", "to": "b.ts" })).contains("もうあります"));
+    assert!(err("scm.rename", json!({ "path": path, "from": "a.ts", "to": "b.ts" })).contains("すでに存在します"));
     assert_eq!(fs::read_to_string(wt.join("b.ts")).unwrap(), "b\n");
     ok("scm.rename", json!({ "path": path, "from": "a.ts", "to": "src/c.ts" }));
     assert_eq!(fs::read_to_string(wt.join("src/c.ts")).unwrap(), "keep\n");

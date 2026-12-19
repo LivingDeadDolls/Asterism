@@ -39,7 +39,7 @@ struct LaunchArgs {
 pub fn register(core: &Arc<Core>, app: AppHandle) {
     let spec = CommandSpec {
         id: "agent.launch".into(),
-        title: "タスクのターミナルでエージェントの TUI を起動する（新しいタブ。返す terminal と turn を agent.wait に渡す）".into(),
+        title: "エージェントを起動".into(),
         args: json!({
             "type": "object",
             "additionalProperties": false,
@@ -47,7 +47,7 @@ pub fn register(core: &Arc<Core>, app: AppHandle) {
             "properties": {
                 "task": { "type": "string", "description": "タスクの ID（エージェントの中からは環境変数 ASTERISM_TASK）" },
                 "agent": { "type": "string", "description": "agents.profiles のキー（claude・codex など）" },
-                "prompt": { "type": "string", "description": "最初の指示（省略すると起動だけ）" }
+                "prompt": { "type": "string", "description": "最初の指示（省略すると起動のみ）" }
             }
         }),
         when: None,
@@ -79,7 +79,10 @@ pub fn register(core: &Arc<Core>, app: AppHandle) {
         }
         Err(CommandError::new(
             ErrorCode::Failed,
-            format!("エージェントを起動できませんでした（タスク {} が無いか、アプリの画面が開いていません）", a.task),
+            format!(
+                "エージェントを起動できませんでした（タスク {} が見つからないか、アプリの画面が開いていません）",
+                a.task
+            ),
         ))
     });
     if let Err(e) = core.register(spec, handler) {

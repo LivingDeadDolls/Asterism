@@ -44,17 +44,17 @@ asterism run <コマンド ID> '{"key": "value"}'  # JSON のオブジェクト 
 | ID | 引数 | すること |
 |---|---|---|
 | `task.list` | なし | タスクの一覧（`id`・`project`・`title`・`done`） |
-| `task.add` | `project`、`title`、`slug`（省略可。英小文字・数字・`-`） | タスクを足す。ID は `<project>/<slug>`（重なれば番号が付く） |
-| `task.markDone` | `task`、`cleanup`（省略可: `none` / `worktree` / `worktreeAndBranch`） | 対応済みにする（片付けを選べる） |
-| `task.reopen` | `task` | 対応済みを取り消す |
-| `task.remove` | `task` | 一覧から消す（ワークツリーとブランチは残る） |
+| `task.add` | `project`、`title`、`slug`（省略可。英小文字・数字・`-`） | タスクを追加。ID は `<project>/<slug>`（重なれば番号が付く） |
+| `task.markDone` | `task`、`cleanup`（省略可: `none` / `worktree` / `worktreeAndBranch`） | 対応済みにする（クリーンアップを選べる） |
+| `task.reopen` | `task` | 未対応に戻す |
+| `task.remove` | `task` | 一覧から削除（ワークツリーとブランチは残る） |
 | `task.move` | `task`、`to` | 並べ替える（`to` の位置へ） |
 | `project.list` | なし | プロジェクトの一覧（`name`・`root`） |
-| `project.add` | `root`（絶対パス） | プロジェクトを足す |
+| `project.add` | `root`（絶対パス） | プロジェクトを追加 |
 | `terminal.list` | なし | 開いているターミナル（タスク・前面のコマンド・エージェントの状態） |
 | `worktree.get` | `task` | タスクのワークツリーの場所・ブランチ |
 | `scm.status` | `path`（作業フォルダの絶対パス） | ブランチ・変更・コミット |
-| `scm.search` | `path`、`query` | 作業フォルダのファイルの中身から文字列を探す（大文字小文字を区別しない） |
+| `scm.search` | `path`、`query` | 作業フォルダのファイルの中身から文字列を検索（大文字小文字を区別しない） |
 | `terminal.ports` | `task` | そのタスクのターミナルから起動したサーバーが待ち受けているポート |
 
 ほかのコマンドと引数は `asterism commands --json` で確かめる。

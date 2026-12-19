@@ -30,7 +30,7 @@ pub struct MenuEntry {
     /// この引数の選べる値ごとの行を作る（例: `"profile"`）。メニューでは名前を見出しにしてその下に並べ、
     /// ツールバーでは押すとその行のメニューを開く
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[schemars(title = "横に開く引数")]
+    #[schemars(title = "値ごとに並べる引数")]
     pub expand: Option<String>,
 }
 

@@ -126,6 +126,13 @@ fn set_element(table: &mut Table, array_key: &str, at: &str, value: Option<&serd
     Ok(())
 }
 
+/// 書いた内容（`set_value` の戻り値）の、`path` の配列の要素の数（`+` で足した要素の番号を知るため）
+pub fn array_len(text: &str, path: &[String]) -> Option<usize> {
+    let doc: DocumentMut = text.parse().ok()?;
+    let item = path.iter().try_fold(doc.as_item(), |item, seg| item.get(seg))?;
+    item.as_array_of_tables().map(|a| a.len()).or_else(|| item.as_array().map(|a| a.len()))
+}
+
 fn is_array(root: &Item, path: &[String]) -> bool {
     path.iter().try_fold(root, |item, seg| item.get(seg)).is_some_and(|i| i.is_array() || i.is_array_of_tables())
 }

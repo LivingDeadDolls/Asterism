@@ -2,7 +2,7 @@
 
 use asterism_adapter_config_fs::{
     context::ConfigContext,
-    edit::set_value,
+    edit::{array_len, set_value},
     load::load_snapshot,
     paths::ConfigPaths,
     profiles::{current_profile, list_profiles},
@@ -72,8 +72,16 @@ pub fn set(paths: &ConfigPaths, key: &str, value: Option<&Value>, layer: Layer, 
     };
     let parts: Vec<String> = key.split('.').map(String::from).collect();
     match set_value(&file, &parts, value, None) {
-        Ok(_) => {
+        Ok(written) => {
             println!("{}", file.display());
+            // 末尾に足した `+` は、足した位置の番号に直して、番号で書いたときと同じに確かめる
+            let appended = match parts.split_last() {
+                Some((last, parents)) if last == "+" => array_len(&written, parents)
+                    .and_then(|n| n.checked_sub(1))
+                    .map(|i| format!("{}.{i}", parents.join("."))),
+                _ => None,
+            };
+            let key = appended.as_deref().unwrap_or(key);
             // 書けても、型違い・知らないキーで読み込みに捨てられる値なら失敗にする（書いた値は残る。validate と同じ文を出す）
             let (ctx, rest) = check_context(paths, scope, key, layer);
             let snapshot = load_snapshot(paths, &ctx);

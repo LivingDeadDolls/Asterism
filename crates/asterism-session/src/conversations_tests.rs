@@ -461,3 +461,24 @@ fn a_late_exit_from_a_stopped_agent_does_not_end_the_restarted_one() {
     old(AgentEvent::Exit);
     assert!(!c.start("web/a", &spec(), Value::Null).unwrap(), "前のプロセスの終了で、起動し直した会話を終わりにしない");
 }
+
+#[test]
+fn stopping_in_the_middle_of_a_turn_ends_the_turn_for_the_screen() {
+    let (c, rt, log) = setup();
+    let heard = Arc::new(Mutex::new(vec![]));
+    let h = heard.clone();
+    c.attach(Arc::new(move |m: &ConvMessage| {
+        if let ConvMessage::Status { running, .. } = m {
+            h.lock().unwrap().push(*running);
+        }
+        true
+    }));
+    c.start("web/a", &spec(), Value::Null).unwrap();
+    c.send("web/a", "hello").unwrap();
+    c.stop("web/a").unwrap();
+    // 止めた後のイベント（ターンの終わり）は捨てるので、止めたときに画面の「実行中」を終わらせる
+    rt.sinks.lock().unwrap()[0](AgentEvent::TurnEnd { stop_reason: "cancelled".into() });
+    assert_eq!(heard.lock().unwrap().last(), Some(&false));
+    let turns: Vec<Value> = kinds(&log, "web/a").into_iter().filter(|(k, _)| k == "turn").map(|(_, e)| e).collect();
+    assert_eq!(turns, [json!({ "stopReason": "cancelled" })]);
+}

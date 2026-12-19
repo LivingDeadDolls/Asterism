@@ -226,6 +226,11 @@ fn set_by_array_index_fails_for_a_bad_element() {
     assert!(err.contains("approval.rules[1]"), "{err}");
     // 別の番号の壊れた要素のせいにはしない
     assert_eq!(asterism(&h, &["config", "set", "approval.rules.0", r#"{"action":"deny","command":"x"}"#]).0, 0);
+    // 末尾に足す `+` も、足した位置の番号で確かめる
+    let (code, _, err) = asterism(&h, &["config", "set", "approval.rules.+", r#"{"action":"nope"}"#]);
+    assert_eq!(code, 1, "{err}");
+    assert!(err.contains("approval.rules[2]"), "{err}");
+    assert_eq!(asterism(&h, &["config", "set", "approval.rules.+", r#"{"action":"deny","command":"y"}"#]).0, 0);
     let row = r#"{"id":"s","name":"n","project":"web-app","agent":"claude","prompt":"p","time":"09:00"}"#;
     assert_eq!(asterism(&h, &["config", "set", "schedules.list", &format!("[{row}]")]).0, 0);
     assert_eq!(asterism(&h, &["config", "set", "schedules.list.0.time", "09:60"]).0, 1);
@@ -240,6 +245,7 @@ fn set_by_array_index_fails_for_a_bad_element() {
     assert_eq!(bind("keybindings.bindings", &format!("[{ok}]")), 0, "グローバルの壊れた要素のせいにしない");
     assert_eq!(bind("keybindings.bindings.0", ok), 0);
     assert_eq!(bind("keybindings.bindings.0", r#"{"key":"cmd+j","command":"palette.files","bad":1}"#), 1);
+    assert_eq!(bind("keybindings.bindings.+", r#"{"key":"cmd+l","command":"palette.files","bad":1}"#), 1);
 }
 
 #[test]

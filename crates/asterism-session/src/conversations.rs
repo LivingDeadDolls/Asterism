@@ -354,6 +354,11 @@ impl Conversations {
         c.handle.stop();
         // 答えを待っていた権限は取り消し、resolve の行も書く（画面の承認待ちを消す）
         self.drop_pending(session, Some(("user", "停止したため取り消し")));
+        // ターンの途中なら、ここで終わりにする（外した会話のターンの終わりは捨てるので、画面が「実行中」のまま残る）
+        if c.running {
+            self.write(session, "turn", json!({ "stopReason": "cancelled" }));
+            self.notify(&ConvMessage::Status { session, running: false, exited: true });
+        }
         Ok(())
     }
 

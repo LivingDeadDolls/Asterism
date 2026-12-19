@@ -102,19 +102,26 @@ pub(crate) async fn apply(
                 options = after_set(options, reply.ok().map(|r| r.config_options));
                 notice
             }
-            // 推論の強さはタスクを作るときに必ず値が付く（既定は設定の値）ので、設定を出さないエージェントでは黙って任せる
-            Plan::NoOption if category == SessionConfigOptionCategory::ThoughtLevel => None,
-            Plan::NoOption => {
-                Some(format!("このエージェントは{label}を選べません。{want} ではなく、エージェントの既定で動きます"))
-            }
-            Plan::NotOffered(current, values) => Some(format!(
-                "このエージェントでは{label}に {want} を選べません（選べるもの: {}）。{current} のまま動きます",
-                values.join(", ")
-            )),
+            other => unapplied(other, label, want),
         };
         if let Some(n) = notice.filter(|_| !loaded) {
             sink(AgentEvent::Notice(n));
         }
+    }
+}
+
+/// 送らずに済ませた当て方の知らせ。対応の有無は session/new の返事まで分からず、タスクを作るときに選べなくはできないので、知らせる
+/// （推論の強さは選ばなくても既定の値が付くため、対応しないエージェントでは新しいセッションのたびに出る）
+fn unapplied(plan: Plan, label: &str, want: &str) -> Option<String> {
+    match plan {
+        Plan::Set(..) | Plan::Already => None,
+        Plan::NoOption => {
+            Some(format!("このエージェントは{label}を選べません。{want} ではなく、エージェントの既定で動きます"))
+        }
+        Plan::NotOffered(current, values) => Some(format!(
+            "このエージェントでは{label}に {want} を選べません（選べるもの: {}）。{current} のまま動きます",
+            values.join(", ")
+        )),
     }
 }
 
@@ -168,6 +175,15 @@ mod tests {
             plan(&claude, &SessionConfigOptionCategory::ThoughtLevel, "max"),
             Plan::Set("effort".into(), "max".into())
         );
+    }
+
+    #[test]
+    fn an_effort_the_agent_has_no_option_for_is_noticed() {
+        let options = [select("model", SessionConfigOptionCategory::Model, "small", &["small"])];
+        let effort = plan(&options, &SessionConfigOptionCategory::ThoughtLevel, "high");
+        let notice = unapplied(effort, "推論の強さ", "high").unwrap();
+        assert!(notice.contains("推論の強さを選べません") && notice.contains("high"), "{notice}");
+        assert_eq!(unapplied(Plan::Already, "推論の強さ", "high"), None);
     }
 
     #[test]

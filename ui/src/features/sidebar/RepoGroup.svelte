@@ -5,7 +5,7 @@
   import RepoAvatar from '../../components/RepoAvatar.svelte';
   import Icon from '../../components/icons/Icon.svelte';
   import { repoWorkspaceId, type RepoRef, type Task } from '../../domain/task';
-  import DoneTasks from './DoneTasks.svelte';
+  import { doneTasksMenu } from './done-tasks-menu';
   import TaskRow from './TaskRow.svelte';
 
   let {
@@ -40,13 +40,31 @@
   const active = $derived(tasks.activeId === repoWorkspaceId(repo));
 
   // ⋯ を押すたびに、設定 layout.menus.project_context から作る。when の文脈に、このプロジェクトの状態を足す
-  const menu = (): MenuItem[] =>
-    configMenu(
+  // 先頭の「対応済み (件数)」は設定に依らず必ず出す（件数と右端の操作は設定のメニューの行では書けないため）
+  const menu = (): MenuItem[] => [
+    doneTasksMenu(
+      tasks.list.filter((t) => t.repo.name === repo.name && tasks.isDone(t.id)),
+      (task) => void commands.run('task.focus', { task }),
+      // 一覧を取り直してから、メニューを作り直す（件数と行を戻した後のものにする）
+      (task) => tasks.setDone(task, false).then(() => tasks.refresh()),
+    ),
+    'separator',
+    ...configMenu(
       commands,
       config.snapshot?.config.layout.menus.project_context ?? [],
       { ...commands.currentContext(), projectTasksOpen: open, projectHasRoot: !!repo.root, projectIsGit: repo.git !== false, gitAvailable: tasks.gitAvailable },
       project,
-    );
+    ),
+  ];
+  /**
+   * 一覧の下に薄く出す対応済みのタスク: 開いているもの（ほかのタスクに移ったら消える）。
+   * 検索中は一致したものすべて（対応済みだけが一致したプロジェクトが空にならないように）
+   */
+  const shownDone = $derived(
+    forceOpen
+      ? list.filter((t) => tasks.isDone(t.id))
+      : tasks.list.filter((t) => t.id === tasks.activeId && t.repo.name === repo.name && tasks.isDone(t.id)),
+  );
   const iconBtn = 'rounded p-0.5 text-muted hover:bg-raised hover:text-fg';
 </script>
 
@@ -119,5 +137,7 @@
       }}
     />
   {/each}
-  <DoneTasks project={repo.name} tasks={list.filter((t) => tasks.isDone(t.id))} {forceOpen} />
 {/if}
+{#each shownDone as task (task.id)}
+  <div class="opacity-60"><TaskRow {task} /></div>
+{/each}

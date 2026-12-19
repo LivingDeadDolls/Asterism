@@ -35,7 +35,12 @@ export function registerWorkspaceCommands(app: AppContext, dock: DockviewApi): (
     commands.register({
       id: 'terminal.new',
       title: '新しいターミナル',
-      argChoices: { profile: () => Object.keys(config.snapshot?.config.terminal.profiles ?? {}).map((p) => ({ value: p, title: p })) },
+      argChoices: {
+        profile: () => {
+          const t = config.snapshot?.config.terminal;
+          return Object.keys(t?.profiles ?? {}).map((p) => ({ value: p, title: p, detail: p === t?.default_profile ? '既定' : undefined }));
+        },
+      },
       args: objectArgs({
         ...groupArg,
         profile: { type: 'string', description: 'terminal.profiles の名前。省略すると terminal.default_profile' },

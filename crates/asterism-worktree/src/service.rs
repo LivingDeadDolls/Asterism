@@ -100,7 +100,7 @@ impl Worktrees {
                 let mut status: WorktreeStatus = serde_json::from_value(commands::run(self.git.as_ref(), id, args)?)
                     .map_err(|e| failed(e.to_string()))?;
                 if let (Some(path), Some(branch)) = (path, branch.as_deref())
-                    && self.taken_by_other(task.as_deref(), &path, branch)
+                    && self.taken_by_other(task.as_deref(), &path, Some(branch))
                 {
                     status = WorktreeStatus {
                         branch_exists: status.branch_exists,
@@ -119,8 +119,8 @@ impl Worktrees {
             }
             "worktree.remove" | "worktree.teardown" => {
                 // 同じ場所を別のタスクが使い直していたら、そちらのワークツリーを消さない・そこで流さない
-                if let (Some(path), Some(branch)) = (args["path"].as_str(), args["branch"].as_str())
-                    && self.taken_by_other(args["task"].as_str(), path, branch)
+                if let Some(path) = args["path"].as_str()
+                    && self.taken_by_other(args["task"].as_str(), path, args["branch"].as_str())
                 {
                     return Err(failed(format!("{path} は別のタスクのワークツリーになっているため、操作しません")));
                 }
@@ -144,12 +144,12 @@ impl Worktrees {
     /// 記録の無いタスク（結び付ける前の版で作ったもの）も、ほかのタスクの記録が無い場所なら自分のものとして扱える。
     /// ID が無い呼び出し（CLI・作りかけのタスクの巻き戻し）は、同じ場所を別のブランチで結び付けた記録があるかで決める
     /// （今いるブランチでは決めない: 中でブランチを切り替えても持ち主は変わらない）
-    fn taken_by_other(&self, task: Option<&str>, path: &str, branch: &str) -> bool {
+    fn taken_by_other(&self, task: Option<&str>, path: &str, branch: Option<&str>) -> bool {
         self.records
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .iter()
-            .any(|(t, r)| r.path == path && task.map_or(r.branch != branch, |task| t != task))
+            .any(|(t, r)| r.path == path && task.map_or(branch.is_some_and(|b| r.branch != b), |task| t != task))
     }
 
     /// 同じリポジトリの同じ名前のブランチを、別のタスクが結び付けているか（片付けた後に、別のタスクが同じ名前で作り直した）
@@ -182,7 +182,7 @@ impl Worktrees {
         let (root, path) = (Path::new(&rec.repo_root), Path::new(&rec.path));
         let status = self.git.status(root, Some(path), &rec.branch)?;
         // 同じ場所を別のタスクが使い直していたら、そちらは片付けない
-        if self.taken_by_other(Some(task), &rec.path, &rec.branch) {
+        if self.taken_by_other(Some(task), &rec.path, Some(&rec.branch)) {
             return Ok(());
         }
         if status.worktree_exists {
@@ -329,6 +329,8 @@ mod tests {
             "web/b のワークツリーを消さない"
         );
         assert!(w.run("worktree.teardown", with("web/a", json!({ "commands": ["make stop"] }))).is_err());
+        let no_branch = json!({ "task": "web/a", "repoRoot": "/r", "path": "/w/a" });
+        assert!(w.run("worktree.remove", no_branch).is_err(), "ブランチを渡さなくても、タスクの ID で断る");
         let branch = json!({ "task": "web/a", "repoRoot": "/r", "branch": "asterism/a", "force": true });
         assert!(w.run("worktree.deleteBranch", branch).is_err(), "web/b のブランチを消さない");
         assert!(git.calls.lock().unwrap().is_empty());

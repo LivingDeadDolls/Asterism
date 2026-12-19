@@ -58,9 +58,10 @@ impl Git for GitCli {
             .and_then(|p| self.run(p, &["symbolic-ref", "-q", "HEAD"]).ok())
             .and_then(|r| r.strip_prefix("refs/heads/").map(String::from));
         let uncommitted = match worktree {
-            // 未追跡のファイルは、利用者の設定（status.showUntrackedFiles=no）に関わらず数える（消すと失われるため）
+            // 未追跡のファイルは、利用者の設定（status.showUntrackedFiles=no）に関わらず数える（消すと失われるため。
+            // -c はサブモジュールの中の status にも届く）
             Some(p) => self
-                .run(p, &["status", "--porcelain", "--untracked-files=all"])?
+                .run(p, &["-c", "status.showUntrackedFiles=all", "status", "--porcelain", "--untracked-files=all"])?
                 .lines()
                 .filter(|l| !l.is_empty())
                 .count(),
@@ -111,8 +112,17 @@ impl Git for GitCli {
         // 確かめられない（ワークツリーの一番上として読めない）ときは --force を付けず、git 自身の確かめに任せる
         let mut force_arg = force;
         if !force && self.check_top(path).is_ok() {
-            let changes =
-                self.run(path, &["status", "--porcelain", "--untracked-files=all", "--ignore-submodules=none"])?;
+            let changes = self.run(
+                path,
+                &[
+                    "-c",
+                    "status.showUntrackedFiles=all",
+                    "status",
+                    "--porcelain",
+                    "--untracked-files=all",
+                    "--ignore-submodules=none",
+                ],
+            )?;
             if !changes.trim().is_empty() {
                 return Err(format!(
                     "{path_s} にコミットしていない変更・新しいファイルがあるため、ワークツリーを削除しません"

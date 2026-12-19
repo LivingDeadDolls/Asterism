@@ -367,8 +367,10 @@ fn a_clean_worktree_with_an_initialized_submodule_is_removed_without_force() {
     sh(&root, &["commit", "-q", "-m", "add lib"]);
     git().add_worktree(&root, &wt, "asterism/sub", "HEAD").unwrap();
     sh(&wt, &["-c", "protocol.file.allow=always", "submodule", "update", "-q", "--init"]);
-    // サブモジュールの中の新しいファイルは失われる変更なので、強制でなければ消さない
+    // サブモジュールの中の新しいファイルは失われる変更なので、強制でなければ消さない（サブモジュールの設定で隠していても）
+    sh(&wt.join("lib"), &["config", "status.showUntrackedFiles", "no"]);
     fs::write(wt.join("lib/new.txt"), "x\n").unwrap();
+    assert_eq!(git().status(&root, Some(&wt), "asterism/sub").unwrap().uncommitted, 1);
     assert!(git().remove_worktree(&root, &wt, false).is_err());
     assert!(wt.join("lib/new.txt").exists());
     fs::remove_file(wt.join("lib/new.txt")).unwrap();

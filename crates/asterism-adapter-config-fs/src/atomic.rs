@@ -13,9 +13,9 @@ static SEQ: AtomicU64 = AtomicU64::new(0);
 pub fn atomic_write(path: &Path, content: impl AsRef<[u8]>) -> io::Result<()> {
     let target = resolved(path)?;
     let path = target.as_path();
-    let dir = path.parent().ok_or_else(|| io::Error::other("親ディレクトリがない"))?;
+    let dir = path.parent().ok_or_else(|| io::Error::other("親ディレクトリがありません"))?;
     fs::create_dir_all(dir)?;
-    let name = path.file_name().ok_or_else(|| io::Error::other("ファイル名がない"))?;
+    let name = path.file_name().ok_or_else(|| io::Error::other("ファイル名がありません"))?;
     let tmp = dir.join(format!(
         ".{}.tmp-{}-{}",
         name.to_string_lossy(),

@@ -31,13 +31,13 @@ pub enum Channel {
 pub struct NotifyRule {
     #[schemars(title = "イベント")]
     pub event: AgentEvent,
-    /// エージェント名の glob です。
+    /// 対象のエージェントです（* が使えます）。
     #[serde(default = "any")]
     #[schemars(title = "エージェント")]
     pub agent: String,
-    /// リポジトリ名の glob です。
+    /// 対象のプロジェクトのフォルダ名です（* が使えます）。
     #[serde(default = "any")]
-    #[schemars(title = "リポジトリ")]
+    #[schemars(title = "プロジェクト")]
     pub repo: String,
     #[schemars(title = "通知方法")]
     pub channels: Vec<Channel>,
@@ -60,7 +60,7 @@ pub struct Notifications {
     /// アプリが前面にあるときは、システム通知を表示しません。
     #[schemars(title = "前面のときは通知しない")]
     pub mute_when_focused: bool,
-    /// 上から順に評価し、一致したものをすべて適用します。
+    /// 上から順に照合し、一致したルールをすべて適用します。
     #[schemars(title = "通知のルール")]
     pub rules: Vec<NotifyRule>,
 }

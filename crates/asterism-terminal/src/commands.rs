@@ -213,7 +213,7 @@ pub fn run(t: &Terminals, id: &str, args: Value) -> Result<Value, CommandError> 
             if !std::path::Path::new(&a.cwd).is_absolute() {
                 return Err(CommandError::new(
                     ErrorCode::InvalidArgs,
-                    format!("{} には絶対パスを指定してください", a.cwd),
+                    format!("絶対パスで指定してください: {}", a.cwd),
                 ));
             }
             let spec = SpawnSpec {

@@ -76,6 +76,10 @@ body,
   height: 100%;
   margin: 0;
 }
+/* テーマ（data-theme）が当たるまでの間も不透明に塗る（ウィンドウはいつも透明で作るので、塗らないとデスクトップが透ける） */
+:root:not([data-theme]) body {
+  background: Canvas;
+}
 body {
   background: var(--a-bg);
   color: var(--a-fg);
@@ -138,4 +142,106 @@ body {
   --dv-drag-over-border-color: var(--a-accent);
   --dv-tab-divider-color: var(--a-border);
   --dv-active-sash-color: var(--a-accent);
+}
+
+/*
+ * 半透明（appearance.translucency。data-translucent と --a-glass は app/theme.ts が当てる）。
+ * --a-bg などの変数そのものは変えない（メニュー・ダイアログ・ポップアップも同じ変数で塗るので、それらは不透明のまま）。
+ * 透けさせる面（サイドバー・タブの列・右パネル・ターミナル）だけを半透明の色で塗り、重なる面は透明にして濃さを二重にしない
+ */
+:root[data-translucent] {
+  --a-glass-bg: color-mix(in srgb, var(--a-bg) var(--a-glass), transparent);
+  --a-glass-panel: color-mix(in srgb, var(--a-panel) var(--a-glass), transparent);
+}
+:root[data-translucent] body {
+  background: transparent;
+}
+:root[data-translucent] .a-glass {
+  background-color: var(--a-glass-bg);
+}
+:root[data-translucent] .a-glass-panel {
+  background-color: var(--a-glass-panel);
+}
+:root[data-translucent] .a-see-through {
+  background-color: transparent;
+}
+/* xterm.css はスクロールの面を黒で塗る（背景を透明にしたテーマでも残る） */
+:root[data-translucent] .a-see-through .xterm-viewport {
+  background-color: transparent;
+}
+/* dockview は group の背景の変数で、全体（.dv-dockview）と group（タブの列を含む）の両方を塗るので、中身の面だけを塗る */
+:root[data-translucent] .dockview-theme-asterism .dv-content-container {
+  background-color: var(--a-glass-panel);
+}
+:root[data-translucent] .dockview-theme-asterism {
+  --dv-background-color: transparent;
+  --dv-group-view-background-color: transparent;
+  --dv-tabs-and-actions-container-background-color: var(--a-glass-bg);
+  --dv-activegroup-visiblepanel-tab-background-color: color-mix(in srgb, var(--a-raised) var(--a-glass), transparent);
+  --dv-inactivegroup-visiblepanel-tab-background-color: color-mix(in srgb, var(--a-raised) var(--a-glass), transparent);
+  --dv-activegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-inactivegroup-hiddenpanel-tab-background-color: transparent;
+}
+/* 背景画像。ぼかした縁が透けないよう、ぼかしの分だけ外へ広げる */
+#asterism-backdrop {
+  position: fixed;
+  inset: calc(var(--a-backdrop-blur, 0px) * -2);
+  z-index: -1;
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  opacity: var(--a-backdrop-opacity, 0.5);
+  filter: blur(var(--a-backdrop-blur, 0px));
+  pointer-events: none;
+}
+
+/* Diff のシンタックスハイライト（highlight.js のクラス）。色はテーマの色から作る（ライト・ダークと appearance.colors に従う） */
+.hljs-comment,
+.hljs-quote {
+  color: var(--a-muted);
+  font-style: italic;
+}
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-doctag,
+.hljs-template-tag,
+.hljs-meta .hljs-keyword {
+  color: color-mix(in oklab, var(--a-err) 55%, var(--a-info));
+}
+.hljs-string,
+.hljs-regexp,
+.hljs-template-variable,
+.hljs-meta .hljs-string {
+  color: color-mix(in oklab, var(--a-ok) 55%, var(--a-info));
+}
+.hljs-number,
+.hljs-literal,
+.hljs-symbol,
+.hljs-bullet,
+.hljs-variable.language_ {
+  color: var(--a-info);
+}
+.hljs-title,
+.hljs-section,
+.hljs-selector-id,
+.hljs-selector-class {
+  color: var(--a-warn);
+}
+.hljs-type,
+.hljs-built_in,
+.hljs-title.class_ {
+  color: color-mix(in oklab, var(--a-warn) 50%, var(--a-ok));
+}
+.hljs-attr,
+.hljs-attribute,
+.hljs-property,
+.hljs-name,
+.hljs-meta {
+  color: color-mix(in oklab, var(--a-info) 60%, var(--a-fg));
+}
+.hljs-emphasis {
+  font-style: italic;
+}
+.hljs-strong {
+  font-weight: bold;
 }

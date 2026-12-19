@@ -1,6 +1,7 @@
 import type { DockviewApi, DockviewGroupPanel } from 'dockview-core';
 import type { AppContext } from '../../app/context';
-import { agentLaunchLine, canStartReadOnly, commandName } from '../../domain/agent-command-line';
+import { agentLaunchLine, canStartReadOnly } from '../../domain/agent-command-line';
+import { profileKeyOfCommand } from '../../domain/terminal-provider';
 import { objectArgs } from '../../domain/command';
 import { configContextOf } from '../../domain/task';
 import type { Launcher } from '../../domain/config/types.gen';
@@ -39,8 +40,8 @@ export function registerLauncherCommands(app: AppContext, dock: DockviewApi, lau
           if (l.kind === 'command') {
             try {
               // 起動するエージェント（タスクのエージェントと違うことがある）の上書きで読む
-              const mode = await config.approvalModeOf({ ...configContextOf(tasks.byId(taskId)), agent: commandName(l.command!) });
-              command = agentLaunchLine(l.command!, mode, deferred);
+              const { mode, mcp } = await config.terminalLaunchOf({ ...configContextOf(tasks.byId(taskId)), agent: profileKeyOfCommand(l.command!, cfg?.agents.profiles) });
+              command = agentLaunchLine(l.command!, mode, deferred, mcp);
             } catch (e) {
               ui.notice = `設定を読めないので ${l.label} を起動しません: ${e instanceof Error ? e.message : String(e)}`;
               return;

@@ -188,3 +188,27 @@ fn usage_errors_exit_2() {
     assert_eq!(code, 0);
     assert!(out.contains("asterism run"));
 }
+
+#[test]
+fn secret_exec_runs_the_command_and_reports_unreadable_names_without_home() {
+    let run = |value: &str| {
+        let out = Command::new(env!("CARGO_BIN_EXE_asterism"))
+            .args(["secret", "exec", "--", "sh", "-c", "printf %s \"$X\""])
+            .env_remove("HOME")
+            .env_remove("ASTERISM_HOME")
+            .env("X", value)
+            .output()
+            .unwrap();
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&out.stdout).to_string(),
+            String::from_utf8_lossy(&out.stderr).to_string(),
+        )
+    };
+    // キーチェーンを指さない値は、そのまま渡して起動する
+    assert_eq!(run("plain"), (Some(0), "plain".into(), String::new()));
+    // 名前に使えない文字は、キーチェーンに聞く前に断る（実物のキーチェーンに触らない）
+    let (code, out, err) = run("keychain:a b");
+    assert_eq!((code, out.as_str()), (Some(1), ""));
+    assert!(err.contains("X") && err.contains("a b"), "{err}");
+}

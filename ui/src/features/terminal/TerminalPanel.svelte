@@ -5,7 +5,8 @@
   import { Terminal } from '@xterm/xterm';
   import { onMount } from 'svelte';
   import { useApp } from '../../app/context';
-  import { resumeLine } from '../../domain/agent-command-line';
+  import { commandName, resumeLine, terminalCommandOf } from '../../domain/agent-command-line';
+  import { profileKeyOfCommand } from '../../domain/terminal-provider';
   import { terminalTitle, type PanelParams } from '../../domain/panel';
   import { configContextOf } from '../../domain/task';
   import type { AgentSession } from '../../domain/terminal-saved';
@@ -40,6 +41,7 @@
     const el = host;
     const cfg = config.snapshot?.config;
     if (!task || !cfg || !panelId) return;
+    const cssVar = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || undefined;
     const term = new Terminal({
       // 日本語はいつも Asterism CJK（ヒラギノを 2 マスちょうどの幅にしたもの）で
       fontFamily: `${cfg.terminal.font_family ?? cfg.appearance.font_mono}, 'Asterism CJK'`,
@@ -47,7 +49,14 @@
       cursorStyle: cfg.terminal.cursor_style,
       cursorBlink: cfg.terminal.cursor_blink,
       scrollback: cfg.terminal.scrollback,
-      theme: { background: getComputedStyle(document.documentElement).getPropertyValue('--a-panel').trim() || undefined },
+      // 半透明のときは背景を塗らず、外枠の半透明の面を見せる（オフのときは遅くしないよう不透明のまま）。切り替えは TerminalPanelHost が作り直す
+      allowTransparency: cfg.appearance.translucency.enabled,
+      theme: {
+        background: cfg.appearance.translucency.enabled ? 'rgba(0, 0, 0, 0)' : cssVar('--a-panel'),
+        // 文字とカーソルもテーマの色に（xterm の既定は白なので、ライトテーマで白地に白文字になっていた）
+        foreground: cssVar('--a-fg'),
+        cursor: cssVar('--a-fg'),
+      },
       // 検索で一致したところに色を付ける（decorations）のに要る
       allowProposedApi: true,
     });
@@ -74,8 +83,10 @@
     // ⌘V で画像だけが入っているときは、保存してパスを入力する
     const offPaste = installImagePaste(host, { save: (b, m) => ports.desktop.saveImage(b, m), type: (t) => shell?.write(t) });
     // WebGL で描く（ブロック文字・罫線は xterm.js が自分で描くので、行の高さに関係なくすき間なくつながる）。
-    // 使えない・途中で失われたときは DOM の描画に戻す
-    try {
+    // 使えない・途中で失われたときは DOM の描画に戻す。
+    // shortcut: 半透明のときは DOM で描く（@xterm/addon-webgl 0.19 は allowTransparency のとき、薄い文字（SGR 2）の後ろを不透明な背景色で塗る）。
+    // WebKit ではブロック文字の行にすき間が出るかもしれず、重い出力では遅い。addon-webgl がこれを直したら WebGL に戻す
+    if (!cfg.appearance.translucency.enabled) try {
       const webgl = new WebglAddon();
       webgl.onContextLoss(() => webgl.dispose());
       evenCellWidth(term);
@@ -164,16 +175,19 @@
     resume = async (fork) => {
       const r = resumable;
       if (!r) return;
-      let mode;
+      let launch;
       try {
         // 再開するエージェント（タスクのエージェントと違うことがある）の上書きで読む
-        mode = await config.approvalModeOf({ ...configContextOf(tasks.byId(taskId)), agent: r.agent.agent });
+        // パネルのキーは、そのプロファイルのコマンドが再開するエージェントと同じときだけ使う（タブで別のエージェントを手で動かしたこともある）
+        const profiles = config.snapshot?.config.agents.profiles;
+        const own = agentKey && commandName(terminalCommandOf(profiles?.[agentKey], agentKey)) === r.agent.agent;
+        launch = await config.terminalLaunchOf({ ...configContextOf(tasks.byId(taskId)), agent: own ? agentKey : profileKeyOfCommand(r.agent.agent, profiles) });
       } catch (e) {
         error = `設定を読めないので再開しません: ${e instanceof Error ? e.message : String(e)}`;
         return;
       }
       if (resumable !== r) return;
-      const line = resumeLine(r.agent.agent, r.agent.id, fork, mode, !!tasks.byId(taskId)?.launch?.deferred);
+      const line = resumeLine(r.agent.agent, r.agent.id, fork, launch.mode, !!tasks.byId(taskId)?.launch?.deferred, launch.mcp);
       if (!line) return;
       resumable = null;
       if (shell && !exited) {
@@ -220,7 +234,7 @@
   });
 </script>
 
-<div class="relative flex h-full flex-col bg-panel p-2">
+<div class="a-see-through relative flex h-full flex-col bg-panel p-2">
   <!-- 前回動いていたエージェントの「再開」（アプリを閉じる前・休止する前。押すまでエージェントは動かさない） -->
   {#if resumable}
     <div class="mb-1.5 flex shrink-0 items-center gap-2 rounded-md border border-line bg-raised px-2.5 py-1.5 text-xs" role="status">

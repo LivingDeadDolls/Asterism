@@ -1,6 +1,7 @@
 //! 設定の adapter。ファイルの読み込み、書式を残した書き戻し、ファイル監視。
 
 pub mod atomic;
+pub mod backgrounds;
 pub mod context;
 pub mod edit;
 pub mod json_to_toml;

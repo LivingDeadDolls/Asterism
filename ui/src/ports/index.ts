@@ -4,6 +4,7 @@ import type { ConfigPort } from './ConfigPort';
 import type { ConversationPort } from './ConversationPort';
 import type { CorePort } from './CorePort';
 import type { DesktopPort } from './DesktopPort';
+import type { UpdatePort } from './UpdatePort';
 import type { DiffPort } from './DiffPort';
 import type { PreviewPort } from './PreviewPort';
 import type { FileTreePort } from './FileTreePort';
@@ -21,6 +22,7 @@ import type { WorktreePort } from './WorktreePort';
 import type { TerminalPort } from './TerminalPort';
 import type { ThemePort } from './ThemePort';
 import type { TrashPort } from './TrashPort';
+import type { TranslucencyPort } from './TranslucencyPort';
 import type { WindowPort } from './WindowPort';
 
 /** アプリが外の世界とやり取りする口の一式。実装は app/composition.ts が選ぶ。 */
@@ -39,6 +41,8 @@ export interface Ports {
   layoutState: LayoutStatePort;
   repoIcon: RepoIconPort;
   themes: ThemePort;
+  /** ウィンドウの半透明と背景画像（appearance.translucency） */
+  translucency: TranslucencyPort;
   files: FileTreePort;
   scm: ScmPort;
   subagents: SubagentPort;
@@ -51,4 +55,5 @@ export interface Ports {
   worktrees: WorktreePort;
   windows: WindowPort;
   desktop: DesktopPort;
+  updates: UpdatePort;
 }

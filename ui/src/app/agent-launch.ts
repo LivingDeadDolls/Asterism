@@ -1,3 +1,4 @@
+import { mcpServersFor } from '../domain/agent-launch.ts';
 import { agentCommandLine, canStartReadOnly, forkCommand, terminalCommandOf } from '../domain/agent-command-line.ts';
 import { configContextOf, type Task, type TaskLaunch } from '../domain/task.ts';
 import type { LaunchRequest } from '../domain/terminal-saved';
@@ -23,7 +24,7 @@ export async function launchAgent(app: Pick<AppContext, 'ports' | 'tasks' | 'ui'
   if (task.launch?.deferred && !canStartReadOnly(command)) {
     throw new Error(`調査中のタスクでは、${r.agent} をターミナルで起動できません（ファイルの書き換えを止められないため）`);
   }
-  const line = agentCommandLine((r.forkFrom && forkCommand(command, r.forkFrom)) || command, launch, cfg.approval.mode ?? 'supervised');
+  const line = agentCommandLine((r.forkFrom && forkCommand(command, r.forkFrom)) || command, launch, cfg.approval.mode ?? 'supervised', mcpServersFor(cfg, r.agent));
   const shell = cfg.terminal.profiles[cfg.terminal.default_profile];
   const sink = { data: () => {}, status: () => {}, exit: () => {} };
   const s = await app.ports.terminal.open(

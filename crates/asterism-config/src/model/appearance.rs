@@ -66,6 +66,32 @@ pub struct ThemeOverride {
     pub colors: BTreeMap<String, String>,
 }
 
+/// ウィンドウの半透明（すりガラス）と、その後ろに敷く画像
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct Translucency {
+    /// ウィンドウの背景を半透明にし、後ろのデスクトップやほかのウィンドウをぼかして見せる（macOS）
+    pub enabled: bool,
+    /// サイドバー・タブの列・右パネル・ターミナルの背景の濃さ（0 で透けきる、1 で不透明）
+    #[schemars(range(min = 0.0, max = 1.0))]
+    pub opacity: f64,
+    /// 背景に敷く画像（Asterism のホームの `backgrounds/` の中のファイル名。設定画面の「画像を選ぶ」でコピーしたもの）。空にすると画像を敷かない。半透明がオンのときだけ使う
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
+    /// 画像の濃さ（0 で見えない、1 でそのまま）
+    #[schemars(range(min = 0.0, max = 1.0))]
+    pub image_opacity: f64,
+    /// 画像のぼかし（px）
+    #[schemars(range(min = 0, max = 40))]
+    pub image_blur: u8,
+}
+
+impl Default for Translucency {
+    fn default() -> Self {
+        Self { enabled: false, opacity: 0.7, image: None, image_opacity: 0.5, image_blur: 0 }
+    }
+}
+
 /// 外観
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
@@ -101,6 +127,10 @@ pub struct Appearance {
     /// 追加で読み込むユーザー CSS のパス（拡張子は .css。`~/` で始めるとホームから、相対パスは ASTERISM_HOME から）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub custom_css: Option<String>,
+    /// メニューバーにアイコン（トレイ）を出す。承認待ちの数と、承認待ちのエージェントの一覧（押すとそのタスクへ）
+    pub tray: bool,
+    /// ウィンドウの半透明と背景画像
+    pub translucency: Translucency,
 }
 
 impl Default for Appearance {
@@ -120,6 +150,8 @@ impl Default for Appearance {
             file_icons: FileIcons::Colored,
             colors: BTreeMap::new(),
             custom_css: None,
+            tray: true,
+            translucency: Translucency::default(),
         }
     }
 }

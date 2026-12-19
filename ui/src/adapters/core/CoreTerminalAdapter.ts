@@ -40,8 +40,17 @@ export class CoreTerminalAdapter implements TerminalPort {
   }
 
   async agents(): Promise<TerminalAgent[]> {
-    const list = (await this.core.run('terminal.list', {})) as { id: string; task: string; agent?: TerminalAgentState }[];
-    return list.filter((t) => t.agent).map((t) => ({ terminal: t.id, task: t.task, state: t.agent ?? null }));
+    const list = (await this.core.run('terminal.list', {})) as {
+      id: string;
+      task: string;
+      panel: string;
+      foreground?: string | null;
+      agent?: TerminalAgentState;
+      agentSession?: { agent: string };
+    }[];
+    return list
+      .filter((t) => t.agent)
+      .map((t) => ({ terminal: t.id, task: t.task, state: t.agent ?? null, panel: t.panel, agent: t.agentSession?.agent ?? t.foreground ?? undefined }));
   }
 
   watchAgents(on: (a: TerminalAgent) => void): () => void {

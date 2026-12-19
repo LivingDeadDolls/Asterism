@@ -1,5 +1,5 @@
 import type { NewPullRequest, PullRequest } from '../../domain/pr';
-import type { CiCheck, ScmStatus } from '../../domain/scm';
+import type { CiCheck, ConflictTake, ScmStatus } from '../../domain/scm';
 import type { Task } from '../../domain/task';
 import type { CorePort } from '../../ports/CorePort';
 import type { ScmPort } from '../../ports/ScmPort';
@@ -41,6 +41,24 @@ export class CoreScmAdapter implements ScmPort {
     const tree = await this.worktrees.tree(task);
     if (!tree) return this.fallback.stage(task, files, stage);
     await this.core.run(stage ? 'scm.stage' : 'scm.unstage', { path: tree.path, files });
+  }
+
+  async commitMessage(task: Task, opts: { command: string; exclude: string[] }): Promise<string> {
+    const tree = await this.worktrees.tree(task);
+    if (!tree) return this.fallback.commitMessage(task, opts);
+    return ((await this.core.run('scm.commitMessage', { path: tree.path, ...opts })) as { message: string }).message;
+  }
+
+  async resolve(task: Task, file: string, take: ConflictTake): Promise<void> {
+    const tree = await this.worktrees.tree(task);
+    if (!tree) return this.fallback.resolve(task, file, take);
+    await this.core.run('scm.resolve', { path: tree.path, file, take });
+  }
+
+  async finishOperation(task: Task, abort: boolean): Promise<void> {
+    const tree = await this.worktrees.tree(task);
+    if (!tree) return this.fallback.finishOperation(task, abort);
+    await this.core.run(abort ? 'scm.abort' : 'scm.continue', { path: tree.path });
   }
 
   async checks(task: Task): Promise<CiCheck[]> {

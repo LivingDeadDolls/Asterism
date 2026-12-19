@@ -4,11 +4,11 @@
 
 ## 責務
 
-`asterism` コマンド。`status`・`commands [--json]`・`run <コマンド ID> [引数]` は、起動中のアプリへソケット（asterism-protocol）でつなぐ。`config get / set / validate / schema` はアプリなしで、設定の crate を直接使う。
+`asterism` コマンド。`status`・`commands [--json]`・`run <コマンド ID> [引数]` は、起動中のアプリへソケット（asterism-protocol）でつなぐ。`config get / set / validate / schema` はアプリなしで、設定の crate を直接使う。`secret exec / set` はアプリなしで、キーチェーン（asterism-adapter-macos）を読み書きする。
 
 ## 持ってよい依存
 
-- workspace の crate: `asterism-kernel`、`asterism-protocol`、`asterism-config`、`asterism-adapter-config-fs`
+- workspace の crate: `asterism-kernel`、`asterism-protocol`、`asterism-config`、`asterism-adapter-config-fs`、`asterism-adapter-macos`
 - `asterism-core`・`asterism-ade`・tauri には依存しない（依存の表が推移的にも禁止している）。アプリの中身は protocol 越しにだけ見る
 
 ## 触ってよい範囲

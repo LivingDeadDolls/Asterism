@@ -121,7 +121,7 @@ uses = ["asterism-kernel"]
 
 [crates.asterism-cli]
 role = "cli"
-uses = ["asterism-kernel", "asterism-protocol", "asterism-config", "asterism-adapter-config-fs"]
+uses = ["asterism-kernel", "asterism-protocol", "asterism-config", "asterism-adapter-config-fs", "asterism-adapter-macos"]
 
 [crates.asterism-adapter-config-fs]
 role = "adapter"

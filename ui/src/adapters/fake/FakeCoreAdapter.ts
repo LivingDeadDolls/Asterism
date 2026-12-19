@@ -244,7 +244,7 @@ export class FakeCoreAdapter implements CorePort {
         if (!String(a.message ?? '').trim() && a.amend !== true) throw new Error('コミットのメッセージが空です');
         // 偽の作業ツリーにはステージ済みが無い（Rust と同じく、呼び出し元が見ていたものと違えば断る）
         if (Array.isArray(a.staged) && a.staged.length)
-          throw new Error('ステージ済みのファイルが変更されています。最新の状態を確認してから、もう一度コミットしてください');
+          throw new Error('ステージ済みのファイルが表示と異なります。最新の状態を確認してから、もう一度コミットしてください');
         throw new Error('コミットする変更がありません');
       case 'scm.stage':
       case 'scm.unstage':

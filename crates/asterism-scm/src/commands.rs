@@ -195,7 +195,7 @@ pub fn run(git: &dyn ScmGit, id: &str, args: Value) -> Result<Value, CommandErro
                 if seen != now {
                     return Err(CommandError::new(
                         ErrorCode::Failed,
-                        "ステージ済みのファイルが変更されています。最新の状態を確認してから、もう一度コミットしてください",
+                        "ステージ済みのファイルが表示と異なります。最新の状態を確認してから、もう一度コミットしてください",
                     ));
                 }
             }

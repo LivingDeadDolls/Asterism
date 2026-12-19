@@ -102,7 +102,7 @@ test('コミットは、画面が見ていたステージ済みを core に渡�
   const { core, seen } = spy();
   const scm = new CoreScmAdapter(core, new CoreWorktreeAdapter(core, resolve), new FakeScmAdapter());
   await assert.rejects(scm.commit(task, 'fix', { all: true, staged: [] }), /変更がありません/);
-  await assert.rejects(scm.commit(task, 'fix', { all: false, staged: ['a.ts'] }), /ステージ済みのファイルが変更されています/);
+  await assert.rejects(scm.commit(task, 'fix', { all: false, staged: ['a.ts'] }), /ステージ済みのファイルが表示と異なります/);
   assert.deepEqual(
     seen.map(([, a]) => (a as { staged?: string[] }).staged),
     [[], ['a.ts']],

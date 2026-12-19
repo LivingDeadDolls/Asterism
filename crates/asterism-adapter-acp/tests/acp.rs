@@ -210,6 +210,37 @@ fn the_effort_is_checked_against_the_options_of_the_model_just_set() {
 }
 
 #[test]
+fn a_conversation_from_an_older_version_gets_the_effort_notice_once_when_resumed() {
+    // 旧版は戻した会話（session/load）で知らせなかったので、記録に知らせが無い会話がある（ここでは推論の強さなしで始めて作る）
+    let dir = tempfile::tempdir().unwrap();
+    let spec = |effort: Option<&str>| AgentSpec {
+        program: fake_agent(),
+        args: vec![],
+        env: vec![],
+        cwd: dir.path().to_path_buf(),
+        mcp_servers: vec![],
+        model: None,
+        effort: effort.map(String::from),
+    };
+    let log: Arc<Mutex<Box<dyn SessionLog>>> = Arc::new(Mutex::new(Box::new(MemorySessionLog::default())));
+    let c = Conversations::new(Arc::new(AcpRuntime::default()), log.clone());
+    let notices = || rows(&log).iter().filter(|(k, _)| k == "notice").count();
+    let turn = |effort: Option<&str>, n: usize| {
+        c.start("web/a", &spec(effort), json!({})).unwrap();
+        c.send("web/a", "config").unwrap();
+        eventually("ターンが終わる", || rows(&log).iter().filter(|(k, _)| k == "turn").count() == n);
+        c.stop("web/a").unwrap();
+    };
+    turn(None, 1);
+    assert_eq!(notices(), 0);
+    turn(Some("xhigh"), 2);
+    assert_eq!(notices(), 1, "再開で未記録なら知らせる");
+    turn(Some("xhigh"), 3);
+    assert_eq!(notices(), 1, "再開で記録済みなら増やさない");
+    assert_eq!(rows(&log).iter().filter(|(k, _)| k == "acp").count(), 1, "同じセッションを戻している");
+}
+
+#[test]
 fn an_agent_that_fails_session_new_and_keeps_running_is_reported() {
     let dir = tempfile::tempdir().unwrap();
     // initialize には答え、session/new はエラーで返し、stdin が閉じても終わらない

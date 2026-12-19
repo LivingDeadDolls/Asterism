@@ -595,7 +595,7 @@ fn without_reflog(lib: &Path) {
 
 #[test]
 fn a_local_tag_in_a_submodule_without_a_reflog_is_still_counted() {
-    // reflog が無いと、タグが手元で打ったものか取ってきたものか分からないので、失われるものに数える
+    // タグのコミットは reflog を根拠にせずに数える（reflog が無くても数える）
     let t = tempfile::tempdir().unwrap();
     let root = worktree_with_a_local_tag_only(t.path(), "asterism/no-reflog", without_reflog);
     let wt = t.path().join("wt");

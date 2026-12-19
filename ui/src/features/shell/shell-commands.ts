@@ -5,6 +5,9 @@ import { objectArgs } from '../../domain/command';
 export const RIGHT_VIEWS: { id: RightView; title: string }[] = [
   { id: 'explorer', title: 'エクスプローラー' },
   { id: 'scm', title: 'ソース管理' },
+  { id: 'search', title: '検索（ファイルの中身）' },
+  { id: 'sessions', title: 'セッション（エージェントの履歴）' },
+  { id: 'ports', title: 'ポート（ターミナルで起動したサーバー）' },
   { id: 'sidechat', title: 'サイドチャット' },
   { id: 'subagents', title: 'サブエージェント' },
 ];
@@ -20,6 +23,8 @@ export function registerShellCommands(app: AppContext): () => void {
       run: () => (ui.leftOpen = !ui.leftOpen),
     }),
     commands.register({ id: 'rightPanel.toggle', title: '右パネルを開く・閉じる', run: () => (ui.rightOpen = !ui.rightOpen) }),
+    // 受信箱はサイドバーの上にあるので、閉じていたら開く
+    commands.register({ id: 'inbox.open', title: '受信箱を開く', when: '!taskWindow', run: () => ((ui.leftOpen = true), (ui.inboxOpen = true)) }),
     commands.register({
       id: 'rightPanel.show',
       title: '右パネルの表示を切り替える',

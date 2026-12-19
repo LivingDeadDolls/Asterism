@@ -1,3 +1,4 @@
+import type { ReviewNote } from './review-notes.ts';
 import type { ConfigContext } from './config/snapshot';
 import type { Issue } from './issue';
 import type { PullRequest } from './pr';
@@ -31,6 +32,8 @@ export interface TaskLaunch {
   issue: number | null;
   /** chat はチャットで、terminal はエージェントの CLI をターミナルで動かす */
   mode: 'chat' | 'terminal';
+  /** ブランチとワークツリーを「あとで作る」タスク（作るまではリポジトリ本体で、ファイルを書き換えずに調査する） */
+  deferred?: boolean;
 }
 
 export interface Task {
@@ -47,6 +50,8 @@ export interface Task {
   issues?: Issue[];
   /** 最後に読んだ・作った PR（付帯情報に保存したもの。起動し直してもカードに出す。K63） */
   pr?: PullRequest;
+  /** 差分の行に書いたメモ（まだエージェントに送っていないもの） */
+  reviewNotes?: ReviewNote[];
 }
 
 /**
@@ -58,6 +63,8 @@ export interface TaskMeta {
   launch?: TaskLaunch;
   issues?: Issue[];
   pr?: PullRequest;
+  /** 差分の行に書いたメモ（まだエージェントに送っていないもの） */
+  reviewNotes?: ReviewNote[];
 }
 
 /**
@@ -76,13 +83,20 @@ export function readTaskMeta(raw: unknown): TaskMeta {
     (l.permission === 'normal' || l.permission === 'full') &&
     (l.model === null || str(l.model)) &&
     (l.effort === null || (EFFORTS as readonly unknown[]).includes(l.effort)) &&
-    (l.issue === null || typeof l.issue === 'number');
+    (l.issue === null || typeof l.issue === 'number') &&
+    (l.deferred === undefined || typeof l.deferred === 'boolean');
   return {
     agent: str(m.agent) ? (m.agent as string) : undefined,
     launch: launchOk ? (l as unknown as TaskLaunch) : undefined,
     issues: Array.isArray(m.issues) ? (m.issues as Issue[]) : undefined,
     pr: readPr(m.pr),
+    reviewNotes: Array.isArray(m.reviewNotes) ? (m.reviewNotes as unknown[]).filter(isReviewNote) : undefined,
   };
+}
+
+function isReviewNote(v: unknown): v is ReviewNote {
+  const n = v as Record<string, unknown> | null;
+  return !!n && typeof n === 'object' && ['id', 'path', 'excerpt', 'text'].every((k) => typeof n[k] === 'string') && typeof n.line === 'number' && (n.side === 'new' || n.side === 'old');
 }
 
 function readPr(v: unknown): PullRequest | undefined {

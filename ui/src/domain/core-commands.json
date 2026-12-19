@@ -54,6 +54,32 @@
     "hidden": true
   },
   {
+    "id": "agent.prompt",
+    "title": "ターミナルで動いているエージェントの TUI に指示を送る（返す turn を agent.wait に渡す。チャットの会話は agent.send）",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "terminal": {
+          "type": "string",
+          "description": "エージェントが動いているターミナルの ID"
+        },
+        "text": {
+          "type": "string",
+          "description": "送る文（複数行でも 1 つの発言になる）"
+        }
+      },
+      "required": [
+        "terminal",
+        "text"
+      ],
+      "description": "`agent.prompt` の引数。",
+      "title": "SendArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
     "id": "agent.send",
     "title": "エージェントに発言を送る（ターンの終わりは待たない）",
     "args": {
@@ -190,6 +216,180 @@
         "session"
       ],
       "title": "SessionArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
+    "id": "agent.wait",
+    "title": "エージェントを待つ（ターンが終わる・承認待ちになる・終わる・timeoutMs を過ぎる）",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "terminal": {
+          "type": "string"
+        },
+        "afterTurn": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0,
+          "description": "このターンより後のターンが終わるまで待つ（agent.launch・agent.send が返した turn。省略すると今のターン）",
+          "default": null
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "description": "待つ時間の上限（ミリ秒。1 時間まで）"
+        }
+      },
+      "required": [
+        "terminal",
+        "timeoutMs"
+      ],
+      "description": "`agent.wait` の引数。",
+      "title": "AgentWaitArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
+    "id": "agentHistory.list",
+    "title": "その作業フォルダで動かしたエージェントの過去のセッション（新しい順。名前と中身で絞れる）",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cwd": {
+          "type": "string",
+          "description": "作業フォルダ（ワークツリーかリポジトリの絶対パス）"
+        },
+        "query": {
+          "type": "string",
+          "description": "名前と中身で絞る（空白で区切った語がすべて含まれるもの。大文字と小文字は区別しない）",
+          "default": ""
+        },
+        "limit": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0,
+          "description": "返す数の上限（新しい順）",
+          "default": 200
+        }
+      },
+      "required": [
+        "cwd"
+      ],
+      "description": "`agentHistory.list` の引数。",
+      "title": "ListArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
+    "id": "agentHistory.transcript",
+    "title": "セッションの発言（人とエージェント）の文字。長ければ終わりの方。無ければ null",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cwd": {
+          "type": "string",
+          "description": "作業フォルダ（そのセッションを動かしたフォルダの絶対パス）"
+        },
+        "agent": {
+          "type": "string",
+          "description": "コマンド名（`claude`・`codex`）"
+        },
+        "id": {
+          "type": "string",
+          "description": "セッション ID"
+        },
+        "maxChars": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0,
+          "description": "返す文字数の上限（多ければ終わりの方を返す）",
+          "default": 40000
+        }
+      },
+      "required": [
+        "cwd",
+        "agent",
+        "id"
+      ],
+      "description": "`agentHistory.transcript` の引数。",
+      "title": "TranscriptArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
+    "id": "forge.authStatus",
+    "title": "GitHub CLI（gh）があるか・どのアカウントでログインしているか",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "引数の無いコマンド。",
+      "title": "NoArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
+    "id": "forge.checks",
+    "title": "今のコミットの CI の結果（ワークフローごとに最後の実行）",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "リポジトリかワークツリーの絶対パス"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "title": "DirArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
+    "id": "forge.issue",
+    "title": "Issue を 1 件読む（URL か番号。番号はプロジェクトの origin のリポジトリ）",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "プロジェクトのフォルダ（番号だけのときは、ここの git の origin のリポジトリから読む）"
+        },
+        "ref": {
+          "type": "string",
+          "description": "Issue の URL か番号（`123`・`#123`）"
+        },
+        "issueRepo": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "プロジェクトの Issue のリポジトリ（設定 `project.issue_repo`。`owner/name` か `host/owner/name`）。省略すると git の origin",
+          "default": null
+        }
+      },
+      "required": [
+        "path",
+        "ref"
+      ],
+      "description": "`forge.issue` の引数。",
+      "title": "IssueArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
     "hidden": true
@@ -459,7 +659,7 @@
   },
   {
     "id": "scm.commit",
-    "title": "コミットする",
+    "title": "コミットする（amend で直前のコミットを直す）",
     "args": {
       "type": "object",
       "additionalProperties": false,
@@ -474,6 +674,11 @@
           "type": "boolean",
           "description": "まだ追加していないファイルも含めて全部コミットする（false ならステージ済みだけ）",
           "default": true
+        },
+        "amend": {
+          "type": "boolean",
+          "description": "直前のコミットを直す（メッセージが空なら直前のメッセージのまま）",
+          "default": false
         }
       },
       "required": [
@@ -580,6 +785,69 @@
     "hidden": true
   },
   {
+    "id": "scm.search",
+    "title": "作業ツリーのファイルの中身から文字列を探す（全文検索。.gitignore のものとバイナリは除く）",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "query": {
+          "type": "string",
+          "description": "探す文字列（そのまま。大文字小文字は区別しない）"
+        },
+        "limit": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0,
+          "description": "返す行の数の上限（既定 500）",
+          "default": null
+        }
+      },
+      "required": [
+        "path",
+        "query"
+      ],
+      "description": "`scm.search` の引数。",
+      "title": "SearchArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
+    "id": "scm.stage",
+    "title": "ファイルをステージする",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "作業ツリーからの相対パス"
+        }
+      },
+      "required": [
+        "path",
+        "files"
+      ],
+      "description": "`scm.stage`・`scm.unstage` の引数。",
+      "title": "StageArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
     "id": "scm.status",
     "title": "ブランチ・ベースとの差・ステージ済みと未ステージの変更・ベースからのコミット",
     "args": {
@@ -604,6 +872,34 @@
       ],
       "description": "どのコマンドにも付く、作業ツリーとベース。",
       "title": "TreeArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
+    "id": "scm.unstage",
+    "title": "ファイルのステージを外す（変更は残す）",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "作業ツリーからの相対パス"
+        }
+      },
+      "required": [
+        "path",
+        "files"
+      ],
+      "description": "`scm.stage`・`scm.unstage` の引数。",
+      "title": "StageArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
     "hidden": true
@@ -1010,6 +1306,26 @@
     "hidden": true
   },
   {
+    "id": "terminal.clearResumable",
+    "title": "「再開」を出さなくする（再開した・要らないと閉じた）",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "description": "ID だけの引数。",
+      "title": "IdArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
     "id": "terminal.close",
     "title": "ターミナルを止める（ID か、タスクとパネルで）",
     "args": {
@@ -1150,6 +1466,25 @@
     "hidden": true
   },
   {
+    "id": "terminal.ports",
+    "title": "そのタスクのターミナルから起動したプロセスが待ち受けている TCP のポート",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "task": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "task"
+      ],
+      "title": "TaskArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
     "id": "terminal.read",
     "title": "ターミナルの出力の末尾を読む",
     "args": {
@@ -1207,6 +1542,75 @@
         "rows"
       ],
       "title": "ResizeArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
+    "id": "terminal.saved",
+    "title": "そのタスクとパネルの残した出力とエージェントのセッション（休止・アプリの終了で残したもの。無ければ null）",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "task": {
+          "type": "string"
+        },
+        "panel": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "task",
+        "panel"
+      ],
+      "description": "`terminal.saved` の引数。",
+      "title": "SavedArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
+    "id": "terminal.wait",
+    "title": "ターミナルの出力を待つ（呼んだ後の出力に pattern が出る・idleMs 出力が止まる・終わる・timeoutMs を過ぎる）",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "pattern": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "この文字が（呼んだ後の出力に）出たら返る",
+          "default": null
+        },
+        "idleMs": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0,
+          "description": "この時間（ミリ秒）出力が止まったら返る",
+          "default": null
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "description": "待つ時間の上限（ミリ秒。1 時間まで）"
+        }
+      },
+      "required": [
+        "id",
+        "timeoutMs"
+      ],
+      "description": "`terminal.wait` の引数。",
+      "title": "WaitArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
     "hidden": true

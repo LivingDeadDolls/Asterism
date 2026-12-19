@@ -10,9 +10,11 @@ use std::{
     time::Duration,
 };
 
+mod ports;
+pub mod saved_store;
 mod which;
 
-use asterism_terminal::pty::{ExitFn, OutputFn, Pty, PtyProcess, SpawnSpec};
+use asterism_terminal::pty::{ExitFn, Listening, OutputFn, Pty, PtyProcess, SpawnSpec};
 use portable_pty::{CommandBuilder, MasterPty, PtySize, native_pty_system};
 
 /// 読み取りの 1 回の大きさ。
@@ -57,6 +59,10 @@ fn size(cols: u16, rows: u16) -> PtySize {
 impl Pty for NativePty {
     fn which(&self, names: &[String]) -> Vec<String> {
         which::find(names, which::search_dirs())
+    }
+
+    fn listening(&self, roots: &[u32]) -> Vec<Listening> {
+        ports::listening(roots)
     }
 
     fn spawn(&self, spec: &SpawnSpec, on_output: OutputFn, on_exit: ExitFn) -> Result<Box<dyn PtyProcess>, String> {

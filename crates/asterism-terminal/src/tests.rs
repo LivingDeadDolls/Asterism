@@ -7,7 +7,7 @@ use serde_json::json;
 use crate::{
     agent::{AgentChange, AgentState},
     commands,
-    pty::{ExitFn, OutputFn, Pty, PtyProcess, SpawnSpec},
+    pty::{ExitFn, Listening, OutputFn, Pty, PtyProcess, SpawnSpec},
     terminals::{Output, TAIL_BYTES, Terminals, decode_tail},
 };
 
@@ -64,6 +64,31 @@ impl Pty for FakePty {
     fn which(&self, names: &[String]) -> Vec<String> {
         names.iter().filter(|n| n.as_str() == "claude").cloned().collect()
     }
+    /// 101 番のシェルの子が 5173 を IPv4 と IPv6 で、102 番の子が 3000 を待ち受けている。ほかのシェル（root でないもの）の分も混ぜて返す
+    fn listening(&self, roots: &[u32]) -> Vec<Listening> {
+        let l = |port, pid, root| Listening { port, pid, command: "node".into(), root };
+        [l(5173, 200, 101), l(5173, 200, 101), l(3000, 201, 102), l(8080, 300, 999)]
+            .into_iter()
+            .filter(|x| roots.contains(&x.root))
+            .collect()
+    }
+}
+
+#[test]
+fn ports_are_those_of_the_tasks_own_terminals_in_port_order_without_duplicates() {
+    let t = Terminals::new(Arc::new(FakePty::default()));
+    let (a, _) = t.open("web/a", "terminal", &spec(), None).unwrap();
+    let (b, _) = t.open("web/a", "terminal-2", &spec(), None).unwrap();
+    t.open("web/b", "terminal", &spec(), None).unwrap();
+    let got = commands::run(&t, "terminal.ports", json!({ "task": "web/a" })).unwrap();
+    assert_eq!(
+        got,
+        json!([
+            { "port": 3000, "pid": 201, "command": "node", "terminal": b, "panel": "terminal-2" },
+            { "port": 5173, "pid": 200, "command": "node", "terminal": a, "panel": "terminal" },
+        ])
+    );
+    assert_eq!(commands::run(&t, "terminal.ports", json!({ "task": "web/none" })).unwrap(), json!([]));
 }
 
 #[test]
@@ -283,4 +308,130 @@ fn agent_state_follows_terminal_signals_and_hook_reports() {
     t.poll_status();
     assert_eq!(seen.lock().unwrap().last().unwrap().state, None);
     assert_eq!(t.list()[0].agent, None);
+}
+
+/// 残した出力を覚えるだけの保存先。
+#[derive(Default)]
+struct MemoryStore(Mutex<std::collections::BTreeMap<(String, String), crate::saved::Saved>>);
+
+impl crate::saved::SavedStore for MemoryStore {
+    fn save(&self, task: &str, panel: &str, saved: &crate::saved::Saved) {
+        self.0.lock().unwrap().insert((task.into(), panel.into()), saved.clone());
+    }
+    fn get(&self, task: &str, panel: &str) -> Option<crate::saved::Saved> {
+        self.0.lock().unwrap().get(&(task.into(), panel.into())).cloned()
+    }
+    fn remove(&self, task: &str, panel: &str) {
+        self.0.lock().unwrap().remove(&(task.to_string(), panel.to_string()));
+    }
+    fn remove_task(&self, task: &str) {
+        self.0.lock().unwrap().retain(|(t, _), _| t != task);
+    }
+}
+
+#[test]
+fn closing_the_app_keeps_output_and_agent_and_the_next_open_takes_it_once() {
+    let pty = Arc::new(FakePty::default());
+    let t = Terminals::new(pty.clone());
+    let store = Arc::new(MemoryStore::default());
+    t.set_store(store.clone());
+    let (id, _) = t.open("web/a", "p", &spec(), None).unwrap();
+    pty.outputs.lock().unwrap()[0].0(b"hello\r\n");
+    *pty.front.lock().unwrap() = Some("claude".into());
+    t.set_agent_session(&id, crate::saved::AgentSession { agent: "claude".into(), id: Some("s1".into()) }).unwrap();
+    t.close_all();
+    let saved = t.saved("web/a", "p").unwrap();
+    assert_eq!(saved.text, "hello\r\n");
+    assert_eq!(saved.agent.unwrap().id.as_deref(), Some("s1"));
+
+    let out =
+        commands::run(&t, "terminal.open", json!({ "task": "web/a", "panel": "p", "cwd": "/w", "program": "/bin/sh" }))
+            .unwrap();
+    assert_eq!(out["resumable"]["agent"]["id"], "s1");
+    let id2 = out["id"].as_str().unwrap().to_string();
+    assert!(t.read(&id2, 4096).unwrap().starts_with("hello\r\n"), "残した出力が先頭にある（付け直しても見える）");
+    assert!(t.saved("web/a", "p").is_none(), "受け取ったら消す");
+    let again =
+        commands::run(&t, "terminal.open", json!({ "task": "web/a", "panel": "p", "cwd": "/w", "program": "/bin/sh" }))
+            .unwrap();
+    assert_eq!(again["created"], false);
+    assert_eq!(again["resumable"]["agent"]["id"], "s1", "付け直しても、閉じるまでは出す");
+    commands::run(&t, "terminal.clearResumable", json!({ "id": id2 })).unwrap();
+    assert!(t.resumable(&id2).is_none());
+}
+
+#[test]
+fn only_idle_agents_with_a_known_session_in_the_foreground_are_hibernated() {
+    let pty = Arc::new(FakePty::default());
+    let t = Terminals::new(pty.clone());
+    t.set_store(Arc::new(MemoryStore::default()));
+    let (id, _) = t.open("web/a", "p", &spec(), None).unwrap();
+    let zero = std::time::Duration::ZERO;
+    *pty.front.lock().unwrap() = Some("claude".into());
+    t.report(&id, &crate::agent::Report::Stop, None).unwrap();
+    assert!(t.hibernate_idle(zero).is_empty(), "セッションが分からなければ止めない");
+    t.set_agent_session(&id, crate::saved::AgentSession { agent: "claude".into(), id: Some("s1".into()) }).unwrap();
+    *pty.front.lock().unwrap() = Some("vim".into());
+    assert!(t.hibernate_idle(zero).is_empty(), "前面がほかのコマンドなら止めない");
+    *pty.front.lock().unwrap() = Some("claude".into());
+    assert!(t.hibernate_idle(std::time::Duration::from_secs(3600)).is_empty(), "まだ時間がたっていない");
+    assert_eq!(t.hibernate_idle(zero), std::slice::from_ref(&id));
+    assert!(t.saved("web/a", "p").unwrap().hibernated);
+    assert_eq!(*pty.hung.lock().unwrap(), [101]);
+}
+
+#[test]
+fn wait_output_sees_only_new_output_and_returns_on_pattern_idle_or_timeout() {
+    let pty = Arc::new(FakePty::default());
+    let t = Arc::new(Terminals::new(pty.clone()));
+    let (id, _) = t.open("web/a", "p", &spec(), None).unwrap();
+    let out = pty.outputs.lock().unwrap()[0].0.clone();
+    out(b"DONE before\r\n");
+    let ms = std::time::Duration::from_millis;
+    let waited = t.wait_output(&id, Some("DONE"), None, ms(200)).unwrap();
+    assert_eq!(waited.reason, crate::terminals::WaitReason::Timeout, "呼ぶ前の出力では返らない");
+    let (t2, id2) = (t.clone(), id.clone());
+    let h = std::thread::spawn(move || t2.wait_output(&id2, Some("DONE"), None, ms(3000)).unwrap());
+    std::thread::sleep(ms(150));
+    out(b"step 1\r\nDONE\r\n");
+    let w = h.join().unwrap();
+    assert_eq!(w.reason, crate::terminals::WaitReason::Pattern);
+    assert!(w.output.contains("step 1") && !w.output.contains("before"));
+    assert_eq!(t.wait_output(&id, None, Some(ms(150)), ms(3000)).unwrap().reason, crate::terminals::WaitReason::Idle);
+}
+
+#[test]
+fn agent_wait_counts_turns_so_a_send_does_not_look_done_and_reports_waiting_and_end() {
+    let pty = Arc::new(FakePty::default());
+    let t = Arc::new(Terminals::new(pty.clone()));
+    let (id, _) = t.open("web/a", "p", &spec(), None).unwrap();
+    let ms = std::time::Duration::from_millis;
+    use crate::{agent::Report, terminals::AgentOutcome};
+    assert_eq!(
+        t.wait_agent(&id, 0, ms(200)).unwrap().outcome,
+        AgentOutcome::Timeout,
+        "起動した直後の空の状態は終わりではない"
+    );
+    t.report(&id, &Report::Prompt, None).unwrap();
+    t.report(&id, &Report::Stop, None).unwrap();
+    let sent = commands::run(&t, "agent.prompt", json!({ "terminal": id, "text": "next" })).unwrap();
+    assert_eq!(sent["turn"], 1);
+    assert!(pty.written.lock().unwrap().iter().any(|w| w.contains("\u{1b}[200~next\u{1b}[201~")));
+    assert_eq!(
+        t.wait_agent(&id, 1, ms(200)).unwrap().outcome,
+        AgentOutcome::Timeout,
+        "送った直後の入力待ちは前のターン"
+    );
+    t.report(&id, &Report::Prompt, None).unwrap();
+    t.report(&id, &Report::Permission, Some("Bash: ls".into())).unwrap();
+    assert_eq!(
+        t.wait_agent(&id, 1, ms(200)).unwrap().outcome,
+        AgentOutcome::Waiting { message: Some("Bash: ls".into()) }
+    );
+    t.report(&id, &Report::Prompt, None).unwrap();
+    t.report(&id, &Report::Stop, None).unwrap();
+    let w = commands::run(&t, "agent.wait", json!({ "terminal": id, "afterTurn": 1, "timeoutMs": 200 })).unwrap();
+    assert_eq!((w["outcome"].as_str(), w["turn"].as_u64()), (Some("done"), Some(2)));
+    t.report(&id, &Report::End, None).unwrap();
+    assert_eq!(t.wait_agent(&id, 2, ms(200)).unwrap().outcome, AgentOutcome::Ended);
 }

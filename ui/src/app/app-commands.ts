@@ -1,5 +1,6 @@
 import { objectArgs } from '../domain/command';
 import type { AppContext } from './context';
+import { runScheduleNow } from './scheduler';
 
 const approvalArgs = objectArgs({
   session: { type: 'string', description: 'セッション（タスクの ID かサイドチャット）。省略すると今開いているタスク' },
@@ -50,7 +51,22 @@ export function registerAppCommands(app: AppContext): () => void {
       argChoices: { name: () => (config.profiles?.names ?? []).map((n) => ({ value: n, title: n })) },
       run: async (a) => navigator.clipboard.writeText(await config.exportProfile(String(a.name))),
     }),
+    // 定期実行を今すぐ実行する（設定の「定期実行」の「今すぐ実行」と同じ。既定のキーは付けない）
+    commands.register({
+      id: 'schedule.runNow',
+      title: '定期実行を今すぐ実行する',
+      args: objectArgs({ id: { type: 'string', description: '定期実行の ID（schedules.list の id）' } }, ['id']),
+      argChoices: { id: () => (config.snapshot?.config.schedules.list ?? []).map((s) => ({ value: s.id, title: s.name })) },
+      when: '!taskWindow',
+      run: async (a) => {
+        const s = config.snapshot?.config.schedules.list.find((x) => x.id === a.id);
+        if (!s) throw new Error(`定期実行 ${String(a.id)} がありません`);
+        await runScheduleNow(app, localStorage, s);
+      },
+    }),
     commands.register({ id: 'palette.commands', title: 'コマンドパレットを開く', run: () => (ui.palette = 'commands') }),
+    // Quick Open（既定のキーは付けない。利用者が keybindings で決める）
+    commands.register({ id: 'palette.files', title: 'ファイルを名前で探して開く（Quick Open）', when: 'activeTask', run: () => (ui.palette = 'files') }),
     commands.register({ id: 'palette.tasks', title: 'タスクを切り替える…', when: '!taskWindow', run: () => (ui.palette = 'tasks') }),
     commands.register({
       id: 'settings.openFile',

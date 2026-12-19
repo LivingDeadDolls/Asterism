@@ -1,6 +1,7 @@
 //! 組み立て（composition root）。ロジックは crates/ 側に置く。
 
 mod agent_hook;
+mod agent_launch;
 mod agent_skill;
 mod approval_decider;
 mod claude_settings;
@@ -30,7 +31,9 @@ pub fn run() {
             // 前の版が入れていたデモのプロジェクトを一覧から外す
             asterism_core::legacy_demo::remove_from_projects(&paths.home, &state.core);
             core_events::forward(app.handle().clone(), &state.core);
-            terminal_status::start(state.core.terminals());
+            // 閉じたときのターミナルの出力を残し、次に開いたときに戻す（DESIGN §9-8）
+            state.core.keep_terminal_output(paths.home.join("terminals"));
+            terminal_status::start(state.core.terminals(), paths.clone());
             state.core.conversations().set_decider(approval_decider::decider(paths.clone()));
             // 会話で起きたこと: フックを動かし、通知を出す
             let conversations = state.core.conversations();
@@ -51,6 +54,8 @@ pub fn run() {
             terminal_agents::start(app.handle().clone(), &state.core.terminals(), happened);
             // Claude Code の TUI のフック（--settings で渡す設定ファイルと、それが呼ぶ agent.hook）
             agent_hook::register(&state.core, paths.clone());
+            // CLI の agent.launch（エージェントがほかのエージェントに仕事を割り振る）。起動は画面に頼む
+            agent_launch::register(&state.core, app.handle().clone());
             if let Err(e) = claude_settings::write(&paths.home) {
                 eprintln!("asterism: Claude Code のフックの設定を書けません: {e}");
             }

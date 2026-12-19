@@ -4,7 +4,7 @@
 
 ## 責務
 
-リポジトリをホストするサービス（GitHub）とのやり取り: PR の作成（`forge.prCreate`）、今のブランチの PR の状態（`forge.prStatus`）、開いている Issue の一覧（`forge.issues`）（PLAN P6）。
+リポジトリをホストするサービス（GitHub）とのやり取り: PR の作成（`forge.prCreate`）、今のブランチの PR の状態（`forge.prStatus`）、開いている Issue の一覧（`forge.issues`）、今のコミットの CI の結果（`forge.checks`。`gh run list --commit`、ワークフローごとに最後の実行）（PLAN P6）。
 
 サービスは port（`forge::Forge`）越しに呼ぶ。実装は asterism-adapter-gh（`gh` コマンド）。フォルダ（リポジトリかワークツリー）は呼ぶ側が明示で渡す。
 

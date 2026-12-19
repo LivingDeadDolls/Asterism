@@ -9,6 +9,14 @@ export class EchoTerminalAdapter implements TerminalPort {
   private readonly started = new Set<string>();
 
   // 偽のシェルではエージェントは動かない
+  onLaunchRequest() {
+    return () => {};
+  }
+
+  async saved() {
+    return null;
+  }
+
   async agents() {
     return [];
   }
@@ -47,6 +55,7 @@ export class EchoTerminalAdapter implements TerminalPort {
         }
       },
       resize() {},
+      clearResumable() {},
       detach() {},
       // shortcut: 偽シェルはコマンドを実行しないので、コマンドを流したタブだけを「動いている途中」とみなす
       busy: () => !!opts.run,

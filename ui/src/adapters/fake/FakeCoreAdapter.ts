@@ -202,11 +202,32 @@ export class FakeCoreAdapter implements CorePort {
         return { branch: null, base: null, ahead: 0, behind: 0, changes: [], commits: [] };
       case 'scm.commit':
         abs(a.path);
-        if (!String(a.message ?? '').trim()) throw new Error('コミットのメッセージが空です');
+        if (!String(a.message ?? '').trim() && a.amend !== true) throw new Error('コミットのメッセージが空です');
         throw new Error('コミットする変更がありません');
+      case 'scm.stage':
+      case 'scm.unstage':
+        abs(a.path);
+        if (!Array.isArray(a.files) || a.files.some((f) => typeof f !== 'string' || !f || f.startsWith('/') || f.split('/').includes('..')))
+          throw new Error('files は作業ツリーからの相対パスの配列');
+        return null;
+      case 'forge.issue':
+        abs(a.path);
+        if (!String(a.ref ?? '').trim()) throw new Error('Issue の URL か番号を入れてください');
+        // GitHub に触らず、番号だけを返す見本
+        return { number: 1, title: '見本の Issue', body: '', state: 'open', url: 'https://example.invalid/issues/1', repo: 'example/repo', projectRepo: 'example/repo' };
+      // 偽の core には gh が無い
+      case 'forge.authStatus':
+        return { installed: false, path: null, version: null, accounts: [] };
+      case 'forge.checks':
+        abs(a.path);
+        return [];
       case 'scm.push':
         abs(a.path);
         return null;
+      case 'scm.search':
+        abs(a.path);
+        if (!String(a.query ?? '').trim()) throw new Error('探す文字列が空です');
+        return { matches: [], truncated: false };
       case 'scm.files':
         abs(a.path);
         return [];
@@ -276,9 +297,39 @@ export class FakeCoreAdapter implements CorePort {
         if (!['prompt', 'permission', 'stop', 'end'].includes(String(a.event))) throw new Error(`知らない報告: ${String(a.event)}`);
         return null;
       // ブラウザでは、聞かれたコマンドは全部あることにする（列の見た目を確かめられるように）
+      // 偽の core は出力を残さない
+      // 偽の core はエージェントのセッションのファイルを読まない
+      // 偽の core はエージェントのセッションのファイルを読まない
+      case 'agentHistory.transcript':
+        if (typeof a.cwd !== 'string' || !a.cwd.startsWith('/')) throw new Error('cwd は絶対パス');
+        return null;
+      case 'agentHistory.list':
+        if (typeof a.cwd !== 'string' || !a.cwd.startsWith('/')) throw new Error('cwd は絶対パス');
+        return [];
+      case 'terminal.saved':
+        return null;
+      // 偽の core は出力もエージェントも動かないので、待つものはすぐ時間切れとして返す
+      case 'terminal.wait':
+        this.terminal(a.id);
+        if (typeof a.timeoutMs !== 'number') throw new Error('timeoutMs が要る');
+        return { reason: 'timeout', output: '' };
+      case 'agent.prompt':
+        this.terminal(a.terminal);
+        return { turn: 0 };
+      case 'agent.wait':
+        this.terminal(a.terminal);
+        if (typeof a.timeoutMs !== 'number') throw new Error('timeoutMs が要る');
+        return { outcome: 'timeout', turn: 0 };
+      case 'terminal.clearResumable':
+        this.terminal(a.id);
+        return null;
       case 'terminal.which':
         if (!Array.isArray(a.commands)) throw new Error('commands は文字列の配列');
         return a.commands;
+      // 偽のターミナルはプロセスを持たないので、待ち受けているポートも無い
+      case 'terminal.ports':
+        if (typeof a.task !== 'string') throw new Error('task は文字列');
+        return [];
       case 'terminal.list':
         return [...this.terminals].map(([id, t]) => ({ id, task: t.task, panel: t.panel, pid: null, foreground: null, busy: false, exited: false }));
       case 'worktree.attach':

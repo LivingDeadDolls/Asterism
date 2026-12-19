@@ -34,6 +34,27 @@ fn main() -> ExitCode {
             eprintln!("no pull requests found for branch \"asterism/fix\"");
             ExitCode::FAILURE
         }
+        (Some("issue"), Some("view")) if args.get(2).map(String::as_str) == Some("404") => {
+            eprintln!("GraphQL: Could not resolve to an issue or pull request with the number of 404.");
+            ExitCode::FAILURE
+        }
+        (Some("issue"), Some("view")) => {
+            println!(
+                r#"{{"body":"本文","number":{},"state":"CLOSED","title":"Fix login redirect","url":"https://github.com/octo/app/issues/{}"}}"#,
+                args[2], args[2]
+            );
+            ExitCode::SUCCESS
+        }
+        (Some("--version"), _) => {
+            println!("gh version 2.0.0 (fake)");
+            ExitCode::SUCCESS
+        }
+        (Some("auth"), Some("status")) => {
+            println!(
+                r#"{{"hosts":{{"github.com":[{{"active":true,"gitProtocol":"https","host":"github.com","login":"octocat","scopes":"repo, read:org","state":"success","tokenSource":"keyring"}}]}}}}"#
+            );
+            ExitCode::SUCCESS
+        }
         (Some("issue"), Some("list")) => {
             println!(
                 r#"[{{"author":{{"login":"alice"}},"labels":[{{"name":"bug"}}],"number":3,"title":"ログインできない"}},{{"author":null,"labels":[],"number":1,"title":"README"}}]"#

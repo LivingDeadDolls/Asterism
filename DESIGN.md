@@ -23,7 +23,7 @@
 | アダプタ（チャット） | 設定ファイルに書いた起動コマンドで起動する（例: `npx @agentclientprotocol/claude-agent-acp`）。Node は手元にあるものを使う |
 | ACP の client capability | `fs/*` と `terminal/*` は宣言しない。ファイル操作とコマンド実行はエージェント自身に任せる |
 | PTY | worktree ごとのシェルと、エージェントの TUI（2026-12-16 変更。前は「シェル専用。エージェントの TUI は表示しない」） |
-| アプリを閉じたとき | エージェントも一緒に止める。チャットは次回 `session/load` で会話を再開する。TUI の再開の仕方は未決（§9）。常駐プロセスは作らない |
+| アプリを閉じたとき | エージェントも一緒に止める。チャットは次回 `session/load` で会話を再開する。TUI は、ターミナルの出力の末尾とエージェントのセッションを残し、次に開いたときにタブと出力を戻して「再開」（続きから・分岐して）を出す。押すまでエージェントは動かさない（2026-12-16、利用者の決定。§9-8）。入力待ちのまま使われていない TUI のエージェントも同じ形で止める（休止。設定 `terminal.hibernate_after_minutes`）。常駐プロセスは作らない |
 | 承認 | サイドバーのバッジと macOS の通知で知らせる（チャットではタイムライン内の承認カードも）。既定のモードは Supervised。TUI では、起動時に差し込んだフックが Asterism の承認ルール（§5）で allow / deny を返し、決まらないものはエージェント自身の確認に任せる。エージェントの権限のモードは、Asterism の承認モードに合わせて起動時に渡す。`allow_always` を覚えるのはエージェント側 |
 | Diff | レビュー画面は worktree のベースに対する `git diff`。ツールカードは ACP の `diff` を使う。ターン単位の差分は作らない |
 | 永続化 | SQLite に、プロジェクト・worktree・セッション・`session/update` イベント（追記のみ）・承認履歴を保存する |
@@ -247,5 +247,5 @@ locked  = false        # true にできるのはグローバルの deny だけ
 5. **`tauri-specta` を採用するかどうか。**（§3.6、PLAN の P1 で決める）
 6. **承認ルールの `paths` を照合する前に、パスをどう正規化するか。** ACP の `locations` が絶対パスで届くと、相対パスで書いた glob（`src/**`）には一致しない。worktree からの相対パスに直してから照合する必要がある。なお `..` を含むパスには、すでに allow を一致させないようにしている。
 7. **作文ツール（Writing Tools）を切る手段。** 入力欄ごとに切る HTML 属性は見つからない（`writingsuggestions` は入力候補の機能で、作文ツールとは別）。WebView 全体なら `WKWebViewConfiguration.writingToolsBehavior = .none` で切れるが、これは WebView を作る前に設定する必要がある。Tauri 2 / wry 0.58 にはその設定項目がない。wry に設定項目が入るのを待つか、パッチを当てるかを決める。
-8. **TUI のエージェントの再開の仕方。** アプリを閉じるとターミナルと一緒に止まる。次に開いたとき、エージェント自身の再開（`claude --continue` など）を流すか、何もしないか。
+8. ~~TUI のエージェントの再開の仕方。~~ 決定: 出力を戻して「再開」ボタンを出す。押したら `claude --resume <id>`・`codex resume <id>` で続きから（分岐は `--fork-session`・`codex fork`）。セッション ID は Claude Code はフックの `session_id`、Codex はセッションのファイル（`~/.codex/sessions`）から（§2「アプリを閉じたとき」、2026-12-16）。
 9. **端末の合図 OSC 7501 の使い方。** Codex は `state=working|idle|blocked:kind=permission|clear` を自分から送る（2026-12-16 に実物で確かめた）。Claude Code は端末に問い合わせ（`7501;?`）、答えがあるときだけ送る。問い合わせへの答え方は未確認。

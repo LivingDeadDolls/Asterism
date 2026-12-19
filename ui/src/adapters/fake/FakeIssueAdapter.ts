@@ -1,4 +1,5 @@
 import type { Issue } from '../../domain/issue';
+import type { ImportedIssue } from '../../domain/issue-import';
 import type { RepoRef } from '../../domain/task';
 import type { IssuePort } from '../../ports/IssuePort';
 
@@ -15,9 +16,13 @@ export const ISSUES: Record<string, Issue[]> = {
   ],
 };
 
-/** モック用の固定の Issue。 */
+/** モック用の固定の Issue。番号（か URL の末尾の番号）で読む */
 export class FakeIssueAdapter implements IssuePort {
-  async list(repo: RepoRef): Promise<Issue[]> {
-    return ISSUES[repo.name] ?? [];
+  async get(repo: RepoRef, ref: string): Promise<ImportedIssue> {
+    const number = Number(/(\d+)\/?$/.exec(ref.trim())?.[1]);
+    const found = ISSUES[repo.name]?.find((i) => i.number === number);
+    if (!found) throw new Error(`Issue ${ref} が見つかりません`);
+    const url = `https://github.com/example/${repo.name}/issues/${number}`;
+    return { number, title: found.title, body: '', state: 'open', url, repo: `example/${repo.name}`, projectRepo: `example/${repo.name}` };
   }
 }

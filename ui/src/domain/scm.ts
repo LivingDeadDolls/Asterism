@@ -21,3 +21,17 @@ export interface ScmStatus {
   changes: FileChange[];
   commits: Commit[];
 }
+
+/** CI の結果（asterism-forge の `Check`。今のコミットの、ワークフローごとの最後の実行）。 */
+export interface CiCheck {
+  name: string;
+  state: 'pending' | 'success' | 'failure' | 'neutral';
+  url: string;
+}
+
+/** まとめた結果: 1 つでも実行中なら実行中、1 つでも失敗なら失敗、それ以外で成功があれば成功。CI が無ければ null */
+export function ciSummary(checks: CiCheck[]): 'pending' | 'success' | 'failure' | null {
+  if (checks.some((c) => c.state === 'pending')) return 'pending';
+  if (checks.some((c) => c.state === 'failure')) return 'failure';
+  return checks.some((c) => c.state === 'success') ? 'success' : null;
+}

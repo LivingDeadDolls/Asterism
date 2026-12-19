@@ -23,6 +23,8 @@
     icon?: IconName;
     run?: () => void;
     disabled?: boolean;
+    /** マウスを乗せたときの説明（押せないときは理由。行の下にも小さく出す） */
+    title?: string;
     submenu?: MenuItem[];
     /** 今選ばれているもの。右端にチェックマークを出し、行を少し明るくする */
     checked?: boolean;
@@ -96,7 +98,7 @@
   });
 </script>
 
-<button bind:this={trigger} class={cls} aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} onclick={toggle}>
+<button type="button" bind:this={trigger} class={cls} aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} onclick={toggle}>
   {@render button()}
 </button>
 {#if open}

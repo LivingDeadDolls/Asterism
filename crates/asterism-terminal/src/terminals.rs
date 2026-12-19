@@ -14,8 +14,53 @@ use serde::Serialize;
 use crate::{
     agent::{AgentChange, AgentObserver, AgentState, Report, after_report, after_signal},
     pty::{Pty, PtyProcess, SpawnSpec},
+    saved::{AgentSession, RESUMABLE_AGENTS, Resumable, Saved, SavedStore, restored_prelude},
     signals::{Signal, SignalReader},
 };
+use std::time::{Duration, Instant};
+
+/// 待つ口が様子を見る間隔。
+const WAIT_POLL: Duration = Duration::from_millis(100);
+
+/// 出力を待った結果。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Waited {
+    pub reason: WaitReason,
+    /// 待ち始めた後の出力（末尾の上限まで）
+    pub output: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum WaitReason {
+    Pattern,
+    Idle,
+    Exited,
+    Timeout,
+}
+
+/// エージェントを待った結果。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct AgentWaited {
+    #[serde(flatten)]
+    pub outcome: AgentOutcome,
+    /// 今のターンの数（続けて送って待つときに渡す）
+    pub turn: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "outcome", rename_all = "camelCase")]
+pub enum AgentOutcome {
+    /// ターンが終わって入力待ち
+    Done,
+    /// 承認待ち（中身があれば message）
+    Waiting {
+        message: Option<String>,
+    },
+    /// エージェントが終わった・ターミナルが閉じた
+    Ended,
+    Timeout,
+}
 
 /// 付け直したときに渡す出力の末尾の上限（バイト）。
 // shortcut: これより前の出力は付け直すと見えない。スクロールを遡って読むようにするときに、保存か上限の設定を足す
@@ -44,6 +89,17 @@ pub struct Attached {
     pub foreground: Option<String>,
 }
 
+/// タスクのターミナルから起動したプロセスが待ち受けているポート（`terminal.ports`）。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PortInfo {
+    pub port: u16,
+    pub pid: u32,
+    pub command: String,
+    /// 起動したターミナルの ID とパネル
+    pub terminal: String,
+    pub panel: String,
+}
+
 /// 一覧の 1 行（CLI の `terminal.list`）。
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct TerminalInfo {
@@ -58,6 +114,9 @@ pub struct TerminalInfo {
     /// 中で動いているエージェントの TUI の状態（分からなければ無し）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub agent: Option<AgentState>,
+    /// 中で動いているエージェントのセッション（フックで分かったもの）
+    #[serde(rename = "agentSession", skip_serializing_if = "Option::is_none")]
+    pub agent_session: Option<AgentSession>,
 }
 
 type Observers = Arc<Mutex<Vec<AgentObserver>>>;
@@ -73,6 +132,20 @@ struct Shared {
     status: Mutex<Option<String>>,
     signals: Mutex<SignalReader>,
     agent: Mutex<Option<AgentState>>,
+    /// 中で動いているエージェントのセッション（フックで分かったもの）
+    agent_session: Mutex<Option<AgentSession>>,
+    /// エージェントが入力待ち（Idle）になった時刻（休止の判定に使う）
+    idle_since: Mutex<Option<Instant>>,
+    /// 前に動いていたエージェント（新しく起動したときに残した出力から）。画面が「再開」を出す
+    resumable: Mutex<Option<Resumable>>,
+    /// 今までに出力したバイト数（待つ口が、待ち始めた後の出力だけを見るため）
+    written: AtomicU64,
+    /// 最後に出力した時刻（出力が止まるまで待つため。無ければまだ何も出していない）
+    last_output: Mutex<Option<Instant>>,
+    /// エージェントが入力待ち（Idle）になった回数（ターンの数。送った直後の Idle を「終わった」と取り違えないため）
+    turns: AtomicU64,
+    /// エージェントがいて、終わった（次にエージェントが現れるまで）
+    agent_ended: AtomicBool,
     context: Mutex<serde_json::Value>,
     observers: Observers,
 }
@@ -87,6 +160,8 @@ impl Shared {
             let over = tail.len().saturating_sub(TAIL_BYTES);
             tail.drain(..over);
         }
+        self.written.fetch_add(data.len() as u64, Ordering::SeqCst);
+        *self.last_output.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
         listeners.retain(|(_, l)| l(&Output::Data(data)));
         drop(listeners);
         let signals = self.signals.lock().unwrap_or_else(|e| e.into_inner()).feed(data);
@@ -109,6 +184,15 @@ impl Shared {
         let before = std::mem::replace(&mut *self.agent.lock().unwrap_or_else(|e| e.into_inner()), state.clone());
         if before == state {
             return;
+        }
+        *self.idle_since.lock().unwrap_or_else(|e| e.into_inner()) =
+            (state == Some(AgentState::Idle)).then(Instant::now);
+        if state == Some(AgentState::Idle) {
+            self.turns.fetch_add(1, Ordering::SeqCst);
+        }
+        self.agent_ended.store(state.is_none() && before.is_some(), Ordering::SeqCst);
+        if state.is_none() {
+            *self.agent_session.lock().unwrap_or_else(|e| e.into_inner()) = None;
         }
         let change = AgentChange {
             terminal: self.id.clone(),
@@ -139,11 +223,97 @@ pub struct Terminals {
     sessions: Mutex<BTreeMap<String, Session>>,
     next: AtomicU64,
     observers: Observers,
+    /// アプリを閉じたとき・休止したときに出力を残す先（無ければ残さない）
+    store: Mutex<Option<Arc<dyn SavedStore>>>,
 }
 
 impl Terminals {
     pub fn new(pty: Arc<dyn Pty>) -> Self {
-        Self { pty, sessions: Mutex::default(), next: AtomicU64::new(1), observers: Observers::default() }
+        Self {
+            pty,
+            sessions: Mutex::default(),
+            next: AtomicU64::new(1),
+            observers: Observers::default(),
+            store: Mutex::default(),
+        }
+    }
+
+    /// 出力を残す先を付ける（ADE が起動時に。テストと CLI の core では付けない）
+    pub fn set_store(&self, store: Arc<dyn SavedStore>) {
+        *self.store.lock().unwrap_or_else(|e| e.into_inner()) = Some(store);
+    }
+
+    fn store(&self) -> Option<Arc<dyn SavedStore>> {
+        self.store.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// 残すもの: 出力の末尾と、中で動いているエージェント（フックで分かったセッションか、前面のコマンド名）
+    fn saved_of(s: &Session, hibernated: bool) -> Saved {
+        let tail: Vec<u8> = s.shared.tail.lock().unwrap_or_else(|e| e.into_inner()).iter().copied().collect();
+        let foreground = if s.shared.exited.load(Ordering::SeqCst) { None } else { s.proc.foreground() };
+        let agent = s.shared.agent_session.lock().unwrap_or_else(|e| e.into_inner()).clone().or_else(|| {
+            foreground.filter(|f| RESUMABLE_AGENTS.contains(&f.as_str())).map(|agent| AgentSession { agent, id: None })
+        });
+        Saved { text: decode_tail(&tail), agent, hibernated }
+    }
+
+    /// 残した出力（あれば）。読んでも消さない
+    pub fn saved(&self, task: &str, panel: &str) -> Option<Saved> {
+        self.store()?.get(task, panel)
+    }
+
+    /// エージェントのセッションを覚える（フックの `session_id`）。再開と休止に使う
+    pub fn set_agent_session(&self, id: &str, session: AgentSession) -> Result<(), String> {
+        let shared = self.sessions().get(id).ok_or_else(|| unknown(id))?.shared.clone();
+        *shared.agent_session.lock().unwrap_or_else(|e| e.into_inner()) = Some(session);
+        Ok(())
+    }
+
+    /// 入力待ちのまま `after` より長く使っていないエージェントを止める（休止）。止めたものの ID を返す。
+    /// 止めるのは、セッション ID が分かっていて（再開できる）、前面がそのエージェント自身のときだけ（ほかの作業を止めない）。
+    /// 出力とセッションは残し、画面は「再開」を出す。
+    pub fn hibernate_idle(&self, after: Duration) -> Vec<String> {
+        let mut sessions = self.sessions();
+        let idle: Vec<String> = sessions
+            .iter()
+            .filter(|(_, s)| {
+                let since = *s.shared.idle_since.lock().unwrap_or_else(|e| e.into_inner());
+                let session = s.shared.agent_session.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                !s.shared.exited.load(Ordering::SeqCst)
+                    && s.shared.agent() == Some(AgentState::Idle)
+                    && since.is_some_and(|t| t.elapsed() >= after)
+                    && session
+                        .is_some_and(|a| a.id.is_some() && s.proc.foreground().as_deref() == Some(a.agent.as_str()))
+            })
+            .map(|(id, _)| id.clone())
+            .collect();
+        let store = self.store();
+        for id in &idle {
+            if let Some(mut s) = sessions.remove(id) {
+                if let Some(store) = &store {
+                    store.save(&s.task, &s.panel, &Self::saved_of(&s, true));
+                }
+                s.proc.hangup();
+                s.shared.set_agent(None);
+            }
+        }
+        idle
+    }
+
+    /// 残した出力を消す（タブを明示で閉じたとき）
+    fn forget(&self, task: &str, panel: &str) {
+        if let Some(store) = self.store() {
+            store.remove(task, panel);
+        }
+    }
+
+    /// パネルを指定すればそのパネルの、無ければそのタスクの全部の残した出力を消す（タスクを片付けたとき）
+    fn forget_task(&self, task: &str, panel: Option<&str>) {
+        match (self.store(), panel) {
+            (Some(store), Some(panel)) => store.remove(task, panel),
+            (Some(store), None) => store.remove_task(task),
+            _ => {}
+        }
     }
 
     fn sessions(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, Session>> {
@@ -170,6 +340,12 @@ impl Terminals {
             observers: self.observers.clone(),
             ..Shared::default()
         });
+        // 前に残した出力（アプリを閉じた・休止した）を、出力の先頭に写しておく（タブを付け直しても見えるように）。2 回は戻さない
+        if let Some(saved) = self.take_saved(task, panel) {
+            shared.tail.lock().unwrap_or_else(|e| e.into_inner()).extend(restored_prelude(&saved.text).into_bytes());
+            *shared.resumable.lock().unwrap_or_else(|e| e.into_inner()) =
+                saved.agent.map(|agent| Resumable { agent, hibernated: saved.hibernated });
+        }
         let (out, exit) = (shared.clone(), shared.clone());
         // エージェントのフックが、どのターミナルからの報告かを書けるように
         let mut spec = spec.clone();
@@ -201,7 +377,8 @@ impl Terminals {
         // 受け口の一覧のロックを持ったまま、末尾をこの受け口に最初に渡してから登録する（新しい出力が末尾より先に届かないように）
         let mut listeners = shared.listeners.lock().unwrap_or_else(|e| e.into_inner());
         let tail: Vec<u8> = shared.tail.lock().unwrap_or_else(|e| e.into_inner()).iter().copied().collect();
-        if !tail.is_empty() && !listener(&Output::Data(&tail)) {
+        // 空でも渡す（画面は最初に届いたものを「今までの出力」として扱うので、空のときに次の新しい出力と取り違えないように）
+        if !listener(&Output::Data(&tail)) {
             return Some(Attached { listener: 0, tail, foreground });
         }
         let n = self.next.fetch_add(1, Ordering::SeqCst);
@@ -213,6 +390,81 @@ impl Terminals {
     pub fn detach(&self, id: &str, listener: u64) {
         if let Some(s) = self.sessions().get(id) {
             s.shared.listeners.lock().unwrap_or_else(|e| e.into_inner()).retain(|(n, _)| *n != listener);
+        }
+    }
+
+    fn shared(&self, id: &str) -> Result<Arc<Shared>, String> {
+        Ok(self.sessions().get(id).ok_or_else(|| unknown(id))?.shared.clone())
+    }
+
+    /// エージェントのターンの数（入力待ちになった回数）。送る前に読み、待つときに渡す
+    pub fn turns(&self, id: &str) -> Result<u64, String> {
+        Ok(self.shared(id)?.turns.load(Ordering::SeqCst))
+    }
+
+    /// 出力を待つ（呼んだ後の出力だけを見る。一覧のロックは持たずに待つ）。
+    /// `pattern` が出た・`idle` の間なにも出なくなった・シェルが終わった・`timeout` を過ぎた、のどれか早いもので返る
+    pub fn wait_output(
+        &self,
+        id: &str,
+        pattern: Option<&str>,
+        idle: Option<Duration>,
+        timeout: Duration,
+    ) -> Result<Waited, String> {
+        let shared = self.shared(id)?;
+        let (start, began) = (shared.written.load(Ordering::SeqCst), Instant::now());
+        loop {
+            let since = shared.written.load(Ordering::SeqCst) - start;
+            let output = || {
+                let tail = shared.tail.lock().unwrap_or_else(|e| e.into_inner());
+                let bytes: Vec<u8> = tail.iter().skip(tail.len().saturating_sub(since as usize)).copied().collect();
+                decode_tail(&bytes)
+            };
+            if let Some(p) = pattern.filter(|p| !p.is_empty()) {
+                let text = output();
+                if text.contains(p) {
+                    return Ok(Waited { reason: WaitReason::Pattern, output: text });
+                }
+            }
+            if shared.exited.load(Ordering::SeqCst) {
+                return Ok(Waited { reason: WaitReason::Exited, output: output() });
+            }
+            if let Some(idle) = idle {
+                let last = shared.last_output.lock().unwrap_or_else(|e| e.into_inner()).unwrap_or(began).max(began);
+                if last.elapsed() >= idle {
+                    return Ok(Waited { reason: WaitReason::Idle, output: output() });
+                }
+            }
+            if began.elapsed() >= timeout {
+                return Ok(Waited { reason: WaitReason::Timeout, output: output() });
+            }
+            std::thread::sleep(WAIT_POLL);
+        }
+    }
+
+    /// エージェントを待つ: `after_turn` より後のターンが終わった（入力待ち）・承認待ちになった・終わった・`timeout` を過ぎた。
+    /// 起動した直後は状態がまだ無いので、一度エージェントの状態を見るまでは「終わった」としない
+    pub fn wait_agent(&self, id: &str, after_turn: u64, timeout: Duration) -> Result<AgentWaited, String> {
+        let shared = self.shared(id)?;
+        let began = Instant::now();
+        let mut seen = shared.agent().is_some();
+        loop {
+            let turn = shared.turns.load(Ordering::SeqCst);
+            let state = shared.agent();
+            let outcome = match &state {
+                Some(AgentState::Waiting { message }) => Some(AgentOutcome::Waiting { message: message.clone() }),
+                Some(AgentState::Idle) if turn > after_turn => Some(AgentOutcome::Done),
+                None if seen || shared.exited.load(Ordering::SeqCst) || shared.agent_ended.load(Ordering::SeqCst) => {
+                    Some(AgentOutcome::Ended)
+                }
+                _ if began.elapsed() >= timeout => Some(AgentOutcome::Timeout),
+                _ => None,
+            };
+            seen |= state.is_some();
+            if let Some(outcome) = outcome {
+                return Ok(AgentWaited { outcome, turn });
+            }
+            std::thread::sleep(WAIT_POLL);
         }
     }
 
@@ -253,9 +505,42 @@ impl Terminals {
                     foreground,
                     exited,
                     agent: s.shared.agent(),
+                    agent_session: s.shared.agent_session.lock().unwrap_or_else(|e| e.into_inner()).clone(),
                 }
             })
             .collect()
+    }
+
+    /// そのタスクのターミナル（のシェルとその子孫）が待ち受けている TCP のポート（番号順。同じポートの IPv4・IPv6 は 1 つ）。
+    pub fn ports(&self, task: &str) -> Vec<PortInfo> {
+        let roots: Vec<(u32, String, String)> = self
+            .sessions()
+            .iter()
+            .filter(|(_, s)| s.task == task && !s.shared.exited.load(Ordering::SeqCst))
+            .filter_map(|(id, s)| Some((s.proc.pid()?, id.clone(), s.panel.clone())))
+            .collect();
+        if roots.is_empty() {
+            return vec![];
+        }
+        let pids: Vec<u32> = roots.iter().map(|r| r.0).collect();
+        let mut out: Vec<PortInfo> = self
+            .pty
+            .listening(&pids)
+            .into_iter()
+            .filter_map(|l| {
+                let (_, terminal, panel) = roots.iter().find(|r| r.0 == l.root)?;
+                Some(PortInfo {
+                    port: l.port,
+                    pid: l.pid,
+                    command: l.command,
+                    terminal: terminal.clone(),
+                    panel: panel.clone(),
+                })
+            })
+            .collect();
+        out.sort_by_key(|p| (p.port, p.pid));
+        out.dedup_by_key(|p| (p.port, p.pid));
+        out
     }
 
     /// 前面のコマンドを見て、変わったものだけ付けた受け口に知らせる（ADE が低い頻度で呼ぶ）。
@@ -301,6 +586,7 @@ impl Terminals {
         let mut s = self.sessions().remove(id).ok_or_else(|| unknown(id))?;
         s.proc.hangup();
         s.shared.set_agent(None);
+        self.forget(&s.task, &s.panel);
         Ok(())
     }
 
@@ -315,6 +601,8 @@ impl Terminals {
                 s.shared.set_agent(None);
             }
         }
+        drop(sessions);
+        self.forget_task(task, Some(panel));
     }
 
     /// そのタスクのターミナルを全部止める（タスクの片付け）。
@@ -327,12 +615,39 @@ impl Terminals {
                 s.shared.set_agent(None);
             }
         }
+        drop(sessions);
+        self.forget_task(task, None);
     }
 
-    /// 全部止める（アプリの終了）。
+    /// 全部止める（アプリの終了）。止める前に、出力の末尾と中のエージェントを残す（次に開いたときに戻す）。
     pub fn close_all(&self) {
         let mut sessions = std::mem::take(&mut *self.sessions());
-        sessions.values_mut().for_each(|s| s.proc.hangup());
+        let store = self.store();
+        for s in sessions.values_mut() {
+            if let Some(store) = &store {
+                store.save(&s.task, &s.panel, &Self::saved_of(s, false));
+            }
+            s.proc.hangup();
+        }
+    }
+
+    /// 前に動いていたエージェント（「再開」を出すもの）
+    pub fn resumable(&self, id: &str) -> Option<Resumable> {
+        self.sessions().get(id)?.shared.resumable.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// 「再開」を出さなくする（再開した・要らないと閉じた）
+    pub fn clear_resumable(&self, id: &str) -> Result<(), String> {
+        let shared = self.sessions().get(id).ok_or_else(|| unknown(id))?.shared.clone();
+        *shared.resumable.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        Ok(())
+    }
+
+    /// 残していた出力を受け取る（受け取ったら消す。2 回戻さないように）
+    fn take_saved(&self, task: &str, panel: &str) -> Option<Saved> {
+        let saved = self.saved(task, panel)?;
+        self.forget(task, panel);
+        Some(saved)
     }
 }
 

@@ -1,11 +1,18 @@
 import type { NewPullRequest, PullRequest } from '../domain/pr';
-import type { ScmStatus } from '../domain/scm';
+import type { CiCheck, ScmStatus } from '../domain/scm';
 import type { Task } from '../domain/task';
 
 export interface ScmPort {
   status(task: Task): Promise<ScmStatus>;
-  /** まだ追加していないファイルも含めて全部コミットする。戻り値はコミットのハッシュ */
-  commit(task: Task, message: string): Promise<string>;
+  /**
+   * コミットする。all なら、まだ追加していないファイルも含めて全部（false ならステージ済みだけ）。
+   * amend なら直前のコミットを直す（メッセージが空なら直前のまま）。戻り値はコミットのハッシュ
+   */
+  commit(task: Task, message: string, opts?: { all?: boolean; amend?: boolean }): Promise<string>;
+  /** ファイル（作業ツリーからの相対パス）をステージする（stage が false ならステージを外す。変更は残す） */
+  stage(task: Task, files: string[], stage: boolean): Promise<void>;
+  /** 今のコミットの CI の結果（ワークフローごとに最後の実行。push していなければ空。GitHub に聞く） */
+  checks(task: Task): Promise<CiCheck[]>;
   /** 今のブランチを origin に push する（追跡するブランチにする。force はしない） */
   push(task: Task): Promise<void>;
   /** 今のブランチの PR（無ければ null。GitHub に聞く） */

@@ -74,14 +74,20 @@ pub trait ScmGit: Send + Sync {
         untracked: bool,
         opts: &DiffOptions,
     ) -> Result<String, String>;
+    /// 作業ツリーのファイルの中身から文字列を探す（大文字小文字を区別しない。バイナリと .gitignore のものは除く）。
+    /// `git grep -z -n -I -i -F --untracked` の生の出力（見つからなければ空）
+    fn grep(&self, dir: &Path, query: &str) -> Result<Vec<u8>, String>;
     /// `git status --porcelain=v1 -z`
     fn status(&self, dir: &Path) -> Result<Vec<u8>, String>;
     /// `from..HEAD` のコミット（新しい順）。`from` が None なら HEAD までの全部（コミットが無ければ空）
     fn log(&self, dir: &Path, from: Option<&str>) -> Result<Vec<Commit>, String>;
     /// `base` に対して HEAD が (先に進んでいる数, 遅れている数)
     fn ahead_behind(&self, dir: &Path, base: &str) -> Result<(usize, usize), String>;
-    /// コミットする。`all` なら、まだ追加していないファイルも含めて全部。戻り値はコミットのハッシュ
-    fn commit(&self, dir: &Path, message: &str, all: bool) -> Result<String, String>;
+    /// コミットする。`all` なら、まだ追加していないファイルも含めて全部。`amend` なら直前のコミットを直す
+    /// （メッセージが空なら直前のメッセージのまま）。戻り値はコミットのハッシュ
+    fn commit(&self, dir: &Path, message: &str, all: bool, amend: bool) -> Result<String, String>;
+    /// ファイルをステージする（`git add`）か、ステージを外す（`stage` が false。ファイルの変更は残す）
+    fn stage(&self, dir: &Path, files: &[String], stage: bool) -> Result<(), String>;
     /// 今のブランチを `remote` に push し、追跡するブランチにする
     fn push(&self, dir: &Path, remote: &str) -> Result<(), String>;
 }

@@ -13,6 +13,11 @@
   import { SessionStore } from './app/stores/sessions.svelte';
   import { TerminalAgentStore } from './app/stores/terminal-agents.svelte';
   import { InstalledCliStore } from './app/stores/installed-cli.svelte';
+  import { InboxStore } from './app/stores/inbox.svelte';
+  import { inboxFromAgent } from './domain/inbox';
+  import { launchAgent } from './app/agent-launch';
+  import { startScheduler } from './app/scheduler';
+  import { ReviewNotesStore } from './app/stores/review-notes.svelte';
   import { programOf } from './domain/launcher-form';
   import { TaskStore } from './app/stores/tasks.svelte';
   import { UiStore } from './app/stores/ui.svelte';
@@ -40,13 +45,26 @@
   const prs = new PrStore((task, pr) => void ports.core.run('task.setMeta', { task, key: 'pr', value: pr }).catch((e) => console.error('PR を保存できません', e)));
   const agents = new TerminalAgentStore(ports.terminal);
   const installed = new InstalledCliStore(ports.core);
-  const app = { ports, config, tasks, sessions, commands, files, ui, windows, prs, agents, installed };
+  const reviewNotes = new ReviewNotesStore(ports.core, (id) => tasks.byId(id));
+  const inbox = new InboxStore(localStorage);
+  const app = { ports, config, tasks, sessions, commands, files, ui, windows, prs, agents, installed, reviewNotes, inbox };
   provideApp(app);
 
   // タスク専用の別ウィンドウなら、サイドバーを出さずにそのタスクだけを開く
   const windowTask = ports.windows.currentTask();
   ui.taskWindow = windowTask !== null;
   if (windowTask) ui.leftOpen = false;
+  // 受信箱: ターミナルのエージェントの承認待ち・作業の完了を入れる（書くのはメインのウィンドウだけ）。
+  // 開いて見ているタスクのもの（窓が前にあるとき）は入れない。タスクを開いたら、そのタスクの分は既読にする
+  if (!windowTask)
+    agents.onChange = (a, before) => {
+      const item = inboxFromAgent(before, a.state);
+      if (item && !(a.task === tasks.activeId && document.hasFocus())) inbox.add(item.kind, a.task, item.detail);
+    };
+  $effect(() => {
+    const id = tasks.activeId;
+    if (id) untrack(() => inbox.markTaskRead(id));
+  });
 
   let ready = $state(false);
 
@@ -65,6 +83,10 @@
     })();
     const unwatch = windows.watch();
     const unwatchAgents = agents.init();
+    // CLI の agent.launch（メインのウィンドウだけが受ける。別ウィンドウも受けると 2 回起動する）
+    const unwatchLaunch = windowTask ? () => {} : ports.terminal.onLaunchRequest((r) => void launchAgent(app, r).catch((e) => console.error('エージェントを起動できません', e)));
+    // 定期実行（メインのウィンドウで 1 つだけ。アプリを開いている間だけ）
+    const stopScheduler = windowTask ? () => {} : startScheduler(app, localStorage);
     commands.setContext(() => whenContext(app));
     const unregister = registerAppCommands(app);
     const uninstall = installKeybindings(() => config.snapshot?.config.keybindings.bindings ?? [], commands);
@@ -75,6 +97,8 @@
       tasks.dispose();
       unwatch();
       unwatchAgents();
+      unwatchLaunch();
+      stopScheduler();
     };
   });
 

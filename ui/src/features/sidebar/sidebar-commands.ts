@@ -115,6 +115,16 @@ export function registerSidebarCommands(app: AppContext): () => void {
       },
     }),
     commands.register({
+      id: 'task.createWorktree',
+      title: 'ブランチとワークツリーを作る…（調査から始めたタスク）',
+      args: objectArgs(taskArg),
+      when: 'activeTask && taskDeferred',
+      run: (a) => {
+        const task = taskOf(a);
+        if (task?.launch?.deferred) ui.dialog = { kind: 'createWorktree', task: task.id };
+      },
+    }),
+    commands.register({
       id: 'task.confirmDone',
       title: 'タスクを対応済みにする…（片付けを選ぶ）',
       args: objectArgs(taskArg),

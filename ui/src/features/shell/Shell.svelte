@@ -10,13 +10,15 @@
   import DialogHost from './DialogHost.svelte';
   import RightPanel from './RightPanel.svelte';
   import { registerShellCommands } from './shell-commands';
+  import Toast from './Toast.svelte';
+  import { registerReviewCommands } from '../diff/review-commands';
 
   const app = useApp();
   const { ui } = app;
 
   // サイドバー・右パネルの部品は閉じると消えるので、その操作のコマンドは常にある Shell から登録する
   onMount(() => {
-    const offs = [registerShellCommands(app), registerSidebarCommands(app), registerTaskInfoCommands(app)];
+    const offs = [registerShellCommands(app), registerSidebarCommands(app), registerTaskInfoCommands(app), registerReviewCommands(app)];
     return () => offs.forEach((off) => off());
   });
 </script>
@@ -34,3 +36,4 @@
 <DialogHost />
 <!-- コマンドとタスクを切り替えたら作り直す（一覧は開いた瞬間に作るため） -->
 {#if ui.palette}{#key ui.palette}<Palette mode={ui.palette} />{/key}{/if}
+<Toast />

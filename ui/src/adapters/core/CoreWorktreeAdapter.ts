@@ -43,7 +43,8 @@ export class CoreWorktreeAdapter implements WorktreePort {
    */
   async tree(task: Task): Promise<{ path: string; base: string | null } | null> {
     const l = worktreeLaunch(task);
-    if (!l) return task.kind === 'repo' && task.repo.root ? { path: task.repo.root, base: null } : null;
+    // ブランチとワークツリーをあとで作るタスクは、作るまでリポジトリ本体で調査する
+    if (!l) return (task.kind === 'repo' || task.launch?.deferred) && task.repo.root ? { path: task.repo.root, base: null } : null;
     const record = (await this.core.run('worktree.get', { task: task.id })) as { path: string; base?: string } | null;
     return record ? { path: record.path, base: record.base ?? null } : { path: (await this.where(task.repo, l)).path, base: null };
   }

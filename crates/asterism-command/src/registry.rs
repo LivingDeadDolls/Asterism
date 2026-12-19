@@ -67,7 +67,7 @@ impl Registry {
         let (_, handler) = self
             .entries
             .get(id)
-            .ok_or_else(|| CommandError::new(ErrorCode::NotFound, format!("コマンド `{id}` は登録されていない")))?;
+            .ok_or_else(|| CommandError::new(ErrorCode::NotFound, format!("コマンド `{id}` は登録されていません")))?;
         Ok(handler.clone())
     }
 

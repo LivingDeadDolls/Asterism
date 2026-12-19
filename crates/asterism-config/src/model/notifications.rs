@@ -4,9 +4,9 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AgentEvent {
-    /// 承認待ちになった
+    /// 承認待ちになったとき
     ApprovalRequested,
-    /// 応答が終わった
+    /// 応答が完了したとき
     TurnFinished,
     /// エラー
     Error,
@@ -17,33 +17,33 @@ pub enum AgentEvent {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Channel {
-    /// システムの通知
+    /// システム通知
     System,
-    /// 音
+    /// サウンド
     Sound,
     /// バッジ
     Badge,
 }
 
-/// 条件つきの通知先
+/// 条件付きの通知のルールです。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct NotifyRule {
     #[schemars(title = "イベント")]
     pub event: AgentEvent,
-    /// エージェント名の glob
+    /// エージェント名の glob です。
     #[serde(default = "any")]
     #[schemars(title = "エージェント")]
     pub agent: String,
-    /// リポジトリ名の glob
+    /// リポジトリ名の glob です。
     #[serde(default = "any")]
     #[schemars(title = "リポジトリ")]
     pub repo: String,
-    #[schemars(title = "通知のしかた")]
+    #[schemars(title = "通知方法")]
     pub channels: Vec<Channel>,
-    /// 鳴らす音（ファイルパスか macOS のサウンド名）
+    /// 鳴らすサウンドです（ファイルパスか macOS のサウンド名）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[schemars(title = "音")]
+    #[schemars(title = "サウンド")]
     pub sound: Option<String>,
 }
 
@@ -57,10 +57,10 @@ fn any() -> String {
 pub struct Notifications {
     #[schemars(title = "通知する")]
     pub enabled: bool,
-    /// アプリが前面にあるときは system 通知を出さない
+    /// アプリが前面にあるときは、システム通知を表示しません。
     #[schemars(title = "前面のときは通知しない")]
     pub mute_when_focused: bool,
-    /// 上から順に評価し、一致したものをすべて適用する
+    /// 上から順に評価し、一致したものをすべて適用します。
     #[schemars(title = "通知のルール")]
     pub rules: Vec<NotifyRule>,
 }

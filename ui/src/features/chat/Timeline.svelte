@@ -41,7 +41,7 @@
       {:else if ev.type === 'permission'}
         <ApprovalCard event={ev} {taskId} />
       {:else if ev.type === 'turn_end'}
-        <div class="text-center text-xs text-muted">― ターン終了 ―</div>
+        <div class="text-center text-xs text-muted">― 応答完了 ―</div>
       {:else if ev.type === 'error'}
         <div class="flex items-start gap-1.5 rounded-md border border-err/50 px-3 py-2 text-err"><Icon name="warning" size={14} />{ev.text}</div>
       {/if}

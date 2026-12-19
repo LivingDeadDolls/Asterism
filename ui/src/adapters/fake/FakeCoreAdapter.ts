@@ -204,7 +204,7 @@ export class FakeCoreAdapter implements CorePort {
         abs(a.path);
         const file = String(a.file ?? '');
         if (!file || file.startsWith('-') || file.startsWith('/') || file.split('/').some((p) => p === '..' || p === '.' || p === ''))
-          throw new Error(`作業ツリーの中の相対パスを指定してください: ${file}`);
+          throw new Error(`ワークツリーの中の相対パスを指定してください: ${file}`);
         return { path: file, binary: false, hunks: [] };
       }
       case 'scm.status':
@@ -233,7 +233,7 @@ export class FakeCoreAdapter implements CorePort {
       case 'scm.unstage':
         abs(a.path);
         if (!Array.isArray(a.files) || a.files.some((f) => typeof f !== 'string' || !f || f.startsWith('/') || f.split('/').includes('..')))
-          throw new Error('files には作業ツリーからの相対パスの配列を指定してください');
+          throw new Error('files にはワークツリーからの相対パスの配列を指定してください');
         return null;
       case 'forge.issue':
         abs(a.path);
@@ -263,7 +263,7 @@ export class FakeCoreAdapter implements CorePort {
         for (const f of id === 'scm.create' ? [a.file] : [a.from, a.to]) {
           const s = String(f ?? '');
           if (!s || s === '-' || s.startsWith('/') || s.split('/').some((p) => p === '..' || p === '.' || p === '' || p.toLowerCase() === '.git'))
-            throw new Error(`作業ツリーの中の相対パスを指定してください: ${s}`);
+            throw new Error(`ワークツリーの中の相対パスを指定してください: ${s}`);
         }
         return null;
       }

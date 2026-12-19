@@ -317,7 +317,7 @@ impl Conversations {
             let items = self.items();
             let c = items.get(session).filter(|c| !c.exited).ok_or_else(|| not_running(session))?;
             if c.running {
-                return Err(format!("会話 {session} はターンの途中です。終了するか取り消してから送信してください"));
+                return Err(format!("会話 {session} は応答の途中です。応答が終わるか停止してから送信してください"));
             }
         }
         self.flush_text(session);

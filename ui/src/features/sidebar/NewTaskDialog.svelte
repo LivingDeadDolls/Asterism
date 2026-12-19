@@ -306,7 +306,7 @@
       </div>
       <div class="flex flex-col gap-1">
         <span class={fieldLabel}>承認</span>
-        <SegmentedControl label="承認" bind:value={permission} options={[{ value: 'normal', label: '設定に従う' }, { value: 'full', label: 'すべて自動で許可' }]} />
+        <SegmentedControl label="承認" bind:value={permission} options={[{ value: 'normal', label: '設定に従う' }, { value: 'full', label: 'すべて自動で許可する' }]} />
       </div>
     </div>
 

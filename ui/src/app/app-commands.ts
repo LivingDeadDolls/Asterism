@@ -39,7 +39,7 @@ export function registerAppCommands(app: AppContext): () => void {
     }),
     commands.register({
       id: 'configProfile.bindRepo',
-      title: 'リポジトリにプロファイルを関連付ける',
+      title: 'プロジェクトにプロファイルを関連付ける',
       args: objectArgs({ name: { type: 'string', description: '設定プロファイルの名前。空にすると関連付けを解除' } }, ['name']),
       argChoices: { name: () => [{ value: '', title: 'なし' }, ...(config.profiles?.names ?? []).map((n) => ({ value: n, title: n }))] },
       when: 'activeTask',
@@ -81,7 +81,7 @@ export function registerAppCommands(app: AppContext): () => void {
           type: 'string',
           oneOf: [
             { const: 'global', title: 'グローバル' },
-            { const: 'repo', title: 'リポジトリ' },
+            { const: 'repo', title: 'プロジェクト' },
             { const: 'task', title: 'タスク' },
           ],
           description: '階層。省略するとグローバル',

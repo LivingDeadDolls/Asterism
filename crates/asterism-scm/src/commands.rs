@@ -204,7 +204,7 @@ pub fn run(git: &dyn ScmGit, id: &str, args: Value) -> Result<Value, CommandErro
             {
                 return Err(CommandError::new(
                     ErrorCode::InvalidArgs,
-                    format!("{bad} には作業ツリーからの相対パスを指定してください"),
+                    format!("{bad} にはワークツリーからの相対パスを指定してください"),
                 ));
             }
             let dir = absolute(&a.path)?;
@@ -300,7 +300,7 @@ pub(crate) fn relative(s: &str) -> Result<&str, CommandError> {
     if inside {
         Ok(s)
     } else {
-        Err(CommandError::new(ErrorCode::InvalidArgs, format!("作業ツリーの中の相対パスを指定してください: {s:?}")))
+        Err(CommandError::new(ErrorCode::InvalidArgs, format!("ワークツリーの中の相対パスを指定してください: {s:?}")))
     }
 }
 

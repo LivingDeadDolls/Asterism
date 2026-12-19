@@ -257,7 +257,7 @@
       <div class="min-h-0 flex-1 overflow-y-auto">
         <div class="mx-auto w-full max-w-[720px] px-8 pt-6 pb-10">
           <h1 class="mb-1 text-xl font-semibold">{pageTitle}</h1>
-          {#if project && !sub.length}<p class="mb-5 text-xs text-muted">{project.name} にだけ適用する値です（リポジトリの .asterism.toml に保存します）。ほかの項目はグローバルの設定で変更します。</p>
+          {#if project && !sub.length}<p class="mb-5 text-xs text-muted">{project.name} にだけ適用する値です。プロジェクトのフォルダの .asterism.toml に保存します。ほかの項目はグローバルの設定で変更します。</p>
           {:else}<div class="mb-5"></div>{/if}
           {#if category === 'github'}
             <GithubSettings close={() => dialog.close()} />

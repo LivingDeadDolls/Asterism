@@ -56,7 +56,7 @@ export async function createTask(
     await ports.config.set('task', configContextOf(task), ['approval', 'rules'], READ_ONLY_RULES).catch((e) => {
       // タスクはできているので、作れなかったとは言わない（チャットは作成の途中のまま止まり、「始める」でルールを書き直す）
       throw new TaskNotStartedError(
-        `タスクは作成しましたが、起動できませんでした。${launch.mode === 'chat' ? 'Chat タブの「開始」' : 'タブの ⌄ '}から開始してください。理由:調査中のファイル編集を禁止するルールを保存できません（${e instanceof Error ? e.message : String(e)}）`,
+        `タスクは作成しましたが、起動できませんでした。${launch.mode === 'chat' ? 'Chat タブの「開始」' : 'タブの ⌄ '}から開始してください。理由: 調査中のファイル編集を禁止するルールを保存できません（${e instanceof Error ? e.message : String(e)}）`,
       );
     });
   }

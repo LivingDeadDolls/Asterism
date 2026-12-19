@@ -9,7 +9,7 @@
     repo: 'text-accent border-accent/50',
     task: 'text-warn border-warn/50',
   };
-  const name: Record<Layer, string> = { default: '既定', global: 'グローバル', repo: 'リポジトリ', task: 'タスク' };
+  const name: Record<Layer, string> = { default: '既定', global: 'グローバル', repo: 'プロジェクト', task: 'タスク' };
 </script>
 
 <span class="rounded border px-1.5 text-[10px] whitespace-nowrap {tone[layer]}" title="この値を設定している階層">{name[layer]}</span>

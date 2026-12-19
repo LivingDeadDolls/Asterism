@@ -138,7 +138,7 @@
         {#if item.trailing}
           {@const t = item.trailing}
           <button
-            class="absolute top-1/2 right-2 grid size-5 -translate-y-1/2 place-items-center text-muted opacity-0 outline-none group-focus-within/item:opacity-100 group-hover/item:opacity-100 hover:text-fg focus-visible:text-fg"
+            class="absolute top-1/2 right-2 grid size-5 -translate-y-1/2 place-items-center rounded text-muted outline-none hover:bg-fg/[0.08] hover:text-fg focus-visible:text-fg {t.always ? '' : 'opacity-0 group-focus-within/item:opacity-100 group-hover/item:opacity-100'}"
             aria-label="{item.label} を{t.label}"
             title={t.label}
             onclick={() => t.run(onRefresh)}

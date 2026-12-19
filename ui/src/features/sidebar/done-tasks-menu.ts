@@ -18,7 +18,7 @@ export function doneTasksMenu(
       ? done.toReversed().map((t) => ({
           label: t.title,
           run: () => open(t.id),
-          trailing: { label: '未対応に戻す', icon: 'undo', run: (refresh: () => void) => void reopen(t.id).then(refresh) },
+          trailing: { label: '未対応に戻す', icon: 'undo', always: true, run: (refresh: () => void) => void reopen(t.id).then(refresh) },
         }))
       : undefined,
   };

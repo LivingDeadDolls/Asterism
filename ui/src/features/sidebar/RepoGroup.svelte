@@ -56,15 +56,6 @@
       project,
     ),
   ];
-  /**
-   * 一覧の下に薄く出す対応済みのタスク: 開いているもの（ほかのタスクに移ったら消える）。
-   * 検索中は一致したものすべて（対応済みだけが一致したプロジェクトが空にならないように）
-   */
-  const shownDone = $derived(
-    forceOpen
-      ? list.filter((t) => tasks.isDone(t.id))
-      : tasks.list.filter((t) => t.id === tasks.activeId && t.repo.name === repo.name && tasks.isDone(t.id)),
-  );
   const iconBtn = 'rounded p-0.5 text-muted hover:bg-raised hover:text-fg';
 </script>
 
@@ -138,6 +129,3 @@
     />
   {/each}
 {/if}
-{#each shownDone as task (task.id)}
-  <div class="opacity-60"><TaskRow {task} /></div>
-{/each}

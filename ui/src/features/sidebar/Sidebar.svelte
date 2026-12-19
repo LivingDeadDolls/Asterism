@@ -11,7 +11,7 @@
 
   let query = $state('');
   const ordered = $derived(ui.sortRepos(tasks.repos.map((r) => [r.name, r] as [string, typeof r])).map(([, r]) => r));
-  const groups = $derived(filterProjects(ordered, tasks.list, query));
+  const groups = $derived(filterProjects(ordered, tasks.openTasks, query));
   const names = $derived(ordered.map((r) => r.name));
   const warnings = $derived(config.snapshot?.warnings.length ?? 0);
   const iconBtn = 'rounded p-1 text-muted hover:bg-raised hover:text-fg disabled:opacity-40';

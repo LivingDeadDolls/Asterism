@@ -17,6 +17,7 @@ test('対応済みは新しい順（一覧の逆）に並び、押すと開き�
   assert.equal(item.disabled, false);
   const rows = item.submenu as MenuAction[];
   assert.deepEqual(rows.map((r) => r.label), ['新しい', '古い']);
+  assert.ok(rows.every((r) => r.trailing?.always), '「未対応に戻す」はマウスを乗せなくても出す');
   rows[0].run?.();
   await new Promise<void>((done) => rows[1].trailing?.run(() => (calls.push('refresh'), done())));
   assert.deepEqual(calls, ['open p/new', 'reopen p/old', 'refresh']);

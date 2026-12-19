@@ -1,18 +1,21 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use asterism_kernel::{
     event::{Cleanup, Event, TaskSummary},
     id::TaskId,
 };
 use serde::Serialize;
+use serde_json::Value;
 
 use crate::slug::{slugify, unique_slug};
 
-/// タスクの一覧・並び順・対応済み。状態はメモリだけ（保存は P1）。
-#[derive(Debug, Default)]
+/// タスクの一覧・並び順・対応済み・付帯情報。保存は `persistent::PersistentBoard` が port の向こうへ。
+#[derive(Debug, Default, Clone, PartialEq)]
 pub struct TaskBoard {
     tasks: Vec<TaskSummary>,
     done: BTreeSet<TaskId>,
+    /// 画面の付帯情報（エージェント・起動の条件・Issue など）。core は中身を見ない
+    meta: BTreeMap<TaskId, Value>,
 }
 
 /// 一覧に出すタスク 1 件。
@@ -21,6 +24,9 @@ pub struct TaskView {
     #[serde(flatten)]
     pub task: TaskSummary,
     pub done: bool,
+    /// 画面の付帯情報（JSON のオブジェクト）。ないときは出さない
+    #[serde(skip_serializing_if = "Value::is_null")]
+    pub meta: Value,
 }
 
 /// 対象のタスクが見つからない。
@@ -28,8 +34,22 @@ pub struct TaskView {
 pub struct UnknownTask(pub TaskId);
 
 impl TaskBoard {
+    /// 保存した一覧（順番が並び順）から組み立てる。
+    pub fn from_list(list: Vec<TaskView>) -> Self {
+        let done = list.iter().filter(|v| v.done).map(|v| v.task.id.clone()).collect();
+        let meta = list.iter().filter(|v| !v.meta.is_null()).map(|v| (v.task.id.clone(), v.meta.clone())).collect();
+        Self { tasks: list.into_iter().map(|v| v.task).collect(), done, meta }
+    }
+
     pub fn list(&self) -> Vec<TaskView> {
-        self.tasks.iter().map(|t| TaskView { task: t.clone(), done: self.done.contains(&t.id) }).collect()
+        self.tasks
+            .iter()
+            .map(|t| TaskView {
+                task: t.clone(),
+                done: self.done.contains(&t.id),
+                meta: self.meta.get(&t.id).cloned().unwrap_or(Value::Null),
+            })
+            .collect()
     }
 
     fn find(&self, id: &TaskId) -> Result<usize, UnknownTask> {
@@ -50,13 +70,17 @@ impl TaskBoard {
 
     /// プロジェクトに新しいタスクを足す。ID は `<プロジェクト>/<slug>`。
     /// `slug` を渡せばそれを元にする（重なれば番号を付ける）。渡さなければタスク名から作る。
-    pub fn add(&mut self, project: &str, title: &str, slug: Option<&str>) -> (TaskSummary, Event) {
+    /// `meta` は画面の付帯情報（null なら持たない）。
+    pub fn add(&mut self, project: &str, title: &str, slug: Option<&str>, meta: Value) -> (TaskSummary, Event) {
         let prefix = format!("{project}/");
         let taken: Vec<&str> = self.tasks.iter().filter_map(|t| t.id.as_str().strip_prefix(&prefix)).collect();
         let base = slug.map_or_else(|| slugify(title), str::to_string);
         let slug = unique_slug(if base.is_empty() { "task" } else { &base }, &taken);
         let task =
             TaskSummary { id: TaskId(format!("{project}/{slug}")), project: project.into(), title: title.into() };
+        if !meta.is_null() {
+            self.meta.insert(task.id.clone(), meta);
+        }
         self.tasks.push(task.clone());
         (task.clone(), Event::TaskAdded { task })
     }
@@ -114,10 +138,10 @@ mod tests {
     #[test]
     fn add_makes_a_unique_slug_per_project() {
         let mut b = TaskBoard::default();
-        assert_eq!(b.add("web", "Fix login", None).0.id.0, "web/fix-login");
-        assert_eq!(b.add("web", "Fix login", None).0.id.0, "web/fix-login-2");
-        assert_eq!(b.add("cli", "Fix login", None).0.id.0, "cli/fix-login");
-        assert_eq!(b.add("web", "日本語だけ", None).0.id.0, "web/task");
+        assert_eq!(b.add("web", "Fix login", None, Value::Null).0.id.0, "web/fix-login");
+        assert_eq!(b.add("web", "Fix login", None, Value::Null).0.id.0, "web/fix-login-2");
+        assert_eq!(b.add("cli", "Fix login", None, Value::Null).0.id.0, "cli/fix-login");
+        assert_eq!(b.add("web", "日本語だけ", None, Value::Null).0.id.0, "web/task");
     }
 
     #[test]

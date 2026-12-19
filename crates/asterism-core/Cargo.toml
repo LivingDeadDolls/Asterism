@@ -8,4 +8,9 @@ version.workspace = true
 asterism-kernel.workspace = true
 asterism-command.workspace = true
 asterism-task.workspace = true
+asterism-session.workspace = true
 serde_json.workspace = true
+asterism-adapter-sqlite.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

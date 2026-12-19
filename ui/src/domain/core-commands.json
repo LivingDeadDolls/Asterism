@@ -1,5 +1,248 @@
 [
   {
+    "id": "layout.forget",
+    "title": "保存したタブの配置を消す（初期配置に戻す）",
+    "args": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`layout.forget` の引数。",
+      "properties": {
+        "key": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "title": "KeyArgs",
+      "type": "object"
+    },
+    "hidden": true
+  },
+  {
+    "id": "layout.list",
+    "title": "保存したタブの配置の一覧",
+    "args": {
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "hidden": true
+  },
+  {
+    "id": "layout.save",
+    "title": "タブの配置を保存する",
+    "args": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`layout.save` の引数。",
+      "properties": {
+        "key": {
+          "description": "作業場所の ID（タスクの ID、またはプロジェクトの `<名前>/@repo`）",
+          "type": "string"
+        },
+        "layout": {
+          "additionalProperties": true,
+          "description": "画面のタブの配置（JSON のオブジェクト）",
+          "type": "object"
+        }
+      },
+      "required": [
+        "key",
+        "layout"
+      ],
+      "title": "SaveArgs",
+      "type": "object"
+    },
+    "hidden": true
+  },
+  {
+    "id": "project.add",
+    "title": "プロジェクトを足す（フォルダを指定）",
+    "args": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`project.add` の引数。",
+      "properties": {
+        "root": {
+          "description": "プロジェクトのフォルダ（絶対パス）",
+          "type": "string"
+        }
+      },
+      "required": [
+        "root"
+      ],
+      "title": "AddArgs",
+      "type": "object"
+    },
+    "hidden": true
+  },
+  {
+    "id": "project.list",
+    "title": "プロジェクトの一覧",
+    "args": {
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "hidden": true
+  },
+  {
+    "id": "project.remove",
+    "title": "プロジェクトを一覧から外す（フォルダには触らない）",
+    "args": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`project.remove` の引数。",
+      "properties": {
+        "project": {
+          "description": "プロジェクト名",
+          "type": "string"
+        }
+      },
+      "required": [
+        "project"
+      ],
+      "title": "RemoveArgs",
+      "type": "object"
+    },
+    "hidden": true
+  },
+  {
+    "id": "project.seed",
+    "title": "プロジェクトを一覧に載せる（知らない名前だけ。外したものは戻さない）",
+    "args": {
+      "$defs": {
+        "Project": {
+          "description": "プロジェクト（リポジトリのフォルダ）。名前はタスクの ID の前半になるので、一度決めたら変えない。",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "root": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "root"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`project.seed` の引数。",
+      "properties": {
+        "projects": {
+          "items": {
+            "$ref": "#/$defs/Project"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "projects"
+      ],
+      "title": "SeedArgs",
+      "type": "object"
+    },
+    "hidden": true
+  },
+  {
+    "id": "session.append",
+    "title": "会話の記録に足す（追記だけ）",
+    "args": {
+      "$defs": {
+        "Row": {
+          "additionalProperties": false,
+          "description": "`session.append` の 1 行。",
+          "properties": {
+            "entry": {
+              "description": "中身（JSON。core は見ない）"
+            },
+            "kind": {
+              "description": "種類（例: `emit` はエージェントの出力、`user` は利用者の発言、`resolve` は承認への答え）",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "entry"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`session.append` の引数。",
+      "properties": {
+        "rows": {
+          "items": {
+            "$ref": "#/$defs/Row"
+          },
+          "type": "array"
+        },
+        "session": {
+          "description": "セッション（タスクの ID、サイドチャットの `side:<ID>`、プロジェクトの `<名前>/@repo`）",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session",
+        "rows"
+      ],
+      "title": "AppendArgs",
+      "type": "object"
+    },
+    "hidden": true
+  },
+  {
+    "id": "session.events",
+    "title": "会話の記録を読む",
+    "args": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "`session.events` の引数。",
+      "properties": {
+        "kind": {
+          "default": null,
+          "description": "この種類だけ（例: `resolve` で承認の履歴）",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "limit": {
+          "default": null,
+          "description": "新しいほうから何行か（省略すると上限まで）",
+          "format": "uint",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "session": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "session"
+      ],
+      "title": "EventsArgs",
+      "type": "object"
+    },
+    "hidden": true
+  },
+  {
+    "id": "session.list",
+    "title": "記録のあるセッションの一覧",
+    "args": {
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "hidden": true
+  },
+  {
     "id": "task.add",
     "title": "タスクを足す",
     "args": {
@@ -7,6 +250,15 @@
       "additionalProperties": false,
       "description": "`task.add` の引数。",
       "properties": {
+        "meta": {
+          "additionalProperties": true,
+          "default": null,
+          "description": "画面の付帯情報（JSON のオブジェクト。エージェント・起動の条件・Issue など）。core は中身を見ずに保存して返す",
+          "type": [
+            "object",
+            "null"
+          ]
+        },
         "project": {
           "description": "プロジェクト名",
           "type": "string"

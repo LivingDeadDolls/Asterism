@@ -46,6 +46,40 @@ export interface Task {
   issues?: Issue[];
 }
 
+/**
+ * core に保存する画面の付帯情報（`task.add` の `meta`、`task.list` で戻る）。core は中身を見ない。
+ * 推測: worktree・session の責務の crate ができたら、launch はそちらの型に移す。
+ */
+export interface TaskMeta {
+  agent?: string;
+  launch?: TaskLaunch;
+  issues?: Issue[];
+}
+
+/**
+ * core から戻った付帯情報を読む。CLI などから何でも入りうるので、形が合わないものは捨てる
+ * （launch は全部の項目がそろっているときだけ使う。欠けていると、起動のときに読む所で落ちるため）。
+ */
+export function readTaskMeta(raw: unknown): TaskMeta {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const m = raw as Record<string, unknown>;
+  const l = m.launch as Record<string, unknown> | undefined;
+  const str = (v: unknown) => typeof v === 'string';
+  const launchOk =
+    !!l &&
+    ['branch', 'worktreeName', 'location', 'prompt'].every((k) => str(l[k])) &&
+    (l.mode === 'chat' || l.mode === 'terminal') &&
+    (l.permission === 'normal' || l.permission === 'full') &&
+    (l.model === null || str(l.model)) &&
+    (l.effort === null || (EFFORTS as readonly unknown[]).includes(l.effort)) &&
+    (l.issue === null || typeof l.issue === 'number');
+  return {
+    agent: str(m.agent) ? (m.agent as string) : undefined,
+    launch: launchOk ? (l as unknown as TaskLaunch) : undefined,
+    issues: Array.isArray(m.issues) ? (m.issues as Issue[]) : undefined,
+  };
+}
+
 /** リポジトリそのものを作業場所として開くときの ID（タスクの ID と重ならない）。 */
 export const repoWorkspaceId = (repo: RepoRef) => `${repo.name}/@repo`;
 

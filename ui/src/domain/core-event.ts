@@ -5,9 +5,10 @@ export interface TaskSummary {
   title: string;
 }
 
-/** `task.list` の 1 件。 */
+/** `task.list` の 1 件。`meta` は画面の付帯情報（core は中身を見ずに保存して返す）。 */
 export interface TaskView extends TaskSummary {
   done: boolean;
+  meta?: Record<string, unknown>;
 }
 
 export type Cleanup = 'none' | 'worktree' | 'worktreeAndBranch';
@@ -17,4 +18,5 @@ export type CoreEvent =
   | { type: 'taskAdded'; task: TaskSummary }
   | { type: 'taskMarkedDone'; task: string; cleanup: Cleanup }
   | { type: 'taskReopened'; task: string }
-  | { type: 'taskOrderChanged'; order: string[] };
+  | { type: 'taskOrderChanged'; order: string[] }
+  | { type: 'projectsChanged' };

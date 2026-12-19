@@ -42,7 +42,7 @@
       ? [{ label: 'git で管理を始める（git init）', icon: 'git', run: () => commands.run('project.gitInit', project) } satisfies MenuItem]
       : []),
     'separator',
-    { label: '削除...', icon: 'trash', run: () => commands.run('project.remove', project) },
+    { label: '削除...', icon: 'trash', run: () => commands.run('project.confirmRemove', project) },
   ]);
   const iconBtn = 'rounded p-0.5 text-muted hover:bg-raised hover:text-fg';
 </script>

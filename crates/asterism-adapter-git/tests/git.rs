@@ -481,8 +481,9 @@ fn repo_pinning_lib(t: &Path, pin: impl FnOnce(&Path) -> String) -> std::path::P
 }
 
 #[test]
-fn an_untouched_submodule_pinned_to_a_tag_does_not_block_removal() {
-    // タグだけが指すコミット（どのブランチにも無い）に固定したもの
+fn a_submodule_pinned_to_a_tag_only_is_counted_and_removed_after_the_warning() {
+    // タグだけが指すコミット（どのブランチにも無い）に固定したもの。手元で打ったタグと見分けられないので数え、
+    // 知らせたうえでなら消せる（手元のタグの件は local_tags_and_stashes_in_a_submodule_are_not_lost）
     let t = tempfile::tempdir().unwrap();
     let root = repo_pinning_lib(t.path(), |lib| {
         sh(lib, &["checkout", "-q", "-b", "release"]);
@@ -496,9 +497,35 @@ fn an_untouched_submodule_pinned_to_a_tag_does_not_block_removal() {
     git().add_worktree(&root, &wt, "asterism/tag", "HEAD").unwrap();
     sh(&wt, &["-c", "protocol.file.allow=always", "submodule", "update", "-q", "--init"]);
     let s = git().status(&root, Some(&wt), "asterism/tag").unwrap();
-    assert_eq!((s.uncommitted, s.unpushed, s.submodule_unpushed, s.submodule_unknown), (0, 0, 0, 0));
-    git().remove_worktree(&root, &wt, false, false).unwrap();
+    assert_eq!((s.uncommitted, s.unpushed, s.submodule_unpushed, s.submodule_unknown), (0, 0, 1, 0));
+    assert!(git().remove_worktree(&root, &wt, false, false).unwrap_err().contains("サブモジュール"));
+    git().remove_worktree(&root, &wt, false, true).unwrap();
     assert!(!wt.exists());
+}
+
+#[test]
+fn local_tags_and_stashes_in_a_submodule_are_not_lost() {
+    // サブモジュールの中でコミットしてタグを打ったもの（npm version など）と、stash だけがあるもの
+    let t = tempfile::tempdir().unwrap();
+    let root = repo_pinning_lib(t.path(), |lib| sh(lib, &["rev-parse", "HEAD"]));
+    let wt = t.path().join("wt");
+    git().add_worktree(&root, &wt, "asterism/local-tag", "HEAD").unwrap();
+    sh(&wt, &["-c", "protocol.file.allow=always", "submodule", "update", "-q", "--init"]);
+    let lib = wt.join("lib");
+    sh(&lib, &["commit", "-q", "--allow-empty", "-m", "bump"]);
+    sh(&lib, &["tag", "v9"]);
+    let s = git().status(&root, Some(&wt), "asterism/local-tag").unwrap();
+    assert_eq!(s.submodule_unpushed, 1, "手元のタグが指すコミットも失われるものに数える");
+    assert!(git().remove_worktree(&root, &wt, true, false).unwrap_err().contains("サブモジュール"));
+
+    sh(&lib, &["-c", "advice.detachedHead=false", "checkout", "-q", "HEAD~1"]);
+    sh(&lib, &["tag", "-d", "v9"]);
+    std::fs::write(lib.join("wip.txt"), "x").unwrap();
+    sh(&lib, &["add", "wip.txt"]);
+    sh(&lib, &["stash", "-q"]);
+    let s = git().status(&root, Some(&wt), "asterism/local-tag").unwrap();
+    assert!(s.submodule_unpushed > 0, "stash も失われるものに数える");
+    assert!(wt.exists());
 }
 
 #[test]

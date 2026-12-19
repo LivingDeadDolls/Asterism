@@ -258,10 +258,19 @@ impl GitCli {
         let mut total = 0;
         for dir in dirs {
             let git_dir = format!("--git-dir={}", dir.display());
-            // shallow の境目は、取ってきたコミット（ここで作ったものではない）
+            // shallow の境目は、取ってきたコミット（ここで作ったものではない）。タグは根拠にしない（手元で打ったタグと
+            // 取ってきたタグを見分けられず、手元のタグが指すコミットを知らせずに消すため）。stash も失われるものに数える
             let shallow = std::fs::read_to_string(dir.join("shallow")).unwrap_or_default();
-            let mut args =
-                vec![git_dir.as_str(), "rev-list", "--count", "HEAD", "--branches", "--not", "--remotes", "--tags"];
+            let mut args = vec![
+                git_dir.as_str(),
+                "rev-list",
+                "--count",
+                "HEAD",
+                "--branches",
+                "--glob=refs/sta[s]h", // [ を含めて、末尾に /* を足さない（refs/stash そのものに当てる）
+                "--not",
+                "--remotes",
+            ];
             args.extend(shallow.split_whitespace());
             args.push("--");
             match self.run(worktree, &args).map(|n| n.parse::<usize>()) {

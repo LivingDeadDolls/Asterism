@@ -46,6 +46,18 @@ export const GH_COMMANDS = {
   logout: (host: string, login: string) => `gh auth logout --hostname ${host} --user ${login}`,
 };
 
+/** `gh version 2.107.0 (2026-12-10)` から番号だけを取り出す（読めなければそのまま） */
+export function ghVersionNumber(version: string): string {
+  return version.match(/\d+\.\d+\.\d+/)?.[0] ?? version;
+}
+
+/** gh がトークンを置いている場所の表示名（keyring は macOS ではキーチェーン） */
+export function tokenSourceLabel(source: string): string {
+  if (source === 'keyring') return 'キーチェーン';
+  if (/^(GH|GITHUB)_(ENTERPRISE_)?TOKEN$/.test(source)) return `環境変数 ${source}`;
+  return source || '不明';
+}
+
 /** gh で GitHub を読めない理由（読めるなら null）。タスク作成の取り込みのメニューに出す */
 export function ghUnavailable(s: GhAuthStatus): string | null {
   if (!s.installed) return 'GitHub CLI（gh）がインストールされていません（設定 > 連携 > GitHub でインストールできます）';

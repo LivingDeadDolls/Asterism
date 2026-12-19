@@ -17,7 +17,7 @@ asterism — Asterism の CLI
   asterism config profile [list]          設定プロファイルの一覧（使用中のものに *）
   asterism config profile use <名前>      使用する設定プロファイルを切り替え（default は config.toml）
   asterism config profile export <名前>   設定プロファイルのファイルを標準出力に書き出し
-  asterism config profile bind <名前> --repo <パス>   リポジトリに関連付け（--unset で解除）
+  asterism config profile bind <名前> --repo <パス>   プロジェクトに関連付け（--unset で解除）
   get・set・validate に --profile <名前> を付けると、その設定プロファイルで読み書きします
   asterism secret set <名前>               標準入力の 1 行をキーチェーンに保存（設定では keychain:<名前> と書く）
                                           項目はサービス asterism・アカウント <名前>。端末から入力した文字は表示しない

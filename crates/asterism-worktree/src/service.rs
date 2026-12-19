@@ -59,7 +59,7 @@ impl Worktrees {
                 let a: AttachArgs = serde_json::from_value(args).map_err(|e| invalid(e.to_string()))?;
                 for p in [&a.repo_root, &a.path] {
                     if !Path::new(p).is_absolute() {
-                        return Err(invalid(format!("{p} には絶対パスを指定してください")));
+                        return Err(invalid(format!("絶対パスで指定してください: {p}")));
                     }
                 }
                 let record = WorktreeRecord { repo_root: a.repo_root, path: a.path, branch: a.branch, base: a.base };

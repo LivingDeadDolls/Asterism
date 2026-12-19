@@ -17,6 +17,8 @@ export type TaskStatus = 'idle' | 'running' | 'waiting' | 'done' | 'error';
 
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 export type Effort = (typeof EFFORTS)[number];
+/** 設定の「既定のエフォート」の選択肢と同じ名前（crates/asterism-config の agents.rs） */
+export const EFFORT_LABELS: Record<Effort, string> = { low: '低い', medium: '標準', high: '高い', xhigh: '非常に高い', max: '最大' };
 
 /** タスク作成で決めた起動の条件。null は「既定」（エージェント側に任せる） */
 export interface TaskLaunch {

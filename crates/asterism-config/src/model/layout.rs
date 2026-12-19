@@ -32,17 +32,15 @@ pub enum SplitDirection {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct LayoutPreset {
-    /// 主グループのタブ
-    #[schemars(title = "主グループのタブ")]
+    #[schemars(title = "メインのタブ", extend("x-ordered" = true))]
     pub main: Vec<PanelKind>,
-    /// 分割した側に開くタブです。空にすると分割しません。
-    #[schemars(title = "分割した側のタブ")]
+    /// 分割先に開くタブです。すべてオフにすると分割しません。
+    #[schemars(title = "分割先のタブ", extend("x-ordered" = true))]
     pub side: Vec<PanelKind>,
-    /// 分割の向き
     #[schemars(title = "分割の向き")]
     pub direction: SplitDirection,
-    /// 分割した側の大きさを、全体に対する割合で指定します。
-    #[schemars(title = "分割した側の大きさ")]
+    /// 分割先の大きさを、全体に対する割合（0〜1）で指定します。
+    #[schemars(title = "分割先の大きさ")]
     pub side_ratio: f64,
 }
 
@@ -61,9 +59,9 @@ impl Default for LayoutPreset {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Sidebar {
-    /// 既定の幅です（px）。境界をドラッグすると 180〜480 の範囲で変更でき、ダブルクリックするとこの幅に戻ります。
+    /// 既定の幅です。境界をドラッグすると 180〜480 の範囲で変更でき、ダブルクリックするとこの幅に戻ります。
     #[schemars(range(min = 180, max = 480))]
-    #[schemars(title = "幅")]
+    #[schemars(title = "幅", extend("x-unit" = "px"))]
     pub width: u16,
 }
 
@@ -97,8 +95,8 @@ pub enum RightView {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct RightPanel {
-    /// 上部に並べるビューと、その順番です。書かなかったビューは表示しません。
-    #[schemars(title = "ビュー")]
+    /// 上部に、オンにしたビューをこの順に並べます。オフにしたビューは表示しません。
+    #[schemars(title = "ビュー", extend("x-ordered" = true))]
     pub views: Vec<RightView>,
 }
 
@@ -123,12 +121,12 @@ impl Default for RightPanel {
 #[serde(default, deny_unknown_fields)]
 pub struct Layout {
     /// タスクを最初に開いたときに開くタブです。既定は Terminal 1 つです。
-    /// 空にしても、タブが 1 つも無ければ Terminal を 1 つ開きます。
-    /// 例: `main = ["chat"]`、`side = ["diff", "terminal"]`
+    /// 空にしても、タブが 1 つも無ければ Terminal を 1 つ開きます。例: `main = ["chat"]`、`side = ["diff", "terminal"]`
     #[schemars(title = "最初に開くタブ")]
     pub default: LayoutPreset,
-    /// 名前付きのレイアウトです。コマンド `layout.apply`（引数 `{ name = "<名前>" }`）で適用します。
-    #[schemars(title = "名前付きのレイアウト")]
+    /// コマンド「レイアウトを適用」で切り替えます。
+    /// コマンド ID は `layout.apply`、引数は `{ name = "<名前>" }` です。
+    #[schemars(title = "保存したレイアウト")]
     pub presets: BTreeMap<String, LayoutPreset>,
     /// タスクごとに最後のレイアウトを記憶し、次に開いたときに元に戻します。
     #[schemars(title = "タスクごとにレイアウトを記憶")]

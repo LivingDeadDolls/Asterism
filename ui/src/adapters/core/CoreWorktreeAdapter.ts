@@ -46,15 +46,15 @@ export class CoreWorktreeAdapter implements WorktreePort {
    * 記録の持ち主は core が確かめる（同じ場所をほかのタスクも記録していたら worktree.get が断る）。ここでは握りつぶさない。
    * 状態・後片付け・削除も同じ場所を使う（情報の欄・確認画面に出した場所と、消す場所を食い違わせない）
    */
-  async locate(task: Task): Promise<{ repoRoot: string; path: string; branch: string; base: string | null; recorded: boolean } | null> {
+  async locate(task: Task): Promise<{ repoRoot: string; path: string; branch: string; base: string | null; recorded: boolean; exists?: boolean } | null> {
     // 調査中のタスクは、ワークツリーに移るまでリポジトリ本体で動く（移す途中で失敗して記録だけ残っても、本体のまま。片付けもしない。
     // 記録が残っていれば、対応済みにしたときに core が記録で片付ける）
     if (task.kind === 'repo' || task.repo.git === false || task.launch?.deferred) return null;
     // ID の無いタスク（作ったワークツリーを、タスクの登録に失敗して巻き戻すとき）は記録を持たない
     const record = task.id
-      ? ((await this.core.run('worktree.get', { task: task.id })) as { repoRoot: string; path: string; branch: string; base?: string } | null)
+      ? ((await this.core.run('worktree.get', { task: task.id })) as { repoRoot: string; path: string; branch: string; base?: string; exists?: boolean } | null)
       : null;
-    if (record) return { repoRoot: record.repoRoot, path: record.path, branch: record.branch, base: record.base ?? null, recorded: true };
+    if (record) return { repoRoot: record.repoRoot, path: record.path, branch: record.branch, base: record.base ?? null, recorded: true, exists: record.exists !== false };
     const l = worktreeLaunch(task);
     return l ? { ...(await this.where(task.repo, l)), base: null, recorded: false } : null;
   }
@@ -86,7 +86,11 @@ export class CoreWorktreeAdapter implements WorktreePort {
       if (!task.repo.root) throw new Error(`プロジェクト ${task.repo.name} のフォルダが見つかりません`);
       return { path: task.repo.root, base: null };
     }
-    if (at.recorded) return { path: at.path, base: at.base };
+    if (at.recorded) {
+      // 消えた・別のリポジトリが同じ場所に置き直した（core の worktree.get が確かめる）: 別のプロジェクトのファイルを読み書きしない
+      if (!at.exists) throw new Error('このタスクのワークツリーがありません（削除されたか、別のリポジトリが同じ場所を使っています）');
+      return { path: at.path, base: at.base };
+    }
     // 記録が無い（結び付ける前の古いタスク・同じ場所を別のタスクが使い直して外れた）: 別のタスクが持っている場所は使わない
     const status = (await this.core.run('worktree.status', { repoRoot: at.repoRoot, path: at.path, branch: at.branch, task: task.id })) as WorktreeStatus & { taken?: boolean };
     if (status.taken) throw new Error(`タスク ${task.title} のワークツリーの場所（${at.path}）は、別のタスクが使用しています`);

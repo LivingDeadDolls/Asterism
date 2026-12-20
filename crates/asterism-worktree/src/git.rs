@@ -96,4 +96,6 @@ pub trait Git: Send + Sync {
     fn setup(&self, root: &Path, path: &Path, setup: &Setup) -> SetupReport;
     /// 2 つのパスが同じ場所か（実体のパスで比べる: /tmp と /private/tmp、末尾の /、`..` を含む書き方。まだ無い・もう無い場所も比べる）
     fn same_place(&self, a: &Path, b: &Path) -> bool;
+    /// `path` が `root` のリポジトリのワークツリー（本体を含む）として今あるか。消えた・別のリポジトリが同じ場所に置いたものは false
+    fn is_worktree_of(&self, root: &Path, path: &Path) -> bool;
 }

@@ -221,3 +221,13 @@ test('同じ場所を 2 つのタスクが記録していたら（旧版の記�
   }
   assert.deepEqual(seen, [], 'scm.* を呼ばない');
 });
+
+test('記録の場所が消えた・別のリポジトリが置き直した（worktree.get の exists が false）なら、その場所を読み書きしない', async () => {
+  const { core, fake } = spy();
+  const where = { repoRoot: '/repos/web', path: '/ah/worktrees/web/fix', branch: 'asterism/fix' };
+  await fake.run('worktree.create', { ...where, base: 'HEAD', setup: {} });
+  await fake.run('worktree.attach', { task: bare.id, ...where });
+  const foreign = { ...core, run: async (id: string, a: unknown) => (id === 'worktree.get' ? { ...((await core.run(id, a)) as object), exists: false } : core.run(id, a)) } as unknown as CorePort;
+  await assert.rejects(new CoreWorktreeAdapter(foreign, resolve).tree(bare), /ワークツリーがありません/);
+  assert.equal((await new CoreWorktreeAdapter(core, resolve).tree(bare)).path, where.path);
+});

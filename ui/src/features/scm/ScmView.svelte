@@ -133,12 +133,13 @@
   /** ファイルをステージする・外す（files が空なら何もしない） */
   function stage(files: string[], on: boolean) {
     const task = tasks.byId(taskId);
-    if (task && files.length) void act('stage', async () => (await ports.scm.stage(task, files, on), ''));
+    // 表示している状態を読んだ場所と違えば何もしない（捨てた読み込みの結果で、アダプターの照合は通ってしまうことがある）
+    if (task && files.length && shown === where) void act('stage', async () => (await ports.scm.stage(task, files, on), ''));
   }
 
   function push() {
     const task = tasks.byId(taskId);
-    if (task) void act('push', async () => (await ports.scm.push(task), `${status?.branch ?? ''} を push しました`));
+    if (task && shown === where) void act('push', async () => (await ports.scm.push(task), `${status?.branch ?? ''} を push しました`));
   }
 
   /** 消える操作（片方の版を選ぶ・中止する）の前の確かめ。実行を押すまで何もしない */
@@ -188,7 +189,7 @@
   }
 
   /** 衝突したファイルを git mergetool（利用者の git の設定のツール）で、タスクのターミナルで開く */
-  const openMergeTool = (path: string) => (ui.pendingTerminal = { taskId, command: `git mergetool -- ${shellQuote(path)}` });
+  const openMergeTool = (path: string) => void (shown === where && (ui.pendingTerminal = { taskId, command: `git mergetool -- ${shellQuote(path)}` }));
 
   /** PR を作る前の確認（GitHub に公開されるので、タイトルと本文を見せて直せるようにする） */
   let prDraft = $state<NewPullRequest | null>(null);

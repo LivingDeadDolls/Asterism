@@ -286,6 +286,9 @@ mod tests {
         fn same_place(&self, a: &Path, b: &Path) -> bool {
             a == b
         }
+        fn is_worktree_of(&self, _: &Path, _: &Path) -> bool {
+            true
+        }
     }
 
     #[test]

@@ -115,7 +115,13 @@ impl Worktrees {
                         r.path
                     )));
                 }
-                Ok(json!(record))
+                // 消えた・別のリポジトリが同じ場所に置き直した場所は、画面が使わない（exists: false。別のプロジェクトのファイルを触らない）
+                Ok(record.map_or(Value::Null, |r| {
+                    let exists = self.git.is_worktree_of(Path::new(&r.repo_root), Path::new(&r.path));
+                    let mut v = json!(r);
+                    v["exists"] = json!(exists);
+                    v
+                }))
             }
             "worktree.status" => {
                 let (task, root, path, branch) = (
@@ -282,6 +288,9 @@ mod tests {
             let real = |p: &Path| Path::new("/").join(p.strip_prefix("/private").unwrap_or(p));
             real(a) == real(b)
         }
+        fn is_worktree_of(&self, _: &Path, _: &Path) -> bool {
+            self.status.worktree_exists
+        }
     }
 
     fn service(status: WorktreeStatus) -> (Worktrees, Arc<FakeGit>) {
@@ -308,6 +317,15 @@ mod tests {
         let (w, git) = service(WorktreeStatus::default());
         w.cleanup("web/a", Cleanup::WorktreeAndBranch).unwrap();
         assert!(git.calls.lock().unwrap().is_empty(), "画面が先に消したものは触らない");
+    }
+
+    #[test]
+    fn get_says_whether_the_recorded_place_is_still_a_worktree_of_the_repo() {
+        let (w, _) = service(live());
+        assert_eq!(w.run("worktree.get", json!({ "task": "web/a" })).unwrap()["exists"], true);
+        let (w, _) = service(WorktreeStatus::default());
+        let got = w.run("worktree.get", json!({ "task": "web/a" })).unwrap();
+        assert_eq!((got["path"].as_str(), got["exists"].as_bool()), (Some("/w/a"), Some(false)));
     }
 
     #[test]

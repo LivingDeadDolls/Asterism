@@ -50,13 +50,7 @@ impl Git for GitCli {
         // 中でブランチを切り替えても、このタスクのワークツリーのまま（同じ場所を別のタスクが使い直したかは、
         // core が記録と今いるブランチ（head）を照らして見分ける）
         // 別のリポジトリが同じ場所・同じブランチ名で置いたものも、このタスクのものとはみなさない（共有の .git の実体で比べる）
-        let common = |dir: &Path| {
-            self.run(dir, &["rev-parse", "--path-format=absolute", "--git-common-dir"])
-                .ok()
-                .and_then(|d| Path::new(&d).canonicalize().ok())
-        };
-        let root_common = common(&root);
-        let worktree = path.filter(|p| self.check_top(p).is_ok() && root_common.is_some() && common(p) == root_common);
+        let worktree = path.filter(|p| self.is_worktree_of(&root, p));
         // 今いるブランチ（--short は同じ名前のタグがあると heads/<名前> を返すので、完全な名前から外す）
         let current = worktree
             .and_then(|p| self.run(p, &["symbolic-ref", "-q", "HEAD"]).ok())
@@ -200,6 +194,17 @@ impl Git for GitCli {
 
     fn same_place(&self, a: &Path, b: &Path) -> bool {
         same_place(a, b)
+    }
+
+    /// 共有の .git の実体で比べる（同じ場所・同じブランチ名でも、別のリポジトリが置いたものは違う）
+    fn is_worktree_of(&self, root: &Path, path: &Path) -> bool {
+        let common = |dir: &Path| {
+            self.run(dir, &["rev-parse", "--path-format=absolute", "--git-common-dir"])
+                .ok()
+                .and_then(|d| Path::new(&d).canonicalize().ok())
+        };
+        let root_common = common(root);
+        root_common.is_some() && self.check_top(path).is_ok() && common(path) == root_common
     }
 
     fn setup(&self, root: &Path, path: &Path, setup: &Setup) -> SetupReport {

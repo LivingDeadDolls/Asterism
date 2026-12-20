@@ -188,6 +188,13 @@
   /** PR を作る前の確認（GitHub に公開されるので、タイトルと本文を見せて直せるようにする） */
   let prDraft = $state<NewPullRequest | null>(null);
 
+  // 作業場所が変わったら（CLI の worktree.attach でも）、前の場所で開いた確認（中止・片方の版を使う・PR の作成）を閉じる（押すと新しい場所に効くため）
+  $effect(() => {
+    void place;
+    void tasks.worktreeEpochs[taskId];
+    untrack(() => (confirming = prDraft = null));
+  });
+
   /** 確認を開く。既定はタイトルがタスク名、本文が最初の指示と紐付いた Issue。先に push しておくこと */
   function openPr() {
     const task = tasks.byId(taskId);

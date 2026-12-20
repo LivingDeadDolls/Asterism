@@ -35,10 +35,11 @@ export class CoreScmAdapter implements ScmPort {
 
   async status(task: Task): Promise<ScmStatus> {
     const tree = await this.worktrees.tree(task);
-    this.seen.set(task.id, tree.path);
     const s = (await this.core.run('scm.status', { path: tree.path, ...(tree.base ? { base: tree.base } : {}) })) as Omit<ScmStatus, 'branch'> & {
       branch: string | null;
     };
+    // 読めたときだけ覚える（読めなかったら画面は前の場所の表示のままなので、新しい場所への操作は断る）
+    this.seen.set(task.id, tree.path);
     return { ...s, branch: s.branch ?? '（ブランチなし）' };
   }
 

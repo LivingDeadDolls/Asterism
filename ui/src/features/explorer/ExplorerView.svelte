@@ -17,6 +17,7 @@
     const task = tasks.byId(taskId);
     void finished;
     void ui.scmChanged;
+    void tasks.worktreeEpochs[taskId]; // 関連付け直したら（CLI の worktree.attach でも）読み直す
     if (!task) return;
     let stale = false;
     Promise.all([ports.files.tree(task), ports.files.root(task)]).then(

@@ -172,6 +172,23 @@ test('状態を読んだあとに CLI で別のワークツリーを結び付け
   assert.deepEqual(seen.at(-1), ['scm.push', { path: where.path }]);
 });
 
+test('結び付け直した先の状態を読めなかったら、前の場所の表示のままなので、新しい場所への push は断る', async () => {
+  const { core, fake, seen } = spy();
+  const w = new CoreWorktreeAdapter(core, resolve);
+  let fail = false;
+  const failing = { ...core, run: (id: string, a: unknown) => (fail && id === 'scm.status' ? Promise.reject(new Error('読めない')) : core.run(id, a)) } as unknown as CorePort;
+  const scm = new CoreScmAdapter(failing, w);
+  await scm.status(bare); // リポジトリ本体を表示している
+  fail = true;
+  const where = { repoRoot: '/repos/web', path: '/ah/worktrees/web/other', branch: 'asterism/other' };
+  await fake.run('worktree.create', { ...where, base: 'HEAD', setup: {} });
+  await fake.run('worktree.attach', { task: bare.id, ...where });
+  await assert.rejects(scm.status(bare), /読めない/);
+  seen.length = 0;
+  await assert.rejects(scm.push(bare), /作業場所が表示と異なります/);
+  assert.deepEqual(seen, []);
+});
+
 test('調査中のタスクは、記録が残っていても状態・削除の対象にしない（情報の欄・確認画面と同じくリポジトリ本体）。ID の無いタスク（作成の巻き戻し）は記録を引かずに付帯情報の場所を消す', async () => {
   const { core, fake } = spy();
   const w = new CoreWorktreeAdapter(core, resolve);

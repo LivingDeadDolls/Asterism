@@ -110,6 +110,24 @@ fn a_turn_is_recorded_once_with_the_agent_text_merged() {
 }
 
 #[test]
+fn a_new_worktree_restarts_an_idle_conversation_there_and_refuses_while_a_turn_runs() {
+    // CLI の worktree.attach で関連付け直したあとに送ると、前のワークツリーのエージェントに届かない
+    let (c, rt, _log) = setup();
+    assert!(c.start("web/a", &spec(), Value::Null).unwrap());
+    let sink = rt.sinks.lock().unwrap()[0].clone();
+    sink(AgentEvent::Ready { agent_session: "s-1".into(), loaded: false });
+    c.send("web/a", "hello").unwrap();
+    let moved = AgentSpec { cwd: "/other".into(), ..spec() };
+    assert!(c.start("web/a", &moved, Value::Null).is_err(), "ターンの途中は断る");
+    assert_eq!(*rt.stopped.lock().unwrap(), 0);
+    sink(AgentEvent::TurnEnd { stop_reason: "end_turn".into() });
+    assert!(c.start("web/a", &moved, Value::Null).unwrap(), "新しい場所で起動し直す");
+    assert_eq!(*rt.stopped.lock().unwrap(), 1);
+    assert_eq!(rt.loads.lock().unwrap().last().cloned().flatten().as_deref(), Some("s-1"), "会話は戻す");
+    assert!(!c.start("web/a", &moved, Value::Null).unwrap());
+}
+
+#[test]
 fn permissions_follow_the_decider_and_ask_waits_for_an_answer() {
     let (c, rt, log) = setup();
     c.set_decider(Arc::new(|ctx: &Value, a: &PermissionAsk| {

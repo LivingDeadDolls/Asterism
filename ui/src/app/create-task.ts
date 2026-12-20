@@ -29,6 +29,8 @@ export async function createTask(
     // ダイアログを通らない作成（定期実行）でも、場所の外や下の階層に作らない
     const badName = worktreeNameError(launch.worktreeName);
     if (badName) throw new Error(badName);
+    // 定期実行は雛形を展開した値（{issue} は空）。空のまま作ると、場所そのものをワークツリーにして、エージェントはリポジトリ本体で動く
+    if (!launch.branch.trim() || !launch.worktreeName.trim() || !launch.location.trim()) throw new Error('ブランチ名・ワークツリー名・ワークツリーの場所は空にできません');
     const target = (await ports.config.snapshot({ repoRoot: repo.root, repoName: repo.name })).config.worktree;
     const made = await ports.worktrees.create(repo, launch, { base: target.base_ref, setup: target.setup });
     // shortcut: 準備の失敗はコンソールに出すだけ（ワークツリーは残る）。タスクの通知ができたらそこに出す

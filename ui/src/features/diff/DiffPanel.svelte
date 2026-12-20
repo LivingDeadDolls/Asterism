@@ -17,15 +17,20 @@
   let box: HTMLDivElement;
   /** file.open で頼まれたが、差分のないファイル（中身を読むだけで出す） */
   let missing = $state<{ path: string; line?: number } | null>(null);
+  /** 関連付け直した回数（CLI の worktree.attach でも）。変わったら一覧も各ファイルの差分も読み直す（同じパスでも前の場所の差分を残さない） */
+  const epoch = $derived(tasks.worktreeEpochs[taskId] ?? 0);
   $effect(() => {
     const task = tasks.byId(taskId);
     void round;
+    void epoch;
     if (!task) return;
     error = null;
+    let stale = false;
     ports.diff.files(task).then(
-      (f) => (files = f),
-      (e) => (error = e instanceof Error ? e.message : String(e)),
+      (f) => !stale && (files = f),
+      (e) => !stale && (error = e instanceof Error ? e.message : String(e)),
     );
+    return () => void (stale = true);
   });
   const opts = $derived(config.snapshot?.config.diff);
 
@@ -97,7 +102,7 @@
     {#if files.length === 0}
       <div class="text-muted">ベースとの差分はありません</div>
     {/if}
-    {#each files as f (f.path)}
+    {#each files as f (`${epoch}:${f.path}`)}
       <FileDiffView {taskId} file={f} load={() => load(f)} {round} split={opts?.style === 'split'} wrap={opts?.wrap ?? false} external={opts?.external_tool ?? null} />
     {/each}
   {/if}

@@ -53,7 +53,10 @@ impl ConfigSnapshot {
         }
         let resolve = |all: &[LayerSource]| {
             let mut r = resolve(&merge(all));
-            reject_missing_default_profile(&mut r);
+            // 壊れた値を外して合成し直し終えてから見る（上の階層の壊れたプロファイルの上書きで、定義が一時的に消えるため）
+            if r.rejected.is_empty() {
+                reject_missing_default_profile(&mut r);
+            }
             r
         };
         let mut resolved = resolve(&all);

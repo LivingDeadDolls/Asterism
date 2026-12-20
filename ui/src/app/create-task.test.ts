@@ -54,6 +54,14 @@ test('ワークツリー名に / や .. があれば、ワークツリーもタ�
   assert.deepEqual(calls, []);
 });
 
+test('定期実行で雛形を展開した名前が空なら（{issue} だけの雛形）、ワークツリーもタスクも作らない', async () => {
+  const { app, calls } = fakeApp();
+  for (const blank of [{ worktreeName: '' }, { worktreeName: ' ' }, { branch: '' }, { location: '' }]) {
+    await assert.rejects(createTask(app, repo, 'A', 'claude', { ...launch, ...blank }, 'a'), /空にできません/);
+  }
+  assert.deepEqual(calls, []);
+});
+
 test('調査のルールを書けなくても、タスクはできているので「作りました」と伝える', async () => {
   const { app } = fakeApp({ set: async () => Promise.reject(new Error('書けない')) });
   await assert.rejects(createTask(app, repo, 'A', 'claude', { ...launch, deferred: true }, 'a'), (e) => {

@@ -5,6 +5,7 @@
 
 use std::{
     collections::BTreeMap,
+    path::PathBuf,
     sync::{
         Arc, Mutex, Weak,
         atomic::{AtomicU64, Ordering},
@@ -82,6 +83,8 @@ pub struct ConversationInfo {
 struct Conversation {
     handle: Box<dyn AgentHandle>,
     context: Value,
+    /// 起動した作業フォルダ（タスクを別のワークツリーに関連付け直したら、次の送信で起動し直す）
+    cwd: PathBuf,
     agent_session: Option<String>,
     running: bool,
     exited: bool,
@@ -276,9 +279,20 @@ impl Conversations {
     }
 
     /// 会話を始める。動いていれば何もしない（false）。前に記録したエージェントのセッションがあれば、それを戻す（`session/load`）。
+    /// 動いていても作業フォルダが違えば（CLI の worktree.attach で関連付け直した）、止めて新しい場所で戻し直す（ターンの途中なら断る）。
     pub fn start(&self, session: &str, spec: &AgentSpec, context: Value) -> Result<bool, String> {
-        if self.items().get(session).is_some_and(|c| !c.exited) {
-            return Ok(false);
+        let moved = match self.items().get(session) {
+            Some(c) if !c.exited && c.cwd == spec.cwd => return Ok(false),
+            Some(c) if !c.exited && c.running => {
+                return Err(
+                    "タスクの作業場所が変わりました。応答が終わってから（または止めてから）送り直してください".into()
+                );
+            }
+            Some(c) => !c.exited,
+            None => false,
+        };
+        if moved {
+            self.stop(session)?;
         }
         let load = {
             let log = self.log.lock().unwrap_or_else(|e| e.into_inner());
@@ -308,6 +322,7 @@ impl Conversations {
             Conversation {
                 handle,
                 context,
+                cwd: spec.cwd.clone(),
                 replaying: load.is_some(),
                 agent_session: load,
                 running: false,

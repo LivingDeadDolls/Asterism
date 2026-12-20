@@ -363,3 +363,24 @@ fn a_default_profile_that_does_not_exist_falls_back_to_the_lower_layer_with_a_wa
     assert_eq!(snap.config.terminal.default_profile, "fish");
     assert!(snap.warnings.is_empty(), "{:?}", snap.warnings);
 }
+
+#[test]
+fn a_broken_profile_override_in_a_higher_layer_keeps_the_lower_default_profile() {
+    // 上の階層の壊れた上書きは捨てて合成し直すと定義が戻るので、既定のプロファイルまで捨てない
+    let snap = ConfigSnapshot::build(vec![
+        layer(
+            Layer::Global,
+            "[terminal]
+default_profile = 'fish'
+[terminal.profiles.fish]
+command = 'fish'",
+        ),
+        layer(
+            Layer::Repo,
+            "[terminal.profiles.fish]
+command = 123",
+        ),
+    ]);
+    assert_eq!(snap.config.terminal.default_profile, "fish");
+    assert!(snap.warnings.iter().all(|w| w.path != "terminal.default_profile"), "{:?}", snap.warnings);
+}

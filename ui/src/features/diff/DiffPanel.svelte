@@ -19,12 +19,17 @@
   let missing = $state<{ path: string; line?: number } | null>(null);
   /** 関連付け直した回数（CLI の worktree.attach でも）。変わったら一覧も各ファイルの差分も読み直す（同じパスでも前の場所の差分を残さない） */
   const epoch = $derived(tasks.worktreeEpochs[taskId] ?? 0);
+  let listed = untrack(() => epoch);
   $effect(() => {
     const task = tasks.byId(taskId);
     void round;
-    void epoch;
     if (!task) return;
     error = null;
+    // 前の場所の一覧で各ファイルを読まない（未追跡かどうかが場所で違うと、新しい場所の中身を誤った種類で読む）
+    if (epoch !== listed) {
+      files = null;
+      listed = epoch;
+    }
     let stale = false;
     ports.diff.files(task).then(
       (f) => !stale && (files = f),

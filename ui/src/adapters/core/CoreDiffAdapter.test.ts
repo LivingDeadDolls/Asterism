@@ -186,6 +186,7 @@ test('結び付け直した先の状態を読めなかったら、前の場所�
   await assert.rejects(scm.status(bare), /読めない/);
   seen.length = 0;
   await assert.rejects(scm.push(bare), /作業場所が表示と異なります/);
+  await assert.rejects(scm.commitMessage(bare, { command: 'gen', exclude: [] }), /作業場所が表示と異なります/);
   assert.deepEqual(seen, []);
 });
 

@@ -46,10 +46,14 @@
   });
   // 最新の状態を取れた読み直しの回。round++ した瞬間に今の回とずれ、取れるまで（失敗したらそのまま）コミットさせない
   // 関連付け直したら（CLI の worktree.attach でも）読み直す。読み直すまでは古い場所でコミットさせない
-  const wanted = $derived(`${round}:${place}:${tasks.worktreeEpochs[taskId] ?? 0}`);
+  const where = $derived(`${place}:${tasks.worktreeEpochs[taskId] ?? 0}`);
+  const wanted = $derived(`${round}:${where}`);
   let loaded = $state<string | null>(null);
+  /** 表示している状態を読んだ場所（関連付け直した先を読み終えるまでは、確認を開かない。開くと、読み終えたあとに新しい場所で効く） */
+  let shown = $state<string | null>(null);
   $effect(() => {
     const key = wanted;
+    const at = where;
     const task = untrack(() => tasks.byId(taskId));
     if (!task) return;
     let stale = false;
@@ -60,6 +64,7 @@
         // 読み直して直せなくなった（ターミナルで reset されて分岐元だけになった）ら、amend の選択を外す（チェックは無効になって外せない）
         if (!(s.amendable ?? s.commits.length > 0)) amend = false;
         loaded = key;
+        shown = at;
         loadError = null;
       },
       (e) => !stale && (loadError = e instanceof Error ? e.message : String(e)),
@@ -142,7 +147,7 @@
   /** 設定のコマンドでコミットのメッセージを作り、入力欄に入れる（コミットはしない）。書きかけがあれば、置き換える前に確かめる */
   function generateMessage() {
     const task = tasks.byId(taskId);
-    if (!task || busy) return;
+    if (!task || busy || shown !== where) return;
     const run = async () => {
       busy = 'message';
       error = notice = null;
@@ -165,7 +170,7 @@
   /** 衝突したファイルを片方の版にする（確かめてから）か、今のファイルを解決済みにする */
   function resolve(c: Conflict, take: 'ours' | 'theirs' | 'mark') {
     const task = tasks.byId(taskId);
-    if (!task) return;
+    if (!task || shown !== where) return;
     const run = () => void act('resolve', async () => (await ports.scm.resolve(task, c.path, take), `${c.path} を解決済みにしました`));
     if (take === 'mark') return run();
     confirming = { text: takeWarning(c, take, status?.operation), label: `${take === 'ours' ? sides.ours : sides.theirs}を使う`, run };
@@ -175,7 +180,7 @@
   function finishOperation(abort: boolean) {
     const task = tasks.byId(taskId);
     const op = status?.operation;
-    if (!task || !op) return;
+    if (!task || !op || shown !== where) return;
     const run = () =>
       void act('resolve', async () => (await ports.scm.finishOperation(task, abort), abort ? `${opName(op)} を中止しました` : `${opName(op)} を続行しました`));
     if (!abort) return run();
@@ -190,15 +195,14 @@
 
   // 作業場所が変わったら（CLI の worktree.attach でも）、前の場所で開いた確認（中止・片方の版を使う・PR の作成）を閉じる（押すと新しい場所に効くため）
   $effect(() => {
-    void place;
-    void tasks.worktreeEpochs[taskId];
+    void where;
     untrack(() => (confirming = prDraft = null));
   });
 
   /** 確認を開く。既定はタイトルがタスク名、本文が最初の指示と紐付いた Issue。先に push しておくこと */
   function openPr() {
     const task = tasks.byId(taskId);
-    if (!task) return;
+    if (!task || shown !== where) return;
     prDraft = { title: task.title, body: defaultPrBody(task.launch?.prompt ?? '', (task.issues ?? []).map((i) => i.number)), draft: false };
   }
 

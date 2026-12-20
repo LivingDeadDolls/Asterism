@@ -365,6 +365,27 @@ fn a_default_profile_that_does_not_exist_falls_back_to_the_lower_layer_with_a_wa
 }
 
 #[test]
+fn a_missing_default_profile_is_checked_even_when_an_empty_profile_table_cannot_be_removed() {
+    // 空の表（必須の command が無い）は来歴が無く外せないまま残るが、既定のプロファイルの確かめは飛ばさない
+    let snap = ConfigSnapshot::build(vec![
+        layer(
+            Layer::Global,
+            "[terminal]
+default_profile = 'bash'",
+        ),
+        layer(
+            Layer::Repo,
+            "[terminal]
+default_profile = 'fish'
+[terminal.profiles.fish]
+",
+        ),
+    ]);
+    assert_eq!(snap.config.terminal.default_profile, "bash");
+    assert!(snap.warnings.iter().any(|w| w.path == "terminal.default_profile"), "{:?}", snap.warnings);
+}
+
+#[test]
 fn a_broken_profile_override_in_a_higher_layer_keeps_the_lower_default_profile() {
     // 上の階層の壊れた上書きは捨てて合成し直すと定義が戻るので、既定のプロファイルまで捨てない
     let snap = ConfigSnapshot::build(vec![

@@ -55,7 +55,8 @@ export class CoreScmAdapter implements ScmPort {
   }
 
   async commitMessage(task: Task, opts: { command: string; exclude: string[] }): Promise<string> {
-    const tree = await this.worktrees.tree(task);
+    // 変える操作ではないが、表示していない場所の差分を外部のコマンドに渡さない
+    const tree = await this.changing(task);
     return ((await this.core.run('scm.commitMessage', { path: tree.path, ...opts })) as { message: string }).message;
   }
 

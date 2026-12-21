@@ -963,6 +963,14 @@
         "remote": {
           "type": "string",
           "default": "origin"
+        },
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "表示していたブランチ。今のブランチと違えば断る（ターミナルで git switch したあと、表示と違うブランチを push しない）",
+          "default": null
         }
       },
       "required": [

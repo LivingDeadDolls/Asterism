@@ -94,6 +94,8 @@ export class CoreWorktreeAdapter implements WorktreePort {
     // 記録が無い（結び付ける前の古いタスク・同じ場所を別のタスクが使い直して外れた）: 別のタスクが持っている場所は使わない
     const status = (await this.core.run('worktree.status', { repoRoot: at.repoRoot, path: at.path, branch: at.branch, task: task.id })) as WorktreeStatus & { taken?: boolean };
     if (status.taken) throw new Error(`タスク ${task.title} のワークツリーの場所（${at.path}）は、別のタスクが使用しています`);
+    // 消えた・別のリポジトリが同じ場所に置いた: 記録があるときと同じく読み書きしない
+    if (!status.worktreeExists) throw new Error('このタスクのワークツリーがありません（削除されたか、別のリポジトリが同じ場所を使っています）');
     return { path: at.path, base: null };
   }
 

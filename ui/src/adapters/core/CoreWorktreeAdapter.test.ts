@@ -90,6 +90,8 @@ test('状態を読めないときと、ワークツリーを持たないタス�
 
 test('tree: ワークツリーのタスクはワークツリー、それ以外はリポジトリ本体（HEAD と比べる）。git でない・フォルダの分からないプロジェクトは断る', async () => {
   const w = new CoreWorktreeAdapter(new FakeCoreAdapter(), resolve);
+  await assert.rejects(w.tree(task()), /ワークツリーがありません/, '付帯情報の場所にワークツリーが無い');
+  await w.create(repo, launch, { base: 'HEAD', setup: {} });
   assert.deepEqual(await w.tree(task()), { path: '/ah/worktrees/web/fix', base: null });
   assert.deepEqual(await w.tree(task({ kind: 'repo', launch: undefined })), { path: '/repos/web', base: null });
   // CLI の task.add で付帯情報なしに足したタスク: ターミナルの作業フォルダと同じリポジトリ本体（見本の表示にしない）

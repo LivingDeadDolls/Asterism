@@ -23,8 +23,8 @@ export interface ScmPort {
   resolve(task: Task, file: string, take: ConflictTake): Promise<void>;
   /** 途中の merge・rebase・cherry-pick・revert を中止する（abort。呼ぶ前に確かめる）か、続ける */
   finishOperation(task: Task, abort: boolean): Promise<void>;
-  /** 今のブランチを origin に push する（追跡するブランチにする。force はしない） */
-  push(task: Task): Promise<void>;
+  /** 今のブランチを origin に push する（追跡するブランチにする。force はしない）。branch を渡すと、今のブランチと違えば断る */
+  push(task: Task, branch?: string): Promise<void>;
   /** 今のブランチの PR（無ければ null。GitHub に聞く） */
   pr(task: Task): Promise<PullRequest | null>;
   /** 今のブランチから PR を作る（先に push しておくこと） */

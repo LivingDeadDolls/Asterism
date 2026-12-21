@@ -139,7 +139,7 @@
 
   function push() {
     const task = tasks.byId(taskId);
-    if (task && shown === where) void act('push', async () => (await ports.scm.push(task), `${status?.branch ?? ''} を push しました`));
+    if (task && shown === where) void act('push', async () => (await ports.scm.push(task, status?.branch), `${status?.branch ?? ''} を push しました`));
   }
 
   /** 消える操作（片方の版を選ぶ・中止する）の前の確かめ。実行を押すまで何もしない */

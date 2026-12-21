@@ -27,8 +27,14 @@ function spy() {
   return { core, fake, seen };
 }
 
+/** task の付帯情報の場所に、ワークツリーを作っておく（無い場所は tree が断る） */
+async function made(fake: FakeCoreAdapter) {
+  await fake.run('worktree.create', { repoRoot: '/repos/web', path: '/ah/worktrees/web/fix', branch: 'asterism/fix', base: 'HEAD', setup: {} });
+}
+
 test('ワークツリーを持つタスクは、記録の分岐元と比べる（記録が無ければ分岐元なしで、場所は付帯情報から）', async () => {
   const { core, fake, seen } = spy();
+  await made(fake);
   const w = new CoreWorktreeAdapter(core, resolve);
   const d = new CoreDiffAdapter(core, w);
   await d.files(task);
@@ -87,23 +93,32 @@ test('git でないプロジェクトのタスクは、差分・ソース管理�
 });
 
 test('ブランチに居ない作業ツリーは、ブランチの名前の代わりにそう書く', async () => {
-  const { core } = spy();
+  const { core, fake } = spy();
+  await made(fake);
   const status = await new CoreScmAdapter(core, new CoreWorktreeAdapter(core, resolve)).status(task);
   assert.equal(status.branch, '（ブランチなし）');
   assert.equal(status.base, null);
 });
 
 test('コミットと push は、ワークツリーのフォルダで core に頼む', async () => {
-  const { core, seen } = spy();
+  const { core, fake, seen } = spy();
+  await made(fake);
   const w = new CoreWorktreeAdapter(core, resolve);
   const scm = new CoreScmAdapter(core, w);
   await assert.rejects(scm.commit(task, 'fix'), /変更がありません/);
   await scm.push(task);
-  assert.deepEqual(seen, [['scm.commit', { path: '/ah/worktrees/web/fix', message: 'fix', all: true, amend: false }], ['scm.push', { path: '/ah/worktrees/web/fix' }]]);
+  // 表示していたブランチを渡すと、core が今のブランチと照合する（ターミナルで git switch したあとに、表示と違うブランチを push しない）
+  await scm.push(task, 'asterism/fix');
+  assert.deepEqual(seen, [
+    ['scm.commit', { path: '/ah/worktrees/web/fix', message: 'fix', all: true, amend: false }],
+    ['scm.push', { path: '/ah/worktrees/web/fix' }],
+    ['scm.push', { path: '/ah/worktrees/web/fix', branch: 'asterism/fix' }],
+  ]);
 });
 
 test('コミットは、画面が読んだステージ済みの印を core に渡す（ターミナルで変わっていたら core が断る）', async () => {
-  const { core, seen } = spy();
+  const { core, fake, seen } = spy();
+  await made(fake);
   const scm = new CoreScmAdapter(core, new CoreWorktreeAdapter(core, resolve));
   const { stagedId } = await scm.status(task);
   assert.ok(stagedId);
@@ -116,7 +131,8 @@ test('コミットは、画面が読んだステージ済みの印を core に�
 });
 
 test('PR の状態と作成は、ワークツリーのフォルダで core に頼む', async () => {
-  const { core, seen } = spy();
+  const { core, fake, seen } = spy();
+  await made(fake);
   const scm = new CoreScmAdapter(core, new CoreWorktreeAdapter(core, resolve));
   assert.equal(await scm.pr(task), null);
   await assert.rejects(scm.createPr(task, { title: 'Fix', body: 'b', draft: false }), /GitHub が無い/);
@@ -230,4 +246,14 @@ test('記録の場所が消えた・別のリポジトリが置き直した（wo
   const foreign = { ...core, run: async (id: string, a: unknown) => (id === 'worktree.get' ? { ...((await core.run(id, a)) as object), exists: false } : core.run(id, a)) } as unknown as CorePort;
   await assert.rejects(new CoreWorktreeAdapter(foreign, resolve).tree(bare), /ワークツリーがありません/);
   assert.equal((await new CoreWorktreeAdapter(core, resolve).tree(bare)).path, where.path);
+});
+
+test('記録の無い付帯情報の場所が、ワークツリーでない（消えた・別のリポジトリが置いた）なら、その場所を読み書きしない', async () => {
+  const { core, fake, seen } = spy();
+  const w = new CoreWorktreeAdapter(core, resolve);
+  await assert.rejects(w.tree(task), /ワークツリーがありません/);
+  await assert.rejects(new CoreScmAdapter(core, w).stage(task, ['a.ts'], true), /ワークツリーがありません/);
+  assert.deepEqual(seen, [], 'scm.* を呼ばない');
+  await made(fake);
+  assert.deepEqual(await w.tree(task), { path: '/ah/worktrees/web/fix', base: null });
 });

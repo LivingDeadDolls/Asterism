@@ -75,9 +75,9 @@ export class CoreScmAdapter implements ScmPort {
     return (await this.core.run('forge.checks', { path: tree.path })) as CiCheck[];
   }
 
-  async push(task: Task): Promise<void> {
+  async push(task: Task, branch?: string): Promise<void> {
     const tree = await this.changing(task);
-    await this.core.run('scm.push', { path: tree.path });
+    await this.core.run('scm.push', { path: tree.path, ...(branch ? { branch } : {}) });
   }
 
   async pr(task: Task): Promise<PullRequest | null> {

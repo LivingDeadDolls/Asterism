@@ -101,6 +101,9 @@ struct PushArgs {
     path: String,
     #[serde(default = "origin")]
     remote: String,
+    /// 表示していたブランチ。今のブランチと違えば断る（ターミナルで git switch したあと、表示と違うブランチを push しない）
+    #[serde(default)]
+    branch: Option<String>,
 }
 
 fn yes() -> bool {
@@ -233,7 +236,19 @@ pub fn run(git: &dyn ScmGit, id: &str, args: Value) -> Result<Value, CommandErro
                     format!("リモート名に使えません: {:?}", a.remote),
                 ));
             }
-            git.push(&absolute(&a.path)?, &a.remote).map_err(failed)?;
+            let dir = absolute(&a.path)?;
+            if let Some(want) = &a.branch {
+                // ブランチに居なければ確かめない（git の push が断る）
+                if let Some(now) = git.branch(&dir).map_err(failed)?.filter(|now| now != want) {
+                    return Err(CommandError::new(
+                        ErrorCode::Failed,
+                        format!(
+                            "今のブランチ（{now}）が表示（{want}）と異なります。最新の状態を確認してから、もう一度 push してください"
+                        ),
+                    ));
+                }
+            }
+            git.push(&dir, &a.remote).map_err(failed)?;
             Ok(Value::Null)
         }
         "scm.search" => {
@@ -616,6 +631,9 @@ mod tests {
             ErrorCode::InvalidArgs
         );
         run(&g, "scm.push", json!({ "path": "/w" })).unwrap();
+        run(&g, "scm.push", json!({ "path": "/w", "branch": "asterism/fix" })).unwrap();
+        // ターミナルで別のブランチに移ったあとの、古い表示からの push
+        assert_eq!(run(&g, "scm.push", json!({ "path": "/w", "branch": "main" })).unwrap_err().code, ErrorCode::Failed);
         assert_eq!(
             run(&g, "scm.push", json!({ "path": "/w", "remote": "--force" })).unwrap_err().code,
             ErrorCode::InvalidArgs
@@ -633,6 +651,7 @@ mod tests {
             calls(&g),
             [
                 "commit fix true false",
+                "push origin",
                 "push origin",
                 "commit  false true",
                 "stage [\"a.rs\", \"-n\"] true",

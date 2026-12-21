@@ -183,7 +183,7 @@
     const op = status?.operation;
     if (!task || !op || shown !== where) return;
     const run = () =>
-      void act('resolve', async () => (await ports.scm.finishOperation(task, abort), abort ? `${opName(op)} を中止しました` : `${opName(op)} を続行しました`));
+      void act('resolve', async () => (await ports.scm.finishOperation(task, abort, op), abort ? `${opName(op)} を中止しました` : `${opName(op)} を続行しました`));
     if (!abort) return run();
     confirming = { text: `${opName(op)} を中止して、開始前の状態に戻します。競合の解決など、途中の作業は失われます`, label: '中止', run };
   }
@@ -210,7 +210,8 @@
   async function createPr(pr: NewPullRequest) {
     const task = tasks.byId(taskId);
     if (!task) throw new Error(`タスク ${taskId} がありません`);
-    const made = await ports.scm.createPr(task, pr);
+    // 確認に出したブランチで作る（ターミナルで git switch していても、別のブランチから作らない）
+    const made = await ports.scm.createPr(task, { ...pr, ...(status?.branch ? { head: status.branch } : {}) });
     prs.set(taskId, made);
     notice = `PR #${made.number} を作成しました`;
   }

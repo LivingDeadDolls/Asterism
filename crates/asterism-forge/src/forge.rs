@@ -117,12 +117,14 @@ pub struct NewPr<'a> {
     pub body: &'a str,
     /// マージ先のブランチ（None ならリポジトリの既定のブランチ）
     pub base: Option<&'a str>,
+    /// PR にするブランチ（None なら今のブランチ）
+    pub head: Option<&'a str>,
     pub draft: bool,
 }
 
 /// サービスを呼ぶ口。`dir` はリポジトリ（かそのワークツリー）のフォルダ。どれもネットワークを使い、時間がかかりうる。
 pub trait Forge: Send + Sync {
-    /// 今のブランチから PR を作る（ブランチは先に push してあること）
+    /// `head`（無ければ今のブランチ）から PR を作る（ブランチは先に push してあること）
     fn create_pr(&self, dir: &Path, pr: &NewPr) -> Result<PullRequest, String>;
     /// 今のブランチの PR（無ければ None）
     fn pr_for_branch(&self, dir: &Path) -> Result<Option<PullRequest>, String>;

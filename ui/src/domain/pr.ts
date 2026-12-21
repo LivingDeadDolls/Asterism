@@ -10,6 +10,8 @@ export interface NewPullRequest {
   title: string;
   body: string;
   draft: boolean;
+  /** PR にするブランチ（省略すると今のブランチ）。確認に出したブランチを渡す */
+  head?: string;
 }
 
 export const PR_STATE_LABEL: Record<PullRequest['state'], string> = { open: 'オープン', draft: 'ドラフト', merged: 'マージ済み', closed: 'クローズ済み' };

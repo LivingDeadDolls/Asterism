@@ -48,6 +48,21 @@ impl GhCli {
             .find(|p| p.is_file())
     }
 
+    /// `target`（PR の URL。None なら今のブランチ）の PR。無ければ None
+    fn view_pr(&self, dir: &Path, target: Option<&str>) -> Result<Option<PullRequest>, String> {
+        let mut args = vec!["pr", "view"];
+        args.extend(target);
+        args.extend(["--json", "number,url,state,isDraft"]);
+        match self.run(dir, &args) {
+            Ok(out) => {
+                let pr: GhPr = serde_json::from_str(&out).map_err(|e| format!("gh の出力を読み取れません: {e}"))?;
+                Ok(Some(pr.into()))
+            }
+            Err(e) if e.contains("no pull requests found") => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
     /// `dir` で gh を実行し、標準出力を返す。失敗したら標準エラー（無ければ終了の様子）を返す。
     /// 入力を待たない（標準入力を閉じ、gh の対話を切る）。
     fn run(&self, dir: &Path, args: &[&str]) -> Result<String, String> {
@@ -156,23 +171,20 @@ impl Forge for GhCli {
         if let Some(base) = pr.base {
             args.extend(["--base", base]);
         }
+        if let Some(head) = pr.head {
+            args.extend(["--head", head]);
+        }
         if pr.draft {
             args.push("--draft");
         }
-        self.run(dir, &args)?;
-        // 作った PR を読み直して、番号と状態を返す（create の出力は URL だけ）
-        self.pr_for_branch(dir)?.ok_or_else(|| "PR を作成しましたが、内容を取得できませんでした".into())
+        let out = self.run(dir, &args)?;
+        // 作った PR を読み直して、番号と状態を返す（create の出力は URL だけ。今のブランチは head と違うことがあるので、その URL を読む）
+        let url = out.lines().map(str::trim).rfind(|l| l.starts_with("https://") || l.starts_with("http://"));
+        self.view_pr(dir, url)?.ok_or_else(|| "PR を作成しましたが、内容を取得できませんでした".into())
     }
 
     fn pr_for_branch(&self, dir: &Path) -> Result<Option<PullRequest>, String> {
-        match self.run(dir, &["pr", "view", "--json", "number,url,state,isDraft"]) {
-            Ok(out) => {
-                let pr: GhPr = serde_json::from_str(&out).map_err(|e| format!("gh の出力を読み取れません: {e}"))?;
-                Ok(Some(pr.into()))
-            }
-            Err(e) if e.contains("no pull requests found") => Ok(None),
-            Err(e) => Err(e),
-        }
+        self.view_pr(dir, None)
     }
 
     fn issues(&self, dir: &Path, limit: u32) -> Result<Vec<Issue>, String> {

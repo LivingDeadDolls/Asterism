@@ -36,6 +36,9 @@ struct CreateArgs {
     /// ドラフトの PR にする
     #[serde(default)]
     draft: bool,
+    /// PR にするブランチ（省略すると今のブランチ）。画面は確認に出したブランチを渡す（ターミナルで git switch していても、そのブランチで作る）
+    #[serde(default)]
+    head: Option<String>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -99,7 +102,16 @@ pub fn run(forge: &dyn Forge, id: &str, args: Value) -> Result<Value, CommandErr
                     format!("マージ先のブランチにできません: {b:?}"),
                 ));
             }
-            let pr = NewPr { title: a.title.trim(), body: &a.body, base: a.base.as_deref(), draft: a.draft };
+            if let Some(h) = a.head.as_deref().filter(|h| h.is_empty() || h.starts_with('-')) {
+                return Err(CommandError::new(ErrorCode::InvalidArgs, format!("PR にするブランチにできません: {h:?}")));
+            }
+            let pr = NewPr {
+                title: a.title.trim(),
+                body: &a.body,
+                base: a.base.as_deref(),
+                head: a.head.as_deref(),
+                draft: a.draft,
+            };
             Ok(json!(forge.create_pr(&absolute(&a.path)?, &pr).map_err(failed)?))
         }
         "forge.prStatus" => {
@@ -204,7 +216,10 @@ mod tests {
 
     impl Forge for FakeForge {
         fn create_pr(&self, _: &Path, pr: &NewPr) -> Result<PullRequest, String> {
-            self.calls.lock().unwrap().push(format!("create {} {:?} {:?} {}", pr.title, pr.body, pr.base, pr.draft));
+            self.calls
+                .lock()
+                .unwrap()
+                .push(format!("create {} {:?} {:?} {:?} {}", pr.title, pr.body, pr.base, pr.head, pr.draft));
             Ok(PullRequest { number: 7, url: "https://example.invalid/pull/7".into(), state: PrState::Open })
         }
         fn pr_for_branch(&self, _: &Path) -> Result<Option<PullRequest>, String> {
@@ -246,7 +261,12 @@ mod tests {
         assert_eq!(bad(json!({ "path": "/w", "title": " " })), ErrorCode::InvalidArgs);
         assert_eq!(bad(json!({ "path": "/w", "title": "t", "base": "--repo=x" })), ErrorCode::InvalidArgs);
         assert_eq!(bad(json!({ "path": "rel", "title": "t" })), ErrorCode::InvalidArgs);
-        assert_eq!(*f.calls.lock().unwrap(), ["create Fix \"b\" None false"]);
+        assert_eq!(bad(json!({ "path": "/w", "title": "t", "head": "--repo=x" })), ErrorCode::InvalidArgs);
+        run(&f, "forge.prCreate", json!({ "path": "/w", "title": "t", "head": "asterism/fix" })).unwrap();
+        assert_eq!(
+            *f.calls.lock().unwrap(),
+            ["create Fix \"b\" None None false", "create t \"\" None Some(\"asterism/fix\") false"]
+        );
     }
 
     #[test]

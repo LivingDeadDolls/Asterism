@@ -514,6 +514,14 @@
           "type": "boolean",
           "description": "ドラフトの PR にする",
           "default": false
+        },
+        "head": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "PR にするブランチ（省略すると今のブランチ）。画面は確認に出したブランチを渡す（ターミナルで git switch していても、そのブランチで作る）",
+          "default": null
         }
       },
       "required": [
@@ -704,13 +712,37 @@
         "path": {
           "type": "string",
           "description": "作業ツリーの一番上の絶対パス"
+        },
+        "operation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Operation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "確認した途中の操作。今の操作と違えば断る（確認を出したあとにターミナルで別の操作を始めていたら、それを中止しない）",
+          "default": null
         }
       },
       "required": [
         "path"
       ],
       "title": "OperationArgs",
-      "$schema": "https://json-schema.org/draft/2020-12/schema"
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$defs": {
+        "Operation": {
+          "type": "string",
+          "enum": [
+            "merge",
+            "rebase",
+            "cherry-pick",
+            "revert"
+          ],
+          "description": "衝突で止まっている途中の操作（`git <これ> --abort`・`--continue` で終える）。"
+        }
+      }
     },
     "hidden": true
   },
@@ -829,13 +861,37 @@
         "path": {
           "type": "string",
           "description": "作業ツリーの一番上の絶対パス"
+        },
+        "operation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Operation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "確認した途中の操作。今の操作と違えば断る（確認を出したあとにターミナルで別の操作を始めていたら、それを中止しない）",
+          "default": null
         }
       },
       "required": [
         "path"
       ],
       "title": "OperationArgs",
-      "$schema": "https://json-schema.org/draft/2020-12/schema"
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$defs": {
+        "Operation": {
+          "type": "string",
+          "enum": [
+            "merge",
+            "rebase",
+            "cherry-pick",
+            "revert"
+          ],
+          "description": "衝突で止まっている途中の操作（`git <これ> --abort`・`--continue` で終える）。"
+        }
+      }
     },
     "hidden": true
   },

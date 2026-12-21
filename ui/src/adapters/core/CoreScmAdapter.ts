@@ -1,5 +1,5 @@
 import type { NewPullRequest, PullRequest } from '../../domain/pr';
-import type { CiCheck, ConflictTake, ScmStatus } from '../../domain/scm';
+import type { CiCheck, ConflictTake, Operation, ScmStatus } from '../../domain/scm';
 import type { Task } from '../../domain/task';
 import type { CorePort } from '../../ports/CorePort';
 import type { ScmPort } from '../../ports/ScmPort';
@@ -65,9 +65,10 @@ export class CoreScmAdapter implements ScmPort {
     await this.core.run('scm.resolve', { path: tree.path, file, take });
   }
 
-  async finishOperation(task: Task, abort: boolean): Promise<void> {
+  /** operation を渡すと、今の途中の操作と違えば core が断る */
+  async finishOperation(task: Task, abort: boolean, operation?: Operation): Promise<void> {
     const tree = await this.changing(task);
-    await this.core.run(abort ? 'scm.abort' : 'scm.continue', { path: tree.path });
+    await this.core.run(abort ? 'scm.abort' : 'scm.continue', { path: tree.path, ...(operation ? { operation } : {}) });
   }
 
   async checks(task: Task): Promise<CiCheck[]> {

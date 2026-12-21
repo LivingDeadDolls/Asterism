@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use crate::{
     commands::{absolute, failed, parse_args, relative},
-    git::{ScmGit, Side},
+    git::{Operation, ScmGit, Side},
     parse,
 };
 
@@ -41,6 +41,9 @@ struct ResolveArgs {
 struct OperationArgs {
     /// 作業ツリーの一番上の絶対パス
     path: String,
+    /// 確認した途中の操作。今の操作と違えば断る（確認を出したあとにターミナルで別の操作を始めていたら、それを中止しない）
+    #[serde(default)]
+    operation: Option<Operation>,
 }
 
 fn spec<A: JsonSchema>(id: &str, title: &str) -> CommandSpec {
@@ -83,6 +86,16 @@ pub fn run(git: &dyn ScmGit, id: &str, args: Value) -> Result<Value, CommandErro
                     "途中のマージ・rebase・cherry-pick・revert はありません",
                 ));
             };
+            if let Some(want) = a.operation.filter(|w| *w != op) {
+                return Err(CommandError::new(
+                    ErrorCode::Failed,
+                    format!(
+                        "途中の操作（{}）が表示（{}）と異なります。最新の状態を確認してから、もう一度操作してください",
+                        op.git_name(),
+                        want.git_name()
+                    ),
+                ));
+            }
             git.finish(&dir, op, id == "scm.abort").map_err(failed)?;
             Ok(json!({ "operation": op }))
         }

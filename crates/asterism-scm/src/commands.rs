@@ -529,7 +529,10 @@ mod tests {
         assert!(resolve("../c.ts", "ours").is_err());
         assert!(resolve("c.ts", "both").is_err());
         crate::conflicts::run(&g, "scm.continue", json!({ "path": "/w" })).unwrap();
-        crate::conflicts::run(&g, "scm.abort", json!({ "path": "/w" })).unwrap();
+        crate::conflicts::run(&g, "scm.abort", json!({ "path": "/w", "operation": "rebase" })).unwrap();
+        // マージの中止を確認したあとに、ターミナルで rebase を始めていた
+        let stale = crate::conflicts::run(&g, "scm.abort", json!({ "path": "/w", "operation": "merge" }));
+        assert_eq!(stale.unwrap_err().code, ErrorCode::Failed);
         assert_eq!(
             calls(&g),
             ["take c.ts Theirs", "stage [\"c.ts\"] true", "finish Rebase false", "finish Rebase true"]

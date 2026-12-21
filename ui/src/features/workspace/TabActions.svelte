@@ -1,31 +1,19 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { useApp } from '../../app/context';
-  import PanelToggles from '../shell/PanelToggles.svelte';
-  import { GroupCorner } from './group-corner.svelte';
   import type { HeaderActionProps } from './SvelteHeaderActions';
   import TabActionButtons from './TabActionButtons.svelte';
   import TabCountButton from './TabCountButton.svelte';
   import { TabsOverflow } from './tabs-overflow.svelte';
 
   /**
-   * タブの並びの右端（常に表示）。タブが入りきらないときは、先頭にタブ数のボタンを出す。
-   * 右パネルを閉じているときは、右上のグループにだけパネルの開閉アイコンも出す（ここが窓の右上になるため）。
+   * 最後のタブのすぐ右（dockview の left actions。タブの増減に合わせて左右に動く）に置く + と ⌄。
+   * タブが入りきらないときは、タブの並びが縮んでここが列の右端に止まり、+ の左にタブ数のボタンを出す。
    */
   let { group, dock }: HeaderActionProps = $props();
-  const { ui } = useApp();
-  // svelte-ignore state_referenced_locally
-  const corner = new GroupCorner(group, dock);
   // svelte-ignore state_referenced_locally
   const overflow = new TabsOverflow(group);
-  onDestroy(() => {
-    corner.dispose();
-    overflow.dispose();
-  });
+  onDestroy(() => overflow.dispose());
 </script>
 
 {#if overflow.overflowing}<TabCountButton {group} count={overflow.count} />{/if}
 <TabActionButtons {dock} {group} />
-{#if !ui.rightOpen && corner.topRight}
-  <div class="ml-1 border-l border-line pl-1"><PanelToggles /></div>
-{/if}

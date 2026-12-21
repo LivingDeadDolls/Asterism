@@ -26,7 +26,7 @@
 
 <!--
   メイン領域の上には帯を置かない。パネルを閉じたときの開閉アイコンと信号機ボタン分の空きは、
-  タブ列の右上・左上のグループに出す（workspace/TabActions、TrafficLightSpacer）
+  タブ列の右上・左上のグループに出す（workspace/CornerToggles、TrafficLightSpacer）
 -->
 <div class="flex h-full">
   {#if ui.leftOpen && !ui.taskWindow}<Sidebar />{/if}

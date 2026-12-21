@@ -5,7 +5,8 @@
   import Icon from '../../components/icons/Icon.svelte';
 
   /**
-   * 窓の右上のボタン。設定 layout.menus.toolbar のボタン（既定は無し）と、左サイドバー・右パネルの開閉アイコン。
+   * 窓の右上のボタン。設定 layout.menus.toolbar のボタン（既定は無し）と、右パネルの開閉アイコン。
+   * 左サイドバーの開閉は、サイドバーの上の行（閉じる）と、閉じたときのタブ列の左端（開く。workspace/WindowCorner）に置く。
    * ツールバーの行は、行の when で出すか、コマンドの when で押せるかが決まる（メニューと同じ）
    */
   const { ui, commands, config } = useApp();
@@ -27,12 +28,6 @@
       </button>
     {/if}
   {/each}
-  <!-- タスク専用の別ウィンドウにはサイドバーがない -->
-  {#if !ui.taskWindow}
-  <button class={btn} aria-label={ui.leftOpen ? 'サイドバーを閉じる' : 'サイドバーを開く'} title={ui.leftOpen ? 'サイドバーを閉じる' : 'サイドバーを開く'} aria-pressed={ui.leftOpen} onclick={() => commands.run('sidebar.toggle')}>
-    <Icon name="sidebar-left" />
-  </button>
-  {/if}
   <button class={btn} aria-label={ui.rightOpen ? '右パネルを閉じる' : '右パネルを開く'} title={ui.rightOpen ? '右パネルを閉じる' : '右パネルを開く'} aria-pressed={ui.rightOpen} onclick={() => commands.run('rightPanel.toggle')}>
     <Icon name="sidebar-right" />
   </button>

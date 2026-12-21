@@ -20,6 +20,7 @@
   import { keepActiveTabVisible } from './scroll-active-tab';
   import { SvelteHeaderActions } from './SvelteHeaderActions';
   import TabActions from './TabActions.svelte';
+  import CornerToggles from './CornerToggles.svelte';
   import TrafficLightSpacer from './TrafficLightSpacer.svelte';
   import { SveltePanelRenderer } from './SveltePanelRenderer';
   import { SvelteTabRenderer } from './SvelteTabRenderer';
@@ -81,7 +82,8 @@
       disableTabsOverflowList: true,
       defaultTabComponent: 'asterism-tab',
       createTabComponent: () => new SvelteTabRenderer(contexts),
-      createRightHeaderActionComponent: (group) => new SvelteHeaderActions(group, contexts, TabActions, 'flex h-full items-center pr-1'),
+      createLeftHeaderActionComponent: (group) => new SvelteHeaderActions(group, contexts, TabActions, 'flex h-full items-center pl-1'),
+      createRightHeaderActionComponent: (group) => new SvelteHeaderActions(group, contexts, CornerToggles, 'flex h-full items-center pr-1'),
       createPrefixHeaderActionComponent: (group) => new SvelteHeaderActions(group, contexts, TrafficLightSpacer, 'h-full'),
       createWatermarkComponent: () => new SvelteWatermark(contexts),
       createComponent: ({ name }) => {

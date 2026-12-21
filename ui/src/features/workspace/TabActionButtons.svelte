@@ -38,6 +38,6 @@
 <button class={btn} aria-label="新しいターミナル" title="新しいターミナル" onclick={() => terminal()}>
   <Icon name="plus" size={14} />
 </button>
-<Menu label="新規作成" {items} class={btn} placement="below-end">
+<Menu label="新規作成" {items} class={btn}>
   {#snippet button()}<Icon name="chevron-down" size={14} />{/snippet}
 </Menu>

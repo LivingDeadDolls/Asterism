@@ -133,6 +133,8 @@ pub trait ScmGit: Send + Sync {
     /// 途中の操作の対象を git が書き留めたもの（MERGE_HEAD・CHERRY_PICK_HEAD・REVERT_HEAD、rebase は onto と始める前の HEAD）。
     /// 同じ種類の別の操作（マージを中止して別のブランチをマージした）を見分けるのに使う
     fn operation_target(&self, dir: &Path, op: Operation) -> Result<String, String>;
+    /// 競合しているファイルの索引の各段（`git ls-files -u -z`。モード・blob・段・パス）。競合が無ければ空
+    fn unmerged(&self, dir: &Path) -> Result<Vec<u8>, String>;
     /// 衝突したファイルを片方の版にしてステージする。その側で消えていたら、ファイルを消す（`git rm`）
     fn take_side(&self, dir: &Path, file: &str, side: Side) -> Result<(), String>;
     /// 途中の操作を中止する（`abort`）か、続ける（`--continue`。コミットのメッセージは git の既定のまま）

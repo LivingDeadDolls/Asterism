@@ -283,6 +283,11 @@ impl ScmGit for GitCli {
         })
     }
 
+    fn unmerged(&self, dir: &Path) -> Result<Vec<u8>, String> {
+        let dir = self.check_top(dir)?;
+        self.run_bytes(&dir, &["ls-files", "-u", "-z"], &[0])
+    }
+
     fn take_side(&self, dir: &Path, file: &str, side: Side) -> Result<(), String> {
         let dir = self.check_top(dir)?;
         // 索引の段（2 = ours、3 = theirs）。その段が無ければ、その側ではファイルが消えている

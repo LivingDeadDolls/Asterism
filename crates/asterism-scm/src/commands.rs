@@ -295,20 +295,26 @@ fn staged_id(git: &dyn ScmGit, dir: &Path) -> Result<String, CommandError> {
     Ok(format!("{:016x}", h.finish()))
 }
 
-/// 途中の操作の印（scm.status が返し、scm.resolve・scm.abort・scm.continue に渡すと、読んだあとに変わっていれば断る）。途中の操作が無ければ None。
-/// 種類と対象（operation_target）と競合しているファイルを縮める。確認を出したあとに、ターミナルで中止して別の操作
-/// （種類が違う・同じ種類で別のブランチ）を始めていたら、その操作を中止・上書きしない
+/// 途中の操作・競合の印（scm.status が返し、scm.resolve・scm.abort・scm.continue に渡すと、読んだあとに変わっていれば断る）。
+/// 途中の操作も競合も無ければ None（stash の取り出しの競合は、操作なしで印がある）。
+/// 種類と対象（operation_target）、ブランチと HEAD、競合しているファイルの各段の blob を縮める。確認を出したあとに、ターミナルで
+/// 中止して別の操作（種類が違う・別のブランチで同じものをマージ）を始めた・rebase で次のコミットに進んで同じファイルがまた競合した
+/// なら、その操作を中止・上書きしない
 pub(crate) fn operation_id(git: &dyn ScmGit, dir: &Path) -> Result<Option<String>, CommandError> {
     use std::hash::{DefaultHasher, Hash, Hasher};
-    let Some(op) = git.operation(dir).map_err(failed)? else {
+    let op = git.operation(dir).map_err(failed)?;
+    let unmerged = git.unmerged(dir).map_err(failed)?;
+    if op.is_none() && unmerged.is_empty() {
         return Ok(None);
-    };
+    }
     let mut h = DefaultHasher::new();
     op.hash(&mut h);
-    git.operation_target(dir, op).map_err(failed)?.hash(&mut h);
-    for c in parse::conflicts(&git.status(dir).map_err(failed)?) {
-        (c.path, c.ours, c.theirs).hash(&mut h);
+    if let Some(op) = op {
+        git.operation_target(dir, op).map_err(failed)?.hash(&mut h);
     }
+    git.branch(dir).map_err(failed)?.hash(&mut h);
+    git.merge_base(dir, "HEAD").map_err(failed)?.hash(&mut h);
+    h.write(&unmerged);
     Ok(Some(format!("{:016x}", h.finish())))
 }
 
@@ -472,6 +478,9 @@ mod tests {
         }
         fn operation_target(&self, _: &Path, _: Operation) -> Result<String, String> {
             Ok("abc123".into())
+        }
+        fn unmerged(&self, _: &Path) -> Result<Vec<u8>, String> {
+            Ok(if self.conflicted { b"100644 abc 2\tc.ts\0".to_vec() } else { Vec::new() })
         }
         fn take_side(&self, _: &Path, file: &str, side: Side) -> Result<(), String> {
             self.calls.lock().unwrap().push(format!("take {file} {side:?}"));

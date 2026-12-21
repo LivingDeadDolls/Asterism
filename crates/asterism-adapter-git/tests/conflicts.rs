@@ -158,4 +158,39 @@ fn a_stale_confirmation_does_not_abort_or_overwrite_a_different_operation() {
     let now = id();
     scm("scm.abort", json!({ "path": path, "operationId": now })).unwrap();
     assert_eq!(scm("scm.status", json!({ "path": path })).unwrap()["operationId"], Value::Null);
+
+    // 同じものを、別のコミットの上でマージし直した（別のブランチに切り替えて同じ main をマージしたのと同じ。対象も競合も同じで HEAD だけ違う）
+    assert!(sh(&wt, &["merge", "-q", "main"]).is_err());
+    let before = id();
+    sh(&wt, &["merge", "--abort"]).unwrap();
+    sh(&wt, &["commit", "-q", "--allow-empty", "-m", "another"]).unwrap();
+    assert!(sh(&wt, &["merge", "-q", "main"]).is_err());
+    assert!(
+        scm("scm.abort", json!({ "path": path, "operationId": before })).is_err(),
+        "別のコミットの上のマージを中止しない"
+    );
+    sh(&wt, &["merge", "--abort"]).unwrap();
+}
+
+#[test]
+fn a_stash_conflict_without_an_operation_still_has_an_id() {
+    let t = tempfile::tempdir().unwrap();
+    let wt = diverged(t.path());
+    let path = wt.to_str().unwrap();
+    fs::write(wt.join("a.txt"), "stashed\n").unwrap();
+    sh(&wt, &["stash", "-q"]).unwrap();
+    fs::write(wt.join("a.txt"), "committed\n").unwrap();
+    sh(&wt, &["commit", "-q", "-am", "next"]).unwrap();
+    assert!(sh(&wt, &["stash", "apply", "-q"]).is_err(), "取り出しで衝突する");
+    let s = scm("scm.status", json!({ "path": path })).unwrap();
+    assert_eq!(s["operation"], Value::Null);
+    let first = s["operationId"].clone();
+    assert!(first.is_string(), "途中の操作が無くても、競合があれば印がある");
+    // 確認を出したまま、ターミナルで競合を片付けてマージを始め、同じファイルがまた競合した
+    sh(&wt, &["checkout", "-q", "HEAD", "--", "a.txt"]).unwrap();
+    assert!(sh(&wt, &["merge", "-q", "main"]).is_err());
+    assert!(
+        scm("scm.resolve", json!({ "path": path, "file": "a.txt", "take": "theirs", "operationId": first })).is_err()
+    );
+    assert!(fs::read_to_string(wt.join("a.txt")).unwrap().contains("<<<<<<<"), "上書きしない");
 }

@@ -1,5 +1,5 @@
 import type { NewPullRequest, PullRequest } from '../../domain/pr';
-import type { CiCheck, ConflictTake, Operation, ScmStatus } from '../../domain/scm';
+import type { CiCheck, ConflictTake, ScmStatus } from '../../domain/scm';
 import type { Task } from '../../domain/task';
 import type { CorePort } from '../../ports/CorePort';
 import type { ScmPort } from '../../ports/ScmPort';
@@ -60,15 +60,15 @@ export class CoreScmAdapter implements ScmPort {
     return ((await this.core.run('scm.commitMessage', { path: tree.path, ...opts })) as { message: string }).message;
   }
 
-  async resolve(task: Task, file: string, take: ConflictTake): Promise<void> {
+  /** operationId（scm.status の印）を渡すと、読んだあとに別の操作に替わっていれば core が断る（finishOperation も同じ） */
+  async resolve(task: Task, file: string, take: ConflictTake, operationId?: string): Promise<void> {
     const tree = await this.changing(task);
-    await this.core.run('scm.resolve', { path: tree.path, file, take });
+    await this.core.run('scm.resolve', { path: tree.path, file, take, ...(operationId ? { operationId } : {}) });
   }
 
-  /** operation を渡すと、今の途中の操作と違えば core が断る */
-  async finishOperation(task: Task, abort: boolean, operation?: Operation): Promise<void> {
+  async finishOperation(task: Task, abort: boolean, operationId?: string): Promise<void> {
     const tree = await this.changing(task);
-    await this.core.run(abort ? 'scm.abort' : 'scm.continue', { path: tree.path, ...(operation ? { operation } : {}) });
+    await this.core.run(abort ? 'scm.abort' : 'scm.continue', { path: tree.path, ...(operationId ? { operationId } : {}) });
   }
 
   async checks(task: Task): Promise<CiCheck[]> {
@@ -86,8 +86,8 @@ export class CoreScmAdapter implements ScmPort {
     return (await this.core.run('forge.prStatus', { path: tree.path })) as PullRequest | null;
   }
 
-  async createPr(task: Task, pr: NewPullRequest): Promise<PullRequest> {
+  async createPr(task: Task, pr: NewPullRequest, branch?: string): Promise<PullRequest> {
     const tree = await this.changing(task);
-    return (await this.core.run('forge.prCreate', { path: tree.path, ...pr })) as PullRequest;
+    return (await this.core.run('forge.prCreate', { path: tree.path, ...pr, ...(branch ? { branch } : {}) })) as PullRequest;
   }
 }

@@ -121,3 +121,41 @@ fn a_rebase_continues_without_an_editor_after_the_conflicts_are_resolved() {
     );
     assert_eq!(fs::read_to_string(wt.join("a.txt")).unwrap(), "topic side\n");
 }
+
+#[test]
+fn a_stale_confirmation_does_not_abort_or_overwrite_a_different_operation() {
+    let t = tempfile::tempdir().unwrap();
+    let wt = diverged(t.path());
+    let path = wt.to_str().unwrap();
+    // 最初のコミットから分けて a.txt を別に書き換えたブランチ（topic とも衝突する）
+    let other = t.path().join("other");
+    sh(&t.path().join("repo"), &["worktree", "add", "-q", "-b", "other", other.to_str().unwrap(), "main~1"]).unwrap();
+    fs::write(other.join("a.txt"), "other side\n").unwrap();
+    sh(&other, &["commit", "-q", "-am", "other"]).unwrap();
+    let id = || scm("scm.status", json!({ "path": path })).unwrap()["operationId"].clone();
+
+    assert!(sh(&wt, &["merge", "-q", "main"]).is_err());
+    let first = id();
+    assert!(first.is_string());
+    assert_eq!(id(), first, "読み直しても同じ（確認が閉じ続けない）");
+
+    // 確認を出したまま、ターミナルで中止して別のブランチをマージした（同じ種類の別の操作）
+    sh(&wt, &["merge", "--abort"]).unwrap();
+    assert!(sh(&wt, &["merge", "-q", "other"]).is_err());
+    assert_ne!(id(), first);
+    assert!(scm("scm.abort", json!({ "path": path, "operationId": first })).is_err(), "別のマージを中止しない");
+    assert!(
+        scm("scm.resolve", json!({ "path": path, "file": "a.txt", "take": "ours", "operationId": first })).is_err()
+    );
+    assert!(fs::read_to_string(wt.join("a.txt")).unwrap().contains("<<<<<<<"), "上書きしない");
+
+    // 中止して、同じファイルが衝突する rebase を始めた（種類の違う操作。ours の意味が変わる）
+    sh(&wt, &["merge", "--abort"]).unwrap();
+    assert!(sh(&wt, &["rebase", "-q", "main"]).is_err());
+    assert!(
+        scm("scm.resolve", json!({ "path": path, "file": "a.txt", "take": "ours", "operationId": first })).is_err()
+    );
+    let now = id();
+    scm("scm.abort", json!({ "path": path, "operationId": now })).unwrap();
+    assert_eq!(scm("scm.status", json!({ "path": path })).unwrap()["operationId"], Value::Null);
+}

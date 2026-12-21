@@ -36,9 +36,9 @@ struct CreateArgs {
     /// ドラフトの PR にする
     #[serde(default)]
     draft: bool,
-    /// PR にするブランチ（省略すると今のブランチ）。画面は確認に出したブランチを渡す（ターミナルで git switch していても、そのブランチで作る）
+    /// 確認に出したブランチ。今のブランチと違えば断る（ターミナルで git switch したあと、確認と違うブランチから作らない）
     #[serde(default)]
-    head: Option<String>,
+    branch: Option<String>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -102,17 +102,20 @@ pub fn run(forge: &dyn Forge, id: &str, args: Value) -> Result<Value, CommandErr
                     format!("マージ先のブランチにできません: {b:?}"),
                 ));
             }
-            if let Some(h) = a.head.as_deref().filter(|h| h.is_empty() || h.starts_with('-')) {
-                return Err(CommandError::new(ErrorCode::InvalidArgs, format!("PR にするブランチにできません: {h:?}")));
+            let dir = absolute(&a.path)?;
+            if let Some(want) = &a.branch {
+                // ブランチに居なければ確かめない（gh が断る）
+                if let Some(now) = forge.branch(&dir).map_err(failed)?.filter(|now| now != want) {
+                    return Err(CommandError::new(
+                        ErrorCode::Failed,
+                        format!(
+                            "今のブランチ（{now}）が表示（{want}）と異なります。最新の状態を確認してから、もう一度作成してください"
+                        ),
+                    ));
+                }
             }
-            let pr = NewPr {
-                title: a.title.trim(),
-                body: &a.body,
-                base: a.base.as_deref(),
-                head: a.head.as_deref(),
-                draft: a.draft,
-            };
-            Ok(json!(forge.create_pr(&absolute(&a.path)?, &pr).map_err(failed)?))
+            let pr = NewPr { title: a.title.trim(), body: &a.body, base: a.base.as_deref(), draft: a.draft };
+            Ok(json!(forge.create_pr(&dir, &pr).map_err(failed)?))
         }
         "forge.prStatus" => {
             let a: DirArgs = parse(args)?;
@@ -216,10 +219,7 @@ mod tests {
 
     impl Forge for FakeForge {
         fn create_pr(&self, _: &Path, pr: &NewPr) -> Result<PullRequest, String> {
-            self.calls
-                .lock()
-                .unwrap()
-                .push(format!("create {} {:?} {:?} {:?} {}", pr.title, pr.body, pr.base, pr.head, pr.draft));
+            self.calls.lock().unwrap().push(format!("create {} {:?} {:?} {}", pr.title, pr.body, pr.base, pr.draft));
             Ok(PullRequest { number: 7, url: "https://example.invalid/pull/7".into(), state: PrState::Open })
         }
         fn pr_for_branch(&self, _: &Path) -> Result<Option<PullRequest>, String> {
@@ -247,6 +247,9 @@ mod tests {
         fn origin_url(&self, _: &Path) -> Result<Option<String>, String> {
             Ok(Some("git@github.com:octo/app.git".into()))
         }
+        fn branch(&self, _: &Path) -> Result<Option<String>, String> {
+            Ok(Some("asterism/fix".into()))
+        }
         fn auth_status(&self) -> Result<crate::forge::AuthStatus, String> {
             Ok(crate::forge::AuthStatus { installed: true, ..Default::default() })
         }
@@ -261,12 +264,10 @@ mod tests {
         assert_eq!(bad(json!({ "path": "/w", "title": " " })), ErrorCode::InvalidArgs);
         assert_eq!(bad(json!({ "path": "/w", "title": "t", "base": "--repo=x" })), ErrorCode::InvalidArgs);
         assert_eq!(bad(json!({ "path": "rel", "title": "t" })), ErrorCode::InvalidArgs);
-        assert_eq!(bad(json!({ "path": "/w", "title": "t", "head": "--repo=x" })), ErrorCode::InvalidArgs);
-        run(&f, "forge.prCreate", json!({ "path": "/w", "title": "t", "head": "asterism/fix" })).unwrap();
-        assert_eq!(
-            *f.calls.lock().unwrap(),
-            ["create Fix \"b\" None None false", "create t \"\" None Some(\"asterism/fix\") false"]
-        );
+        // ターミナルで別のブランチに移ったあとの、古い確認からの作成
+        assert_eq!(bad(json!({ "path": "/w", "title": "t", "branch": "main" })), ErrorCode::Failed);
+        run(&f, "forge.prCreate", json!({ "path": "/w", "title": "t", "branch": "asterism/fix" })).unwrap();
+        assert_eq!(*f.calls.lock().unwrap(), ["create Fix \"b\" None false", "create t \"\" None false"]);
     }
 
     #[test]

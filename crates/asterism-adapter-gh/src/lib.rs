@@ -48,21 +48,6 @@ impl GhCli {
             .find(|p| p.is_file())
     }
 
-    /// `target`（PR の URL。None なら今のブランチ）の PR。無ければ None
-    fn view_pr(&self, dir: &Path, target: Option<&str>) -> Result<Option<PullRequest>, String> {
-        let mut args = vec!["pr", "view"];
-        args.extend(target);
-        args.extend(["--json", "number,url,state,isDraft"]);
-        match self.run(dir, &args) {
-            Ok(out) => {
-                let pr: GhPr = serde_json::from_str(&out).map_err(|e| format!("gh の出力を読み取れません: {e}"))?;
-                Ok(Some(pr.into()))
-            }
-            Err(e) if e.contains("no pull requests found") => Ok(None),
-            Err(e) => Err(e),
-        }
-    }
-
     /// `dir` で gh を実行し、標準出力を返す。失敗したら標準エラー（無ければ終了の様子）を返す。
     /// 入力を待たない（標準入力を閉じ、gh の対話を切る）。
     fn run(&self, dir: &Path, args: &[&str]) -> Result<String, String> {
@@ -171,20 +156,23 @@ impl Forge for GhCli {
         if let Some(base) = pr.base {
             args.extend(["--base", base]);
         }
-        if let Some(head) = pr.head {
-            args.extend(["--head", head]);
-        }
         if pr.draft {
             args.push("--draft");
         }
-        let out = self.run(dir, &args)?;
-        // 作った PR を読み直して、番号と状態を返す（create の出力は URL だけ。今のブランチは head と違うことがあるので、その URL を読む）
-        let url = out.lines().map(str::trim).rfind(|l| l.starts_with("https://") || l.starts_with("http://"));
-        self.view_pr(dir, url)?.ok_or_else(|| "PR を作成しましたが、内容を取得できませんでした".into())
+        self.run(dir, &args)?;
+        // 作った PR を読み直して、番号と状態を返す（create の出力は URL だけ）
+        self.pr_for_branch(dir)?.ok_or_else(|| "PR を作成しましたが、内容を取得できませんでした".into())
     }
 
     fn pr_for_branch(&self, dir: &Path) -> Result<Option<PullRequest>, String> {
-        self.view_pr(dir, None)
+        match self.run(dir, &["pr", "view", "--json", "number,url,state,isDraft"]) {
+            Ok(out) => {
+                let pr: GhPr = serde_json::from_str(&out).map_err(|e| format!("gh の出力を読み取れません: {e}"))?;
+                Ok(Some(pr.into()))
+            }
+            Err(e) if e.contains("no pull requests found") => Ok(None),
+            Err(e) => Err(e),
+        }
     }
 
     fn issues(&self, dir: &Path, limit: u32) -> Result<Vec<Issue>, String> {
@@ -228,6 +216,20 @@ impl Forge for GhCli {
             .map_err(|e| e.to_string())?;
         let url = String::from_utf8_lossy(&out.stdout).trim().to_string();
         Ok((out.status.success() && !url.is_empty()).then_some(url))
+    }
+
+    fn branch(&self, dir: &Path) -> Result<Option<String>, String> {
+        if !repo_root(dir)? {
+            return Err(format!("{} は git のリポジトリのルートではありません", dir.display()));
+        }
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(["symbolic-ref", "--short", "-q", "HEAD"])
+            .output()
+            .map_err(|e| e.to_string())?;
+        let name = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        Ok((out.status.success() && !name.is_empty()).then_some(name))
     }
 
     fn auth_status(&self) -> Result<AuthStatus, String> {

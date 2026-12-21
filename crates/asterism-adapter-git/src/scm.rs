@@ -262,6 +262,27 @@ impl ScmGit for GitCli {
         .find_map(|(yes, op)| yes.then_some(op)))
     }
 
+    fn operation_target(&self, dir: &Path, op: Operation) -> Result<String, String> {
+        let dir = self.check_top(dir)?;
+        // 印のファイルはワークツリーごとの git のフォルダにある（operation と同じく --git-path で場所を聞く）。無いものは空
+        let read = |name: &str| {
+            self.run(&dir, &["rev-parse", "--git-path", name])
+                .ok()
+                .and_then(|p| std::fs::read_to_string(dir.join(p)).ok())
+                .unwrap_or_default()
+        };
+        Ok(match op {
+            Operation::Merge => read("MERGE_HEAD"),
+            Operation::CherryPick => read("CHERRY_PICK_HEAD"),
+            Operation::Revert => read("REVERT_HEAD"),
+            Operation::Rebase => {
+                ["rebase-merge/onto", "rebase-merge/orig-head", "rebase-apply/onto", "rebase-apply/orig-head"]
+                    .map(read)
+                    .concat()
+            }
+        })
+    }
+
     fn take_side(&self, dir: &Path, file: &str, side: Side) -> Result<(), String> {
         let dir = self.check_top(dir)?;
         // 索引の段（2 = ours、3 = theirs）。その段が無ければ、その側ではファイルが消えている

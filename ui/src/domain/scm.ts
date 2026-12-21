@@ -28,6 +28,8 @@ export interface ScmStatus {
   conflicts?: Conflict[];
   /** 衝突で止まっている途中の操作（無ければ null。stash の取り出しの衝突などは操作なしで衝突だけある） */
   operation?: Operation | null;
+  /** 途中の操作の印（種類・対象・競合しているファイル）。解決・中止・続行のときに渡すと、読んだあとに別の操作に替わっていれば core が断る */
+  operationId?: string | null;
   /** ステージ済みの中身（パス・中身・名前の変更）の印。コミットのときに渡すと、読んだあとに変わっていれば core が断る */
   stagedId?: string;
 }

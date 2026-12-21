@@ -295,6 +295,23 @@ fn staged_id(git: &dyn ScmGit, dir: &Path) -> Result<String, CommandError> {
     Ok(format!("{:016x}", h.finish()))
 }
 
+/// 途中の操作の印（scm.status が返し、scm.resolve・scm.abort・scm.continue に渡すと、読んだあとに変わっていれば断る）。途中の操作が無ければ None。
+/// 種類と対象（operation_target）と競合しているファイルを縮める。確認を出したあとに、ターミナルで中止して別の操作
+/// （種類が違う・同じ種類で別のブランチ）を始めていたら、その操作を中止・上書きしない
+pub(crate) fn operation_id(git: &dyn ScmGit, dir: &Path) -> Result<Option<String>, CommandError> {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let Some(op) = git.operation(dir).map_err(failed)? else {
+        return Ok(None);
+    };
+    let mut h = DefaultHasher::new();
+    op.hash(&mut h);
+    git.operation_target(dir, op).map_err(failed)?.hash(&mut h);
+    for c in parse::conflicts(&git.status(dir).map_err(failed)?) {
+        (c.path, c.ours, c.theirs).hash(&mut h);
+    }
+    Ok(Some(format!("{:016x}", h.finish())))
+}
+
 /// 状態（scm.status の stagedId 以外）。
 fn read_status(git: &dyn ScmGit, dir: &Path, base: Option<&str>) -> Result<Value, CommandError> {
     let from = from(git, dir, base)?;
@@ -319,6 +336,7 @@ fn read_status(git: &dyn ScmGit, dir: &Path, base: Option<&str>) -> Result<Value
         "conflicts": parse::conflicts(&raw),
         // 衝突で止まっている merge・rebase など（stash の取り出しの衝突など、途中の操作が無いこともある）
         "operation": git.operation(dir).map_err(failed)?,
+        "operationId": operation_id(git, dir)?,
         "commits": commits,
     }))
 }
@@ -452,6 +470,9 @@ mod tests {
         fn operation(&self, _: &Path) -> Result<Option<Operation>, String> {
             Ok(self.op)
         }
+        fn operation_target(&self, _: &Path, _: Operation) -> Result<String, String> {
+            Ok("abc123".into())
+        }
         fn take_side(&self, _: &Path, file: &str, side: Side) -> Result<(), String> {
             self.calls.lock().unwrap().push(format!("take {file} {side:?}"));
             Ok(())
@@ -529,9 +550,10 @@ mod tests {
         assert!(resolve("../c.ts", "ours").is_err());
         assert!(resolve("c.ts", "both").is_err());
         crate::conflicts::run(&g, "scm.continue", json!({ "path": "/w" })).unwrap();
-        crate::conflicts::run(&g, "scm.abort", json!({ "path": "/w", "operation": "rebase" })).unwrap();
-        // マージの中止を確認したあとに、ターミナルで rebase を始めていた
-        let stale = crate::conflicts::run(&g, "scm.abort", json!({ "path": "/w", "operation": "merge" }));
+        let id = operation_id(&g, Path::new("/w")).unwrap().unwrap();
+        crate::conflicts::run(&g, "scm.abort", json!({ "path": "/w", "operationId": id })).unwrap();
+        // 確認を出したあとに、ターミナルで中止して別の操作を始めていた
+        let stale = crate::conflicts::run(&g, "scm.abort", json!({ "path": "/w", "operationId": "0000" }));
         assert_eq!(stale.unwrap_err().code, ErrorCode::Failed);
         assert_eq!(
             calls(&g),

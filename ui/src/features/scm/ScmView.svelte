@@ -172,7 +172,9 @@
   function resolve(c: Conflict, take: 'ours' | 'theirs' | 'mark') {
     const task = tasks.byId(taskId);
     if (!task || shown !== where) return;
-    const run = () => void act('resolve', async () => (await ports.scm.resolve(task, c.path, take), `${c.path} を解決済みにしました`));
+    // 確認を出したときの操作の印（そのあとにターミナルで別の操作に替わっていたら core が断る）
+    const id = status?.operationId ?? undefined;
+    const run = () => void act('resolve', async () => (await ports.scm.resolve(task, c.path, take, id), `${c.path} を解決済みにしました`));
     if (take === 'mark') return run();
     confirming = { text: takeWarning(c, take, status?.operation), label: `${take === 'ours' ? sides.ours : sides.theirs}を使う`, run };
   }
@@ -182,8 +184,9 @@
     const task = tasks.byId(taskId);
     const op = status?.operation;
     if (!task || !op || shown !== where) return;
+    const id = status?.operationId ?? undefined;
     const run = () =>
-      void act('resolve', async () => (await ports.scm.finishOperation(task, abort, op), abort ? `${opName(op)} を中止しました` : `${opName(op)} を続行しました`));
+      void act('resolve', async () => (await ports.scm.finishOperation(task, abort, id), abort ? `${opName(op)} を中止しました` : `${opName(op)} を続行しました`));
     if (!abort) return run();
     confirming = { text: `${opName(op)} を中止して、開始前の状態に戻します。競合の解決など、途中の作業は失われます`, label: '中止', run };
   }
@@ -195,8 +198,8 @@
   let prDraft = $state<NewPullRequest | null>(null);
 
   // 作業場所が変わったら（CLI の worktree.attach でも）、前の場所で開いた確認（中止・片方の版を使う・PR の作成）を閉じる（押すと新しい場所に効くため）。
-  // 読み直して途中の操作が変わった（ターミナルで中止して別の操作を始めた）ときも閉じる
-  const operation = $derived(status?.operation ?? null);
+  // 読み直して途中の操作の印が変わった（ターミナルで中止して別の操作を始めた・競合が変わった）ときも閉じる
+  const operation = $derived(status?.operationId ?? null);
   $effect(() => {
     void where;
     void operation;
@@ -213,8 +216,8 @@
   async function createPr(pr: NewPullRequest) {
     const task = tasks.byId(taskId);
     if (!task) throw new Error(`タスク ${taskId} がありません`);
-    // 確認に出したブランチで作る（ターミナルで git switch していても、別のブランチから作らない）
-    const made = await ports.scm.createPr(task, { ...pr, ...(status?.branch ? { head: status.branch } : {}) });
+    // 確認に出したブランチが今のブランチと違えば core が断る（ターミナルで git switch したあと、別のブランチから作らない）
+    const made = await ports.scm.createPr(task, pr, status?.branch);
     prs.set(taskId, made);
     notice = `PR #${made.number} を作成しました`;
   }

@@ -47,7 +47,7 @@ pub struct Commit {
 }
 
 /// 衝突で止まっている途中の操作（`git <これ> --abort`・`--continue` で終える）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum Operation {
     Merge,
@@ -130,6 +130,9 @@ pub trait ScmGit: Send + Sync {
     fn push(&self, dir: &Path, remote: &str) -> Result<(), String>;
     /// 途中の操作（merge・rebase・cherry-pick・revert）。無ければ None
     fn operation(&self, dir: &Path) -> Result<Option<Operation>, String>;
+    /// 途中の操作の対象を git が書き留めたもの（MERGE_HEAD・CHERRY_PICK_HEAD・REVERT_HEAD、rebase は onto と始める前の HEAD）。
+    /// 同じ種類の別の操作（マージを中止して別のブランチをマージした）を見分けるのに使う
+    fn operation_target(&self, dir: &Path, op: Operation) -> Result<String, String>;
     /// 衝突したファイルを片方の版にしてステージする。その側で消えていたら、ファイルを消す（`git rm`）
     fn take_side(&self, dir: &Path, file: &str, side: Side) -> Result<(), String>;
     /// 途中の操作を中止する（`abort`）か、続ける（`--continue`。コミットのメッセージは git の既定のまま）

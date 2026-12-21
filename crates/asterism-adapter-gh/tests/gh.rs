@@ -34,7 +34,7 @@ fn no_pr_then_create_then_the_status_reads_it_back() {
     let pr = run(
         &gh,
         "forge.prCreate",
-        json!({ "path": path, "title": "Fix login", "body": "直した", "base": "main", "head": "asterism/fix", "draft": true }),
+        json!({ "path": path, "title": "Fix login", "body": "直した", "base": "main", "draft": true }),
     )
     .unwrap();
     assert_eq!(pr, json!({ "number": 12, "url": "https://example.invalid/owner/repo/pull/12", "state": "draft" }));
@@ -42,9 +42,8 @@ fn no_pr_then_create_then_the_status_reads_it_back() {
         log(t.path()),
         [
             "pr view --json number,url,state,isDraft",
-            "pr create --title Fix login --body 直した --base main --head asterism/fix --draft",
-            // 今のブランチではなく、作った PR の URL を読む
-            "pr view https://example.invalid/owner/repo/pull/12 --json number,url,state,isDraft",
+            "pr create --title Fix login --body 直した --base main --draft",
+            "pr view --json number,url,state,isDraft",
         ]
     );
 }

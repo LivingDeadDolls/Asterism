@@ -39,15 +39,17 @@
     void tick().then(() => composer?.focus({ preventScroll: true }));
   });
 
-  // 押しっぱなしのキーのリピートでは、フォーカスが移ってきたボタンを押させない（押し直したときだけ押せる）。Space は離したときに押される
+  // 押しっぱなしのキーのリピートでは、フォーカスが移ってきたボタンを押させない（押し直したときだけ押せる）。Space は離したときに押される。
+  // フォーカスしたあとに履歴をさかのぼってカードが画面の外に出たら、キーでは押させない（見えないボタンを Enter・Space で押せてしまう）
   let spaceOn: EventTarget | null = null;
   function guardDown(e: KeyboardEvent) {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
     if (e.key === ' ' && !e.repeat) spaceOn = e.currentTarget;
-    if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
+    if (e.repeat || !onScreen(card)) e.preventDefault();
   }
   function guardUp(e: KeyboardEvent) {
     if (e.key !== ' ') return;
-    if (spaceOn !== e.currentTarget) e.preventDefault();
+    if (spaceOn !== e.currentTarget || !onScreen(card)) e.preventDefault();
     spaceOn = null;
   }
 </script>

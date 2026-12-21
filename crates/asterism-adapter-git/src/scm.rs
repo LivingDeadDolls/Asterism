@@ -275,11 +275,12 @@ impl ScmGit for GitCli {
             Operation::Merge => read("MERGE_HEAD"),
             Operation::CherryPick => read("CHERRY_PICK_HEAD"),
             Operation::Revert => read("REVERT_HEAD"),
-            Operation::Rebase => {
-                ["rebase-merge/onto", "rebase-merge/orig-head", "rebase-apply/onto", "rebase-apply/orig-head"]
-                    .map(read)
-                    .concat()
-            }
+            // 始めたブランチも入れる（rebase 中は HEAD がブランチに居ないので、同じ先端の別のブランチで始め直しても見分ける）
+            Operation::Rebase => ["onto", "orig-head", "head-name"]
+                .into_iter()
+                .flat_map(|f| [format!("rebase-merge/{f}"), format!("rebase-apply/{f}")])
+                .map(|f| read(&f))
+                .collect(),
         })
     }
 

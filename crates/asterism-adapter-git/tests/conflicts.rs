@@ -173,6 +173,25 @@ fn a_stale_confirmation_does_not_abort_or_overwrite_a_different_operation() {
 }
 
 #[test]
+fn a_rebase_restarted_from_another_branch_at_the_same_commit_has_another_id() {
+    let t = tempfile::tempdir().unwrap();
+    let wt = diverged(t.path());
+    let path = wt.to_str().unwrap();
+    sh(&wt, &["branch", "twin"]).unwrap();
+    assert!(sh(&wt, &["rebase", "-q", "main"]).is_err());
+    let first = scm("scm.status", json!({ "path": path })).unwrap()["operationId"].clone();
+    // 確認を出したまま、ターミナルで中止して、同じコミットを指す別のブランチで同じ rebase を始めた
+    sh(&wt, &["rebase", "--abort"]).unwrap();
+    sh(&wt, &["switch", "-q", "twin"]).unwrap();
+    assert!(sh(&wt, &["rebase", "-q", "main"]).is_err());
+    assert!(
+        scm("scm.abort", json!({ "path": path, "operationId": first })).is_err(),
+        "別のブランチの rebase を中止しない"
+    );
+    sh(&wt, &["rebase", "--abort"]).unwrap();
+}
+
+#[test]
 fn a_stash_conflict_without_an_operation_still_has_an_id() {
     let t = tempfile::tempdir().unwrap();
     let wt = diverged(t.path());

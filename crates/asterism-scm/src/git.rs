@@ -130,7 +130,7 @@ pub trait ScmGit: Send + Sync {
     fn push(&self, dir: &Path, remote: &str) -> Result<(), String>;
     /// 途中の操作（merge・rebase・cherry-pick・revert）。無ければ None
     fn operation(&self, dir: &Path) -> Result<Option<Operation>, String>;
-    /// 途中の操作の対象を git が書き留めたもの（MERGE_HEAD・CHERRY_PICK_HEAD・REVERT_HEAD、rebase は onto と始める前の HEAD）。
+    /// 途中の操作の対象を git が書き留めたもの（MERGE_HEAD・CHERRY_PICK_HEAD・REVERT_HEAD、rebase は onto と始める前の HEAD と始めたブランチ）。
     /// 同じ種類の別の操作（マージを中止して別のブランチをマージした）を見分けるのに使う
     fn operation_target(&self, dir: &Path, op: Operation) -> Result<String, String>;
     /// 競合しているファイルの索引の各段（`git ls-files -u -z`。モード・blob・段・パス）。競合が無ければ空

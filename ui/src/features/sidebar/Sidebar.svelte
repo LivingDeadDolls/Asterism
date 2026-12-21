@@ -22,7 +22,7 @@
 <nav class="a-glass relative flex shrink-0 flex-col border-r border-line bg-bg" style:width="{ui.leftWidth}px" aria-label="タスク">
   <!-- 一番上の行。macOS の信号機ボタンがこの行の左に重なるので、その分だけ空ける。窓のドラッグ領域 -->
   <!--
-    左 74px は信号機ボタン（右端が約 74px）。名前は信号機ボタンの右端と、右のアイコンの並びの左端（ボタンの余白 4px の内側）のちょうど真ん中に置く。
+    左 74px は信号機ボタン（右端が約 74px）。名前は信号機ボタンの右端と、右のアイコン（エージェント・受信箱）の並びの左端（ボタンの余白 4px の内側）のちょうど真ん中に置く。
     行全体が窓のドラッグ領域。文字は選択できず、カーソルも通常の矢印にする
   -->
   <div data-tauri-drag-region class="flex h-[35px] shrink-0 cursor-default items-center pr-2 pl-[74px] select-none">
@@ -31,9 +31,6 @@
     </div>
     <AgentsButton />
     <InboxButton />
-    <button class={iconBtn} aria-label="サイドバーを閉じる" title="サイドバーを閉じる" onclick={() => commands.run('sidebar.toggle')}>
-      <Icon name="sidebar-left" />
-    </button>
   </div>
   <div class="flex items-center gap-1 px-2 pt-1 pb-2" class:hidden={!tasks.repos.length}>
     <input
@@ -87,8 +84,8 @@
         <Icon name="warning" size={14} />設定の誤り {warnings} 件
       </button>
     {/if}
-    <button class="flex w-full items-center gap-1.5 rounded px-2 py-1 text-muted hover:bg-raised hover:text-fg" title="設定（⌘,）" onclick={() => commands.run('settings.open')}>
-      <Icon name="gear" size={14} />設定
+    <button class="ml-1 self-start {iconBtn}" aria-label="設定" title="設定（⌘,）" onclick={() => commands.run('settings.open')}>
+      <Icon name="gear" />
     </button>
   </div>
   <SidebarResizer />

@@ -10,6 +10,8 @@
    * エージェントの一覧（サイドバーの上、受信箱の隣）: すべてのタスクのターミナルで動いているエージェントを、
    * タスク名・エージェント・状態・経過時間で並べる。押すとそのタスクのそのタブへ移る。コマンド agents.open でも開く。
    */
+  /** 一覧を出す位置（窓の左端から。サイドバーを閉じたときの縦の列からは、列の右に出す） */
+  let { at = 'left-2' }: { at?: string } = $props();
   const app = useApp();
   const { agents, tasks, ui } = app;
 
@@ -71,7 +73,7 @@
   </button>
   {#if ui.agentsOpen}
     <!-- サイドバーの幅より広いので、窓の左端から出す（受信箱と同じ） -->
-    <div class="fixed top-[38px] left-2 z-50 flex max-h-[60vh] w-96 flex-col rounded-md border border-line bg-panel text-xs shadow-xl" role="dialog" aria-label="エージェントの一覧">
+    <div class="fixed top-[38px] {at} z-50 flex max-h-[60vh] w-96 flex-col rounded-md border border-line bg-panel text-xs shadow-xl" role="dialog" aria-label="エージェントの一覧">
       <div class="border-b border-line px-3 py-2 font-semibold">エージェントの一覧</div>
       <div class="min-h-0 overflow-y-auto">
         {#each agents.running as a (a.terminal)}

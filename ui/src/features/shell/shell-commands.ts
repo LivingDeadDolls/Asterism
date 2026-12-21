@@ -24,9 +24,9 @@ export function registerShellCommands(app: AppContext): () => void {
       run: () => (ui.leftOpen = !ui.leftOpen),
     }),
     commands.register({ id: 'rightPanel.toggle', title: '右パネルの表示を切り替え', run: () => (ui.rightOpen = !ui.rightOpen) }),
-    // 受信箱はサイドバーの上にあるので、閉じていたら開く
-    commands.register({ id: 'inbox.open', title: '受信箱を開く', when: '!taskWindow', run: () => ((ui.leftOpen = true), (ui.inboxOpen = true)) }),
-    commands.register({ id: 'agents.open', title: 'エージェントの一覧を開く', when: '!taskWindow', run: () => ((ui.leftOpen = true), (ui.agentsOpen = true)) }),
+    // 受信箱とエージェントの一覧は、サイドバーを閉じていても出ている縦のアイコンの列から開く（タスク専用の別ウィンドウには無い）
+    commands.register({ id: 'inbox.open', title: '受信箱を開く', when: '!taskWindow', run: () => (ui.inboxOpen = true) }),
+    commands.register({ id: 'agents.open', title: 'エージェントの一覧を開く', when: '!taskWindow', run: () => (ui.agentsOpen = true) }),
     commands.register({ id: 'app.checkUpdate', title: 'アップデートを確認…', run: () => void checkForUpdate(app, true).then((m) => m && (ui.notice = m)) }),
     commands.register({ id: 'crashes.open', title: 'クラッシュレポートのフォルダを開く', run: () => void app.ports.desktop.openCrashes().catch((e) => (ui.notice = `フォルダを開けません: ${e}`)) }),
     commands.register({

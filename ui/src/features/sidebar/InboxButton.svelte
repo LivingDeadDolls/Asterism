@@ -5,11 +5,9 @@
   import { INBOX_LABEL, type InboxItem } from '../../domain/inbox';
 
   /**
-   * 受信箱（サイドバーの上）: 承認待ち・作業の完了・失敗・実行しなかった定期実行の一覧。未読の数を出す。
+   * 受信箱（窓の左端の縦のアイコンの列）: 承認待ち・作業の完了・失敗・実行しなかった定期実行の一覧。未読の数を出す。
    * 押すとそのタスクに移り、既読にする。コマンド inbox.open でも開く（既定のキーは付けない）。
    */
-  /** 一覧を出す位置（窓の左端から。サイドバーを閉じたときの縦の列からは、列の右に出す） */
-  let { at = 'left-2' }: { at?: string } = $props();
   const { inbox, tasks, commands, ui, ports } = useApp();
 
   const tone: Record<InboxItem['kind'], string> = { approval: 'bg-warn', done: 'bg-ok', error: 'bg-err', missed: 'bg-muted', crash: 'bg-err' };
@@ -43,7 +41,7 @@
 
 <div class="relative" data-inbox>
   <button
-    class="relative rounded p-1 text-muted hover:bg-raised hover:text-fg"
+    class="relative rounded p-1 hover:bg-raised hover:text-fg {ui.inboxOpen ? 'bg-raised text-fg' : 'text-muted'}"
     aria-label={inbox.unread ? `受信箱（未読 ${inbox.unread} 件）` : '受信箱'}
     title="受信箱"
     aria-expanded={ui.inboxOpen}
@@ -55,8 +53,8 @@
     {/if}
   </button>
   {#if ui.inboxOpen}
-    <!-- サイドバーの幅より広いので、窓の左端から出す（サイドバーはいつも左端にある） -->
-    <div class="fixed top-[38px] {at} z-50 flex max-h-[60vh] w-80 flex-col rounded-md border border-line bg-panel text-xs shadow-xl" role="dialog" aria-label="受信箱">
+    <!-- 縦のアイコンの列の右に出す（サイドバーを開いていれば、その上に重ねる） -->
+    <div class="fixed top-[38px] left-12 z-50 flex max-h-[60vh] w-80 flex-col rounded-md border border-line bg-panel text-xs shadow-xl" role="dialog" aria-label="受信箱">
       <div class="flex items-center gap-2 border-b border-line px-3 py-2">
         <span class="flex-1 font-semibold">受信箱</span>
         <button class="text-muted hover:text-fg disabled:opacity-40" disabled={!inbox.unread} onclick={() => inbox.markAllRead()}>すべて既読にする</button>

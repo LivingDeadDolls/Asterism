@@ -30,7 +30,8 @@
   タブ列の右上・左上のグループに出す（workspace/CornerToggles、TrafficLightSpacer）
 -->
 <div class="flex h-full">
-  {#if !ui.taskWindow}{#if ui.leftOpen}<Sidebar />{:else}<SidebarRail />{/if}{/if}
+  <!-- 縦のアイコンの列はサイドバーの開閉にかかわらず窓の左端に出し、サイドバーはその右に開く -->
+  {#if !ui.taskWindow}<SidebarRail />{#if ui.leftOpen}<Sidebar />{/if}{/if}
   <main class="min-w-0 flex-1"><Workspace /></main>
   {#if ui.rightOpen}<RightPanel />{/if}
 </div>

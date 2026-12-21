@@ -194,9 +194,12 @@
   /** PR を作る前の確認（GitHub に公開されるので、タイトルと本文を見せて直せるようにする） */
   let prDraft = $state<NewPullRequest | null>(null);
 
-  // 作業場所が変わったら（CLI の worktree.attach でも）、前の場所で開いた確認（中止・片方の版を使う・PR の作成）を閉じる（押すと新しい場所に効くため）
+  // 作業場所が変わったら（CLI の worktree.attach でも）、前の場所で開いた確認（中止・片方の版を使う・PR の作成）を閉じる（押すと新しい場所に効くため）。
+  // 読み直して途中の操作が変わった（ターミナルで中止して別の操作を始めた）ときも閉じる
+  const operation = $derived(status?.operation ?? null);
   $effect(() => {
     void where;
+    void operation;
     untrack(() => (confirming = prDraft = null));
   });
 

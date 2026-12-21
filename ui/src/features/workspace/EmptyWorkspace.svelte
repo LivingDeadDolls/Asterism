@@ -11,7 +11,7 @@
    * 右パネルを閉じていれば右端に開閉アイコンを置く。
    */
   let { dock }: { dock: DockviewApi } = $props();
-  const { ui } = useApp();
+  const { ui, tasks } = useApp();
 </script>
 
 <div class="flex h-full flex-col">
@@ -22,6 +22,11 @@
     {#if !ui.rightOpen}<div class="ml-1 border-l border-line pl-1"><PanelToggles /></div>{/if}
   </div>
   <div class="a-glass-panel grid flex-1 place-items-center bg-panel text-xs text-muted">
-    <p>タブがありません。+ で Terminal を開くか、⌄ から種類を選択してください</p>
+    {#if tasks.activeId}
+      <p>タブがありません。+ で Terminal を開くか、⌄ から種類を選択してください</p>
+    {:else}
+      <!-- タスクを開いていないと、+ も ⌄ のタブも押せない -->
+      <p>タスクを開いていません。サイドバーでタスクかプロジェクトを選択してください</p>
+    {/if}
   </div>
 </div>

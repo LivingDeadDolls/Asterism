@@ -13,7 +13,9 @@
    */
   let { group }: { dock: DockviewApi; group?: DockviewGroupPanel } = $props();
   const app = useApp();
-  const { config, commands } = app;
+  const { config, commands, tasks } = app;
+  // タスクを開いていないときは、ターミナルもタブも開けない（コマンドの when が activeTask）
+  const ready = $derived(!!tasks.activeId);
 
   const g = () => (group ? { group: group.id } : {});
   const terminal = (args: Record<string, unknown> = {}) => commands.run('terminal.new', { ...g(), ...args });
@@ -32,10 +34,10 @@
     const rest = configMenu(commands, config.snapshot?.config.layout.menus.tab_new ?? [], commands.currentContext(), g());
     return row.length ? [{ row }, 'separator', ...rest] : rest;
   };
-  const btn = 'rounded p-1 text-muted hover:bg-raised hover:text-fg';
+  const btn = 'rounded p-1 text-muted hover:bg-raised hover:text-fg disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-muted';
 </script>
 
-<button class={btn} aria-label="新しいターミナル" title="新しいターミナル" onclick={() => terminal()}>
+<button class={btn} aria-label="新しいターミナル" title={ready ? '新しいターミナル' : 'タスクを選ぶと開けます'} disabled={!ready} onclick={() => terminal()}>
   <Icon name="plus" size={14} />
 </button>
 <Menu label="新規作成" {items} class={btn}>

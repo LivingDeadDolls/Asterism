@@ -11,11 +11,13 @@ const CHORD_TIMEOUT_MS = 3000;
  * when の文脈は登録簿（commands.currentContext）から取る。
  * `pendingTask` は、開いているタスクの設定をまだ読み終えていなければそのタスクの ID（config-pending.ts）。
  * その間に押したキーは実行せずに覚え、`flush` で読み終えた設定の割り当てで引き直して流す（前のタスクの割り当ての引数で実行しない）。
+ * `activeTask` は開いているタスクの ID（流している途中でタスクが替わったら、残りを捨てる）。
  */
 export function installKeybindings(
   bindings: () => Keybinding[],
   commands: CommandRegistry,
   pendingTask: () => string | null = () => null,
+  activeTask: () => string | null = () => null,
 ): { uninstall: () => void; flush: (task: string | null) => void } {
   let pending: string[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -55,14 +57,17 @@ export function installKeybindings(
     const keys = held.filter((k) => k.task === task); // 押した後にほかのタスクへ移ったら流さない
     held = [];
     if (!keys.length) return;
-    // 引き直すのは、設定から作るコマンド（ユーザーコマンド・起動項目）を登録し直した後（同じ effect の一巡の中で先に引くと前の定義を掴む）
-    queueMicrotask(() => {
-      for (const k of keys) {
-        if (pendingTask()) return;
-        const r = resolveKey(bindings(), k.seq.slice(0, -1), k.seq[k.seq.length - 1], commands.currentContext());
-        if (r.kind === 'run') commands.run(r.command, r.args, { checkWhen: true });
-      }
-    });
+    // 引き直すのは、設定から作るコマンド（ユーザーコマンド・起動項目）を登録し直した後（同じ effect の一巡の中で先に引くと前の定義を掴む）。
+    // 1 つずつ流す: 登録簿はコマンドを後回しに実行するので、前のキーのコマンド（タスクの切り替えなど）が動いてから次のキーを引き直し、
+    // 開いているタスクが替わっていたら残りは捨てる（切り替える前のタスクの割り当てで、切り替えた先のタスクで実行しない）
+    const next = (i: number) => {
+      const k = keys[i];
+      if (!k || pendingTask() || activeTask() !== task) return;
+      const r = resolveKey(bindings(), k.seq.slice(0, -1), k.seq[k.seq.length - 1], commands.currentContext());
+      if (r.kind === 'run') commands.run(r.command, r.args, { checkWhen: true });
+      setTimeout(() => next(i + 1));
+    };
+    queueMicrotask(() => next(0));
   };
   window.addEventListener('keydown', onKey, true);
   window.addEventListener('mousedown', reset, true);

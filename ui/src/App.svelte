@@ -114,7 +114,12 @@
     if (!windowTask) void noticeNewCrashes(ports.desktop, inbox, localStorage).catch((e) => console.error('クラッシュの一覧を読めません', e));
     commands.setContext(() => whenContext(app));
     const unregister = registerAppCommands(app);
-    keys = installKeybindings(() => config.snapshot?.config.keybindings.bindings ?? [], commands, () => configPendingTask(app));
+    keys = installKeybindings(
+      () => config.snapshot?.config.keybindings.bindings ?? [],
+      commands,
+      () => configPendingTask(app),
+      () => tasks.activeId,
+    );
     return () => {
       keys?.uninstall();
       unregister();

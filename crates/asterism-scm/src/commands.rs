@@ -11,7 +11,7 @@ use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
 use crate::{
-    git::{Change, ChangeKind, DiffOptions, EMPTY_TREE, ScmGit},
+    git::{Change, ChangeKind, DiffOptions, EMPTY_TREE, Operation, ScmGit},
     parse,
 };
 
@@ -162,7 +162,8 @@ pub fn run(git: &dyn ScmGit, id: &str, args: Value) -> Result<Value, CommandErro
             for _ in 0..3 {
                 let before = staged_id(git, &dir)?;
                 let mut out = read_status(git, &dir, a.base.as_deref())?;
-                if staged_id(git, &dir)? == before {
+                // 途中の操作の印も比べる（読んでいる間にターミナルで操作を終えた・始めたら、古い印を返さない）
+                if staged_id(git, &dir)? == before && json!(operation_id(git, &dir)?) == out["operationId"] {
                     // ステージ済みの中身の印（scm.commit に渡すと、読んだあとに変わっていれば断る）
                     out["stagedId"] = json!(before);
                     return Ok(out);
@@ -301,8 +302,12 @@ fn staged_id(git: &dyn ScmGit, dir: &Path) -> Result<String, CommandError> {
 /// 中止して別の操作（種類が違う・別のブランチで同じものをマージ）を始めた・rebase で次のコミットに進んで同じファイルがまた競合した
 /// なら、その操作を中止・上書きしない
 pub(crate) fn operation_id(git: &dyn ScmGit, dir: &Path) -> Result<Option<String>, CommandError> {
+    operation_id_of(git, dir, git.operation(dir).map_err(failed)?)
+}
+
+/// 読んだ途中の操作 `op` の印（scm.status は、返す種類と同じ読み取りから作る）
+fn operation_id_of(git: &dyn ScmGit, dir: &Path, op: Option<Operation>) -> Result<Option<String>, CommandError> {
     use std::hash::{DefaultHasher, Hash, Hasher};
-    let op = git.operation(dir).map_err(failed)?;
     let unmerged = git.unmerged(dir).map_err(failed)?;
     if op.is_none() && unmerged.is_empty() {
         return Ok(None);
@@ -320,6 +325,7 @@ pub(crate) fn operation_id(git: &dyn ScmGit, dir: &Path) -> Result<Option<String
 
 /// 状態（scm.status の stagedId 以外）。
 fn read_status(git: &dyn ScmGit, dir: &Path, base: Option<&str>) -> Result<Value, CommandError> {
+    let op = git.operation(dir).map_err(failed)?;
     let from = from(git, dir, base)?;
     // ベースが見つかるときだけ、ベースとの前後を数える
     let base = base.filter(|b| git.merge_base(dir, b).ok().flatten().is_some());
@@ -341,8 +347,8 @@ fn read_status(git: &dyn ScmGit, dir: &Path, base: Option<&str>) -> Result<Value
         "changes": parse::status(&raw),
         "conflicts": parse::conflicts(&raw),
         // 衝突で止まっている merge・rebase など（stash の取り出しの衝突など、途中の操作が無いこともある）
-        "operation": git.operation(dir).map_err(failed)?,
-        "operationId": operation_id(git, dir)?,
+        "operation": op,
+        "operationId": operation_id_of(git, dir, op)?,
         "commits": commits,
     }))
 }
@@ -393,7 +399,7 @@ mod tests {
     use std::sync::Mutex;
 
     use super::*;
-    use crate::git::{Commit, Operation, Side};
+    use crate::git::{Commit, Side};
 
     /// 決まった出力を返し、呼ばれた操作を覚える git。`bases` にある ref だけが見つかる。
     #[derive(Default)]

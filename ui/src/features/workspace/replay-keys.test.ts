@@ -9,11 +9,19 @@ import { LayoutGate } from './layout-gate.ts';
 Object.assign(globalThis, { window: new EventTarget(), HTMLElement: class {} });
 const { installKeybindings } = await import('../../app/keyboard.ts');
 
-const tick = () => new Promise((r) => setTimeout(r));
+// 保留したキーは 1 つずつ setTimeout を挟んで流すので、少し待つ
+const tick = () => new Promise((r) => setTimeout(r, 20));
 const press = (key: string) =>
   window.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { key, metaKey: true, ctrlKey: false, altKey: false, shiftKey: false, isComposing: false }));
 /** タスクごとの設定: ⌘T は terminal.new に args.command を渡し、ユーザーコマンド user.build はタスクごとにコマンド行が違う */
-const configOf = (task: string) => ({ bindings: [{ key: 'cmd+t', command: 'terminal.new', args: { command: `${task} のコマンド` } }, { key: 'cmd+b', command: 'user.build' }] as Keybinding[], build: `${task} のビルド` });
+const configOf = (task: string) => ({
+  bindings: [
+    { key: 'cmd+t', command: 'terminal.new', args: { command: `${task} のコマンド` } },
+    { key: 'cmd+b', command: 'user.build' },
+    { key: 'cmd+3', command: 'task.go', args: { task: 'c' } },
+  ] as Keybinding[],
+  build: `${task} のビルド`,
+});
 
 /** 作業画面（LayoutGate・コマンドの登録）と設定の読み込みをまねる: タスク a を開いた状態から始める */
 function setup() {
@@ -27,7 +35,22 @@ function setup() {
   const registerBuild = (line: string) =>
     commands.register({ id: 'user.build', title: '', run: (a) => gate.run(s.active, () => s.ran.push(`${s.active}: ${line}`), () => commands.run('user.build', a)) });
   let offBuild = registerBuild(s.config.build);
-  const keys = installKeybindings(() => s.config.bindings, commands, () => (s.loaded === s.active ? null : s.active));
+  // タスクの切り替え（読み込み済みのタスクへ。設定はすぐ揃う）
+  commands.register({
+    id: 'task.go',
+    title: '',
+    run: (a) => {
+      s.active = s.loaded = String(a.task);
+      s.config = configOf(s.active);
+      gate.show(s.active);
+    },
+  });
+  const keys = installKeybindings(
+    () => s.config.bindings,
+    commands,
+    () => (s.loaded === s.active ? null : s.active),
+    () => s.active,
+  );
   /** 開くタスクを変える（設定を読み終えるまでは前のタスクの設定のまま、配置を外す） */
   const switchTo = (task: string) => {
     s.active = task;
@@ -75,5 +98,18 @@ test('読み込みを待つ間に押したキーは押した順に全部流し�
   switchTo('d'); // c の設定を読み終える前に d へ移った
   loaded();
   await tick();
+  assert.deepEqual(s.ran, []);
+});
+
+test('流している途中のキーがタスクを切り替えたら、残りのキーは切り替えた先で実行しない', async (t) => {
+  const { s, keys, switchTo, loaded } = setup();
+  t.after(keys.uninstall);
+  switchTo('b');
+  press('3'); // 読み込み済みのタスク c へ移る
+  press('b'); // b の割り当ての user.build。c で流すと、c の作業フォルダで b のコマンドが動く
+  loaded();
+  await tick();
+  await tick();
+  assert.equal(s.active, 'c');
   assert.deepEqual(s.ran, []);
 });

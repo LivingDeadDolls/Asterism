@@ -7,19 +7,19 @@
   let start: { x: number; width: number } | null = null;
 
   function down(e: PointerEvent) {
-    start = { x: e.clientX, width: ui.leftWidth };
+    start = { x: e.clientX, width: ui.sidebarWidth };
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     e.preventDefault();
   }
   function move(e: PointerEvent) {
-    if (start) ui.setLeftWidth(start.width + e.clientX - start.x);
+    if (start) ui.setSidebarWidth(start.width + e.clientX - start.x);
   }
   function up() {
     start = null;
   }
   function key(e: KeyboardEvent) {
-    if (e.key === 'ArrowLeft') ui.setLeftWidth(ui.leftWidth - 16);
-    if (e.key === 'ArrowRight') ui.setLeftWidth(ui.leftWidth + 16);
+    if (e.key === 'ArrowLeft') ui.setSidebarWidth(ui.sidebarWidth - 16);
+    if (e.key === 'ArrowRight') ui.setSidebarWidth(ui.sidebarWidth + 16);
   }
 </script>
 
@@ -29,7 +29,7 @@
   role="separator"
   aria-orientation="vertical"
   aria-label="サイドバーの幅"
-  aria-valuenow={ui.leftWidth}
+  aria-valuenow={ui.sidebarWidth}
   aria-valuemin={180}
   aria-valuemax={480}
   tabindex="0"
@@ -38,6 +38,6 @@
   onpointermove={move}
   onpointerup={up}
   onpointercancel={up}
-  ondblclick={() => ui.resetLeftWidth()}
+  ondblclick={() => ui.resetSidebarWidth()}
   onkeydown={key}
 ></div>

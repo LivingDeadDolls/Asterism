@@ -13,6 +13,6 @@
   onDestroy(() => corner.dispose());
 </script>
 
-{#if !ui.rightOpen && corner.topRight}
+{#if !ui.rightPanelOpen && corner.topRight}
   <div class="ml-1 border-l border-line pl-1"><PanelToggles /></div>
 {/if}

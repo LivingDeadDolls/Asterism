@@ -145,7 +145,7 @@ export function registerSidebarCommands(app: AppContext): () => void {
       title: 'プロジェクト・タスクを検索',
       when: '!taskWindow',
       run: () => {
-        ui.leftOpen = true;
+        ui.sidebarOpen = true;
         // サイドバーを開いた直後は検索欄がまだないので、描画を待つ
         requestAnimationFrame(() => document.querySelector<HTMLInputElement>('input[aria-label="プロジェクト・タスクを検索"]')?.focus());
       },

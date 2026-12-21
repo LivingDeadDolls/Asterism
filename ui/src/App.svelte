@@ -62,7 +62,7 @@
   // タスク専用の別ウィンドウなら、サイドバーを出さずにそのタスクだけを開く
   const windowTask = ports.windows.currentTask();
   ui.taskWindow = windowTask !== null;
-  if (windowTask) ui.leftOpen = false;
+  if (windowTask) ui.sidebarOpen = false;
   // 受信箱: ターミナルのエージェントの承認待ち・作業の完了を入れる（書くのはメインのウィンドウだけ）。
   // 開いて見ているタスクのもの（窓が前にあるとき）は入れない。タスクを開いたら、そのタスクの分は既読にする
   if (!windowTask)
@@ -190,7 +190,7 @@
   // サイドバーの既定の幅（設定 layout.sidebar）。ドラッグで変えた幅はそのまま
   $effect(() => {
     const sidebar = config.snapshot?.config.layout.sidebar;
-    if (sidebar) ui.defaultLeftWidth = sidebar.width;
+    if (sidebar) ui.defaultSidebarWidth = sidebar.width;
   });
 
   // 一覧にあるタスクのチャットを始める（起動時のものも、CLI や別ウィンドウで後から足されたものも）。

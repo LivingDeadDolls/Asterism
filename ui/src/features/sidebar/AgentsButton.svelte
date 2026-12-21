@@ -7,7 +7,7 @@
   import { elapsed, type RunningAgent } from '../../domain/terminal-agent';
 
   /**
-   * エージェントの一覧（窓の左端の縦のアイコンの列、受信箱の上）: すべてのタスクのターミナルで動いているエージェントを、
+   * エージェントの一覧（アクティビティバーの、受信箱の上）: すべてのタスクのターミナルで動いているエージェントを、
    * タスク名・エージェント・状態・経過時間で並べる。押すとそのタスクのそのタブへ移る。コマンド agents.open でも開く。
    */
   const app = useApp();
@@ -70,7 +70,7 @@
     {/if}
   </button>
   {#if ui.agentsOpen}
-    <!-- 縦のアイコンの列の右に出す（受信箱と同じ。サイドバーを開いていれば、その上に重ねる） -->
+    <!-- アクティビティバーの右に出す（受信箱と同じ。サイドバーを開いていれば、その上に重ねる） -->
     <div class="fixed top-[38px] left-12 z-50 flex max-h-[60vh] w-96 flex-col rounded-md border border-line bg-panel text-xs shadow-xl" role="dialog" aria-label="エージェントの一覧">
       <div class="border-b border-line px-3 py-2 font-semibold">エージェントの一覧</div>
       <div class="min-h-0 overflow-y-auto">

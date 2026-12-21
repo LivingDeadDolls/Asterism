@@ -3,11 +3,11 @@
   import { useApp } from '../../app/context';
   import PanelToggles from '../shell/PanelToggles.svelte';
   import TabActionButtons from './TabActionButtons.svelte';
-  import WindowCorner from './WindowCorner.svelte';
+  import TrafficLightSpacer from './TrafficLightSpacer.svelte';
 
   /**
    * タブを全部閉じたときの表示（dockview の watermark）。グループごと消えてタブ列もなくなるので、
-   * タブ列と同じ高さの行を出し、左端に + と ⌄（左サイドバーを閉じていれば、信号機ボタン分を空けた右）、
+   * タブ列と同じ高さの行を出し、左端に + と ⌄（サイドバーを閉じていれば、信号機ボタン分を空けた右）、
    * 右パネルを閉じていれば右端に開閉アイコンを置く。
    */
   let { dock }: { dock: DockviewApi } = $props();
@@ -15,11 +15,11 @@
 </script>
 
 <div class="flex h-full flex-col">
-  <div data-tauri-drag-region class="a-glass flex h-[35px] shrink-0 items-center bg-bg pr-1 {ui.leftOpen ? 'pl-1' : ''}">
-    {#if !ui.leftOpen}<WindowCorner />{/if}
+  <div data-tauri-drag-region class="a-glass flex h-[35px] shrink-0 items-center bg-bg pr-1 {ui.sidebarOpen ? 'pl-1' : ''}">
+    {#if !ui.sidebarOpen}<TrafficLightSpacer />{/if}
     <TabActionButtons {dock} />
     <div data-tauri-drag-region class="flex-1 self-stretch"></div>
-    {#if !ui.rightOpen}<div class="ml-1 border-l border-line pl-1"><PanelToggles /></div>{/if}
+    {#if !ui.rightPanelOpen}<div class="ml-1 border-l border-line pl-1"><PanelToggles /></div>{/if}
   </div>
   <div class="a-glass-panel grid flex-1 place-items-center bg-panel text-xs text-muted">
     {#if tasks.activeId}

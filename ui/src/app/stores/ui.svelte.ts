@@ -22,14 +22,14 @@ export interface PendingTerminal {
 export class UiStore {
   /** 1 つのタスク専用の別ウィンドウか（サイドバーを出さない） */
   taskWindow = false;
-  leftOpen = $state(true);
+  sidebarOpen = $state(true);
   /** サイドバーの幅の既定（px、設定 layout.sidebar.width）。App が設定から入れる */
-  defaultLeftWidth = $state(260);
+  defaultSidebarWidth = $state(260);
   /** 境目のドラッグで変えた幅（null なら既定のまま） */
   private draggedWidth = $state<number | null>(null);
   /** ソース管理でコミット・push したら増やす（Diff のタブが読み直す） */
   scmChanged = $state(0);
-  rightOpen = $state(true);
+  rightPanelOpen = $state(true);
   rightView = $state<RightView>('explorer');
   settingsOpen = $state(false);
   /** 開いているパレット（コマンド ⌘⇧P / タスクの切り替え ⌘P） */
@@ -60,16 +60,16 @@ export class UiStore {
   repoOrder = $state<string[]>([]);
 
   /** サイドバーの幅（px）。範囲は 180〜480 で固定 */
-  get leftWidth(): number {
-    return UiStore.clampWidth(this.draggedWidth ?? this.defaultLeftWidth);
+  get sidebarWidth(): number {
+    return UiStore.clampWidth(this.draggedWidth ?? this.defaultSidebarWidth);
   }
 
-  setLeftWidth(px: number) {
+  setSidebarWidth(px: number) {
     this.draggedWidth = UiStore.clampWidth(px);
   }
 
   /** ドラッグで変えた幅をやめ、既定の幅に戻す */
-  resetLeftWidth() {
+  resetSidebarWidth() {
     this.draggedWidth = null;
   }
 

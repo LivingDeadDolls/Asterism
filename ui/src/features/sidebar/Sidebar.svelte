@@ -16,9 +16,9 @@
   let dragging = $state<string | null>(null);
 </script>
 
-<nav class="a-glass relative flex shrink-0 flex-col border-r border-line bg-bg" style:width="{ui.leftWidth}px" aria-label="タスク">
+<nav class="a-glass relative flex shrink-0 flex-col border-r border-line bg-bg" style:width="{ui.sidebarWidth}px" aria-label="タスク">
   <!--
-    一番上の行は名前だけ。macOS の信号機ボタン（窓の左端から 14〜74px）が、左の縦のアイコンの列（幅 40px）からこの行の左 34px まではみ出すので、
+    一番上の行は名前だけ。macOS の信号機ボタン（窓の左端から 14〜74px）が、アクティビティバー（幅 40px）からこの行の左 34px まではみ出すので、
     その分だけ空け、残りの幅のまん中に名前を置く。行全体が窓のドラッグ領域。文字は選択できず、カーソルも通常の矢印にする
   -->
   <div data-tauri-drag-region class="flex h-[35px] shrink-0 cursor-default items-center justify-center pr-2 pl-[34px] select-none">

@@ -20,8 +20,8 @@
   import { keepActiveTabVisible } from './scroll-active-tab';
   import { SvelteHeaderActions } from './SvelteHeaderActions';
   import TabActions from './TabActions.svelte';
-  import CornerToggles from './CornerToggles.svelte';
-  import TrafficLightSpacer from './TrafficLightSpacer.svelte';
+  import TabRowEnd from './TabRowEnd.svelte';
+  import TabRowStart from './TabRowStart.svelte';
   import { SveltePanelRenderer } from './SveltePanelRenderer';
   import { SvelteTabRenderer } from './SvelteTabRenderer';
   import { SvelteWatermark } from './SvelteWatermark';
@@ -83,8 +83,8 @@
       defaultTabComponent: 'asterism-tab',
       createTabComponent: () => new SvelteTabRenderer(contexts),
       createLeftHeaderActionComponent: (group) => new SvelteHeaderActions(group, contexts, TabActions, 'flex h-full items-center pl-1'),
-      createRightHeaderActionComponent: (group) => new SvelteHeaderActions(group, contexts, CornerToggles, 'flex h-full items-center pr-1'),
-      createPrefixHeaderActionComponent: (group) => new SvelteHeaderActions(group, contexts, TrafficLightSpacer, 'h-full'),
+      createRightHeaderActionComponent: (group) => new SvelteHeaderActions(group, contexts, TabRowEnd, 'flex h-full items-center pr-1'),
+      createPrefixHeaderActionComponent: (group) => new SvelteHeaderActions(group, contexts, TabRowStart, 'h-full'),
       createWatermarkComponent: () => new SvelteWatermark(contexts),
       createComponent: ({ name }) => {
         const component = PANELS[name as PanelKind];

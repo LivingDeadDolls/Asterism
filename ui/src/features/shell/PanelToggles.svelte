@@ -6,7 +6,6 @@
 
   /**
    * 窓の右上のボタン。設定 layout.menus.toolbar のボタン（既定は無し）と、左サイドバー・右パネルの開閉アイコン。
-   * サイドバーを閉じたときは、タブ列の左端にも開くアイコンを出す（workspace/WindowCorner）。
    * ツールバーの行は、行の when で出すか、コマンドの when で押せるかが決まる（メニューと同じ）
    */
   const { ui, commands, config } = useApp();

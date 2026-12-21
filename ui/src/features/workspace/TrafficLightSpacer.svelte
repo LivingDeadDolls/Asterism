@@ -5,7 +5,7 @@
   import type { HeaderActionProps } from './SvelteHeaderActions';
   import WindowCorner from './WindowCorner.svelte';
 
-  /** 左サイドバーを閉じたとき、左上のグループのタブ列の左に、信号機ボタン分の空きとサイドバーを開くアイコンを出す */
+  /** 左サイドバーを閉じたとき、左上のグループのタブ列の左に、信号機ボタン分の空きを出す */
   let { group, dock }: HeaderActionProps = $props();
   const { ui } = useApp();
   // svelte-ignore state_referenced_locally

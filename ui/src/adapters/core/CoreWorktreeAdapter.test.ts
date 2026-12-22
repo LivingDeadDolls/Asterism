@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { Task, TaskLaunch } from '../../domain/task.ts';
+import { FakeCoreAdapter } from '../fake/FakeCoreAdapter.ts';
+import { CoreTaskInfoAdapter } from './CoreTaskInfoAdapter.ts';
+import { CoreWorktreeAdapter, NO_WORKTREE } from './CoreWorktreeAdapter.ts';
+
+// ~/.asterism を ASTERISM_HOME（ここでは /ah）に読み替える、src-tauri の path_resolve の代わり。相対パスは断る
+const resolve = async (p: string) => {
+  if (p.startsWith('~/.asterism')) return p.replace('~/.asterism', '/ah');
+  if (p.startsWith('/')) return p;
+  throw new Error(`${p} を絶対パスにできません`);
+};
+const launch: TaskLaunch = { branch: 'asterism/fix', worktreeName: 'fix', location: '~/.asterism/worktrees/web', model: null, effort: null, permission: 'normal', prompt: '', issue: null, mode: 'chat' };
+const repo = { name: 'web', root: '/repos/web', git: true };
+const task = (over: Partial<Task> = {}): Task => ({ id: 'web/fix', repo, slug: 'fix', title: 'Fix', agent: 'claude', launch, ...over });
+
+test('作る → 結び付ける → 状態 → ワークツリーを消す → ブランチを消す、が core のコマンドに正しい引数で届く', async () => {
+  const core = new FakeCoreAdapter();
+  const w = new CoreWorktreeAdapter(core, resolve);
+  const info = new CoreTaskInfoAdapter(w);
+
+  const made = await w.create(repo, launch, { base: 'origin/HEAD', setup: {} });
+  assert.equal(made.path, '/ah/worktrees/web/fix', '~/.asterism を読み替えた絶対パス');
+  await assert.rejects(w.create(repo, launch, { base: 'origin/HEAD', setup: {} }), /はもうあります/, 'core のエラーの文がそのまま届く');
+
+  await w.attach(task());
+  assert.deepEqual(await core.run('worktree.get', { task: 'web/fix' }), { repoRoot: '/repos/web', path: '/ah/worktrees/web/fix', branch: 'asterism/fix' });
+  assert.deepEqual(await w.status(task()), { ...NO_WORKTREE, worktreeExists: true, branchExists: true });
+  assert.deepEqual(await info.info(task()), { branch: 'asterism/fix', worktree: 'fix', location: '/ah/worktrees/web/fix', machine: { name: 'この Mac', kind: 'local' } });
+
+  await w.removeWorktree(task(), false);
+  assert.equal((await info.info(task())).worktree, 'fix（削除済み）');
+  await w.deleteBranch(task(), true, true);
+  assert.deepEqual(await w.status(task()), NO_WORKTREE);
+  assert.equal((await info.info(task())).branch, 'asterism/fix（削除済み）');
+});
+
+test('状態を読めないときと、ワークツリーを持たないタスクは「無い」を返し、失敗させない', async () => {
+  const w = new CoreWorktreeAdapter(new FakeCoreAdapter(), resolve);
+  const quiet = console.error;
+  console.error = () => {};
+  try {
+    assert.deepEqual(await w.status(task({ launch: { ...launch, location: 'relative/dir' } })), NO_WORKTREE, '場所が相対パス');
+    assert.deepEqual(await w.status(task({ repo: { name: 'web', git: true } })), NO_WORKTREE, 'プロジェクトのフォルダが分からない');
+  } finally {
+    console.error = quiet;
+  }
+  assert.deepEqual(await w.status(task({ launch: undefined })), NO_WORKTREE, 'デモの固定データ');
+  await w.removeWorktree(task({ launch: undefined }), true); // 何もしない
+  const info = await new CoreTaskInfoAdapter(w).info(task({ launch: undefined, repo: { ...repo, branch: 'main' } }));
+  assert.deepEqual([info.branch, info.worktree, info.location], ['main', 'なし（リポジトリ本体で動く）', '/repos/web'], 'git のプロジェクトに「git なし」と出さない');
+});

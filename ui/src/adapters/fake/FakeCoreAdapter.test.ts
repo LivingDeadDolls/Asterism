@@ -8,6 +8,11 @@ const t = (id: string) => ({ id, project: id.split('/')[0], title: id });
 test('Rust が書き出した core のコマンドを、偽の core がすべて実装している', async () => {
   const core = new FakeCoreAdapter();
   await core.run('task.seed', { tasks: [t('p/a'), t('p/b')] });
+  // ID の名前順に試すので、閉じるターミナルは先に開き、消すブランチは先に作ってワークツリーだけ外しておく
+  await core.run('terminal.open', { task: 'p/a', panel: 'closing', cwd: '/w/a', program: '/bin/sh' });
+  await core.run('terminal.open', { task: 'p/a', panel: 'terminal', cwd: '/w/a', program: '/bin/sh' });
+  await core.run('worktree.create', { repoRoot: '/r', path: '/w/b', branch: 'asterism/b' });
+  await core.run('worktree.remove', { repoRoot: '/r', path: '/w/b' });
   const args: Record<string, Record<string, unknown>> = {
     'task.add': { project: 'p', title: 'x' },
     'task.markDone': { task: 'p/a' },
@@ -25,6 +30,19 @@ test('Rust が書き出した core のコマンドを、偽の core がすべて
     'session.append': { session: 'p/a', rows: [{ kind: 'user', entry: { text: 'x' } }] },
     'session.events': { session: 'p/a' },
     'session.list': {},
+    'worktree.create': { repoRoot: '/r', path: '/w/a', branch: 'asterism/a' },
+    'worktree.attach': { task: 'p/a', repoRoot: '/r', path: '/w/a', branch: 'asterism/a' },
+    'worktree.get': { task: 'p/a' },
+    'terminal.open': { task: 'p/a', panel: 'terminal', cwd: '/w/a', program: '/bin/sh' },
+    'terminal.write': { id: 't2', data: 'echo hi\r' },
+    'terminal.read': { id: 't2' },
+    'terminal.resize': { id: 't2', cols: 80, rows: 24 },
+    'terminal.list': {},
+    'terminal.close': { id: 't1' },
+    'terminal.closeTask': { task: 'p/zzz' },
+    'worktree.status': { repoRoot: '/r', path: '/w/a', branch: 'asterism/a' },
+    'worktree.remove': { repoRoot: '/r', path: '/w/a' },
+    'worktree.deleteBranch': { repoRoot: '/r', branch: 'asterism/b' },
   };
   for (const spec of await core.commands()) {
     assert.ok(args[spec.id], `${spec.id} の試し方をこのテストに足す`);

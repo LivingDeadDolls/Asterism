@@ -3,6 +3,7 @@ import type { AppContext } from '../../app/context';
 import { objectArgs, type ArgSchema, type CommandArgs } from '../../domain/command';
 import type { LayoutPreset, PanelKind } from '../../domain/config/types.gen';
 import type { Resolved } from '../../domain/config/resolved';
+import { inBulk } from './bulk';
 import { applyPreset, openAnotherPanel, openPanel } from './layout-ops';
 import { busyReason } from './tab-busy';
 
@@ -17,8 +18,10 @@ export function registerWorkspaceCommands(app: AppContext, dock: DockviewApi): (
   const open = (kind: PanelKind) => (a: CommandArgs) => {
     if (tasks.activeId) openPanel(dock, kind, tasks.activeId, group(a));
   };
+  // 配置を作り直す: 外れるターミナルは止めない（タブを閉じたのではないので）
   const preset = (p: Resolved<LayoutPreset> | undefined) => {
-    if (p && tasks.activeId) applyPreset(dock, p, tasks.activeId);
+    const id = tasks.activeId;
+    if (p && id) inBulk(() => applyPreset(dock, p, id));
   };
   let seq = 0;
   const offs = [

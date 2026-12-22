@@ -69,9 +69,25 @@ uses = ["asterism-kernel"]
 role = "responsibility"
 uses = ["asterism-kernel"]
 
+[crates.asterism-worktree]
+role = "responsibility"
+uses = ["asterism-kernel"]
+
+[crates.asterism-adapter-git]
+role = "adapter"
+uses = ["asterism-kernel", "asterism-worktree"]
+
+[crates.asterism-terminal]
+role = "responsibility"
+uses = ["asterism-kernel"]
+
+[crates.asterism-adapter-pty]
+role = "adapter"
+uses = ["asterism-terminal"]
+
 [crates.asterism-core]
 role = "core"
-uses = ["asterism-kernel", "asterism-command", "asterism-task", "asterism-session", "asterism-adapter-sqlite"]
+uses = ["asterism-kernel", "asterism-command", "asterism-task", "asterism-session", "asterism-worktree", "asterism-terminal", "asterism-adapter-sqlite", "asterism-adapter-git", "asterism-adapter-pty"]
 
 [crates.asterism-protocol]
 role = "protocol"
@@ -87,14 +103,14 @@ uses = ["asterism-kernel", "asterism-config"]
 
 [crates.asterism-adapter-sqlite]
 role = "adapter"
-uses = ["asterism-kernel", "asterism-task", "asterism-session"]
+uses = ["asterism-kernel", "asterism-task", "asterism-session", "asterism-worktree"]
 
 [crates.asterism-adapter-repo-fs]
 role = "adapter"
 
 [crates.asterism-ade]
 role = "ade"
-uses = ["asterism-kernel", "asterism-approval", "asterism-config", "asterism-core", "asterism-protocol", "asterism-adapter-config-fs", "asterism-adapter-repo-fs"]
+uses = ["asterism-kernel", "asterism-approval", "asterism-config", "asterism-core", "asterism-protocol", "asterism-terminal", "asterism-adapter-config-fs", "asterism-adapter-repo-fs"]
 
 [crates.asterism-boundaries]
 role = "tool"

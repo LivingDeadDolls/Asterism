@@ -3,17 +3,24 @@
   import { Terminal } from '@xterm/xterm';
   import { onMount } from 'svelte';
   import { useApp } from '../../app/context';
-  import type { PanelParams } from '../../domain/panel';
+  import { terminalTitle, type PanelParams } from '../../domain/panel';
+  import type { TerminalSession } from '../../ports/TerminalPort';
 
-  let { taskId, profile, command, panelId }: PanelParams = $props();
+  /**
+   * ターミナルのタブ。シェルの持ち主は core（タスクとパネルごと）で、この部品はそれに付けて写すだけ。
+   * 部品が消える（タスクの切り替え・配置の作り直し）ときは外すだけで止めない。止めるのはタブを閉じたとき（Workspace）。
+   * 保存した command を流すのは、明示の操作でこのパネルを作った 1 回だけ（ui.freshTerminals の印。復元では流さない）。
+   */
+  let { taskId, profile, command, panelId, baseTitle, tab }: PanelParams = $props();
   const { ports, tasks, config, ui } = useApp();
 
   let host: HTMLDivElement;
+  let error = $state<string | null>(null);
 
   onMount(() => {
     const task = tasks.byId(taskId);
     const cfg = config.snapshot?.config;
-    if (!task || !cfg) return;
+    if (!task || !cfg || !panelId) return;
     // WebGL の描画は WKWebView で壊れる既知の問題があるので、既定の DOM 描画のまま使う
     const term = new Terminal({
       fontFamily: cfg.terminal.font_family ?? cfg.appearance.font_mono,
@@ -27,23 +34,55 @@
     term.loadAddon(fit);
     term.open(host);
     fit.fit();
-    const shell = ports.terminal.open(task, (data) => term.write(data), { profile, command });
-    if (panelId) ui.terminalBusy.set(panelId, () => shell.busy());
-    const input = term.onData((d) => shell.write(d));
+
+    const name = profile ?? cfg.terminal.default_profile;
+    // 前面のコマンドに追従させる前のタブ名。初めて付けたときに引数に残す（追従した名前のまま保存されても戻せるように）
+    const base = baseTitle ?? tab?.title() ?? name;
+    if (!baseTitle) tab?.remember({ baseTitle: base });
+    const p = cfg.terminal.profiles[name];
+    const run = command && ui.freshTerminals.delete(`${taskId}\n${panelId}`) ? command : undefined;
+    let shell: TerminalSession | null = null;
+    let disposed = false;
+    const input = term.onData((d) => shell?.write(d));
+    const resized = term.onResize(({ cols, rows }) => shell?.resize(cols, rows));
+    void ports.terminal
+      .open(
+        task,
+        { panel: panelId, profile: name, program: p?.command ?? '/bin/zsh', args: p?.args ?? ['-l'], run, cols: term.cols, rows: term.rows },
+        {
+          data: (chunk) => term.write(chunk),
+          status: (fg) => tab?.setTitle(terminalTitle(base, fg, config.snapshot?.config.terminal.tab_title ?? '{command}', name)),
+          exit: () => term.write('\r\n\x1b[2m[シェルが終わりました。タブを閉じて開き直してください]\x1b[0m\r\n'),
+        },
+      )
+      .then((s) => {
+        if (disposed) return s.detach();
+        shell = s;
+        ui.terminalBusy.set(panelId, () => s.busy());
+        // 動いているシェルに付け直したときは、シェルの大きさがこのタブと違うことがあるので、必ず送る
+        s.resize(term.cols, term.rows);
+      })
+      .catch((e) => (error = e instanceof Error ? e.message : String(e)));
+
     const selection = term.onSelectionChange(() => {
       if (config.snapshot?.config.terminal.copy_on_select && term.hasSelection()) void navigator.clipboard.writeText(term.getSelection());
     });
     const ro = new ResizeObserver(() => fit.fit());
     ro.observe(host);
     return () => {
+      disposed = true;
       ro.disconnect();
       input.dispose();
+      resized.dispose();
       selection.dispose();
-      if (panelId) ui.terminalBusy.delete(panelId);
-      shell.close();
+      ui.terminalBusy.delete(panelId);
+      shell?.detach();
       term.dispose();
     };
   });
 </script>
 
-<div class="h-full bg-panel p-2"><div bind:this={host} class="h-full"></div></div>
+<div class="relative h-full bg-panel p-2">
+  <div bind:this={host} class="h-full"></div>
+  {#if error}<p class="absolute inset-x-2 bottom-2 rounded bg-err/15 px-2 py-1 text-xs text-err" role="alert">ターミナルを開けません: {error}</p>{/if}
+</div>

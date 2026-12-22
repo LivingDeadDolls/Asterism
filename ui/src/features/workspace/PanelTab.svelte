@@ -11,7 +11,8 @@
   const name = $derived((kind === 'terminal' && title) || PANEL_TITLES[kind]);
   const { tasks, config, commands } = useApp();
   // × は今までどおり確認せずに閉じる（確認はタブ一覧・キー・パレットから閉じるとき）
-  const close = () => commands.run('tab.close', { panel: panelId, force: true });
+  // 動いている途中のもの（シェルで何かが動いている・エージェントが応答中）は、閉じる前に確かめる（tab.close）
+  const close = () => commands.run('tab.close', { panel: panelId });
 
   // Chat タブは、そのタスクのエージェントのプロバイダーのロゴを出す
   const provider = $derived.by(() => {

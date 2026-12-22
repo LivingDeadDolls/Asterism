@@ -49,6 +49,22 @@ impl ConfigPaths {
         self.home.join("tasks")
     }
 
+    /// 設定に書いたパス（`worktree.root` など）を絶対パスにする。`~/.asterism` で始まれば ASTERISM_HOME に、
+    /// ほかの `~/` は利用者のホームに読み替える（確認用の ASTERISM_HOME で動かしたとき、実物の ~/.asterism に書かないように）。
+    /// 相対パスは、どこから見るかで別の場所になるので None。
+    pub fn expand_user_path(&self, s: &str, user_home: Option<&Path>) -> Option<PathBuf> {
+        if s == "~/.asterism" {
+            return Some(self.home.clone());
+        }
+        if let Some(rest) = s.strip_prefix("~/.asterism/") {
+            return Some(self.home.join(rest));
+        }
+        if let Some(rest) = s.strip_prefix("~/") {
+            return user_home.map(|h| h.join(rest));
+        }
+        Path::new(s).is_absolute().then(|| PathBuf::from(s))
+    }
+
     /// その階層のファイル。文脈が足りなければ None。
     pub fn file_for(&self, layer: Layer, ctx: &ConfigContext) -> Option<PathBuf> {
         match layer {
@@ -61,5 +77,25 @@ impl ConfigPaths {
                 _ => None,
             },
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn expand_user_path_maps_dot_asterism_to_the_asterism_home() {
+        let paths = ConfigPaths::new("/tmp/ah");
+        let user = Some(Path::new("/Users/me"));
+        assert_eq!(
+            paths.expand_user_path("~/.asterism/worktrees/web", user),
+            Some(PathBuf::from("/tmp/ah/worktrees/web"))
+        );
+        assert_eq!(paths.expand_user_path("~/.asterism", user), Some(PathBuf::from("/tmp/ah")));
+        assert_eq!(paths.expand_user_path("~/code/wt", user), Some(PathBuf::from("/Users/me/code/wt")));
+        assert_eq!(paths.expand_user_path("/abs/wt", user), Some(PathBuf::from("/abs/wt")));
+        assert_eq!(paths.expand_user_path("rel/wt", user), None);
+        assert_eq!(paths.expand_user_path("~/x", None), None);
     }
 }

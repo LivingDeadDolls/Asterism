@@ -1,18 +1,22 @@
 use asterism_kernel::event::EventKind;
 
-/// イベントの受け手。実在するものだけを書く（ワークツリーの片付けなどは、その crate ができたときに足す）。
+/// イベントの受け手。実在するものだけを書く。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Receiver {
     /// 購読している画面のウィンドウと、protocol 越しの購読者（状態を写す側）
     Subscribers,
+    /// asterism-worktree: 対応済みにしたタスクのワークツリーとブランチを、選んだ片付け（`Cleanup`）のとおりに消す
+    WorktreeCleanup,
+    /// asterism-terminal: ワークツリーを片付けるとき、そのタスクのターミナルを止める
+    TerminalClose,
 }
 
 /// イベントと受け手の対応表（DESIGN §3.4）。「ある操作をしたら何が起きるか」はここを見れば分かる。
 /// match を網羅しているので、イベントを足すと、ここに書くまでコンパイルが通らない。
 pub fn receivers(kind: EventKind) -> &'static [Receiver] {
     match kind {
-        // P3 で worktree の片付け（`Cleanup` に従う）を足す
-        EventKind::TaskMarkedDone => &[Receiver::Subscribers],
+        // シェルを止め、片付けてから画面に知らせる（画面が先に消していれば、片付けは何もしない）
+        EventKind::TaskMarkedDone => &[Receiver::TerminalClose, Receiver::WorktreeCleanup, Receiver::Subscribers],
         EventKind::TaskAdded => &[Receiver::Subscribers],
         EventKind::TaskReopened => &[Receiver::Subscribers],
         EventKind::TaskOrderChanged => &[Receiver::Subscribers],
@@ -32,7 +36,7 @@ mod tests {
             table,
             [
                 "TaskAdded → [Subscribers]",
-                "TaskMarkedDone → [Subscribers]",
+                "TaskMarkedDone → [TerminalClose, WorktreeCleanup, Subscribers]",
                 "TaskReopened → [Subscribers]",
                 "TaskOrderChanged → [Subscribers]",
                 "ProjectsChanged → [Subscribers]",

@@ -73,7 +73,7 @@
                 class="grid size-5 place-items-center rounded text-muted hover:text-err disabled:pointer-events-none disabled:opacity-35"
                 aria-label={t.label}
                 disabled={t.disabled}
-                onclick={() => row.target && commands.run(row.target === 'worktree' ? 'worktree.remove' : 'branch.delete', { task: taskId })}
+                onclick={() => row.target && commands.run(row.target === 'worktree' ? 'worktree.confirmRemove' : 'branch.confirmDelete', { task: taskId })}
               >
                 <Icon name="trash" size={13} />
               </button>

@@ -21,13 +21,18 @@ export interface AnotherPanelOptions {
   extra?: Pick<PanelParams, 'profile' | 'command'>;
   /** Terminal のタブ名のテンプレート（設定 terminal.tab_title） */
   titleTemplate?: string;
+  /** パネルを足す前に、その ID を受け取る（足したときに中身がすぐマウントされるので、印はその前に付ける） */
+  beforeAdd?: (id: string) => void;
 }
 
-/** 同じ種類でも、もう 1 つタブを足す（Terminal を複数開くときなど）。 */
-export function openAnotherPanel(api: DockviewApi, kind: PanelKind, taskId: string, opts: AnotherPanelOptions = {}) {
+/** 同じ種類でも、もう 1 つタブを足す（Terminal を複数開くときなど）。足したパネルの ID を返す。 */
+export function openAnotherPanel(api: DockviewApi, kind: PanelKind, taskId: string, opts: AnotherPanelOptions = {}): string {
   let n = 1;
   while (api.getPanel(n === 1 ? panelId(kind) : `${kind}-${n}`)) n++;
-  addPanel(api, n === 1 ? panelId(kind) : `${kind}-${n}`, kind, taskId, opts.group, opts.direction, opts.extra, opts.titleTemplate);
+  const id = n === 1 ? panelId(kind) : `${kind}-${n}`;
+  opts.beforeAdd?.(id);
+  addPanel(api, id, kind, taskId, opts.group, opts.direction, opts.extra, opts.titleTemplate);
+  return id;
 }
 
 function addPanel(

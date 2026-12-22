@@ -3,7 +3,11 @@ use std::{
     sync::{Arc, Mutex, RwLock},
 };
 
-use asterism_adapter_sqlite::{session_log::SqliteSessionLog, task_repository::SqliteTaskRepository};
+use asterism_adapter_git::cli::GitCli;
+use asterism_adapter_pty::NativePty;
+use asterism_adapter_sqlite::{
+    session_log::SqliteSessionLog, task_repository::SqliteTaskRepository, worktree_store::SqliteWorktreeStore,
+};
 use asterism_command::{
     registry::{Handler, RegisterError, Registry},
     when::Context,
@@ -11,7 +15,9 @@ use asterism_command::{
 use asterism_kernel::command::{CommandOutcome, CommandSpec};
 use asterism_session::log::{MemorySessionLog, SessionLog};
 use asterism_task::persistent::PersistentBoard;
-use serde_json::Value;
+use asterism_terminal::terminals::Terminals;
+use asterism_worktree::{git::Git, records::MemoryRecordStore, service::Worktrees};
+use serde_json::{Value, json};
 
 use crate::dispatch::{Dispatcher, Subscriber};
 
@@ -19,6 +25,7 @@ use crate::dispatch::{Dispatcher, Subscriber};
 pub struct Core {
     registry: RwLock<Registry>,
     dispatcher: Arc<Dispatcher>,
+    terminals: Arc<Terminals>,
 }
 
 impl Default for Core {
@@ -27,10 +34,15 @@ impl Default for Core {
     }
 }
 
+fn git() -> Arc<dyn Git> {
+    Arc::new(GitCli::new())
+}
+
 impl Core {
     /// 保存しない core（テスト・ブラウザ用の書き出しなど）。
     pub fn new() -> Self {
-        Self::with_parts(PersistentBoard::in_memory(), Box::new(MemorySessionLog::default()))
+        let worktrees = Worktrees::open(git(), Box::new(MemoryRecordStore)).expect("メモリの記録は読める");
+        Self::with_parts(PersistentBoard::in_memory(), Box::new(MemorySessionLog::default()), worktrees)
     }
 
     /// タスクの状態と会話の記録を SQLite（`path`）に保存する core。パスは呼び出し側（ADE）が決める（core は環境変数を読まない）。
@@ -38,11 +50,14 @@ impl Core {
         let repo = SqliteTaskRepository::open(path).map_err(|e| e.to_string())?;
         let board = PersistentBoard::open(Box::new(repo)).map_err(|e| e.to_string())?;
         let log = SqliteSessionLog::open(path).map_err(|e| e.to_string())?;
-        Ok(Self::with_parts(board, Box::new(log)))
+        let worktrees = Worktrees::open(git(), Box::new(SqliteWorktreeStore::open(path)?))?;
+        Ok(Self::with_parts(board, Box::new(log), worktrees))
     }
 
-    fn with_parts(board: PersistentBoard, log: Box<dyn SessionLog>) -> Self {
-        let dispatcher = Arc::new(Dispatcher::default());
+    fn with_parts(board: PersistentBoard, log: Box<dyn SessionLog>, worktrees: Worktrees) -> Self {
+        let worktrees = Arc::new(worktrees);
+        let terminals = Arc::new(Terminals::new(Arc::new(NativePty)));
+        let dispatcher = Arc::new(Dispatcher::new(worktrees.clone(), terminals.clone()));
         let mut registry = Registry::default();
         // 並びと保存を 1 つのロックで守る（分けると、2 つのスレッドの保存が前後してディスクが古くなりうる）
         let board = Arc::new(Mutex::new(board));
@@ -50,8 +65,13 @@ impl Core {
             let (board, dispatcher, id) = (board.clone(), dispatcher.clone(), spec.id.clone());
             let handler: Handler = Arc::new(move |args| {
                 let (value, events) = board.lock().unwrap_or_else(|e| e.into_inner()).run(&id, args)?;
-                events.iter().for_each(|e| dispatcher.dispatch(e));
-                Ok(value)
+                // 受け手（ワークツリーの片付けなど）の失敗は黙って捨てない: stderr と、コマンドの戻り値に出す
+                let failures: Vec<String> = events.iter().flat_map(|e| dispatcher.dispatch(e)).collect();
+                if failures.is_empty() {
+                    return Ok(value);
+                }
+                failures.iter().for_each(|f| eprintln!("asterism: {f}"));
+                Ok(json!({ "value": value, "receiverErrors": failures }))
             });
             registry.register(spec, handler).expect("asterism-task のコマンドは正しい ID を持つ");
         }
@@ -64,7 +84,19 @@ impl Core {
             });
             registry.register(spec, handler).expect("asterism-session のコマンドは正しい ID を持つ");
         }
-        Self { registry: RwLock::new(registry), dispatcher }
+        // ワークツリー: git は長く走りうるので、呼ぶ側（ADE）は別スレッドで呼ぶ
+        // ターミナル: セッションはタスクとパネルごと。出力は Event に載せず、ADE が受け口（Channel）で付けたウィンドウにだけ送る
+        for spec in asterism_terminal::commands::specs() {
+            let (terminals, id) = (terminals.clone(), spec.id.clone());
+            let handler: Handler = Arc::new(move |args| asterism_terminal::commands::run(&terminals, &id, args));
+            registry.register(spec, handler).expect("asterism-terminal のコマンドは正しい ID を持つ");
+        }
+        for spec in asterism_worktree::commands::specs() {
+            let (worktrees, id) = (worktrees.clone(), spec.id.clone());
+            let handler: Handler = Arc::new(move |args| worktrees.run(&id, args));
+            registry.register(spec, handler).expect("asterism-worktree のコマンドは正しい ID を持つ");
+        }
+        Self { registry: RwLock::new(registry), dispatcher, terminals }
     }
 
     /// コマンドを実行する。処理を呼ぶ間は登録簿のロックを持たない（処理の中から別のコマンドを呼べるように）。
@@ -93,6 +125,11 @@ impl Core {
     }
 
     /// イベントを受け取る。
+    /// ターミナルのセッション（ADE が出力の受け口を付ける・前面のコマンドを見る・終了で全部止めるのに使う）。
+    pub fn terminals(&self) -> Arc<Terminals> {
+        self.terminals.clone()
+    }
+
     pub fn subscribe(&self, s: Subscriber) {
         self.dispatcher.subscribe(s);
     }

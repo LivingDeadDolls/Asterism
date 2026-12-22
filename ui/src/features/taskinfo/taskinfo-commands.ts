@@ -17,14 +17,14 @@ export function registerTaskInfoCommands(app: AppContext): () => void {
 
   const offs = [
     commands.register({
-      id: 'worktree.remove',
+      id: 'worktree.confirmRemove',
       title: 'ワークツリーを削除…',
       args: objectArgs(taskArg),
       when: 'activeTask && taskKind == task',
       run: cleanup('worktree'),
     }),
     commands.register({
-      id: 'branch.delete',
+      id: 'branch.confirmDelete',
       title: 'ローカルブランチを削除…',
       args: objectArgs(taskArg),
       when: 'activeTask && taskKind == task',

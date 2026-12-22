@@ -4,6 +4,7 @@ pub mod agent_overrides;
 pub mod merge;
 pub mod model;
 pub mod provenance;
+mod prune;
 pub mod resolve;
 pub mod rules;
 pub mod schema;

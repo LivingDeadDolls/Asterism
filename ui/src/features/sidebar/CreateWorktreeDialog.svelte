@@ -3,7 +3,8 @@
   import { useApp } from '../../app/context';
   import { createWorktreeLater } from '../../app/create-worktree-later';
   import { issueSlug } from '../../domain/issue-import';
-  import type { Task } from '../../domain/task';
+  import type { ConfigSnapshot } from '../../domain/config/snapshot';
+  import { configContextOf, type Task } from '../../domain/task';
   import { dateStamp } from '../../domain/template';
   import WorktreeFields from './WorktreeFields.svelte';
 
@@ -20,6 +21,8 @@
   let location = $state('');
   let busy = $state(false);
   let error = $state<string | null>(null);
+  /** このタスクの worktree の設定（開いているタスクが別でも、そちらの設定を使わない）。読めるまでは作らせない */
+  let worktreeConfig = $state<ConfigSnapshot['config']['worktree'] | null>(null);
 
   const issue = $derived(task.issues?.[0]);
   const vars = $derived({
@@ -29,9 +32,15 @@
     date: dateStamp(),
     issue: issue ? String(issue.number) : '',
   });
-  const ready = $derived(!!branch.trim() && !!worktreeName.trim() && !!location.trim());
+  const ready = $derived(!!worktreeConfig && !!branch.trim() && !!worktreeName.trim() && !!location.trim());
 
-  onMount(() => dialog.showModal());
+  onMount(() => {
+    dialog.showModal();
+    void app.ports.config.snapshot(configContextOf(task)).then(
+      (s) => (worktreeConfig = s.config.worktree),
+      (e) => (error = `このタスクの設定を読めません: ${e instanceof Error ? e.message : String(e)}`),
+    );
+  });
 
   async function create() {
     if (!ready || busy) return;
@@ -60,7 +69,7 @@
       <h2 id="create-worktree-title" class="text-sm font-semibold">ブランチとワークツリーを作る</h2>
       <p class="mt-1 text-xs text-muted">「{task.title}」の調査を引き継いで、作ったワークツリーでエージェントを新しく起動します（調査の会話を最初の指示として渡します）。</p>
     </div>
-    <WorktreeFields {vars} bind:branch bind:worktreeName bind:location />
+    <WorktreeFields {vars} {worktreeConfig} bind:branch bind:worktreeName bind:location />
     {#if error}<p class="text-xs text-err" role="alert">作れませんでした: {error}</p>{/if}
     <div class="flex justify-end gap-2">
       <button type="button" class="rounded-md border border-line px-3 py-1.5 text-xs" onclick={() => dialog.close()}>キャンセル</button>

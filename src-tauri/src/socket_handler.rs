@@ -27,6 +27,7 @@ mod tests {
         assert!(matches!(handle(&core, Request::Hello), Response::Hello { protocol: VERSION, .. }));
         let Response::Commands { commands } = handle(&core, Request::Commands) else { panic!("commands") };
         assert!(commands.iter().any(|c| c.id == "task.markDone"));
+        core.run("project.add", json!({"root": "/w/web-app"})).unwrap();
         let add =
             Request::Run { command: "task.add".into(), args: json!({"project": "web-app", "title": "Fix login"}) };
         assert_eq!(

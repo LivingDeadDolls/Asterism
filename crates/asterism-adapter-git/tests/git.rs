@@ -215,6 +215,25 @@ fn setup_does_not_write_through_a_symlink_the_branch_put_in_the_worktree() {
 }
 
 #[test]
+fn setup_does_not_copy_into_a_submodule() {
+    let t = tempfile::tempdir().unwrap();
+    let (lib, root, wt) = (t.path().join("lib"), t.path().join("repo"), t.path().join("wt"));
+    fs::create_dir_all(&lib).unwrap();
+    sh(&lib, &["init", "-q", "-b", "main"]);
+    sh(&lib, &["commit", "-q", "--allow-empty", "-m", "first"]);
+    fs::create_dir_all(&root).unwrap();
+    repo_with_commit(&root);
+    sh(&root, &["-c", "protocol.file.allow=always", "submodule", "add", "-q", lib.to_str().unwrap(), "lib"]);
+    sh(&root, &["commit", "-q", "-m", "add lib"]);
+    fs::write(root.join(".env"), "A=1\n").unwrap();
+    fs::write(root.join("lib/.env"), "B=1\n").unwrap();
+    git().add_worktree(&root, &wt, "asterism/sub", "HEAD").unwrap();
+    // サブモジュールの中は git check-ignore が受け付けないので、そこへは写さない（写すと準備が全部失敗する）
+    let r = git().setup(&root, &wt, &Setup { copy: vec!["**/.env".into()], ..Default::default() });
+    assert_eq!((r.copied, r.error), (vec![".env".to_string()], None));
+}
+
+#[test]
 fn setup_commands_run_after_the_copies_are_ignored() {
     let t = tempfile::tempdir().unwrap();
     let (root, wt) = (t.path().join("repo"), t.path().join("wt"));

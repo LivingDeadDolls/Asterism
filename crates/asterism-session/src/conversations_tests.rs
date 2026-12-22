@@ -395,6 +395,37 @@ fn two_windows_see_the_same_rows_and_an_answer_from_one_reaches_both() {
 }
 
 #[test]
+fn stop_keeps_unwritten_text_and_drops_the_stopped_agents_late_failure() {
+    use crate::conversations::Happening;
+    let (c, rt, log) = setup();
+    let heard = Arc::new(Mutex::new(vec![]));
+    let h = heard.clone();
+    c.set_observer(Arc::new(move |what, _, _, _| h.lock().unwrap().push(what)));
+    c.start("web/a", &spec(), Value::Null).unwrap();
+    let sink = rt.sinks.lock().unwrap()[0].clone();
+    sink(AgentEvent::Text("途中まで".into()));
+    c.stop("web/a").unwrap();
+    // 止めたプロセスが、接続が切れたことを失敗として送ってくる
+    sink(AgentEvent::Failed("接続が切れた".into()));
+    sink(AgentEvent::Exit);
+    assert_eq!(kinds(&log, "web/a"), [("agent".to_string(), json!({ "text": "途中まで" }))]);
+    assert!(heard.lock().unwrap().iter().all(|w| *w != Happening::Error));
+}
+
+#[test]
+fn a_crashed_agent_leaves_no_permission_waiting() {
+    let (c, rt, log) = setup();
+    c.start("web/a", &spec(), Value::Null).unwrap();
+    let sink = rt.sinks.lock().unwrap()[0].clone();
+    sink(AgentEvent::Permission { ask: ask("npm test"), reply: Box::new(|_| {}) });
+    assert_eq!(c.pending_list().len(), 1);
+    sink(AgentEvent::Exit);
+    assert!(c.pending_list().is_empty());
+    let resolve = kinds(&log, "web/a").into_iter().find(|(k, _)| k == "resolve").unwrap().1;
+    assert_eq!((resolve["allow"].as_bool(), resolve["by"].as_str()), (Some(false), Some("auto")));
+}
+
+#[test]
 fn a_late_exit_from_a_stopped_agent_does_not_end_the_restarted_one() {
     let (c, rt, _) = setup();
     c.start("web/a", &spec(), Value::Null).unwrap();

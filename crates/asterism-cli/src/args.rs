@@ -138,6 +138,7 @@ fn parse_config(rest: &[String]) -> Result<Cli, UsageError> {
     let mut scope = Scope::default();
     let mut layer = Layer::Global;
     let mut unset = false;
+    let mut layer_given = false;
     let mut it = rest.iter();
     while let Some(a) = it.next() {
         let mut value =
@@ -149,6 +150,7 @@ fn parse_config(rest: &[String]) -> Result<Cli, UsageError> {
             "--agent" => scope.agent = Some(value("--agent")?),
             "--profile" => scope.profile = Some(value("--profile")?),
             "--layer" => {
+                layer_given = true;
                 layer = match value("--layer")?.as_str() {
                     "global" => Layer::Global,
                     "repo" => Layer::Repo,
@@ -163,15 +165,20 @@ fn parse_config(rest: &[String]) -> Result<Cli, UsageError> {
     if scope.task.is_some() && scope.repo.is_none() {
         return Err(UsageError("--task には --repo も要ります（タスクの階層はリポジトリごと）".into()));
     }
+    // 効かない引数を黙って受けない（書く階層を選んだつもりで、別の場所を読み書きしないように）
+    if layer_given && sub != "set" {
+        return Err(UsageError("--layer は config set にだけ付けられます".into()));
+    }
     match (sub.as_str(), positional.as_slice(), unset) {
         ("get", [key], false) => Ok(Cli::ConfigGet { key: key.clone(), scope }),
-        ("set", [key, v], false) => {
-            let value = serde_json::from_str(v).unwrap_or_else(|_| Value::String(v.clone()));
-            Ok(Cli::ConfigSet { key: key.clone(), value: Some(value), layer, scope })
-        }
+        ("set", [key, v], false) => match serde_json::from_str(v).unwrap_or_else(|_| Value::String(v.clone())) {
+            // null を書くと、黙ってその値を消す（分類なら中身を全部消す）ことになるので、--unset を使わせる
+            Value::Null => Err(UsageError("null は書けません。消すときは --unset を使ってください".into())),
+            value => Ok(Cli::ConfigSet { key: key.clone(), value: Some(value), layer, scope }),
+        },
         ("set", [key], true) => Ok(Cli::ConfigSet { key: key.clone(), value: None, layer, scope }),
         ("validate", [], false) => Ok(Cli::ConfigValidate { scope }),
-        ("schema", [], false) => Ok(Cli::ConfigSchema),
+        ("schema", [], false) if scope == Scope::default() => Ok(Cli::ConfigSchema),
         ("profile", rest, unset) => {
             let cmd =
                 match (rest.iter().map(String::as_str).collect::<Vec<_>>().as_slice(), unset) {
@@ -197,19 +204,20 @@ fn parse_config(rest: &[String]) -> Result<Cli, UsageError> {
     }
 }
 
-/// `--repo` のパスを絶対パスにする（今のフォルダから。`.`・末尾の `/` は文字の上で落とし、リンクはたどらない。`..` を含むときは在るフォルダとして実体を解く）
+/// `--repo` のパスを絶対パスにする（今のフォルダから。`.`・末尾の `/` は文字の上で落とし、リンクはたどらない。
+/// `..` は、直前の要素がリンクのときだけ実体を解いてから 1 つ上がる。画面と同じ書かれたままの形にそろえ、結び付けのキーをずらさない）
 fn absolute_repo(path: &str) -> Result<PathBuf, UsageError> {
     let abs =
         std::path::absolute(path).map_err(|e| UsageError(format!("--repo のパスを決められません（{path}）: {e}")))?;
-    // .. はリンクを解いた後でないと、文字の上で外すと別のフォルダになる（リンク/.. はリンク先の親）。在るフォルダとして解き、解けなければ断る
-    if abs.components().any(|c| c == std::path::Component::ParentDir) {
-        return std::fs::canonicalize(&abs)
-            .map_err(|e| UsageError(format!("--repo の .. を含むパスを解けません（{path}）: {e}")));
-    }
+    let unresolvable = |e: std::io::Error| UsageError(format!("--repo の .. を含むパスを解けません（{path}）: {e}"));
     let mut out = PathBuf::new();
     for c in abs.components() {
         match c {
             std::path::Component::ParentDir => {
+                // リンク/.. はリンク先の親なので、文字の上で外すと別のフォルダになる。在るフォルダとして見る（無ければ断る）
+                if std::fs::symlink_metadata(&out).map_err(unresolvable)?.file_type().is_symlink() {
+                    out = std::fs::canonicalize(&out).map_err(unresolvable)?;
+                }
                 out.pop();
             }
             std::path::Component::CurDir => {}
@@ -251,11 +259,23 @@ mod tests {
     fn a_relative_repo_becomes_absolute() {
         let Cli::ConfigGet { scope, .. } = p("config get x --repo ./sub/").unwrap() else { panic!() };
         assert_eq!(scope.repo.unwrap(), std::env::current_dir().unwrap().join("sub"));
-        // .. を含むものは在るフォルダとして解く（無ければ断る）
+        // .. を含むものは在るフォルダとして見る（無ければ断る）。リンクを通らない .. は書かれたままの形
         let here = std::env::current_dir().unwrap();
         let Cli::ConfigGet { scope, .. } = p("config get x --repo src/..").unwrap() else { panic!() };
-        assert_eq!(scope.repo.unwrap(), here.canonicalize().unwrap(), "`..` も解く");
+        assert_eq!(scope.repo.unwrap(), here, "`..` も解く");
         assert!(p("config get x --repo no-such-dir/..").is_err());
+        // リンク/.. はリンク先の親
+        let t = tempfile::tempdir().unwrap();
+        let (real, link) = (t.path().join("a/real"), t.path().join("link"));
+        std::fs::create_dir_all(&real).unwrap();
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        let arg = format!("{}/..", link.display());
+        let Cli::ConfigGet { scope, .. } =
+            parse(&["config".into(), "get".into(), "x".into(), "--repo".into(), arg]).unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!(scope.repo.unwrap(), t.path().join("a").canonicalize().unwrap());
     }
 
     #[test]
@@ -283,6 +303,10 @@ mod tests {
         assert!(p("config validate --task t").is_err(), "--task だけでは決まらない");
         assert!(p("config set a").is_err());
         assert!(p("config fly").is_err());
+        // 効かない引数・null は断る
+        assert!(p("config set terminal.font_size null").is_err());
+        assert!(p("config get terminal.font_size --layer repo").is_err());
+        assert!(p("config schema --repo /r").is_err());
     }
 
     #[test]

@@ -24,7 +24,12 @@
         // 調査のルールを必ず先頭にそろえる（判定は最初に一致したルールを使うので、利用者のルールが前にあると禁止が効かない）。
         // 利用者のほかのルールは順番を変えずに後ろに残す
         const rules = withResearchRules(own);
-        if (JSON.stringify(rules) !== JSON.stringify(own)) await ports.config.set('task', ctx, ['approval', 'rules'], rules, snap.versions?.task);
+        if (JSON.stringify(rules) !== JSON.stringify(own)) {
+          // 丸ごと書き直すと、無視されているルール（不正な値）の原文が消えるので書かない
+          if (snap.warnings.some((w) => w.layer === 'task' && w.path.startsWith('approval.rules')))
+            throw new Error('このタスクの設定に無視されている承認ルールがあります。設定で直してから始めてください');
+          await ports.config.set('task', ctx, ['approval', 'rules'], rules, snap.versions?.task);
+        }
       }
       await tasks.setLaunch(taskId, ready);
     } catch (e) {

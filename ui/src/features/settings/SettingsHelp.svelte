@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { toTomlText } from '../../domain/toml-text';
   import { HELP_IMAGES } from './help-images';
   import type { SettingsInspector } from './inspector.svelte';
   import LayerBadge from './LayerBadge.svelte';
@@ -11,6 +12,14 @@
   const image = $derived(field ? HELP_IMAGES[field.path] : undefined);
   const options = $derived(field ? enumOptions(field.schema) : null);
   const def = $derived(field && 'default' in field.schema ? (field.schema as { default: unknown }).default : undefined);
+  // 配列の要素の中の項目は、キーの道筋を持たない（名前だけ）のでコピーしない
+  const copyable = $derived(!!field && field.path.includes('.') && field.value !== undefined && field.value !== null);
+  let copied = $state<string | null>(null);
+  async function copy() {
+    if (!field) return;
+    await navigator.clipboard.writeText(toTomlText(field.path.split('.'), field.value));
+    copied = field.path;
+  }
   const show = (v: unknown) => (v === undefined || v === null ? '（なし）' : typeof v === 'string' ? v : JSON.stringify(v));
 </script>
 
@@ -34,6 +43,10 @@
         <dd class="flex flex-col gap-0.5">{#each options as o (o.value)}<span>{o.label}</span>{/each}</dd>
       {/if}
     </dl>
+    {#if copyable}
+      <button class="mt-4 rounded border border-line px-2 py-1 text-xs hover:bg-raised" onclick={copy}>TOML でコピー</button>
+      {#if copied === field.path}<span class="ml-2 text-[11px] text-muted" role="status">コピーしました</span>{/if}
+    {/if}
   {:else}
     <h3 class="font-mono text-sm">{category}</h3>
     <p class="mt-2 leading-relaxed text-muted">{categorySchema?.description ?? ''}</p>

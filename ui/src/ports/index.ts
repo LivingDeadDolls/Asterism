@@ -16,6 +16,7 @@ import type { TaskInfoPort } from './TaskInfoPort';
 import type { TaskPort } from './TaskPort';
 import type { WorktreePort } from './WorktreePort';
 import type { TerminalPort } from './TerminalPort';
+import type { ThemePort } from './ThemePort';
 import type { TrashPort } from './TrashPort';
 import type { WindowPort } from './WindowPort';
 
@@ -30,6 +31,7 @@ export interface Ports {
   terminal: TerminalPort;
   layoutState: LayoutStatePort;
   repoIcon: RepoIconPort;
+  themes: ThemePort;
   files: FileTreePort;
   scm: ScmPort;
   subagents: SubagentPort;

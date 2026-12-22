@@ -7,6 +7,7 @@ pub mod diff;
 pub mod hooks;
 pub mod keybindings;
 pub mod layout;
+pub mod menu;
 pub mod notifications;
 pub mod project;
 pub mod terminal;

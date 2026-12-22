@@ -20,7 +20,12 @@ function choices(schema: Record<string, unknown> | undefined): { value: unknown;
   return values ? values.map((v) => ({ value: v, title: String(v) })) : null;
 }
 
-const sameArgs = (a: unknown, b: CommandArgs) => JSON.stringify(a ?? {}) === JSON.stringify(b);
+/** 引数の選べる値: 実行時に決まるもの（argChoices）があればそれ、なければスキーマの oneOf / enum。 */
+export function argChoices(c: CommandInfo, name: string): { value: unknown; title: string }[] | null {
+  return c.argChoices?.[name]?.() ?? choices(c.args?.properties?.[name]);
+}
+
+const sameArgs =(a: unknown, b: CommandArgs) => JSON.stringify(a ?? {}) === JSON.stringify(b);
 
 /**
  * パレットに出す行を作る。出すのは「hidden でない・when が成り立つ・必須の引数が埋まる」もの。
@@ -37,8 +42,7 @@ export function paletteEntries(
   for (const c of commands) {
     if (c.hidden || !evalWhen(c.when, ctx)) continue;
     const props = c.args?.properties ?? {};
-    // 選べる値: 実行時に決まるもの（argChoices）があればそれ、なければスキーマの oneOf / enum
-    const choicesOf = (name: string) => c.argChoices?.[name]?.() ?? choices(props[name]);
+    const choicesOf = (name: string) => argChoices(c, name);
     const missing = (c.args?.required ?? []).filter((k) => !(k === 'task' && opts.hasActiveTask));
     if (missing.length === 0) {
       out.push({ key: c.id, id: c.id, title: c.title, args: {}, keys: keysFor(c.id, {}) });

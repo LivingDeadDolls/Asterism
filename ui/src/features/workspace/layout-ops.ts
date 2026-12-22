@@ -19,13 +19,15 @@ export interface AnotherPanelOptions {
   direction?: 'within' | 'right' | 'below';
   /** Terminal の起動するもの・コマンド */
   extra?: Pick<PanelParams, 'profile' | 'command'>;
+  /** Terminal のタブ名のテンプレート（設定 terminal.tab_title） */
+  titleTemplate?: string;
 }
 
 /** 同じ種類でも、もう 1 つタブを足す（Terminal を複数開くときなど）。 */
 export function openAnotherPanel(api: DockviewApi, kind: PanelKind, taskId: string, opts: AnotherPanelOptions = {}) {
   let n = 1;
   while (api.getPanel(n === 1 ? panelId(kind) : `${kind}-${n}`)) n++;
-  addPanel(api, n === 1 ? panelId(kind) : `${kind}-${n}`, kind, taskId, opts.group, opts.direction, opts.extra);
+  addPanel(api, n === 1 ? panelId(kind) : `${kind}-${n}`, kind, taskId, opts.group, opts.direction, opts.extra, opts.titleTemplate);
 }
 
 function addPanel(
@@ -36,13 +38,14 @@ function addPanel(
   group?: DockviewGroupPanel,
   direction: 'within' | 'right' | 'below' = 'within',
   extra: Pick<PanelParams, 'profile' | 'command'> = {},
+  titleTemplate?: string,
 ) {
   const params: PanelParams = { kind, taskId, ...extra };
   const ref = group ?? api.activeGroup;
   api.addPanel({
     id,
     component: kind,
-    title: panelTitle(params, api.panels.map((p) => p.title ?? '')),
+    title: panelTitle(params, api.panels.map((p) => p.title ?? ''), titleTemplate),
     params,
     ...(ref ? { position: { referenceGroup: ref, direction } } : {}),
   });

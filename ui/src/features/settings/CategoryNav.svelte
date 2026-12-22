@@ -1,17 +1,25 @@
 <script lang="ts">
   import { SvelteSet } from 'svelte/reactivity';
   import Icon from '../../components/icons/Icon.svelte';
-  import { categoryMatches } from './category-search';
+  import type { Layer } from '../../domain/config/snapshot';
   import { CATEGORY_GROUPS } from './category-groups';
   import { deref, type Schema } from './schema';
+  import { categoryHasMatch, parseSettingsQuery } from './settings-query';
 
-  /** 設定の左列。検索欄と、グループごとに開閉できる分類の一覧 */
-  let { category = $bindable(), root }: { category: string; root: Schema | null } = $props();
-
-  let query = $state('');
+  /**
+   * 設定の左列。検索欄と、グループごとに開閉できる分類の一覧。
+   * 検索は項目の名前・説明のほか、`@modified`（既定から変えたもの）と `@layer:global|repo|task`（その階層で決めたもの）で絞れる
+   */
+  let {
+    category = $bindable(),
+    query = $bindable(''),
+    root,
+    provenance,
+  }: { category: string; query?: string; root: Schema | null; provenance: Record<string, Layer> } = $props();
+  const parsed = $derived(parseSettingsQuery(query));
   const closed = new SvelteSet<string>();
   const groups = $derived(
-    CATEGORY_GROUPS.map((g) => ({ ...g, categories: root ? g.categories.filter((c) => categoryMatches(root, c, query)) : g.categories })).filter(
+    CATEGORY_GROUPS.map((g) => ({ ...g, categories: root ? g.categories.filter((c) => categoryHasMatch(root, c, parsed, provenance)) : g.categories })).filter(
       (g) => g.categories.length > 0,
     ),
   );
@@ -30,7 +38,7 @@
     <input
       type="search"
       class="w-full rounded-md border border-line bg-panel px-2.5 py-1.5 text-xs outline-none focus:border-accent"
-      placeholder="設定を検索"
+      placeholder="設定を検索（@modified・@layer:repo）"
       aria-label="設定を検索"
       bind:value={query}
     />

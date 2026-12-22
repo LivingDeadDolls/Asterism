@@ -38,6 +38,6 @@
   onpointermove={move}
   onpointerup={up}
   onpointercancel={up}
-  ondblclick={() => ui.setLeftWidth(ui.defaultLeftWidth)}
+  ondblclick={() => ui.resetLeftWidth()}
   onkeydown={key}
 ></div>

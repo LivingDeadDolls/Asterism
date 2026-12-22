@@ -33,4 +33,17 @@ export interface ConfigContext {
   repoRoot?: string;
   repoName?: string;
   task?: string;
+  /** 開いているタスクのエージェント。あれば agents.profiles.<名前>.overrides を重ねる */
+  agent?: string;
+}
+
+/** 設定プロファイル（グローバル階層のファイルの切り替え）の一覧と、どれを使っているか。 */
+export interface ProfileInfo {
+  names: string[];
+  /** この文脈で使っているもの */
+  current: string;
+  /** 今のプロファイル（リポジトリの結び付けを除く） */
+  active: string;
+  /** この文脈のリポジトリに結び付けたもの */
+  repo: string | null;
 }

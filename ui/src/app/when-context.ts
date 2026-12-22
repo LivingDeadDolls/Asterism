@@ -20,11 +20,13 @@ let lastFlat: Record<string, WhenValue> = {};
  * - `activeTask`、`taskKind`（task / repo）、`taskDone`、`taskStatus`（idle / running / waiting / done / error）、`agent`
  * - `approvalPending`、`taskWindow`（タスク専用の別ウィンドウ）、`settingsOpen`、`paletteOpen`
  * - `config.<設定のパス>`（例: `config.appearance.theme`）
+ *
+ * `taskId` を渡すと、タスクの項目はそのタスクのものになる（カードの右クリックメニューなど）。
  */
-export function whenContext(app: Pick<AppContext, 'tasks' | 'sessions' | 'ui' | 'config'>): WhenContext {
+export function whenContext(app: Pick<AppContext, 'tasks' | 'sessions' | 'ui' | 'config'>, taskId?: string): WhenContext {
   const { tasks, sessions, ui, config } = app;
   const el = document.activeElement;
-  const task = tasks.active;
+  const task = taskId ? tasks.list.find((t) => t.id === taskId) : tasks.active;
   const session = task ? sessions.get(task.id) : undefined;
   const snapshot = config.snapshot?.config;
   if (snapshot !== lastConfig) {

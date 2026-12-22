@@ -7,7 +7,7 @@
   const look = $derived(folder ? { kind: 'folder' as const, color: '#7aa2d6' } : fileLook(name));
 </script>
 
-<svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke={look.color} stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="shrink-0">
+<svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke={look.color} stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="file-icon shrink-0">
   {#if look.kind === 'folder'}
     {#if open}
       <path d="M3.5 18V7a2 2 0 0 1 2-2h4l2 2.5h6a2 2 0 0 1 2 2V10" /><path d="M3.5 18 6 11.5a1.5 1.5 0 0 1 1.4-1h13.1a1 1 0 0 1 .9 1.4L19 18a1.5 1.5 0 0 1-1.4 1H5a1.5 1.5 0 0 1-1.5-1z" fill={look.color} fill-opacity="0.25" />

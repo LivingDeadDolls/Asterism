@@ -15,7 +15,7 @@ pub fn load_snapshot(paths: &ConfigPaths, ctx: &ConfigContext) -> ConfigSnapshot
             Err(w) => read_warnings.push(w),
         }
     }
-    let mut snapshot = ConfigSnapshot::build(layers);
+    let mut snapshot = ConfigSnapshot::build_for(layers, ctx.agent.as_deref());
     snapshot.warnings.splice(0..0, read_warnings);
     snapshot
 }

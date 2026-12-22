@@ -4,6 +4,7 @@
 mod args;
 mod config_cmd;
 mod exit;
+mod profile_cmd;
 mod remote;
 mod usage;
 
@@ -48,6 +49,7 @@ fn run(argv: &[String]) -> i32 {
         Cli::ConfigSet { key, value, layer, scope } => config_cmd::set(&paths, &key, value.as_ref(), layer, &scope),
         Cli::ConfigValidate { scope } => config_cmd::validate(&paths, &scope),
         Cli::ConfigSchema => config_cmd::schema(),
+        Cli::ConfigProfile { cmd, scope } => profile_cmd::run(&paths, &cmd, &scope),
     }
 }
 

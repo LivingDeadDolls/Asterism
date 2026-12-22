@@ -1,0 +1,105 @@
+import { applyRow, type ConversationTarget } from '../domain/conversation-rows.ts';
+import type { Task } from '../domain/task.ts';
+import type { AgentLaunchSpec, ConversationMessage, ConversationPort } from '../ports/ConversationPort.ts';
+
+/** 写す先（Session のうち使うところ）。 */
+export interface BackendView extends ConversationTarget {
+  /** 答えの付いていない承認待ちの番号 */
+  unresolved(): string[];
+}
+
+interface Entry {
+  task: Task;
+  view: BackendView;
+  /** 当てた行の seq の最大（受け口と `session.events` で重ならないように） */
+  seen: number;
+  /** 流れてきた塊を表示中の種類（後から来る同じ内容の行は当てない） */
+  live: Set<string>;
+  /** 記録を読み終わるまでにためた受け口のもの */
+  queue: ConversationMessage[] | null;
+}
+
+/**
+ * バックエンドの会話を画面のタイムラインに写す（記録の書き手はバックエンドだけ。画面は判定も記録もしない）。
+ * - 開くとき: 受け口を付けてから記録を読み、読み終わってからためたものを当てる（読む間に書かれた行を落とさない）
+ * - 記録が空のときだけ、最初の指示を送る（起動し直したら送り直さない。エージェントは次の送信のときに起こす）
+ * - 答えの付いていない古い承認待ち（エージェントを止めた・起動し直した後）は、取り消しとして見せる
+ */
+export class BackendConversations {
+  private readonly port: ConversationPort;
+  private readonly agentSpec: (task: Task) => AgentLaunchSpec | null;
+  private readonly entries = new Map<string, Entry>();
+  private attached: Promise<() => void> | null = null;
+
+  constructor(port: ConversationPort, agentSpec: (task: Task) => AgentLaunchSpec | null) {
+    this.port = port;
+    this.agentSpec = agentSpec;
+  }
+
+  has(session: string): boolean {
+    return this.entries.has(session);
+  }
+
+  /** 記録から戻したら true */
+  async open(task: Task, view: BackendView, prompt: string | null): Promise<boolean> {
+    const entry: Entry = { task, view, seen: 0, live: new Set(), queue: [] };
+    this.entries.set(task.id, entry);
+    this.attached ??= this.port.attach((m) => this.route(m));
+    await this.attached;
+    const [rows, pending] = await Promise.all([this.port.events(task.id), this.port.pending(task.id).catch(() => [] as number[])]);
+    for (const row of rows) {
+      applyRow(row, view, task.agent);
+      entry.seen = Math.max(entry.seen, row.seq ?? 0);
+    }
+    for (const id of view.unresolved()) {
+      if (id.startsWith('b') && !pending.includes(Number(id.slice(1)))) view.resolved(id, false, 'auto');
+    }
+    const queued = entry.queue ?? [];
+    entry.queue = null;
+    queued.forEach((m) => this.route(m));
+    if (!rows.length && prompt) await this.send(task.id, prompt);
+    return rows.length > 0;
+  }
+
+  private route(m: ConversationMessage) {
+    const entry = this.entries.get(m.session);
+    if (!entry) return;
+    if (entry.queue) return void entry.queue.push(m);
+    if (m.type === 'row') {
+      if (m.seq <= entry.seen) return;
+      entry.seen = m.seq;
+      if ((m.kind === 'agent' || m.kind === 'thought') && entry.live.delete(m.kind)) return;
+      applyRow(m, entry.view, entry.task.agent);
+    } else if (m.type === 'chunk') {
+      entry.view.apply({ type: m.kind === 'agent' ? 'message_chunk' : 'thought_chunk', text: m.text });
+      entry.live.add(m.kind);
+    }
+  }
+
+  /** 送る（動いていなければエージェントを起こしてから）。発言の行はバックエンドが書き、受け口から届く。 */
+  async send(session: string, text: string): Promise<void> {
+    const entry = this.entries.get(session);
+    if (!entry) return;
+    const spec = this.agentSpec(entry.task);
+    if (!spec) return entry.view.apply({ type: 'error', text: `エージェント ${entry.task.agent} の設定（agents.profiles）がありません` });
+    try {
+      const { skippedEnv } = await this.port.start(entry.task, spec);
+      if (skippedEnv.length) console.warn(`キーチェーンの値は渡していません: ${skippedEnv.join(', ')}`);
+      await this.port.send(session, text);
+    } catch (e) {
+      entry.view.apply({ type: 'error', text: e instanceof Error ? e.message : String(e) });
+    }
+  }
+
+  /** 人が答える。このクラスの会話の要求（番号が b で始まる）でなければ false */
+  answer(session: string, requestId: string, allow: boolean): boolean {
+    const entry = this.entries.get(session);
+    if (!entry || !requestId.startsWith('b')) return false;
+    void this.port.answer(Number(requestId.slice(1)), allow).catch((e) => entry.view.apply({ type: 'error', text: String(e) }));
+    return true;
+  }
+
+  async dispose(): Promise<void> {
+    (await this.attached)?.();
+  }
+}

@@ -1,6 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use asterism_kernel::event::Event;
+use asterism_session::conversations::Conversations;
 use asterism_terminal::terminals::Terminals;
 use asterism_worktree::service::Worktrees;
 
@@ -13,11 +14,12 @@ pub struct Dispatcher {
     subscribers: Mutex<Vec<Subscriber>>,
     worktrees: Arc<Worktrees>,
     terminals: Arc<Terminals>,
+    conversations: Arc<Conversations>,
 }
 
 impl Dispatcher {
-    pub fn new(worktrees: Arc<Worktrees>, terminals: Arc<Terminals>) -> Self {
-        Self { subscribers: Mutex::default(), worktrees, terminals }
+    pub fn new(worktrees: Arc<Worktrees>, terminals: Arc<Terminals>, conversations: Arc<Conversations>) -> Self {
+        Self { subscribers: Mutex::default(), worktrees, terminals, conversations }
     }
 
     pub fn subscribe(&self, s: Subscriber) {
@@ -40,6 +42,14 @@ impl Dispatcher {
                         && *cleanup != asterism_kernel::event::Cleanup::None
                     {
                         self.terminals.close_task(&task.0);
+                    }
+                }
+                Receiver::AgentStop => {
+                    // ワークツリーを片付けるなら、その中で動いているエージェントを先に止める（動いていなければ何もしない）
+                    if let Event::TaskMarkedDone { task, cleanup } = event
+                        && *cleanup != asterism_kernel::event::Cleanup::None
+                    {
+                        let _ = self.conversations.stop(&task.0);
                     }
                 }
                 Receiver::WorktreeCleanup => {

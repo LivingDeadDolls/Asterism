@@ -1,0 +1,274 @@
+//! 偽のエージェントで、会話の持ち主の決まり（記録・権限の判定と答え・session/load・止める）を確かめる。
+
+use std::sync::{Arc, Mutex};
+
+use serde_json::{Value, json};
+
+use crate::{
+    agent::{AgentEvent, AgentHandle, AgentRuntime, AgentSink, AgentSpec, PermissionAsk, PermissionChoice},
+    agent_commands,
+    conversations::ConvMessage,
+    conversations::{Conversations, Verdict},
+    log::{MemorySessionLog, SessionLog},
+};
+
+#[derive(Default)]
+struct FakeRuntime {
+    envs: Mutex<Vec<Vec<(String, String)>>>,
+    sinks: Mutex<Vec<AgentSink>>,
+    loads: Mutex<Vec<Option<String>>>,
+    prompts: Arc<Mutex<Vec<String>>>,
+    stopped: Arc<Mutex<u32>>,
+}
+
+struct FakeHandle {
+    prompts: Arc<Mutex<Vec<String>>>,
+    stopped: Arc<Mutex<u32>>,
+}
+
+impl AgentHandle for FakeHandle {
+    fn prompt(&self, text: &str) -> Result<(), String> {
+        self.prompts.lock().unwrap().push(text.into());
+        Ok(())
+    }
+    fn cancel(&self) {}
+    fn stop(&mut self) {
+        *self.stopped.lock().unwrap() += 1;
+    }
+}
+
+impl AgentRuntime for FakeRuntime {
+    fn start(&self, spec: &AgentSpec, load: Option<&str>, sink: AgentSink) -> Result<Box<dyn AgentHandle>, String> {
+        self.envs.lock().unwrap().push(spec.env.clone());
+        self.sinks.lock().unwrap().push(sink);
+        self.loads.lock().unwrap().push(load.map(String::from));
+        Ok(Box::new(FakeHandle { prompts: self.prompts.clone(), stopped: self.stopped.clone() }))
+    }
+}
+
+fn spec() -> AgentSpec {
+    AgentSpec { program: "fake".into(), args: vec![], env: vec![], cwd: "/w".into() }
+}
+
+fn ask(command: &str) -> PermissionAsk {
+    PermissionAsk {
+        title: Some(format!("{command} を実行")),
+        kind: Some("execute".into()),
+        raw_input: Some(json!({ "command": command })),
+        paths: vec![],
+        options: vec![
+            PermissionChoice { id: "ok".into(), name: "許可".into(), kind: "allow_once".into() },
+            PermissionChoice { id: "no".into(), name: "拒否".into(), kind: "reject_once".into() },
+        ],
+    }
+}
+
+fn kinds(log: &Arc<Mutex<Box<dyn SessionLog>>>, s: &str) -> Vec<(String, Value)> {
+    log.lock().unwrap().read(s, None, 100).unwrap().into_iter().map(|r| (r.kind, r.entry)).collect()
+}
+
+type SharedLog = Arc<Mutex<Box<dyn SessionLog>>>;
+
+fn setup() -> (Arc<Conversations>, Arc<FakeRuntime>, SharedLog) {
+    let rt = Arc::new(FakeRuntime::default());
+    let log: Arc<Mutex<Box<dyn SessionLog>>> = Arc::new(Mutex::new(Box::new(MemorySessionLog::default())));
+    (Conversations::new(rt.clone(), log.clone()), rt, log)
+}
+
+#[test]
+fn a_turn_is_recorded_once_with_the_agent_text_merged() {
+    let (c, rt, log) = setup();
+    assert!(c.start("web/a", &spec(), Value::Null).unwrap());
+    assert!(!c.start("web/a", &spec(), Value::Null).unwrap(), "動いていれば始め直さない");
+    let sink = rt.sinks.lock().unwrap()[0].clone();
+    sink(AgentEvent::Ready { agent_session: "s-1".into(), loaded: false });
+    c.send("web/a", "hello").unwrap();
+    assert!(c.status()[0].running);
+    sink(AgentEvent::Text("受け取り".into()));
+    sink(AgentEvent::Text("ました".into()));
+    sink(AgentEvent::TurnEnd { stop_reason: "end_turn".into() });
+    assert!(!c.status()[0].running);
+    let rows = kinds(&log, "web/a");
+    assert_eq!(
+        rows,
+        [
+            ("acp".to_string(), json!({ "agentSession": "s-1", "loaded": false })),
+            ("user".to_string(), json!({ "text": "hello" })),
+            ("agent".to_string(), json!({ "text": "受け取りました" })),
+            ("turn".to_string(), json!({ "stopReason": "end_turn" })),
+        ]
+    );
+    assert_eq!(*rt.prompts.lock().unwrap(), ["hello"]);
+}
+
+#[test]
+fn permissions_follow_the_decider_and_ask_waits_for_an_answer() {
+    let (c, rt, log) = setup();
+    c.set_decider(Arc::new(|ctx: &Value, a: &PermissionAsk| {
+        assert_eq!(ctx["task"], "web/a", "開始時の文脈が届く");
+        match a.raw_input.as_ref().and_then(|r| r["command"].as_str()) {
+            Some(c) if c.starts_with("rm -rf") => Verdict::Deny("rm -rf は拒否".into()),
+            Some("npm test") => Verdict::Allow("npm test は許可".into()),
+            _ => Verdict::Ask,
+        }
+    }));
+    c.start("web/a", &spec(), json!({ "task": "web/a" })).unwrap();
+    let sink = rt.sinks.lock().unwrap()[0].clone();
+    let answers = Arc::new(Mutex::new(vec![]));
+    let reply = |a: &Arc<Mutex<Vec<Option<String>>>>| {
+        let a = a.clone();
+        Box::new(move |o: Option<String>| a.lock().unwrap().push(o)) as crate::agent::Reply
+    };
+    sink(AgentEvent::Permission { ask: ask("rm -rf build"), reply: reply(&answers) });
+    sink(AgentEvent::Permission { ask: ask("npm test"), reply: reply(&answers) });
+    sink(AgentEvent::Permission { ask: ask("ls"), reply: reply(&answers) });
+    assert_eq!(
+        *answers.lock().unwrap(),
+        [Some("no".to_string()), Some("ok".to_string())],
+        "聞くものは答えるまで返さない"
+    );
+    let pending = c.pending_list();
+    assert_eq!(pending.len(), 1);
+    c.answer(pending[0].id, true).unwrap();
+    assert_eq!(answers.lock().unwrap().last(), Some(&Some("ok".to_string())));
+    assert!(c.answer(pending[0].id, true).is_err(), "2 度は答えられない");
+
+    let resolves: Vec<(bool, String)> = kinds(&log, "web/a")
+        .into_iter()
+        .filter(|(k, _)| k == "resolve")
+        .map(|(_, e)| (e["allow"].as_bool().unwrap(), e["by"].as_str().unwrap().to_string()))
+        .collect();
+    assert_eq!(resolves, [(false, "auto".to_string()), (true, "auto".to_string()), (true, "user".to_string())]);
+}
+
+#[test]
+fn without_a_decider_everything_is_asked_and_stop_cancels_what_waits() {
+    let (c, rt, _) = setup();
+    c.start("web/a", &spec(), Value::Null).unwrap();
+    let sink = rt.sinks.lock().unwrap()[0].clone();
+    let got = Arc::new(Mutex::new(vec![]));
+    let g = got.clone();
+    sink(AgentEvent::Permission { ask: ask("npm test"), reply: Box::new(move |o| g.lock().unwrap().push(o)) });
+    assert!(got.lock().unwrap().is_empty(), "差し込まれるまでは全部人に聞く");
+    c.stop("web/a").unwrap();
+    assert_eq!(*got.lock().unwrap(), [None], "止めると、待っていた権限は取り消す");
+    assert_eq!(*rt.stopped.lock().unwrap(), 1);
+    assert!(c.send("web/a", "x").is_err());
+}
+
+#[test]
+fn restarting_loads_the_recorded_agent_session() {
+    let (c, rt, log) = setup();
+    c.start("web/a", &spec(), Value::Null).unwrap();
+    rt.sinks.lock().unwrap()[0](AgentEvent::Ready { agent_session: "s-9".into(), loaded: false });
+    c.stop("web/a").unwrap();
+    // 起動し直したアプリの代わりに、同じ記録で新しい持ち主を作る
+    c.start("web/a", &spec(), Value::Null).unwrap();
+    assert_eq!(*rt.loads.lock().unwrap(), [None, Some("s-9".to_string())]);
+    let sink = rt.sinks.lock().unwrap()[1].clone();
+    sink(AgentEvent::Text("流し直した過去の会話".into()));
+    sink(AgentEvent::Ready { agent_session: "s-9".into(), loaded: true });
+    sink(AgentEvent::Text("新しい発言".into()));
+    sink(AgentEvent::TurnEnd { stop_reason: "end_turn".into() });
+
+    let out = agent_commands::run(&c, "agent.status", json!({})).unwrap();
+    assert_eq!(out[0]["agentSession"], "s-9");
+    let texts: Vec<String> = kinds(&log, "web/a")
+        .into_iter()
+        .filter(|(k, _)| k == "agent")
+        .map(|(_, e)| e["text"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(texts, ["新しい発言"], "戻すときに流し直した過去の会話は記録しない");
+    assert_eq!(
+        agent_commands::run(&c, "agent.start", json!({ "session": "x", "program": "p", "cwd": "rel" }))
+            .unwrap_err()
+            .code,
+        asterism_kernel::error::ErrorCode::InvalidArgs
+    );
+}
+
+#[test]
+fn keychain_values_are_not_passed_and_their_names_are_returned() {
+    let (c, rt, _) = setup();
+    let out = agent_commands::run(
+        &c,
+        "agent.start",
+        json!({ "session": "web/a", "program": "p", "cwd": "/w", "env": { "PLAIN": "1", "TOKEN": "keychain:github" } }),
+    )
+    .unwrap();
+    assert_eq!(out["skippedEnv"], json!(["TOKEN"]));
+    assert_eq!(rt.envs.lock().unwrap()[0], [("PLAIN".to_string(), "1".to_string())]);
+}
+
+#[test]
+fn the_user_row_comes_first_a_busy_turn_refuses_and_thoughts_and_tools_are_recorded() {
+    let (c, rt, log) = setup();
+    c.start("web/a", &spec(), Value::Null).unwrap();
+    let sink = rt.sinks.lock().unwrap()[0].clone();
+    sink(AgentEvent::Ready { agent_session: "s-1".into(), loaded: false });
+    c.send("web/a", "do it").unwrap();
+    assert!(c.send("web/a", "again").unwrap_err().contains("ターンの途中"));
+    sink(AgentEvent::Thought("考え".into()));
+    sink(AgentEvent::Thought("中".into()));
+    sink(AgentEvent::Text("やります".into()));
+    sink(AgentEvent::Tool {
+        id: "t1".into(),
+        kind: Some("execute".into()),
+        title: Some("ls".into()),
+        status: Some("pending".into()),
+    });
+    sink(AgentEvent::Tool { id: "t1".into(), kind: None, title: None, status: Some("completed".into()) });
+    sink(AgentEvent::TurnEnd { stop_reason: "end_turn".into() });
+    let ks: Vec<String> = kinds(&log, "web/a").into_iter().map(|(k, _)| k).collect();
+    assert_eq!(ks, ["acp", "user", "thought", "agent", "tool", "tool", "turn"]);
+    c.send("web/a", "next").unwrap();
+}
+
+#[test]
+fn a_listener_gets_the_pending_text_first_then_rows_chunks_and_status() {
+    let (c, rt, _) = setup();
+    c.start("web/a", &spec(), Value::Null).unwrap();
+    let sink = rt.sinks.lock().unwrap()[0].clone();
+    c.send("web/a", "hi").unwrap();
+    sink(AgentEvent::Text("途中".into()));
+    let got = Arc::new(Mutex::new(Vec::<String>::new()));
+    let g = got.clone();
+    let id = c.attach(Arc::new(move |m: &ConvMessage| {
+        g.lock().unwrap().push(match m {
+            ConvMessage::Row { kind, seq, .. } => format!("row {kind} {seq}"),
+            ConvMessage::Chunk { kind, text, .. } => format!("chunk {kind} {text}"),
+            ConvMessage::Status { running, .. } => format!("status {running}"),
+        });
+        true
+    }));
+    assert_eq!(c.status()[0].listeners, 1);
+    sink(AgentEvent::Text("の続き".into()));
+    sink(AgentEvent::TurnEnd { stop_reason: "end_turn".into() });
+    c.detach(id);
+    sink(AgentEvent::Text("外した後".into()));
+    assert_eq!(
+        *got.lock().unwrap(),
+        ["chunk agent 途中", "status true", "chunk agent の続き", "row agent 2", "row turn 3", "status false"],
+        "たまりが最初、行は seq つき、外した後は届かない"
+    );
+    assert_eq!(c.status()[0].listeners, 0);
+}
+
+#[test]
+fn permission_ids_do_not_repeat_within_a_conversation_after_a_restart() {
+    let (c, rt, log) = setup();
+    c.start("web/a", &spec(), Value::Null).unwrap();
+    rt.sinks.lock().unwrap()[0](AgentEvent::Permission { ask: ask("a"), reply: Box::new(|_| {}) });
+    rt.sinks.lock().unwrap()[0](AgentEvent::Permission { ask: ask("b"), reply: Box::new(|_| {}) });
+    c.stop("web/a").unwrap();
+    // 起動し直したアプリの代わりに、同じ記録で新しい持ち主を作る（番号の連番は 1 に戻る）
+    let c2 = Conversations::new(rt.clone(), log.clone());
+    c2.start("web/a", &spec(), Value::Null).unwrap();
+    rt.sinks.lock().unwrap()[1](AgentEvent::Permission { ask: ask("c"), reply: Box::new(|_| {}) });
+    let ids: Vec<u64> = kinds(&log, "web/a")
+        .into_iter()
+        .filter(|(k, _)| k == "permission")
+        .map(|(_, e)| e["id"].as_u64().unwrap())
+        .collect();
+    assert_eq!(ids, [1, 2, 3], "画面は番号で要求を見分けるので、同じ会話の中では重ねない");
+}

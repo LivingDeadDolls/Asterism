@@ -40,8 +40,9 @@
     error = null;
     try {
       const force = warnings.length > 0;
-      // ワークツリーの中で動いているシェルを先に止める
+      // ワークツリーの中で動いているシェルとエージェントを先に止める
       if (isWorktree) await ports.terminal.closeTask(task);
+      if (isWorktree) await ports.conversations?.stop(task.id);
       if (isWorktree) await ports.worktrees.removeWorktree(task, force);
       else await ports.worktrees.deleteBranch(task, force, block);
       onDone();

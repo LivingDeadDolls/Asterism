@@ -7,8 +7,18 @@
   import { PANEL_ICONS } from './panel-icons';
 
   /** title は開いたときに付けた名前（Terminal なら zsh・claude など）。Terminal 以外は種類の名前（保存した古いレイアウトの名前は使わない） */
-  let { kind, taskId, title, panelId }: { kind: PanelKind; taskId: string; title?: string; panelId: string } = $props();
-  const name = $derived((kind === 'terminal' && title) || PANEL_TITLES[kind]);
+  /** onTitle はタブの名前が変わったときに呼んでもらう登録（ターミナルは前面のコマンドに合わせて名前を変える）。戻り値で外す */
+  let {
+    kind,
+    taskId,
+    title,
+    panelId,
+    onTitle,
+  }: { kind: PanelKind; taskId: string; title?: string; panelId: string; onTitle?: (set: (t: string) => void) => () => void } = $props();
+  // svelte-ignore state_referenced_locally （開いたときの名前から始め、後は onTitle で追う）
+  let current = $state(title);
+  $effect(() => onTitle?.((t) => (current = t)));
+  const name = $derived((kind === 'terminal' && current) || PANEL_TITLES[kind]);
   const { tasks, config, commands } = useApp();
   // × は今までどおり確認せずに閉じる（確認はタブ一覧・キー・パレットから閉じるとき）
   // 動いている途中のもの（シェルで何かが動いている・エージェントが応答中）は、閉じる前に確かめる（tab.close）

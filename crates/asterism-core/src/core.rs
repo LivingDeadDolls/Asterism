@@ -3,6 +3,7 @@ use std::{
     sync::{Arc, Mutex, RwLock},
 };
 
+use asterism_adapter_acp::AcpRuntime;
 use asterism_adapter_git::cli::GitCli;
 use asterism_adapter_pty::NativePty;
 use asterism_adapter_sqlite::{
@@ -13,6 +14,7 @@ use asterism_command::{
     when::Context,
 };
 use asterism_kernel::command::{CommandOutcome, CommandSpec};
+use asterism_session::conversations::Conversations;
 use asterism_session::log::{MemorySessionLog, SessionLog};
 use asterism_task::persistent::PersistentBoard;
 use asterism_terminal::terminals::Terminals;
@@ -26,6 +28,7 @@ pub struct Core {
     registry: RwLock<Registry>,
     dispatcher: Arc<Dispatcher>,
     terminals: Arc<Terminals>,
+    conversations: Arc<Conversations>,
 }
 
 impl Default for Core {
@@ -57,7 +60,10 @@ impl Core {
     fn with_parts(board: PersistentBoard, log: Box<dyn SessionLog>, worktrees: Worktrees) -> Self {
         let worktrees = Arc::new(worktrees);
         let terminals = Arc::new(Terminals::new(Arc::new(NativePty)));
-        let dispatcher = Arc::new(Dispatcher::new(worktrees.clone(), terminals.clone()));
+        let log = Arc::new(Mutex::new(log));
+        // エージェントとの会話: 記録の書き手はここ 1 か所（同じ記録を session.* のコマンドが読む）
+        let conversations = Conversations::new(Arc::new(AcpRuntime), log.clone());
+        let dispatcher = Arc::new(Dispatcher::new(worktrees.clone(), terminals.clone(), conversations.clone()));
         let mut registry = Registry::default();
         // 並びと保存を 1 つのロックで守る（分けると、2 つのスレッドの保存が前後してディスクが古くなりうる）
         let board = Arc::new(Mutex::new(board));
@@ -75,7 +81,12 @@ impl Core {
             });
             registry.register(spec, handler).expect("asterism-task のコマンドは正しい ID を持つ");
         }
-        let log = Arc::new(Mutex::new(log));
+        for spec in asterism_session::agent_commands::specs() {
+            let (conversations, id) = (conversations.clone(), spec.id.clone());
+            let handler: Handler =
+                Arc::new(move |args| asterism_session::agent_commands::run(&conversations, &id, args));
+            registry.register(spec, handler).expect("asterism-session の会話のコマンドは正しい ID を持つ");
+        }
         for spec in asterism_session::commands::specs() {
             let (log, id) = (log.clone(), spec.id.clone());
             let handler: Handler = Arc::new(move |args| {
@@ -96,7 +107,7 @@ impl Core {
             let handler: Handler = Arc::new(move |args| worktrees.run(&id, args));
             registry.register(spec, handler).expect("asterism-worktree のコマンドは正しい ID を持つ");
         }
-        Self { registry: RwLock::new(registry), dispatcher, terminals }
+        Self { registry: RwLock::new(registry), dispatcher, terminals, conversations }
     }
 
     /// コマンドを実行する。処理を呼ぶ間は登録簿のロックを持たない（処理の中から別のコマンドを呼べるように）。
@@ -125,6 +136,11 @@ impl Core {
     }
 
     /// イベントを受け取る。
+    /// エージェントとの会話（ADE が承認ルールの判定を差し込む・終了で全部止めるのに使う）。
+    pub fn conversations(&self) -> Arc<Conversations> {
+        self.conversations.clone()
+    }
+
     /// ターミナルのセッション（ADE が出力の受け口を付ける・前面のコマンドを見る・終了で全部止めるのに使う）。
     pub fn terminals(&self) -> Arc<Terminals> {
         self.terminals.clone()

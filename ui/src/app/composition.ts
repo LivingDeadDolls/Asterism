@@ -1,4 +1,5 @@
 import { AskAlwaysApprovalAdapter } from '../adapters/browser/AskAlwaysApprovalAdapter';
+import { CoreConversationAdapter } from '../adapters/core/CoreConversationAdapter';
 import { CoreLayoutAdapter } from '../adapters/core/CoreLayoutAdapter';
 import { CoreTaskInfoAdapter } from '../adapters/core/CoreTaskInfoAdapter';
 import { CoreTerminalAdapter } from '../adapters/core/CoreTerminalAdapter';
@@ -34,6 +35,7 @@ import { TauriRepoGitAdapter } from '../adapters/tauri/TauriRepoGitAdapter';
 import { TauriRepoIconAdapter } from '../adapters/tauri/TauriRepoIconAdapter';
 import { TauriThemeAdapter } from '../adapters/tauri/TauriThemeAdapter';
 import { resolvePath } from '../adapters/tauri/resolve-path';
+import { attachConversations } from '../adapters/tauri/agent-attach';
 import { attachTerminal } from '../adapters/tauri/terminal-attach';
 import { TauriTrashAdapter } from '../adapters/tauri/TauriTrashAdapter';
 import { TauriWindowAdapter } from '../adapters/tauri/TauriWindowAdapter';
@@ -42,7 +44,7 @@ import type { Ports } from '../ports';
 
 /**
  * どの adapter を使うかを決める唯一の場所。
- * モックでは設定と承認の判定だけが本物（Tauri）で、エージェント・Diff・ターミナルは偽物。
+ * アプリ（Tauri）では設定・承認・ワークツリー・ターミナル・タスク作成で作ったチャットの会話が本物。Diff・見本のタスクの会話などは偽物。
  */
 export function createPorts(): Ports {
   const tauri = isTauri();
@@ -50,14 +52,17 @@ export function createPorts(): Ports {
   const core = tauri ? new TauriCoreAdapter() : new FakeCoreAdapter();
   // ワークツリーはアプリでは本物（core → git）。ブラウザは偽物（消したことを覚えるだけ）
   const worktrees = tauri ? new CoreWorktreeAdapter(core, resolvePath) : null;
+  const terminal = worktrees ? new CoreTerminalAdapter(core, worktrees, attachTerminal) : null;
   return {
     config: tauri ? new TauriConfigAdapter() : new StaticConfigAdapter(),
     core,
     approval: tauri ? new TauriApprovalAdapter() : new AskAlwaysApprovalAdapter(),
     tasks: new FakeTaskAdapter(repos),
     agent: new FakeAgentAdapter(),
+    // アプリでは、タスク作成で作ったチャットのタスクを本物のエージェント（core → ACP）で動かす。作業フォルダはターミナルと同じ規則
+    conversations: terminal ? new CoreConversationAdapter(core, (t) => terminal.cwd(t), attachConversations) : null,
     diff: new FakeDiffAdapter(),
-    terminal: worktrees ? new CoreTerminalAdapter(core, worktrees, attachTerminal) : new EchoTerminalAdapter(),
+    terminal: terminal ?? new EchoTerminalAdapter(),
     // アプリでは core に保存する（再起動しても残る）。ブラウザは今までどおり localStorage
     layoutState: tauri ? new CoreLayoutAdapter(core, localStorage) : new LocalStorageLayoutAdapter(),
     repoIcon: tauri ? new TauriRepoIconAdapter() : new NoRepoIconAdapter(),

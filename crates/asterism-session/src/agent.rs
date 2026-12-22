@@ -2,7 +2,8 @@
 
 use std::{path::PathBuf, sync::Arc};
 
-use serde::Serialize;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// 起動するエージェント。
@@ -13,6 +14,20 @@ pub struct AgentSpec {
     pub env: Vec<(String, String)>,
     /// 作業フォルダ（タスクのワークツリー）
     pub cwd: PathBuf,
+    /// セッションを作るときにエージェントへ渡す MCP サーバー（設定 `mcp.servers`）
+    pub mcp_servers: Vec<McpServerSpec>,
+}
+
+/// stdio で動く MCP サーバー（ACP の `session/new`・`session/load` の `mcpServers`）。
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+pub struct McpServerSpec {
+    pub name: String,
+    pub command: String,
+    #[serde(default)]
+    pub args: Vec<String>,
+    /// 環境変数。`keychain:` で始まる値は読まずに飛ばす
+    #[serde(default)]
+    pub env: std::collections::BTreeMap<String, String>,
 }
 
 /// 権限の選択肢。

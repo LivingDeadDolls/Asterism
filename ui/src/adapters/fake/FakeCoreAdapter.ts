@@ -19,7 +19,7 @@ export class FakeCoreAdapter implements CorePort {
   /** ワークツリー（パス → リポジトリとブランチ）とブランチ（`<リポジトリ>#<ブランチ>`）。git は呼ばず、作った・消したことを覚えるだけ */
   private worktrees = new Map<string, { root: string; branch: string }>();
   private branches = new Set<string>();
-  private attached = new Map<string, { root: string; path: string; branch: string }>();
+  private attached = new Map<string, { root: string; path: string; branch: string; base?: string }>();
   /** ターミナル（Rust の asterism-terminal と同じ決まり: 同じタスクとパネルなら付け直すだけで run は流さない）。シェルは動かさず、書いたものを出力として返す */
   private terminals = new Map<string, { task: string; panel: string; out: string }>();
   private nextTerminal = 1;
@@ -166,8 +166,40 @@ export class FakeCoreAdapter implements CorePort {
         if (this.branches.has(`${root}#${branch}`)) throw new Error(`ブランチ ${branch} はもうあります`);
         this.worktrees.set(path, { root, branch });
         this.branches.add(`${root}#${branch}`);
-        return { base: { kind: 'head' }, setup: { copied: [], linked: [], ran: [], error: null } };
+        return { base: { kind: 'head', commit: '0000000' }, setup: { copied: [], linked: [], ran: [], error: null } };
       }
+      // ソース管理（Rust の asterism-scm と同じ引数の検査。git は呼ばず、変更の無い作業ツリーとして答える）
+      case 'scm.changes':
+        abs(a.path);
+        return [];
+      case 'scm.diff': {
+        abs(a.path);
+        const file = String(a.file ?? '');
+        if (!file || file.startsWith('-') || file.startsWith('/') || file.split('/').some((p) => p === '..' || p === '.' || p === ''))
+          throw new Error(`作業ツリーの中の相対パスで書いてください: ${file}`);
+        return { path: file, binary: false, hunks: [] };
+      }
+      case 'scm.status':
+        abs(a.path);
+        return { branch: null, base: null, ahead: 0, behind: 0, changes: [], commits: [] };
+      case 'scm.commit':
+        abs(a.path);
+        if (!String(a.message ?? '').trim()) throw new Error('コミットのメッセージが空です');
+        throw new Error('コミットする変更がありません');
+      case 'scm.push':
+        abs(a.path);
+        return null;
+      // PR と Issue（Rust の asterism-forge と同じ引数の検査。GitHub には触らず、PR も Issue も無いものとして答える）
+      case 'forge.prStatus':
+        abs(a.path);
+        return null;
+      case 'forge.issues':
+        abs(a.path);
+        return [];
+      case 'forge.prCreate':
+        abs(a.path);
+        if (!String(a.title ?? '').trim()) throw new Error('PR のタイトルが空です');
+        throw new Error('偽の core には GitHub がないので、PR を作れません');
       case 'agent.start': {
         abs(a.cwd);
         const started = !this.conversations.has(String(a.session));
@@ -222,11 +254,11 @@ export class FakeCoreAdapter implements CorePort {
       case 'worktree.attach':
         abs(a.repoRoot);
         abs(a.path);
-        this.attached.set(String(a.task), { root: String(a.repoRoot), path: String(a.path), branch: branchName(a.branch) });
+        this.attached.set(String(a.task), { root: String(a.repoRoot), path: String(a.path), branch: branchName(a.branch), base: a.base === undefined ? undefined : String(a.base) });
         return null;
       case 'worktree.get': {
         const r = this.attached.get(String(a.task));
-        return r ? { repoRoot: r.root, path: r.path, branch: r.branch } : null;
+        return r ? { repoRoot: r.root, path: r.path, branch: r.branch, ...(r.base ? { base: r.base } : {}) } : null;
       }
       case 'worktree.status': {
         const [root, branch] = [abs(a.repoRoot), branchName(a.branch)];

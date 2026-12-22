@@ -231,6 +231,7 @@
           "default": [
             "issue",
             "branch",
+            "pr",
             "approval"
           ],
           "description": "タスクのカードの 2 行目に出す項目と、その順。空なら 2 行目を出さない",
@@ -365,6 +366,11 @@
         {
           "const": "branch",
           "description": "Issue に紐付いたブランチ",
+          "type": "string"
+        },
+        {
+          "const": "pr",
+          "description": "今のブランチの PR の状態（ソース管理の区画で読んだ・作ったもの）",
           "type": "string"
         },
         {
@@ -917,6 +923,61 @@
           "description": "分割した側の大きさ（全体に対する割合）",
           "format": "double",
           "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "Mcp": {
+      "additionalProperties": false,
+      "description": "MCP サーバー（エージェントとのセッションを作るときに、エージェントへ渡す。DESIGN §1 の「ブラウザ（エージェント用）」）",
+      "properties": {
+        "servers": {
+          "additionalProperties": {
+            "$ref": "#/$defs/McpServer"
+          },
+          "default": {},
+          "description": "サーバーの名前 → 起動のしかた。例: `[mcp.servers.playwright] command = \"npx\"`",
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "McpServer": {
+      "additionalProperties": false,
+      "description": "stdio で動く MCP サーバー 1 つ",
+      "properties": {
+        "agents": {
+          "default": [],
+          "description": "渡すエージェント（`agents.profiles` のキー）。空ならすべてのエージェントに渡す",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "args": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "command": {
+          "default": "",
+          "description": "起動するコマンド",
+          "type": "string"
+        },
+        "enabled": {
+          "default": true,
+          "description": "false にすると、どのエージェントにも渡さない",
+          "type": "boolean"
+        },
+        "env": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "description": "環境変数。値に `keychain:<名前>` と書くとキーチェーンを参照する（まだ読まずに飛ばす）",
+          "type": "object"
         }
       },
       "type": "object"
@@ -1650,6 +1711,7 @@
         "task_card_meta": [
           "issue",
           "branch",
+          "pr",
           "approval"
         ],
         "task_title_overflow": "ellipsis",
@@ -1959,6 +2021,12 @@
           "done_collapsed": true,
           "width": 260
         }
+      }
+    },
+    "mcp": {
+      "$ref": "#/$defs/Mcp",
+      "default": {
+        "servers": {}
       }
     },
     "notifications": {

@@ -54,8 +54,8 @@ pub struct CommandRun {
 pub enum Base {
     /// 指定した ref（例: `origin/HEAD`）から
     Ref { name: String },
-    /// 指定した ref が無いので、今の HEAD から
-    Head,
+    /// 指定した ref が無いので、今の HEAD（作ったときのコミット）から
+    Head { commit: String },
     /// コミットが 1 つもないリポジトリなので、空のブランチ（`--orphan`）で
     Orphan,
 }

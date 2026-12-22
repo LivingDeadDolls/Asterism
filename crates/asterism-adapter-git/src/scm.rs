@@ -1,0 +1,109 @@
+//! asterism-scm の port（`ScmGit`）の実装。git の生の出力を返し、読むのは asterism-scm。
+
+use std::path::Path;
+
+use asterism_scm::git::{Commit, DiffOptions, ScmGit};
+
+use crate::cli::GitCli;
+
+/// 状態とコミットの一覧に出す、ベースからのコミットの上限。
+const LOG_LIMIT: &str = "200";
+
+impl ScmGit for GitCli {
+    fn branch(&self, dir: &Path) -> Result<Option<String>, String> {
+        let dir = self.check_top(dir)?;
+        let out = self.run_bytes(&dir, &["symbolic-ref", "--short", "-q", "HEAD"], &[0, 1])?;
+        let name = String::from_utf8_lossy(&out).trim().to_string();
+        Ok((!name.is_empty()).then_some(name))
+    }
+
+    fn merge_base(&self, dir: &Path, base: &str) -> Result<Option<String>, String> {
+        let dir = self.check_top(dir)?;
+        if base.starts_with('-') || !self.has_commit(&dir, "HEAD") || !self.has_commit(&dir, base) {
+            return Ok(None);
+        }
+        // 共通の祖先が無いと 1 で終わる
+        let out = self.run_bytes(&dir, &["merge-base", base, "HEAD"], &[0, 1])?;
+        let c = String::from_utf8_lossy(&out).trim().to_string();
+        Ok((!c.is_empty()).then_some(c))
+    }
+
+    fn name_status(&self, dir: &Path, from: &str) -> Result<Vec<u8>, String> {
+        let dir = self.check_top(dir)?;
+        self.run_bytes(&dir, &["diff", "--name-status", "-z", "-M", from, "--"], &[0])
+    }
+
+    fn untracked(&self, dir: &Path) -> Result<Vec<String>, String> {
+        let dir = self.check_top(dir)?;
+        let out = self.run_bytes(&dir, &["ls-files", "--others", "--exclude-standard", "-z"], &[0])?;
+        Ok(out.split(|b| *b == 0).filter(|f| !f.is_empty()).map(|f| String::from_utf8_lossy(f).into_owned()).collect())
+    }
+
+    fn file_diff(
+        &self,
+        dir: &Path,
+        from: &str,
+        file: &str,
+        untracked: bool,
+        opts: &DiffOptions,
+    ) -> Result<String, String> {
+        let dir = self.check_top(dir)?;
+        let context = opts.context.map(|n| format!("-U{n}"));
+        let mut args = vec!["diff"];
+        args.extend(context.as_deref());
+        if opts.ignore_whitespace {
+            args.push("-w");
+        }
+        let out = if untracked {
+            // 空のファイルとの差（差があると 1 で終わる）。インデックスには足さない
+            args.extend(["--no-index", "--", "/dev/null", file]);
+            self.run_bytes(&dir, &args, &[0, 1])?
+        } else {
+            args.extend(["-M", from, "--", file]);
+            self.run_bytes(&dir, &args, &[0])?
+        };
+        Ok(String::from_utf8_lossy(&out).into_owned())
+    }
+
+    fn status(&self, dir: &Path) -> Result<Vec<u8>, String> {
+        let dir = self.check_top(dir)?;
+        self.run_bytes(&dir, &["status", "--porcelain=v1", "-z", "-uall"], &[0])
+    }
+
+    fn log(&self, dir: &Path, from: Option<&str>) -> Result<Vec<Commit>, String> {
+        let dir = self.check_top(dir)?;
+        if !self.has_commit(&dir, "HEAD") {
+            return Ok(vec![]);
+        }
+        let range = from.map(|f| format!("{f}..HEAD")).unwrap_or_else(|| "HEAD".into());
+        let out = self.run_bytes(&dir, &["log", "-n", LOG_LIMIT, "--format=%h%x00%s%x00", &range, "--"], &[0])?;
+        let text = String::from_utf8_lossy(&out);
+        let f: Vec<&str> = text.split('\0').map(|s| s.trim_start_matches('\n')).collect();
+        Ok(f.chunks(2)
+            .filter(|c| c.len() == 2 && !c[0].is_empty())
+            .map(|c| Commit { hash: c[0].into(), subject: c[1].into() })
+            .collect())
+    }
+
+    fn ahead_behind(&self, dir: &Path, base: &str) -> Result<(usize, usize), String> {
+        let dir = self.check_top(dir)?;
+        let out = self.run(&dir, &["rev-list", "--left-right", "--count", &format!("HEAD...{base}"), "--"])?;
+        let mut n = out.split_whitespace().map(|s| s.parse::<usize>().unwrap_or(0));
+        Ok((n.next().unwrap_or(0), n.next().unwrap_or(0)))
+    }
+
+    fn commit(&self, dir: &Path, message: &str, all: bool) -> Result<String, String> {
+        let dir = self.check_top(dir)?;
+        if all {
+            self.run(&dir, &["add", "-A"])?;
+        }
+        self.run(&dir, &["commit", "-q", "-m", message])?;
+        self.run(&dir, &["rev-parse", "--short", "HEAD"])
+    }
+
+    fn push(&self, dir: &Path, remote: &str) -> Result<(), String> {
+        let dir = self.check_top(dir)?;
+        // 今のブランチを同じ名前で。force はしない
+        self.run(&dir, &["push", "-q", "-u", remote, "HEAD"]).map(|_| ())
+    }
+}

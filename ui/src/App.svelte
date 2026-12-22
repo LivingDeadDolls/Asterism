@@ -9,6 +9,7 @@
   import { installKeybindings } from './app/keyboard';
   import { whenContext } from './app/when-context';
   import { ConfigStore } from './app/stores/config.svelte';
+  import { PrStore } from './app/stores/prs.svelte';
   import { SessionStore } from './app/stores/sessions.svelte';
   import { TaskStore } from './app/stores/tasks.svelte';
   import { UiStore } from './app/stores/ui.svelte';
@@ -25,13 +26,15 @@
   const sessions = new SessionStore(
     ports,
     () => config.snapshot?.config.timeline.max_events_in_memory ?? 500,
-    (t) => agentLaunchSpec(config.snapshot?.config, t.agent),
+    // 起こすタスクの文脈（リポジトリ・タスク・エージェントの階層と上書き）で設定を読む（開いているタスクの設定ではなく）
+    (t) => ports.config.snapshot(configContextOf(t)).then((s) => agentLaunchSpec(s.config, t.agent)),
   );
   const commands = new CommandRegistry();
   const files = new FileOpeners();
   const ui = new UiStore();
   const windows = new WindowStore(ports.windows, tasks);
-  const app = { ports, config, tasks, sessions, commands, files, ui, windows };
+  const prs = new PrStore();
+  const app = { ports, config, tasks, sessions, commands, files, ui, windows, prs };
   provideApp(app);
 
   // タスク専用の別ウィンドウなら、サイドバーを出さずにそのタスクだけを開く

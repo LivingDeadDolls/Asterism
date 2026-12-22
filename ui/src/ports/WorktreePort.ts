@@ -10,7 +10,7 @@ export interface WorktreePort {
    */
   create(repo: RepoRef, launch: TaskLaunch, opts: { base: string; setup: Setup }): Promise<WorktreeCreated>;
   /** 作ったワークツリーをタスクに結び付けて覚える（対応済みにしたときの片付けに使う。CLI の task.markDone でも片付く） */
-  attach(task: Task): Promise<void>;
+  attach(task: Task, base?: string | null): Promise<void>;
   status(task: Task): Promise<WorktreeStatus>;
   /** ワークツリーのフォルダを消す（git worktree remove）。force はコミットしていない変更があっても消す */
   removeWorktree(task: Task, force: boolean): Promise<void>;

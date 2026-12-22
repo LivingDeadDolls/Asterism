@@ -11,7 +11,7 @@ pub fn core_run(state: State<'_, AppState>, id: String, args: Value) -> Result<V
     state.core.run(&id, args)
 }
 
-/// 時間のかかる core のコマンド（git を呼ぶ `worktree.*`）。メインスレッドで待たないよう別のスレッドで動かす。
+/// 時間のかかる core のコマンド（git・gh を呼ぶ `worktree.*`・`scm.*`・`forge.*`）。メインスレッドで待たないよう別のスレッドで動かす。
 /// 呼ぶ側は結果を待ってから次を送ること（`core_run` との順は保証しない）。
 #[tauri::command(async)]
 pub fn core_run_slow(state: State<'_, AppState>, id: String, args: Value) -> Result<Value, CommandError> {

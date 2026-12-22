@@ -31,7 +31,7 @@ fn creates_from_head_when_the_base_ref_is_missing_and_counts_what_would_be_lost(
 
     assert_eq!(
         git().add_worktree(&root, &wt, "asterism/fix", "origin/HEAD").unwrap(),
-        Base::Head,
+        Base::Head { commit: sh(&root, &["rev-parse", "HEAD"]) },
         "remote が無いので HEAD から"
     );
     assert!(sh(&root, &["worktree", "list"]).contains("[asterism/fix]"));
@@ -119,4 +119,26 @@ fn setup_copies_links_and_runs_commands_and_stops_at_the_first_failure() {
 
     let outside = Setup { copy: vec!["../*".into()], ..Default::default() };
     assert!(git().setup(&root, &wt, &outside).error.unwrap().contains("リポジトリの中"));
+}
+
+#[test]
+fn what_setup_copies_or_links_is_ignored_so_commit_all_does_not_take_it() {
+    let t = tempfile::tempdir().unwrap();
+    let (root, wt) = (t.path().join("repo"), t.path().join("wt"));
+    fs::create_dir_all(root.join("node_modules/pkg")).unwrap();
+    repo_with_commit(&root);
+    // よくある書き方: 末尾の / はフォルダにしか当たらないので、symlink は無視されない
+    fs::write(root.join(".gitignore"), "node_modules/\n").unwrap();
+    fs::write(root.join(".env.local"), "SECRET=1\n").unwrap();
+    git().add_worktree(&root, &wt, "asterism/x", "HEAD").unwrap();
+    let setup = Setup { copy: vec![".env*".into()], symlink: vec!["node_modules".into()], ..Default::default() };
+    assert_eq!(git().setup(&root, &wt, &setup).error, None);
+    assert_eq!(sh(&wt, &["ls-files", "--others", "--exclude-standard"]), "", "コピーもリンクも未追加に出ない");
+    // 2 つ目のワークツリーで同じ準備をしても、無視の一覧は重ならない
+    let wt2 = t.path().join("wt2");
+    git().add_worktree(&root, &wt2, "asterism/y", "HEAD").unwrap();
+    git().setup(&root, &wt2, &setup);
+    let exclude = fs::read_to_string(root.join(".git/info/exclude")).unwrap();
+    assert_eq!(exclude.matches("/node_modules\n").count(), 1, "{exclude}");
+    assert_eq!(exclude.matches("/.env.local\n").count(), 1, "{exclude}");
 }

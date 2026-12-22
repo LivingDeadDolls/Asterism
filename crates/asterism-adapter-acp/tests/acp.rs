@@ -7,7 +7,7 @@ use std::{
 
 use asterism_adapter_acp::AcpRuntime;
 use asterism_session::{
-    agent::{AgentSpec, PermissionAsk},
+    agent::{AgentSpec, McpServerSpec, PermissionAsk},
     conversations::{Conversations, Verdict},
     log::{MemorySessionLog, SessionLog},
 };
@@ -37,7 +37,13 @@ fn agent_texts(log: &Arc<Mutex<Box<dyn SessionLog>>>) -> Vec<String> {
 #[test]
 fn a_fake_agent_talks_asks_for_permission_and_is_loaded_again_after_a_restart() {
     let dir = tempfile::tempdir().unwrap();
-    let spec = AgentSpec { program: fake_agent(), args: vec![], env: vec![], cwd: dir.path().to_path_buf() };
+    let spec = AgentSpec {
+        program: fake_agent(),
+        args: vec![],
+        env: vec![],
+        cwd: dir.path().to_path_buf(),
+        mcp_servers: vec![],
+    };
     let log: Arc<Mutex<Box<dyn SessionLog>>> = Arc::new(Mutex::new(Box::new(MemorySessionLog::default())));
     let c = Conversations::new(Arc::new(AcpRuntime), log.clone());
     c.set_decider(Arc::new(|_: &Value, a: &PermissionAsk| {
@@ -95,4 +101,30 @@ fn a_fake_agent_talks_asks_for_permission_and_is_loaded_again_after_a_restart() 
     );
     assert_eq!(texts.last().unwrap(), "受け取りました: after restart");
     again.stop("web/a").unwrap();
+}
+
+#[test]
+fn mcp_servers_are_handed_to_the_agent_when_the_session_is_made() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = |name: &str| McpServerSpec {
+        name: name.into(),
+        command: "npx".into(),
+        args: vec!["-y".into()],
+        env: Default::default(),
+    };
+    let spec = AgentSpec {
+        program: fake_agent(),
+        args: vec![],
+        env: vec![],
+        cwd: dir.path().to_path_buf(),
+        mcp_servers: vec![server("playwright"), server("docs")],
+    };
+    let log: Arc<Mutex<Box<dyn SessionLog>>> = Arc::new(Mutex::new(Box::new(MemorySessionLog::default())));
+    let c = Conversations::new(Arc::new(AcpRuntime), log.clone());
+    c.start("web/a", &spec, json!({})).unwrap();
+    eventually("セッションができる", || rows(&log).iter().any(|(k, _)| k == "acp"));
+    c.send("web/a", "mcp").unwrap();
+    eventually("ターンが終わる", || rows(&log).iter().any(|(k, _)| k == "turn"));
+    assert_eq!(agent_texts(&log), ["受け取りました: mcp / MCP: playwright,docs"]);
+    c.stop("web/a").unwrap();
 }

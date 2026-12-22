@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Task, TaskLaunch } from '../../domain/task.ts';
+import { baseOf } from '../../domain/worktree-status.ts';
 import { FakeCoreAdapter } from '../fake/FakeCoreAdapter.ts';
 import { CoreTaskInfoAdapter } from './CoreTaskInfoAdapter.ts';
 import { CoreWorktreeAdapter, NO_WORKTREE } from './CoreWorktreeAdapter.ts';
@@ -24,8 +25,8 @@ test('作る → 結び付ける → 状態 → ワークツリーを消す → 
   assert.equal(made.path, '/ah/worktrees/web/fix', '~/.asterism を読み替えた絶対パス');
   await assert.rejects(w.create(repo, launch, { base: 'origin/HEAD', setup: {} }), /はもうあります/, 'core のエラーの文がそのまま届く');
 
-  await w.attach(task());
-  assert.deepEqual(await core.run('worktree.get', { task: 'web/fix' }), { repoRoot: '/repos/web', path: '/ah/worktrees/web/fix', branch: 'asterism/fix' });
+  await w.attach(task(), baseOf(made.base));
+  assert.deepEqual(await core.run('worktree.get', { task: 'web/fix' }), { repoRoot: '/repos/web', path: '/ah/worktrees/web/fix', branch: 'asterism/fix', base: '0000000' }, '分岐元のコミットも覚える');
   assert.deepEqual(await w.status(task()), { ...NO_WORKTREE, worktreeExists: true, branchExists: true });
   assert.deepEqual(await info.info(task()), { branch: 'asterism/fix', worktree: 'fix', location: '/ah/worktrees/web/fix', machine: { name: 'この Mac', kind: 'local' } });
 

@@ -3,7 +3,7 @@
 /**
  * タスクのカードの 2 行目に出す項目
  */
-export type CardMeta = 'issue' | 'branch' | 'approval';
+export type CardMeta = 'issue' | 'branch' | 'pr' | 'approval';
 export type RuleAction = 'allow' | 'deny' | 'ask';
 export type AgentEvent = 'approval_requested' | 'turn_finished' | 'error' | 'any';
 export type PanelKind = 'chat' | 'diff' | 'terminal';
@@ -24,6 +24,7 @@ export interface Config {
   hooks?: Hooks;
   keybindings?: Keybindings;
   layout?: Layout;
+  mcp?: Mcp;
   notifications?: Notifications;
   project?: Project;
   terminal?: Terminal;
@@ -436,6 +437,41 @@ export interface Sidebar {
    * 幅の既定（px）。境目をつかんで 180〜480 の間で変えられ、ダブルクリックでこの幅に戻る
    */
   width?: number;
+}
+/**
+ * MCP サーバー（エージェントとのセッションを作るときに、エージェントへ渡す。DESIGN §1 の「ブラウザ（エージェント用）」）
+ */
+export interface Mcp {
+  /**
+   * サーバーの名前 → 起動のしかた。例: `[mcp.servers.playwright] command = "npx"`
+   */
+  servers?: {
+    [k: string]: McpServer;
+  };
+}
+/**
+ * stdio で動く MCP サーバー 1 つ
+ */
+export interface McpServer {
+  /**
+   * 渡すエージェント（`agents.profiles` のキー）。空ならすべてのエージェントに渡す
+   */
+  agents?: string[];
+  args?: string[];
+  /**
+   * 起動するコマンド
+   */
+  command?: string;
+  /**
+   * false にすると、どのエージェントにも渡さない
+   */
+  enabled?: boolean;
+  /**
+   * 環境変数。値に `keychain:<名前>` と書くとキーチェーンを参照する（まだ読まずに飛ばす）
+   */
+  env?: {
+    [k: string]: string;
+  };
 }
 /**
  * 通知

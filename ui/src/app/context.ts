@@ -3,6 +3,7 @@ import type { Ports } from '../ports';
 import type { CommandRegistry } from './commands';
 import type { FileOpeners } from './file-openers';
 import type { ConfigStore } from './stores/config.svelte';
+import type { PrStore } from './stores/prs.svelte';
 import type { SessionStore } from './stores/sessions.svelte';
 import type { TaskStore } from './stores/tasks.svelte';
 import type { UiStore } from './stores/ui.svelte';
@@ -19,6 +20,8 @@ export interface AppContext {
   files: FileOpeners;
   ui: UiStore;
   windows: WindowStore;
+  /** タスクごとの PR（カードに出す） */
+  prs: PrStore;
 }
 
 const KEY = Symbol('asterism-app');

@@ -7,6 +7,7 @@ pub mod diff;
 pub mod hooks;
 pub mod keybindings;
 pub mod layout;
+pub mod mcp;
 pub mod menu;
 pub mod notifications;
 pub mod project;
@@ -26,6 +27,7 @@ pub struct Config {
     pub layout: layout::Layout,
     pub project: project::Project,
     pub agents: agents::Agents,
+    pub mcp: mcp::Mcp,
     pub approval: approval::Approval,
     pub worktree: worktree::Worktree,
     pub notifications: notifications::Notifications,

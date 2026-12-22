@@ -1,0 +1,89 @@
+//! git を呼ぶ口（port）と、やり取りする型。
+//! 出力の読み取り（`parse`）はこの crate で行い、adapter は git の生の出力を返すだけにする。
+
+use std::path::Path;
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+/// 変更の種類。`?` はまだ git に追加していないファイル（エージェントが作ったばかりのものなど）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub enum ChangeKind {
+    M,
+    A,
+    D,
+    R,
+    #[serde(rename = "?")]
+    Untracked,
+}
+
+/// ベースからの変更があるファイル。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Change {
+    pub path: String,
+    pub kind: ChangeKind,
+    /// 名前を変えたときの前の名前
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub old_path: Option<String>,
+}
+
+/// `git status` の 1 行（ステージ済みか、まだか）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct StatusEntry {
+    pub path: String,
+    pub kind: ChangeKind,
+    pub staged: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Commit {
+    pub hash: String,
+    pub subject: String,
+}
+
+/// 差分の出し方（設定 `diff.context_lines`・`diff.ignore_whitespace`）。
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct DiffOptions {
+    /// 変更の前後に出す行数（None なら git の既定）
+    pub context: Option<u32>,
+    /// 空白だけの違いを無視する（`git diff -w`）
+    pub ignore_whitespace: bool,
+}
+
+/// git を呼ぶ口。どの操作も、`dir` が git の作業ツリーの一番上でなければ失敗する
+/// （git は親フォルダへ遡るので、別のリポジトリを読み書きしないように）。
+pub trait ScmGit: Send + Sync {
+    /// 今のブランチ名（ブランチに居なければ None）
+    fn branch(&self, dir: &Path) -> Result<Option<String>, String>;
+    /// `base` と HEAD の分岐点のコミット。`base` が無い・HEAD にコミットが無い・共通の祖先が無いときは None
+    fn merge_base(&self, dir: &Path, base: &str) -> Result<Option<String>, String>;
+    /// `git diff --name-status -z -M <from>`（作業ツリーとの差。まだ追加していないファイルは入らない）
+    fn name_status(&self, dir: &Path, from: &str) -> Result<Vec<u8>, String>;
+    /// まだ git に追加していないファイル（.gitignore のものは除く）
+    fn untracked(&self, dir: &Path) -> Result<Vec<String>, String>;
+    /// 1 ファイルの差分（unified diff の生のテキスト）。`untracked` なら空のファイルとの差
+    fn file_diff(
+        &self,
+        dir: &Path,
+        from: &str,
+        file: &str,
+        untracked: bool,
+        opts: &DiffOptions,
+    ) -> Result<String, String>;
+    /// `git status --porcelain=v1 -z`
+    fn status(&self, dir: &Path) -> Result<Vec<u8>, String>;
+    /// `from..HEAD` のコミット（新しい順）。`from` が None なら HEAD までの全部（コミットが無ければ空）
+    fn log(&self, dir: &Path, from: Option<&str>) -> Result<Vec<Commit>, String>;
+    /// `base` に対して HEAD が (先に進んでいる数, 遅れている数)
+    fn ahead_behind(&self, dir: &Path, base: &str) -> Result<(usize, usize), String>;
+    /// コミットする。`all` なら、まだ追加していないファイルも含めて全部。戻り値はコミットのハッシュ
+    fn commit(&self, dir: &Path, message: &str, all: bool) -> Result<String, String>;
+    /// 今のブランチを `remote` に push し、追跡するブランチにする
+    fn push(&self, dir: &Path, remote: &str) -> Result<(), String>;
+}
+
+/// コミットが 1 つも無いブランチの比べる先（空のツリー）。
+/// shortcut: SHA-1 のリポジトリの値。SHA-256 のリポジトリに対応するときは `git hash-object -t tree /dev/null` で求める。
+pub const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";

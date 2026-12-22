@@ -14,7 +14,8 @@ export interface Commit {
 /** worktree の git の状態。 */
 export interface ScmStatus {
   branch: string;
-  base: string;
+  /** 比べているベース（見つからなければ null。そのときは前後の数を数えない） */
+  base: string | null;
   ahead: number;
   behind: number;
   changes: FileChange[];

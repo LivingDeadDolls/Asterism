@@ -125,12 +125,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "asterism-adapter-gh"
+version = "0.1.0"
+dependencies = [
+ "asterism-forge",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "asterism-adapter-git"
 version = "0.1.0"
 dependencies = [
  "asterism-kernel",
+ "asterism-scm",
  "asterism-worktree",
  "globset",
+ "serde_json",
  "tempfile",
 ]
 
@@ -244,17 +256,30 @@ name = "asterism-core"
 version = "0.1.0"
 dependencies = [
  "asterism-adapter-acp",
+ "asterism-adapter-gh",
  "asterism-adapter-git",
  "asterism-adapter-pty",
  "asterism-adapter-sqlite",
  "asterism-command",
+ "asterism-forge",
  "asterism-kernel",
+ "asterism-scm",
  "asterism-session",
  "asterism-task",
  "asterism-terminal",
  "asterism-worktree",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "asterism-forge"
+version = "0.1.0"
+dependencies = [
+ "asterism-kernel",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -271,6 +296,16 @@ name = "asterism-protocol"
 version = "0.1.0"
 dependencies = [
  "asterism-kernel",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "asterism-scm"
+version = "0.1.0"
+dependencies = [
+ "asterism-kernel",
+ "schemars 1.2.3",
  "serde",
  "serde_json",
 ]

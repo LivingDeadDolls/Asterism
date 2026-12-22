@@ -5,8 +5,8 @@ import type { DiffPort } from '../../ports/DiffPort';
 import type { CoreWorktreeAdapter } from './CoreWorktreeAdapter.ts';
 
 /**
- * 本物の差分（core の scm.changes・scm.diff → git）。ワークツリーを持つタスクだけ。
- * ワークツリーを持たないタスク（見本のタスク）は `fallback`（偽の差分）に任せる。
+ * 本物の差分（core の scm.changes・scm.diff → git）。ワークツリーを持つタスクと、プロジェクトそのもの（リポジトリ本体）。
+ * それ以外（見本のタスク）は `fallback`（偽の差分）に任せる。
  */
 export class CoreDiffAdapter implements DiffPort {
   // node --test の型除去で読めるよう、コンストラクタの引数プロパティは使わない

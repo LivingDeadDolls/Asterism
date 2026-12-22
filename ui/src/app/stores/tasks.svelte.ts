@@ -87,6 +87,7 @@ export class TaskStore {
       agent: meta.agent ?? this.defaultAgent(),
       launch: meta.launch,
       issues: meta.issues,
+      pr: meta.pr,
     };
   }
 

@@ -42,6 +42,8 @@ test('Rust が書き出した core のコマンドを、偽の core がすべて
     'terminal.list': {},
     'terminal.close': { id: 't1' },
     'terminal.closeTask': { task: 'p/zzz' },
+    'terminal.agentReport': { id: 't2', event: 'stop' },
+    'task.setMeta': { task: 'p/a', key: 'pr', value: { number: 1, url: 'u', state: 'open' } },
     'agent.start': { session: 'p/a', program: '/bin/fake', cwd: '/w/a' },
     'agent.send': { session: 'p/a', text: 'hi' },
     'agent.cancel': { session: 'p/a' },

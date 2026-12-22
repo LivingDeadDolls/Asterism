@@ -52,3 +52,10 @@ test('状態を読めないときと、ワークツリーを持たないタス�
   const info = await new CoreTaskInfoAdapter(w).info(task({ launch: undefined, repo: { ...repo, branch: 'main' } }));
   assert.deepEqual([info.branch, info.worktree, info.location], ['main', 'なし（リポジトリ本体で動く）', '/repos/web'], 'git のプロジェクトに「git なし」と出さない');
 });
+
+test('tree: ワークツリーのタスクはワークツリー、プロジェクトそのものはリポジトリ本体（HEAD と比べる）、見本は null', async () => {
+  const w = new CoreWorktreeAdapter(new FakeCoreAdapter(), resolve);
+  assert.deepEqual(await w.tree(task()), { path: '/ah/worktrees/web/fix', base: null });
+  assert.deepEqual(await w.tree(task({ kind: 'repo', launch: undefined })), { path: '/repos/web', base: null });
+  assert.equal(await w.tree(task({ launch: undefined })), null);
+});

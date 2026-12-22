@@ -1,4 +1,5 @@
 import type { Task } from '../domain/task';
+import type { TerminalAgent } from '../domain/terminal-agent';
 
 /** ターミナルから画面に届くもの。 */
 export interface TerminalSink {
@@ -39,4 +40,8 @@ export interface TerminalPort {
   close(task: Task, panel: string): Promise<void>;
   /** そのタスクのシェルを全部止める（ワークツリーを消す前に） */
   closeTask(task: Task): Promise<void>;
+  /** ターミナルで動いているエージェントの TUI の今の状態（いるものだけ） */
+  agents(): Promise<TerminalAgent[]>;
+  /** エージェントの TUI の状態が変わったら呼ぶ。戻り値で外す */
+  watchAgents(on: (a: TerminalAgent) => void): () => void;
 }

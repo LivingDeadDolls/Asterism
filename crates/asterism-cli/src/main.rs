@@ -4,6 +4,7 @@
 mod args;
 mod config_cmd;
 mod exit;
+mod hook_cmd;
 mod profile_cmd;
 mod remote;
 mod usage;
@@ -45,6 +46,7 @@ fn run(argv: &[String]) -> i32 {
         Cli::Status => remote(&paths, Request::Hello, remote::print_status),
         Cli::Commands { json } => remote(&paths, Request::Commands, remote::print_commands(json)),
         Cli::Run { command, args } => remote(&paths, Request::Run { command, args }, remote::print_value),
+        Cli::Hook { agent, event } => hook_cmd::run(socket_path(&paths.home).ok().as_deref(), &agent, &event),
         Cli::ConfigGet { key, scope } => config_cmd::get(&paths, &key, &scope),
         Cli::ConfigSet { key, value, layer, scope } => config_cmd::set(&paths, &key, value.as_ref(), layer, &scope),
         Cli::ConfigValidate { scope } => config_cmd::validate(&paths, &scope),

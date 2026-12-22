@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { externalDiffCommand, shellQuote } from './external-diff.ts';
+import { externalDiffCommand } from './external-diff.ts';
+import { shellQuote } from './shell-quote.ts';
 
 test('ベースの側はコミットの中身をプロセス置換で、作業ツリーの側はパスを引用して渡す', () => {
   const t = 'difft {left} {right}';

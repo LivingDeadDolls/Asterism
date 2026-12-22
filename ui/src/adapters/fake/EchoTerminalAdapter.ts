@@ -8,6 +8,15 @@ import type { TerminalOpen, TerminalPort, TerminalSession, TerminalSink } from '
 export class EchoTerminalAdapter implements TerminalPort {
   private readonly started = new Set<string>();
 
+  // 偽のシェルではエージェントは動かない
+  async agents() {
+    return [];
+  }
+
+  watchAgents() {
+    return () => {};
+  }
+
   async open(task: Task, opts: TerminalOpen, sink: TerminalSink): Promise<TerminalSession> {
     const where = task.kind === 'repo' ? task.repo.name : `${task.repo.name}/${task.slug}`;
     const prompt = () => sink.data(`\r\n\x1b[36m${where}\x1b[0m $ `);

@@ -6,7 +6,8 @@
   import ProviderLogo from '../../components/icons/ProviderLogo.svelte';
   import type { Issue } from '../../domain/issue';
   import { slugify } from '../../domain/slug';
-  import { configContextOf, EFFORTS, terminalCommandLine, type Effort, type RepoRef, type Task, type TaskLaunch } from '../../domain/task';
+  import { agentCommandLine } from '../../domain/agent-command-line';
+  import { configContextOf, EFFORTS, type Effort, type RepoRef, type Task, type TaskLaunch } from '../../domain/task';
   import { dateStamp, expandTemplate } from '../../domain/template';
   import { baseOf } from '../../domain/worktree-status';
   import IssuePicker from './IssuePicker.svelte';
@@ -121,7 +122,11 @@
     // 「全許可」はこのタスクの設定（タスク階層）に承認モードとして書く
     if (permission === 'full') void ports.config.set('task', configContextOf(task), ['approval', 'mode'], 'full_access');
     if (mode === 'chat') sessions.start(task);
-    else ui.pendingTerminal = { taskId: task.id, command: terminalCommandLine(profile?.terminal_command || agent, l) };
+    else {
+      // エージェントの権限のモードは、そのタスクの文脈の承認モード（設定 approval.mode）に合わせる
+      const mode = (await ports.config.snapshot(configContextOf(task))).config.approval.mode ?? 'supervised';
+      ui.pendingTerminal = { taskId: task.id, command: agentCommandLine(profile?.terminal_command || agent, l, mode) };
+    }
     dialog.close();
   }
 

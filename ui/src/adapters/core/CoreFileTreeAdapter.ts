@@ -6,8 +6,8 @@ import type { FileTreePort } from '../../ports/FileTreePort';
 import type { CoreWorktreeAdapter } from './CoreWorktreeAdapter.ts';
 
 /**
- * 本物のファイル一覧（core の scm.files → git ls-files）。ワークツリーを持つタスクだけ。
- * ワークツリーを持たないタスク（見本のタスク）は `fallback` に任せる（差分・ソース管理と同じ。見本の差分と食い違わないように）。
+ * 本物のファイル一覧（core の scm.files → git ls-files）。ワークツリーを持つタスクと、プロジェクトそのもの（リポジトリ本体）。
+ * それ以外（見本のタスク）は `fallback` に任せる（差分・ソース管理と同じ。見本の差分と食い違わないように）。
  */
 export class CoreFileTreeAdapter implements FileTreePort {
   // node --test の型除去で読めるよう、コンストラクタの引数プロパティは使わない

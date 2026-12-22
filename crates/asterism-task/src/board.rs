@@ -85,6 +85,25 @@ impl TaskBoard {
         (task.clone(), Event::TaskAdded { task })
     }
 
+    /// 付帯情報の 1 つのキーを書く（null なら消す）。中身は見ない（画面の PR の写しなど）。
+    pub fn set_meta(&mut self, id: &TaskId, key: &str, value: Value) -> Result<(), UnknownTask> {
+        self.find(id)?;
+        let meta = self.meta.entry(id.clone()).or_insert_with(|| Value::Object(Default::default()));
+        if !meta.is_object() {
+            *meta = Value::Object(Default::default());
+        }
+        let map = meta.as_object_mut().expect("直前でオブジェクトにした");
+        if value.is_null() {
+            map.remove(key);
+        } else {
+            map.insert(key.into(), value);
+        }
+        if map.is_empty() {
+            self.meta.remove(id);
+        }
+        Ok(())
+    }
+
     pub fn mark_done(&mut self, id: &TaskId, cleanup: Cleanup) -> Result<Event, UnknownTask> {
         self.find(id)?;
         self.done.insert(id.clone());

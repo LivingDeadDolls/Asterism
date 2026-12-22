@@ -5,6 +5,7 @@ import type { FileOpeners } from './file-openers';
 import type { ConfigStore } from './stores/config.svelte';
 import type { PrStore } from './stores/prs.svelte';
 import type { SessionStore } from './stores/sessions.svelte';
+import type { TerminalAgentStore } from './stores/terminal-agents.svelte';
 import type { TaskStore } from './stores/tasks.svelte';
 import type { UiStore } from './stores/ui.svelte';
 import type { WindowStore } from './stores/windows.svelte';
@@ -22,6 +23,8 @@ export interface AppContext {
   windows: WindowStore;
   /** タスクごとの PR（カードに出す） */
   prs: PrStore;
+  /** ターミナルで動くエージェントの TUI の状態（カードに出す） */
+  agents: TerminalAgentStore;
 }
 
 const KEY = Symbol('asterism-app');

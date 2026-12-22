@@ -15,10 +15,18 @@ const launch = {
 };
 
 test('付帯情報: そろった launch は使い、欠けた launch や形の違うものは捨てる', () => {
-  assert.deepEqual(readTaskMeta({ agent: 'codex', launch, issues: [] }), { agent: 'codex', launch, issues: [] });
+  assert.deepEqual(readTaskMeta({ agent: 'codex', launch, issues: [] }), { agent: 'codex', launch, issues: [], pr: undefined });
   // CLI で prompt のない launch を渡されても、起動のときに落ちないように捨てる
-  assert.deepEqual(readTaskMeta({ agent: 'codex', launch: { model: 'o9', mode: 'chat' } }), { agent: 'codex', launch: undefined, issues: undefined });
-  assert.deepEqual(readTaskMeta({ agent: 1, issues: 'x' }), { agent: undefined, launch: undefined, issues: undefined });
+  assert.deepEqual(readTaskMeta({ agent: 'codex', launch: { model: 'o9', mode: 'chat' } }), { agent: 'codex', launch: undefined, issues: undefined, pr: undefined });
+  assert.deepEqual(readTaskMeta({ agent: 1, issues: 'x' }), { agent: undefined, launch: undefined, issues: undefined, pr: undefined });
   assert.deepEqual(readTaskMeta(null), {});
   assert.deepEqual(readTaskMeta([1]), {});
+});
+
+test('付帯情報の pr: 形の合う PR だけ読む（K63）', () => {
+  const pr = { number: 3, url: 'https://example.com/pull/3', state: 'open' };
+  assert.deepEqual(readTaskMeta({ pr }).pr, pr);
+  assert.equal(readTaskMeta({ pr: { number: '3', url: 'u', state: 'open' } }).pr, undefined);
+  assert.equal(readTaskMeta({ pr: { number: 3, url: 'u', state: 'weird' } }).pr, undefined);
+  assert.equal(readTaskMeta({ pr: null }).pr, undefined);
 });

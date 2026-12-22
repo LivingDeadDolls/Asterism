@@ -29,16 +29,17 @@
    */
   let { task, drag }: { task: Task; drag?: TaskDrag } = $props();
   const app = useApp();
-  const { tasks, sessions, config, windows, commands, prs } = app;
+  const { tasks, sessions, config, windows, commands, prs, agents } = app;
 
   const session = $derived(sessions.get(task.id));
   const active = $derived(tasks.activeId === task.id);
   const done = $derived(tasks.isDone(task.id));
-  const status = $derived(session?.status ?? 'idle');
+  // チャットの会話が無ければ、ターミナルで動くエージェントの TUI の状態（P9）
+  const status = $derived(session?.status ?? agents.status(task.id) ?? 'idle');
 
   const issues = $derived(task.issues ?? []);
   const branches = $derived(issues.flatMap((i) => i.branches ?? []));
-  const pr = $derived(prs.get(task.id));
+  const pr = $derived(prs.get(task.id, task.pr ?? null));
   // 2 行目に出す項目と並び（設定 appearance.task_card_meta）。中身の無い項目は出さない
   const meta = $derived(
     (config.snapshot?.config.appearance.task_card_meta ?? ['issue', 'branch', 'pr', 'approval']).filter((m) =>

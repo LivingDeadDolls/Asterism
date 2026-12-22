@@ -12,6 +12,15 @@ test('ベースの側はコミットの中身をプロセス置換で、作業�
   assert.equal(externalDiffCommand(t, { path: 'gone.ts', kind: 'D' }, 'abc'), `difft <(git show 'abc:gone.ts') /dev/null`);
 });
 
+test('パスの中の {right} や $ は置き換えない（引用が外れてコマンドが動かない）', () => {
+  const t = 'difft {left} {right}';
+  assert.equal(
+    externalDiffCommand(t, { path: 'x{right};touch P;', kind: 'M' }, 'abc'),
+    `difft <(git show 'abc:x{right};touch P;') 'x{right};touch P;'`,
+  );
+  assert.equal(externalDiffCommand(t, { path: 'a$&b$`', kind: 'A' }, 'abc'), "difft /dev/null 'a$&b$`'");
+});
+
 test("引用の中の ' は閉じて逃がす（パスに書かれたものがコマンドとして動かない）", () => {
   assert.equal(shellQuote(`it's; rm -rf ~`), `'it'\\''s; rm -rf ~'`);
 });

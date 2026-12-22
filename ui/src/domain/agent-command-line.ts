@@ -38,8 +38,12 @@ export const canStartReadOnly = (command: string) =>
   // 使っていると、後ろに付ける読み取りの引数が別のコマンドに付く・コメントになる・オプションとして読まれない、などで効かなくなる
   // 起動に渡すのは元の文字列なので、trim せずに検査する（前後はスペース・タブだけ許す。改行があると、その前で実行されてしまう）
   /^[ \t]*[\w./@%+=:,-]+(?:[ \t]+[\w./@%+=:,-]+)*[ \t]*$/.test(command) &&
-  // オプションの終わり（--）があると、後ろに付ける読み取りの引数がオプションとして読まれない
-  !command.trim().split(/\s+/).includes('--');
+  // オプションの終わり（--）があると、後ろに付ける読み取りの引数がオプションとして読まれない。
+  // 権限を外すフラグ（--dangerously-…・--yolo・--full-auto）は、後ろの読み取りの引数とどちらが勝つか確かめていないので断る
+  !command
+    .trim()
+    .split(/\s+/)
+    .some((w) => w === '--' || w.includes('dangerously') || w === '--yolo' || w === '--full-auto');
 
 export function agentCommandLine(command: string, launch: TaskLaunch, mode: ApprovalModeName): string {
   const name = commandName(command);

@@ -244,6 +244,17 @@ fn the_user_row_comes_first_a_busy_turn_refuses_and_thoughts_and_tools_are_recor
 }
 
 #[test]
+fn a_turn_that_fails_ends_the_turn_so_the_next_send_is_accepted() {
+    let (c, rt, _) = setup();
+    c.start("web/a", &spec(), Value::Null).unwrap();
+    let sink = rt.sinks.lock().unwrap()[0].clone();
+    sink(AgentEvent::Ready { agent_session: "s-1".into(), loaded: false });
+    c.send("web/a", "do it").unwrap();
+    sink(AgentEvent::Failed("API Error: 529 overloaded".into()));
+    c.send("web/a", "again").unwrap();
+}
+
+#[test]
 fn a_listener_gets_the_pending_text_first_then_rows_chunks_and_status() {
     let (c, rt, _) = setup();
     c.start("web/a", &spec(), Value::Null).unwrap();

@@ -48,7 +48,7 @@
   // ショートカットキー（launch.<id> への割り当て）
   let recording = $state<string | null>(null);
   const fileIndex = (id: string) =>
-    config.snapshot ? bindingFileIndex(config.snapshot.config.keybindings.bindings, config.snapshot.provenance, LAYER, `launch.${id}`) : null;
+    config.snapshot ? bindingFileIndex(config.snapshot.config.keybindings.bindings, config.snapshot.provenance, LAYER, `launch.${id}`, config.snapshot.warnings) : null;
   function capture(e: KeyboardEvent, id: string) {
     if (e.isComposing || isModifierOnly(e.key) || e.key === 'Tab') return;
     e.preventDefault();

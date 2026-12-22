@@ -33,9 +33,15 @@
   /** PR を GitHub から読めなかった理由（gh が無い・GitHub のリモートが無いなど） */
   let prError = $state<string | null>(null);
   const pr = $derived(prs.get(taskId, tasks.byId(taskId)?.pr ?? null));
+  // 作業場所が変わったときだけ読み直す（付帯情報（PR・メモ）を書くたびに一覧が取り直されても、GitHub に聞き直さない）
+  const place = $derived.by(() => {
+    const t = tasks.byId(taskId);
+    return t ? JSON.stringify([t.repo.root, t.launch ?? null]) : null;
+  });
   $effect(() => {
-    const task = tasks.byId(taskId);
+    void place;
     void round;
+    const task = untrack(() => tasks.byId(taskId));
     if (!task) return;
     ports.scm.status(task).then(
       (s) => (status = s),

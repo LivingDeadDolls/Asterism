@@ -21,12 +21,19 @@
   /** 何かが上に重なっているか（子 WebView はそれを覆ってしまうので、その間は隠す） */
   const covered = () => !!ui.palette || !!document.querySelector('dialog[open]');
 
+  /** 利用者が「開く」を押した（次に出すときは、中で移った後でも頼んだ URL へ移る） */
+  let navigate = false;
+
   async function place() {
     if (!opened || !ports.preview.available) return;
     const r = host.getBoundingClientRect();
     try {
       if (r.width < 2 || r.height < 2 || covered()) await ports.preview.hide(label);
-      else await ports.preview.show(label, opened, { x: r.left, y: r.top, width: r.width, height: r.height });
+      else {
+        const go = navigate;
+        navigate = false;
+        await ports.preview.show(label, opened, { x: r.left, y: r.top, width: r.width, height: r.height }, go);
+      }
       error = null;
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
@@ -36,6 +43,7 @@
   function open(e?: SubmitEvent) {
     e?.preventDefault();
     opened = url.trim();
+    navigate = true;
     tab?.remember({ url: opened });
     void place();
   }

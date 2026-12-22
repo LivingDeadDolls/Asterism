@@ -39,6 +39,8 @@ export interface TerminalOpen {
   run?: string;
   /** 足す環境変数（ユーザーコマンドの env）。`ASTERISM_` で始まるものは Asterism が決めるので上書きされない */
   env?: Record<string, string>;
+  /** 起動するエージェントのプロファイルのキー。あればシェルに ASTERISM_AGENT で渡す（TUI のフックがこの名前の上書きで判定する） */
+  agent?: string;
   cols: number;
   rows: number;
 }

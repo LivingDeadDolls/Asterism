@@ -70,10 +70,11 @@ fn claude_wanted(raw: &str) -> bool {
     [r#""type":"user""#, r#""type":"assistant""#, r#""custom-title""#].iter().any(|k| raw.contains(k))
 }
 
-/// 人が書いた発言か（`<command-name>` などの道具の出力や、前置きの指示は除く）
+/// 人が書いた発言か（`<command-name>` などの道具の出力や、前置きの指示は除く。
+/// Codex は AGENTS.md の中身を `# AGENTS.md instructions for <パス>` で始まる利用者の発言として記録する）
 fn human(text: &str) -> bool {
     let t = text.trim_start();
-    !t.is_empty() && !t.starts_with('<')
+    !t.is_empty() && !t.starts_with('<') && !t.starts_with("# AGENTS.md instructions for ")
 }
 
 /// 発言の中の文字（文字列か、`text`・`input_text`・`output_text` の塊の並び）
@@ -251,6 +252,7 @@ mod tests {
             vec![
                 serde_json::json!({ "type": "session_meta", "payload": { "id": id, "cwd": dir } }),
                 serde_json::json!({ "type": "response_item", "payload": { "type": "message", "role": "user", "content": [{ "type": "input_text", "text": "<environment_context>" }] } }),
+                serde_json::json!({ "type": "response_item", "payload": { "type": "message", "role": "user", "content": [{ "type": "input_text", "text": "# AGENTS.md instructions for /w/web\n\n<INSTRUCTIONS>x</INSTRUCTIONS>" }] } }),
                 serde_json::json!({ "type": "response_item", "payload": { "type": "message", "role": "user", "content": [{ "type": "input_text", "text": "CSV を出して" }] } }),
             ]
         };

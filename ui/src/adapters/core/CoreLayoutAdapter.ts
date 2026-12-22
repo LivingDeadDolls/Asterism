@@ -33,8 +33,10 @@ export class CoreLayoutAdapter implements LayoutStatePort {
   }
 
   async init(): Promise<void> {
-    const saved = (await this.core.run('layout.list', {})) as Record<string, unknown>;
-    for (const [k, v] of Object.entries(saved)) this.cache.set(k, v);
+    await this.refresh();
+    // 別のウィンドウ（タスクを別ウィンドウで開いたもの）が書いた配置を、このウィンドウに戻ったときに読み直す
+    // （写しはウィンドウごとなので、読み直さないと古い配置を出し、次の保存でほかのウィンドウの変更を上書きする）
+    if (typeof window !== 'undefined') window.addEventListener('focus', () => void this.refresh().catch((e) => console.error('タブの配置を読み直せない', e)));
     if (!this.storage.getItem(IMPORTED)) await this.importOld();
     if (!this.cache.has(CLEARED)) {
       for (const key of [...this.cache.keys()].filter((k) => !k.startsWith('@'))) {
@@ -44,6 +46,12 @@ export class CoreLayoutAdapter implements LayoutStatePort {
       this.cache.set(CLEARED, { done: true });
       await this.core.run('layout.save', { key: CLEARED, layout: { done: true } });
     }
+  }
+
+  /** core から読み直す。まだ書いていない（0.5 秒待っている）配置は、手元のほうが新しいので残す */
+  private async refresh(): Promise<void> {
+    const saved = (await this.core.run('layout.list', {})) as Record<string, unknown>;
+    for (const [k, v] of Object.entries(saved)) if (!this.timers.has(k)) this.cache.set(k, v);
   }
 
   /** 前の作りで localStorage に置いていた配置を取り込む（初めの 1 回だけ） */

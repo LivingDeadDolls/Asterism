@@ -362,6 +362,25 @@ fn closing_the_app_keeps_output_and_agent_and_the_next_open_takes_it_once() {
 }
 
 #[test]
+fn a_closed_terminal_is_not_revived_by_late_output_and_an_exit_clears_the_agent() {
+    let pty = Arc::new(FakePty::default());
+    let t = Terminals::new(pty.clone());
+    let changes = Arc::new(Mutex::new(Vec::new()));
+    let seen = changes.clone();
+    t.observe(Arc::new(move |c: &crate::agent::AgentChange| seen.lock().unwrap().push(c.state.clone())));
+    let (id, _) = t.open("web/a", "p", &spec(), None).unwrap();
+    let (id2, _) = t.open("web/a", "q", &spec(), None).unwrap();
+    pty.outputs.lock().unwrap()[0].0("\x1b]0;◐ x\x07".as_bytes());
+    t.close(&id).unwrap();
+    pty.outputs.lock().unwrap()[0].0("\x1b]0;✳ x\x07".as_bytes());
+    assert_eq!(*changes.lock().unwrap(), [Some(crate::agent::AgentState::Working), None], "閉じた後の合図は読まない");
+
+    pty.outputs.lock().unwrap()[1].0("\x1b]0;◐ x\x07".as_bytes());
+    pty.outputs.lock().unwrap()[1].1();
+    assert!(t.list().iter().find(|i| i.id == id2).unwrap().agent.is_none(), "シェルが終わったら状態を消す");
+}
+
+#[test]
 fn a_failed_start_keeps_the_saved_output_for_the_next_try() {
     struct Broken;
     impl Pty for Broken {
@@ -489,6 +508,10 @@ fn agent_wait_counts_turns_so_a_send_does_not_look_done_and_reports_waiting_and_
     );
     t.report(&id, &Report::Prompt, None).unwrap();
     t.report(&id, &Report::Stop, None).unwrap();
+    let refused = commands::run(&t, "agent.prompt", json!({ "terminal": id, "text": "rm -rf x" })).unwrap_err();
+    assert!(refused.message.contains("シェルに戻っています"), "エージェントがいないシェルには打ち込まない");
+    assert!(!pty.written.lock().unwrap().iter().any(|w| w.contains("rm -rf x")));
+    *pty.front.lock().unwrap() = Some("claude".into());
     let sent = commands::run(&t, "agent.prompt", json!({ "terminal": id, "text": "next" })).unwrap();
     assert_eq!(sent["turn"], 1);
     assert!(pty.written.lock().unwrap().iter().any(|w| w.contains("\u{1b}[200~next\u{1b}[201~")));

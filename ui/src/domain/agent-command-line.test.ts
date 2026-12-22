@@ -73,6 +73,9 @@ test('読み取りだけで起動できるのは claude・codex の 1 つのコ�
   assert.equal(canStartReadOnly('claude'), true);
   assert.equal(canStartReadOnly('/usr/local/bin/codex --x'), true);
   assert.equal(canStartReadOnly('claude && echo done'), false);
+  assert.equal(canStartReadOnly('claude --dangerously-skip-permissions'), false, '権限を外すフラグ');
+  assert.equal(canStartReadOnly('codex --dangerously-bypass-approvals-and-sandbox'), false);
+  assert.equal(canStartReadOnly('codex --yolo'), false);
   assert.equal(canStartReadOnly('claude; rm -rf x'), false);
   assert.equal(canStartReadOnly('gemini'), false);
   assert.equal(canStartReadOnly('claude --'), false, 'オプションの終わりがあると読み取りの引数が効かない');

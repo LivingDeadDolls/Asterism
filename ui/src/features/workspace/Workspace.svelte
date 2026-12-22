@@ -158,7 +158,7 @@
       // 作ったばかりのタスクには初期配置の Terminal だけがある。エージェントのターミナルに置き換える（空のシェルを残さない）
       if (api!.panels.length === 1) api!.getPanel('terminal')?.api.close();
       openAnotherPanel(api!, 'terminal', pending.taskId, {
-        extra: { command: pending.command },
+        extra: { command: pending.command, agent: pending.agent },
         titleTemplate: config.snapshot?.config.terminal.tab_title,
         beforeAdd: (id) => ui.freshTerminals.add(`${pending.taskId}\n${id}`),
       });

@@ -49,10 +49,13 @@
     return ports.diff.file(task, file, { context: opts?.context_lines ?? 3, ignoreWhitespace: opts?.ignore_whitespace ?? false });
   }
 
-  // file.open（既定の開く先が Diff タブ）: そのファイルの差分の位置へ動かす
+  // file.open（既定の開く先が Diff タブ）: そのファイルの差分の位置へ動かす。
+  // 頼んだタスクの Diff タブだけが、頼まれたときに 1 回だけ動く（差分を読み直すたびに戻さない）
+  let revealed = 0;
   $effect(() => {
     const reveal = ui.revealFile;
-    if (!reveal || !files || tasks.activeId !== taskId) return;
+    if (!reveal || !files || reveal.task !== taskId || reveal.seq === revealed) return;
+    revealed = reveal.seq;
     // missing を読むと、書くたびにこの effect が回り直すので、手元の値で決める
     const next = files.some((d) => d.path === reveal.path) ? null : { path: reveal.path, line: reveal.line };
     missing = next;
@@ -86,10 +89,8 @@
     {#if files.length === 0}
       <div class="text-muted">ベースとの差分はありません</div>
     {/if}
-    {#key round}
-      {#each files as f (f.path)}
-        <FileDiffView {taskId} file={f} load={() => load(f)} split={opts?.style === 'split'} wrap={opts?.wrap ?? false} external={opts?.external_tool ?? null} />
-      {/each}
-    {/key}
+    {#each files as f (f.path)}
+      <FileDiffView {taskId} file={f} load={() => load(f)} {round} split={opts?.style === 'split'} wrap={opts?.wrap ?? false} external={opts?.external_tool ?? null} />
+    {/each}
   {/if}
 </div>

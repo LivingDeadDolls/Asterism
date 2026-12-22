@@ -9,6 +9,7 @@ export type Schema = {
   enum?: unknown[];
   oneOf?: Schema[];
   const?: unknown;
+  required?: string[];
   $defs?: Record<string, Schema>;
 };
 
@@ -50,6 +51,23 @@ export function enumOptions(s: Schema): { value: string; label: string }[] | nul
     );
   }
   return null;
+}
+
+/**
+ * 画面から足す値の初めの形。必須の項目だけを、型に合う空の値で入れる（列挙は最初の値、配列は空、文字は空文字）。
+ * 型に合わない値を書くと、解決で要素ごと捨てられて足した行が出ないため
+ */
+export function blankValue(raw: Schema, root: Schema): unknown {
+  const s = deref(raw, root);
+  const options = enumOptions(s);
+  if (options) return options[0]?.value ?? '';
+  if (s.properties) return Object.fromEntries((s.required ?? []).map((k) => [k, blankValue(s.properties?.[k] ?? {}, root)]));
+  const t = types(s).filter((x) => x !== 'null');
+  if (t.includes('array')) return [];
+  if (t.includes('object')) return {};
+  if (t.includes('boolean')) return false;
+  if (t.includes('integer') || t.includes('number')) return 0;
+  return '';
 }
 
 export function kindOf(raw: Schema, root: Schema): FieldKind {

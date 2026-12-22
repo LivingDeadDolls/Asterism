@@ -96,6 +96,7 @@ export class FakeCoreAdapter implements CorePort {
         else m[String(a.key)] = a.value;
         if (Object.keys(m).length) this.meta.set(String(a.task), m);
         else this.meta.delete(String(a.task));
+        events.push({ type: 'taskMetaChanged', task: String(a.task) });
         return null;
       }
       case 'task.markDone':

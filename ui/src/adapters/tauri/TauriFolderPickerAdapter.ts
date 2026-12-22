@@ -5,10 +5,10 @@ import type { FolderPickerPort } from '../../ports/FolderPickerPort';
 export class TauriFolderPickerAdapter implements FolderPickerPort {
   readonly available = true;
 
-  async pick(defaultPath?: string): Promise<string | null> {
+  async pick(title: string, defaultPath?: string): Promise<string | null> {
     // ~ はダイアログが解釈しないので、初期位置には使わない
     const start = defaultPath && !defaultPath.startsWith('~') ? defaultPath : undefined;
-    const picked = await open({ directory: true, multiple: false, defaultPath: start, title: 'ワークツリーの場所' });
+    const picked = await open({ directory: true, multiple: false, defaultPath: start, title });
     return typeof picked === 'string' ? picked : null;
   }
 }

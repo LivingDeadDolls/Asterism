@@ -294,6 +294,13 @@ pub fn run(t: &Terminals, id: &str, args: Value) -> Result<Value, CommandError> 
         }
         "agent.prompt" => {
             let a: SendArgs = parse(args)?;
+            // エージェントが終わってシェルに戻っていたら送らない（指示の文がシェルのコマンドとして実行されるため）
+            if t.foreground(&a.terminal).map_err(failed)?.is_none() {
+                return Err(failed(format!(
+                    "ターミナル {} ではエージェントが動いていません（シェルに戻っています）。agent.launch で起動し直してください",
+                    a.terminal
+                )));
+            }
             let turn = t.turns(&a.terminal).map_err(failed)?;
             // 貼り付けとして送ってから、少し置いて Enter（同じ書き込みに入れると、貼り付けの途中として扱うエージェントがある）
             t.write(&a.terminal, format!("\x1b[200~{}\x1b[201~", a.text).as_bytes()).map_err(failed)?;

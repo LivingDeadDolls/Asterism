@@ -12,8 +12,8 @@
   const mode = $derived(config.snapshot?.config.approval.mode);
 
   function submit(e: KeyboardEvent) {
-    // IME の変換確定の Enter では送らない
-    if (e.key !== 'Enter' || e.shiftKey || e.isComposing || !text.trim()) return;
+    // IME の変換確定の Enter では送らない（WebKit は確定のキーを isComposing なし・keyCode 229 で送ることがある）
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing || e.keyCode === 229 || !text.trim()) return;
     e.preventDefault();
     onSend(text.trim());
     text = '';

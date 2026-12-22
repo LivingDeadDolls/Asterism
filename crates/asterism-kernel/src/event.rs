@@ -16,6 +16,8 @@ pub enum Event {
     TaskRemoved { task: TaskId },
     /// タスクの並び順が変わった（全体の新しい順）
     TaskOrderChanged { order: Vec<TaskId> },
+    /// タスクの付帯情報（画面が持つ meta。起動の条件・PR など）が変わった。受け手は一覧を取り直す
+    TaskMetaChanged { task: TaskId },
     /// プロジェクトの一覧が変わった（足した・外した・戻した）。受け手は一覧を取り直す
     ProjectsChanged,
 }
@@ -28,16 +30,18 @@ pub enum EventKind {
     TaskReopened,
     TaskRemoved,
     TaskOrderChanged,
+    TaskMetaChanged,
     ProjectsChanged,
 }
 
 impl EventKind {
-    pub const ALL: [EventKind; 6] = [
+    pub const ALL: [EventKind; 7] = [
         EventKind::TaskAdded,
         EventKind::TaskMarkedDone,
         EventKind::TaskReopened,
         EventKind::TaskRemoved,
         EventKind::TaskOrderChanged,
+        EventKind::TaskMetaChanged,
         EventKind::ProjectsChanged,
     ];
 }
@@ -50,6 +54,7 @@ impl Event {
             Event::TaskReopened { .. } => EventKind::TaskReopened,
             Event::TaskRemoved { .. } => EventKind::TaskRemoved,
             Event::TaskOrderChanged { .. } => EventKind::TaskOrderChanged,
+            Event::TaskMetaChanged { .. } => EventKind::TaskMetaChanged,
             Event::ProjectsChanged => EventKind::ProjectsChanged,
         }
     }

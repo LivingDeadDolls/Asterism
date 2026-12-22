@@ -26,9 +26,13 @@ fn settings(cli: &Path) -> Value {
     let hook = |event: &str| json!([{ "matcher": "*", "hooks": [{ "type": "command", "command": format!("{quoted} hook claude {event}"), "timeout": 15 }] }]);
     json!({ "hooks": {
         "PermissionRequest": hook("PermissionRequest"),
+        // 確認が出ない操作（全許可・acceptEdits・利用者の allow）にも Asterism の deny を効かせる（deny のときだけ答える）
+        "PreToolUse": hook("PreToolUse"),
         "UserPromptSubmit": hook("UserPromptSubmit"),
         "Stop": hook("Stop"),
         "SessionEnd": hook("SessionEnd"),
+        // 入力待ちが続いた（idle_prompt）。TUI の確認で断った後の承認待ちを解くため（断ってもほかのフックは来ない）
+        "Notification": hook("Notification"),
         // セッション ID を最初の発言の前に知るため（再開・分岐した直後も、新しい ID がここで届く）
         "SessionStart": hook("SessionStart"),
     } })
@@ -44,5 +48,6 @@ mod tests {
         let cmd = s["hooks"]["Stop"][0]["hooks"][0]["command"].as_str().unwrap();
         assert_eq!(cmd, "'/Apps/It'\\''s Asterism.app/Contents/MacOS/asterism' hook claude Stop");
         assert!(s["hooks"]["PermissionRequest"].is_array());
+        assert!(s["hooks"]["Notification"].is_array());
     }
 }

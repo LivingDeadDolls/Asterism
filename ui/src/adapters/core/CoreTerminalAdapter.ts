@@ -18,6 +18,8 @@ export class CoreTerminalAdapter implements TerminalPort {
   private readonly attach: AttachTerminal;
   private readonly listenAgents: (on: (a: TerminalAgent) => void) => () => void;
   private readonly listenLaunch: (on: (r: LaunchRequest) => void) => () => void;
+  /** タスクとパネルごとの、閉じた回数（作業フォルダを調べている間に閉じられた open を、送らずにやめるため） */
+  private readonly closes = new Map<string, number>();
 
   constructor(
     core: CorePort,
@@ -63,11 +65,17 @@ export class CoreTerminalAdapter implements TerminalPort {
   async open(task: Task, opts: TerminalOpen, sink: TerminalSink): Promise<TerminalSession> {
     const { panel, program, args, run, cols, rows } = opts;
     const extra = Object.fromEntries(Object.entries(opts.env ?? {}).filter(([k]) => !k.startsWith('ASTERISM_')));
+    const key = `${task.id}
+${panel}`;
+    const closes = this.closes.get(key) ?? 0;
     const cwd = await this.cwd(task);
+    // 調べている間に閉じられた（タブを置き換えた）なら開かない。遅れて開くと、空のシェルが同じパネルを取り、
+    // 後から開いた側の起動コマンドが流れない
+    if ((this.closes.get(key) ?? 0) !== closes) throw new Error('開き終わる前にタブを閉じたので、ターミナルを開きません');
     // 設定の文脈は、エージェントのフック（ASTERISM_CONTEXT）と、状態の知らせ（フック・通知の規則）に使う
     const context = configContextOf(task);
     // ターミナルの中のエージェントや CLI が、どのタスクの中かを知れるように（起動元のアプリの変数は Rust の側で消す）
-    const env = { ...extra, ASTERISM_PROJECT: task.repo.name, ASTERISM_TASK: task.id, ASTERISM_WORKTREE: cwd };
+    const env = { ...extra, ASTERISM_PROJECT: task.repo.name, ASTERISM_TASK: task.id, ASTERISM_WORKTREE: cwd, ...(opts.agent ? { ASTERISM_AGENT: opts.agent } : {}) };
     const { id, resumable } = (await this.core.run('terminal.open', { task: task.id, panel, cwd, program, args, cols, rows, context, env, ...(run ? { run } : {}) })) as {
       id: string;
       resumable?: Resumable | null;
@@ -101,6 +109,9 @@ export class CoreTerminalAdapter implements TerminalPort {
 
   /** タスクとパネルで止める（開き終わる前に閉じられても止まるように、ID ではなくキーで）。 */
   async close(task: Task, panel: string): Promise<void> {
+    const key = `${task.id}
+${panel}`;
+    this.closes.set(key, (this.closes.get(key) ?? 0) + 1);
     await this.core.run('terminal.close', { task: task.id, panel });
   }
 

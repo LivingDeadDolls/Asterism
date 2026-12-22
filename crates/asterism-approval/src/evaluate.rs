@@ -20,7 +20,7 @@ pub fn evaluate(rules: &[ScopedRule], mode: ApprovalMode, req: &PermissionReques
             return Decision { action: r.rule.action, reason: Reason::Rule { layer, index: r.index } };
         }
     }
-    Decision { action: mode.fallback(&req.kind), reason: Reason::Mode { mode } }
+    Decision { action: mode.fallback(req), reason: Reason::Mode { mode } }
 }
 
 #[cfg(test)]
@@ -145,6 +145,14 @@ mod tests {
                 Reason::Mode { mode: ApprovalMode::Supervised },
             ),
             (
+                "allow の paths は ~ で始まるパス（ホーム）に一致しない",
+                vec![rule(Layer::Repo, 3, Allow, None, &["**"], false)],
+                ApprovalMode::Supervised,
+                edit(&["~/.ssh/id_rsa"]),
+                Ask,
+                Reason::Mode { mode: ApprovalMode::Supervised },
+            ),
+            (
                 "どれにも一致しなければモードで決める",
                 vec![repo_allow_test.clone()],
                 ApprovalMode::Supervised,
@@ -182,6 +190,14 @@ mod tests {
                 ApprovalMode::AutoAcceptEdits,
                 edit(&["src/a.ts"]),
                 Allow,
+                Reason::Mode { mode: ApprovalMode::AutoAcceptEdits },
+            ),
+            (
+                "auto_accept_edits でも作業フォルダの外の編集は聞く",
+                vec![],
+                ApprovalMode::AutoAcceptEdits,
+                edit(&["src/a.ts", "../other/b.ts"]),
+                Ask,
                 Reason::Mode { mode: ApprovalMode::AutoAcceptEdits },
             ),
             (

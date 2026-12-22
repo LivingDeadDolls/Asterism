@@ -20,6 +20,12 @@ use serde_json::{Value, json};
 /// テストごとの ASTERISM_HOME（ソケットのパスの長さの上限に収まる target/tmp の下）。
 fn home(name: &str) -> PathBuf {
     let h = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("cli-{name}"));
+    // checkout の場所が深いとソケットのパスが macOS の上限（103 バイト）を超えるので、そのときは /tmp の下にする
+    let h = if h.join("asterism.sock").as_os_str().len() > 100 {
+        PathBuf::from("/tmp").join(format!("asterism-cli-test-{}-{name}", std::process::id()))
+    } else {
+        h
+    };
     let _ = std::fs::remove_dir_all(&h);
     std::fs::create_dir_all(&h).unwrap();
     h

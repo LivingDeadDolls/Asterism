@@ -39,10 +39,14 @@
   onMount(() => {
     let unregisterCore = () => {};
     void (async () => {
-      const [, , off] = await Promise.all([config.init(), tasks.init(), registerCoreCommands(commands, ports.core, () => tasks.activeId)]);
+      const [, , off] = await Promise.all([
+        config.init(),
+        tasks.init(),
+        registerCoreCommands(commands, ports.core, () => tasks.activeId),
+        ports.layoutState.init(),
+      ]);
       unregisterCore = off;
       if (windowTask) tasks.activeId = tasks.byId(windowTask)?.id ?? null;
-      tasks.list.filter((t) => !windowTask || t.id === windowTask).forEach((t) => sessions.start(t));
       ready = true;
     })();
     const unwatch = windows.watch();
@@ -58,14 +62,32 @@
     };
   });
 
-  // 開いているタスクが変わったら、その文脈（リポジトリ・タスク階層）で設定を読み直す
+  // 開いているタスクが変わったら、その文脈（リポジトリ・タスク階層）で設定を読み直す。
+  // タスクのオブジェクトは core のイベントのたびに作り直されるので、文脈を文字列にして、変わったときだけ読み直す
+  const configContextKey = $derived(JSON.stringify(configContextOf(tasks.active)));
   $effect(() => {
-    const ctx = configContextOf(tasks.active);
+    const ctx = JSON.parse(configContextKey);
     untrack(() => void config.useContext(ctx)); // useContext は ctx を書き換えるので追跡しない
   });
 
   $effect(() => {
     if (config.snapshot) applyAppearance(config.snapshot.config.appearance);
+  });
+
+  // 一覧にあるタスクのチャットを始める（起動時のものも、CLI や別ウィンドウで後から足されたものも）。
+  // 「ターミナルで起動」で作ったタスクはチャットを始めない。1 つが壊れていても、ほかは始める
+  $effect(() => {
+    if (!ready) return;
+    const targets = tasks.list.filter((t) => (!windowTask || t.id === windowTask) && t.launch?.mode !== 'terminal');
+    untrack(() => {
+      for (const t of targets) {
+        try {
+          sessions.start(t);
+        } catch (e) {
+          console.error(`タスク ${t.id} のチャットを始められない`, e);
+        }
+      }
+    });
   });
 </script>
 

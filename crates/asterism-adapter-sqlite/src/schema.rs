@@ -1,0 +1,53 @@
+use rusqlite::Connection;
+
+/// 表の形の版（`PRAGMA user_version`）。表を変えたら上げ、`migrate` に古い版からの手順を足す。
+/// 1: tasks（id, project, title, position, done） / 2: tasks に meta（画面の付帯情報の JSON） / 3: projects（name, root, position, removed）
+/// / 4: layouts（key, layout。作業場所ごとのタブの配置の JSON） / 5: session_log（会話の記録。追記だけ）
+pub(crate) const VERSION: i64 = 5;
+
+/// 表を今の版にする。知らない（新しすぎる）版の DB には触らず、誤りを返す（消したり作り直したりしない）。
+/// 各段の手順は 1 つのトランザクションで、版の書き換えも含めて当てる。
+pub(crate) fn migrate(conn: &Connection) -> Result<(), String> {
+    let found: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).map_err(|e| e.to_string())?;
+    if found > VERSION {
+        return Err(format!("この DB は新しい Asterism で作られています（版 {found}、この版は {VERSION} まで）"));
+    }
+    let steps: [(i64, &str); 5] = [
+        (
+            1,
+            "CREATE TABLE IF NOT EXISTS tasks (
+               id       TEXT PRIMARY KEY,
+               project  TEXT NOT NULL,
+               title    TEXT NOT NULL,
+               position INTEGER NOT NULL,
+               done     INTEGER NOT NULL
+             );",
+        ),
+        (2, "ALTER TABLE tasks ADD COLUMN meta TEXT;"),
+        (
+            3,
+            "CREATE TABLE IF NOT EXISTS projects (
+               name     TEXT PRIMARY KEY,
+               root     TEXT NOT NULL,
+               position INTEGER NOT NULL,
+               removed  INTEGER NOT NULL
+             );",
+        ),
+        (4, "CREATE TABLE IF NOT EXISTS layouts (key TEXT PRIMARY KEY, layout TEXT NOT NULL);"),
+        (
+            5,
+            "CREATE TABLE IF NOT EXISTS session_log (
+               session TEXT NOT NULL,
+               seq     INTEGER NOT NULL,
+               kind    TEXT NOT NULL,
+               entry   TEXT NOT NULL,
+               at      INTEGER NOT NULL DEFAULT (unixepoch()),
+               PRIMARY KEY (session, seq)
+             );",
+        ),
+    ];
+    for (to, sql) in steps.iter().filter(|(to, _)| *to > found) {
+        conn.execute_batch(&format!("BEGIN; {sql} PRAGMA user_version = {to}; COMMIT;")).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}

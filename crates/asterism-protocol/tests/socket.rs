@@ -17,6 +17,12 @@ use serde_json::{Value, json};
 /// テストごとのソケット（macOS の長さの上限に収まる target/tmp の下）。
 fn sock(name: &str) -> PathBuf {
     let p = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("p-{name}.sock"));
+    // checkout の場所が深いとソケットのパスが macOS の上限（103 バイト）を超えるので、そのときは /tmp の下にする
+    let p = if p.as_os_str().len() > 100 {
+        PathBuf::from("/tmp").join(format!("asterism-protocol-test-{}-{name}.sock", std::process::id()))
+    } else {
+        p
+    };
     let _ = std::fs::remove_file(&p);
     p
 }
@@ -60,9 +66,9 @@ fn bad_lines_get_protocol_errors_and_the_connection_stays_open() {
     let is_protocol_error = |f: &Frame, want_id: u64| matches!(f, Frame::Response { id, response: Response::ProtocolError { .. }, .. } if *id == want_id);
     assert!(is_protocol_error(&ask("{not json"), 0));
     assert!(is_protocol_error(&ask(r#"{"kind":"request","v":99,"id":5,"request":{"op":"hello"}}"#), 5));
-    assert!(is_protocol_error(&ask(r#"{"kind":"request","v":1,"id":6,"request":{"op":"fly"}}"#), 6));
+    assert!(is_protocol_error(&ask(r#"{"kind":"request","v":2,"id":6,"request":{"op":"fly"}}"#), 6));
     // 同じ接続で、正しい要求にはふつうに答える
-    let ok = ask(r#"{"kind":"request","v":1,"id":7,"request":{"op":"hello"}}"#);
+    let ok = ask(r#"{"kind":"request","v":2,"id":7,"request":{"op":"hello"}}"#);
     assert_eq!(ok, Frame::response(7, Response::Hello { app: "test".into(), protocol: 1 }));
 }
 

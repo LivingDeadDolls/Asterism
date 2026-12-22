@@ -44,7 +44,7 @@
       aria-label="プロジェクトを追加"
       title={ports.folderPicker.available ? 'プロジェクトを追加（フォルダを選ぶ）' : 'ブラウザ版では使えません'}
       disabled={!ports.folderPicker.available}
-      onclick={() => commands.run('project.add')}
+      onclick={() => commands.run('project.addFromFolder')}
     >
       <Icon name="folder-plus" />
     </button>

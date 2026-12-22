@@ -12,6 +12,10 @@ import type { CorePort } from '../../ports/CorePort';
 export class FakeCoreAdapter implements CorePort {
   private tasks: TaskSummary[] = [];
   private done = new Set<string>();
+  private meta = new Map<string, Record<string, unknown>>();
+  private projects: { name: string; root: string; removed: boolean }[] = [];
+  private layouts = new Map<string, unknown>();
+  private log = new Map<string, { seq: number; kind: string; entry: unknown }[]>();
   private listeners = new Set<(e: CoreEvent) => void>();
 
   async commands(): Promise<CommandInfo[]> {
@@ -20,7 +24,11 @@ export class FakeCoreAdapter implements CorePort {
 
   async run(id: string, args: CommandArgs): Promise<unknown> {
     const events: CoreEvent[] = [];
+    // Rust と同じく、プロジェクトの一覧（外したものを除く）が変わったときだけ知らせる
+    const visible = () => JSON.stringify(this.projects.filter((p) => !p.removed).map(({ name, root }) => [name, root]));
+    const before = visible();
     const result = this.exec(id, args ?? {}, events);
+    if (visible() !== before) events.push({ type: 'projectsChanged' });
     events.forEach((e) => this.listeners.forEach((l) => l(e)));
     return result;
   }
@@ -39,7 +47,7 @@ export class FakeCoreAdapter implements CorePort {
   private exec(id: string, a: CommandArgs, events: CoreEvent[]): unknown {
     switch (id) {
       case 'task.list':
-        return this.tasks.map((t): TaskView => ({ ...t, done: this.done.has(t.id) }));
+        return this.tasks.map((t): TaskView => ({ ...t, done: this.done.has(t.id), ...(this.meta.has(t.id) ? { meta: this.meta.get(t.id) } : {}) }));
       case 'task.seed':
         for (const t of a.tasks as TaskSummary[]) {
           if (this.tasks.some((x) => x.id === t.id)) continue;
@@ -53,7 +61,9 @@ export class FakeCoreAdapter implements CorePort {
         const project = String(a.project);
         const taken = this.tasks.filter((t) => t.id.startsWith(`${project}/`)).map((t) => t.id.slice(project.length + 1));
         const base = (a.slug as string | undefined) || slugify(String(a.title)) || 'task';
+        if (a.meta !== undefined && (typeof a.meta !== 'object' || a.meta === null || Array.isArray(a.meta))) throw new Error('meta はオブジェクトで渡す');
         const task = { id: `${project}/${uniqueSlug(base, taken)}`, project, title: String(a.title) };
+        if (a.meta) this.meta.set(task.id, a.meta as Record<string, unknown>);
         this.tasks.push(task);
         events.push({ type: 'taskAdded', task });
         return task;
@@ -74,6 +84,58 @@ export class FakeCoreAdapter implements CorePort {
         if (from === to) return null;
         this.tasks = moveItem(this.tasks, from, to);
         events.push({ type: 'taskOrderChanged', order: this.tasks.map((t) => t.id) });
+        return null;
+      }
+      // 会話の記録（Rust の asterism-session と同じ。追記だけ、イベントは出さない）
+      case 'session.append': {
+        const rows = this.log.get(String(a.session)) ?? [];
+        for (const r of a.rows as { kind: string; entry: unknown }[]) rows.push({ seq: rows.length + 1, kind: r.kind, entry: r.entry });
+        this.log.set(String(a.session), rows);
+        return { last: rows.length };
+      }
+      case 'session.events': {
+        const rows = (this.log.get(String(a.session)) ?? []).filter((r) => a.kind === undefined || r.kind === a.kind);
+        return rows.slice(-Math.min(Number(a.limit ?? 5000), 5000));
+      }
+      case 'session.list':
+        return [...this.log].sort(([x], [y]) => x.localeCompare(y)).map(([session, rows]) => ({ session, count: rows.length }));
+      // タブの配置（Rust の layout_commands と同じ。中身は見ない。イベントは出さない）
+      case 'layout.list':
+        return Object.fromEntries(this.layouts);
+      case 'layout.save':
+        if (!a.layout || typeof a.layout !== 'object' || Array.isArray(a.layout)) throw new Error('layout はオブジェクトで渡す');
+        this.layouts.set(String(a.key), a.layout);
+        return null;
+      case 'layout.forget':
+        this.layouts.delete(String(a.key));
+        return null;
+      // プロジェクト（Rust の asterism-task の project_commands と同じ規則。イベントは出さない）
+      case 'project.list':
+        return this.projects.filter((p) => !p.removed).map(({ name, root }) => ({ name, root }));
+      case 'project.add': {
+        const root = String(a.root);
+        if (!root.startsWith('/')) throw new Error(`root は絶対パスで書く: ${root}`);
+        const found = this.projects.find((p) => p.root === root);
+        if (found) {
+          found.removed = false;
+          return { name: found.name, root: found.root };
+        }
+        const base = root.replace(/\/+$/, '').split('/').pop() || root;
+        const name = uniqueSlug(base, this.projects.map((p) => p.name));
+        this.projects.push({ name, root, removed: false });
+        return { name, root };
+      }
+      case 'project.remove': {
+        const p = this.projects.find((x) => x.name === a.project && !x.removed);
+        if (!p) throw new Error(`プロジェクト \`${String(a.project)}\` がない`);
+        p.removed = true;
+        return null;
+      }
+      case 'project.seed': {
+        const list = a.projects as { name: string; root: string }[];
+        const bad = list.find((p) => !p.name || p.name.includes('/'));
+        if (bad) throw new Error(`プロジェクト名に使えない: \`${bad.name}\``);
+        for (const p of list) if (!this.projects.some((x) => x.name === p.name)) this.projects.push({ ...p, removed: false });
         return null;
       }
       default:

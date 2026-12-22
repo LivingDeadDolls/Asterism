@@ -1,6 +1,6 @@
 import type { Cleanup, TaskSummary, TaskView } from '../../domain/core-event';
 import { slugify } from '../../domain/slug';
-import { repoWorkspaceId, type RepoRef, type Task, type TaskLaunch } from '../../domain/task';
+import { readTaskMeta, repoWorkspaceId, type RepoRef, type Task, type TaskLaunch, type TaskMeta } from '../../domain/task';
 import type { CorePort } from '../../ports/CorePort';
 import type { ProjectPort } from '../../ports/ProjectPort';
 import type { RepoGitPort } from '../../ports/RepoGitPort';
@@ -16,7 +16,7 @@ import type { TaskPort } from '../../ports/TaskPort';
 export class TaskStore {
   repos = $state<RepoRef[]>([]);
   /** core の写し: タスクの並び */
-  private order = $state<TaskSummary[]>([]);
+  private order = $state<(TaskSummary & { meta?: unknown })[]>([]);
   /** core の写し: 対応済みにしたタスクの ID（サイドバーの「対応済み」の中に移す） */
   doneIds = $state<string[]>([]);
   /** 画面だけが持つ付帯情報（ID で引く） */
@@ -47,7 +47,7 @@ export class TaskStore {
     const [repos, known] = await Promise.all([this.projects.list(), this.port.list()]);
     this.repos = repos;
     this.details = Object.fromEntries(known.map((t) => [t.id, t]));
-    this.stop ??= this.core.onEvent(() => void this.refresh());
+    this.stop ??= this.core.onEvent((e) => void (e.type === 'projectsChanged' ? this.syncRepos() : this.refresh()));
     // 手持ちのタスクを core に載せる（知らないものだけが足される。ウィンドウごとに呼んでも並びと対応済みは変わらない）
     await this.core.run('task.seed', { tasks: known.map(summaryOf) });
     await this.refresh();
@@ -66,17 +66,28 @@ export class TaskStore {
     const n = ++this.seq;
     const views = (await this.core.run('task.list', {})) as TaskView[];
     if (n !== this.seq) return;
-    this.order = views.map(({ id, project, title }) => ({ id, project, title }));
+    this.order = views.map(({ id, project, title, meta }) => ({ id, project, title, meta }));
     this.doneIds = views.filter((v) => v.done).map((v) => v.id);
   }
 
-  /** core のタスクに付帯情報を付ける。CLI などから足された付帯情報のないタスクは既定値で組み立てる。 */
-  private compose(s: TaskSummary): Task | undefined {
+  /**
+   * core のタスクに付帯情報を付ける。デモのタスクは fixture（`details`）、画面で作ったタスクは core に保存した `meta` から。
+   * CLI などから足された付帯情報のないタスクは既定値で組み立てる。
+   */
+  private compose(s: TaskSummary & { meta?: unknown }): Task | undefined {
     const repo = this.repos.find((r) => r.name === s.project);
     if (!repo) return undefined;
-    return (
-      this.details[s.id] ?? { id: s.id, repo, slug: s.id.slice(s.project.length + 1), title: s.title, agent: this.defaultAgent() }
-    );
+    if (this.details[s.id]) return this.details[s.id];
+    const meta = readTaskMeta(s.meta);
+    return {
+      id: s.id,
+      repo,
+      slug: s.id.slice(s.project.length + 1),
+      title: s.title,
+      agent: meta.agent ?? this.defaultAgent(),
+      launch: meta.launch,
+      issues: meta.issues,
+    };
   }
 
   /** プロジェクトの git の状態（git かどうか・今のブランチ）を調べ直す。 */
@@ -108,6 +119,19 @@ export class TaskStore {
     if (!this.repos.some((r) => r.name === repo.name)) this.repos.push(repo);
     if (git) await this.refreshGit(repo);
     return repo;
+  }
+
+  /**
+   * プロジェクトの一覧を取り直す（別のウィンドウや CLI で足した・外したとき）。今ある RepoRef は git の状態ごと使い回し、
+   * 新しく見えたものだけ git の状態を調べる。開いていたものが消えたら、残りの先頭のタスクを開く。
+   */
+  async syncRepos() {
+    const latest = await this.projects.list();
+    const fresh = latest.filter((r) => !this.repos.some((x) => x.name === r.name));
+    this.repos = latest.map((r) => this.repos.find((x) => x.name === r.name) ?? r);
+    this.repoWorkspaces = this.repoWorkspaces.filter((t) => this.repos.some((r) => r.name === t.repo.name));
+    if (!this.byId(this.activeId ?? '')) this.activeId = this.list[0]?.id ?? null;
+    await Promise.all(fresh.map((r) => this.refreshGit(r)));
   }
 
   /** プロジェクトを一覧から外す（そのタスクも一覧から消える）。開いていたものが消えたら、残りの先頭のタスクを開く。 */
@@ -160,12 +184,12 @@ export class TaskStore {
   // shortcut: 一覧に足すだけ。worktree を作る処理ができたら（P3）そのコマンドを通す
   async add(repo: Task['repo'], title: string, agent: string, launch?: TaskLaunch, preferredSlug?: string, issues?: Task['issues']): Promise<Task> {
     const slug = preferredSlug || slugify(title) || undefined;
-    const s = (await this.core.run('task.add', { project: repo.name, title, ...(slug ? { slug } : {}) })) as TaskSummary;
-    const task: Task = { id: s.id, repo, slug: s.id.slice(repo.name.length + 1), title, agent, launch, issues };
-    this.details[task.id] = task;
+    // 付帯情報も core に保存し（再起動しても残る）、一覧は core から戻った値で組み立てる
+    const meta: TaskMeta = JSON.parse(JSON.stringify({ agent, launch, issues }));
+    const s = (await this.core.run('task.add', { project: repo.name, title, meta, ...(slug ? { slug } : {}) })) as TaskSummary;
     await this.refresh();
-    this.activeId = task.id;
-    return task;
+    this.activeId = s.id;
+    return this.byId(s.id) ?? { id: s.id, repo, slug: s.id.slice(repo.name.length + 1), title, agent, launch, issues };
   }
 
   byId(id: string): Task | undefined {

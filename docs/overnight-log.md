@@ -82,6 +82,48 @@
 - **K23. パレットの行を、実行時に決まる引数の値からも作る（`argChoices`）。** 開いているタブ（`tab.focus`）、設定のターミナルのプロファイル（`terminal.new`）、`layout.presets` の名前（`layout.apply`）。画面のコマンドだけが持ち、core のコマンドの説明（`CommandSpec`）と CLI の `commands --json` には載らない。
   - 別の案: タブを選ぶ専用のパレット（⌘P のような）を足す。
 
+- **K22. CLI のサイドカーは build 専用の設定で入れる**（上のとおり）。`pnpm tauri build` は入口のスクリプトを通るので、そのまま CLI 入りの .app ができる。
+  - 別の案 1: 基本の設定に入れ、サイドカーがなければ build.rs がプレースホルダーを置く。推測: tauri-build はサイドカーを triple を外した名前で `target/<profile>/` にコピーするので、CLI 本体（`target/debug/asterism`）を上書きするおそれがある（未確認）。
+  - 別の案 2: `bundle.macOS.files` で `Contents/MacOS` に入れる（tauri-build が存在を検査するかは未確認）。
+- **K24. 保存の port は asterism-task に置き、SQLite の adapter を core が組み立てる**（`Core::open(パス)`。DESIGN §3.1 の「core は責務の crate と adapter をつなぐ」）。パスは ADE が渡し、core と adapter は環境変数も HOME も読まない（`export-commands` や `cargo test` が実物の `~/.asterism` に DB を作らないように）。
+  - 別の案: ADE が adapter を作って core に注入する（core が adapter の crate に依存しない）。
+- **K25. DB を開けないときはメモリだけで続け、標準エラーにだけ出す。** 画面への知らせ方（設定の警告と同じ所に出す、など）は決めていない。
+- **K26. rusqlite は `bundled` なし（macOS のシステムの SQLite）。** ビルドが軽く、リンクも通った。別の案: `bundled`（SQLite の版を固定できる。ビルドが重くなる）。
+- **K27. 保存は毎回一覧を丸ごと書き直す**（`shortcut:` コメントあり）。二重起動で同じ DB を開くと後に書いたほうが勝つ（二重起動を防ぐのはソケットの確認だけ）。
+- **K28. タスクの付帯情報（エージェント・起動の条件・Issue）は、core が中身を見ない JSON（`meta`）として asterism-task に保存する。**
+  - 理由: worktree・session の責務の crate がまだない（DESIGN §3.6 空の crate は先に作らない）。`launch` などを task の型にすると、他の責務のデータを task に置くことになる。kernel の `TaskSummary`・`Event` は線に乗るので変えず、task の行と `task.list` の値にだけ足した。
+  - 別の案: 付帯情報を型にして asterism-task に持たせる / worktree・session の crate ができるまで保存しない。
+
+- **K29. `tauri-specta` は、今は入れないことを推奨する（DESIGN §9-5・PLAN P1 の採否。決定ではない）。** 材料:
+  - 事実（crates.io、2026-12-15 に確認）: `tauri-specta` の最新は `2.0.0-rc.30`（2026-12-09、pre-release）で、安定版は `1.0.2`（Tauri v1 用）。`specta` は `2.0.0-rc.29`（2026-12-08）、`specta-typescript` は `0.0.16`。README によると v2 は Tauri v2 向けで、コマンドとイベントの TS の型を出す（`collect_commands!`、`builder.export(...)`、`invoke_handler`、`mount_events`）。`collect_commands!` は Tauri 2.13 以上が要る（今の Asterism は 2.13）。
+  - 事実（今のコード）: Tauri コマンドは 16 個、イベントは 3 つ（`config://changed`、`task-window-closed`、`core-event`）。呼び出しは `ui/src/adapters/tauri/` の 10 ファイルに手で書いた `invoke('名前', …)`。線をまたぐ型のうち手で書いているのは `domain/approval.ts`（3）、`domain/config/snapshot.ts`（7）、`domain/core-event.ts`（4）、`domain/command.ts`（4）の約 18 個。設定の型はすでに JSON Schema から生成している。
+  - 置き換わる範囲: 上の adapter の `invoke` の文字列と引数、手で書いた約 18 個の型。kernel の `CommandSpec`・`Event`・`CommandError` に `specta::Type` を付けることになり、kernel が rc の crate に依存する。
+  - 推奨の理由: まだ rc で、kernel（全 crate が依存する）に rc の依存を入れたくない。IPC の口は小さく、ずれの危ない所には別の検査がある（設定の型はスキーマから生成、core のコマンドは `core-commands.json` と偽の core のテスト、ソケットの形は `frames.json`）。
+  - 別の案: (a) 今入れる（rc に固定する）、(b) 入れずに、kernel の型にも `schemars::JsonSchema` を付け、設定と同じ `json-schema-to-typescript` で IPC の型も生成する（依存が増えない）。推奨: 2.0 の安定版が出たら見直す。それまでに型のずれで困ったら (b)。
+- **K30. プロジェクトの一覧を core（asterism-task の `project.*`）と DB に持たせた。プロジェクトの変更はイベントを出さない。**
+  - 理由: kernel の `Event` は線に乗る型で、足すと protocol の版を上げることになる。今夜は kernel と protocol を変えない範囲にした。
+  - そのため、**別のウィンドウや CLI で足した・外したプロジェクトは、開いている画面には再起動まで出ない**（その画面が自分で足した・外したものは出る）。
+  - アプリ（Tauri）でだけ core に持たせ、ブラウザは今までどおり localStorage（偽の core はメモリなので、リロードで外したものが戻ってしまうため）。前の作りの localStorage（追加・除外）は、アプリで初めて起動したときに 1 回だけ取り込み、古いキーは消さない。
+  - 外したプロジェクトは印を付けて DB に残す（デモの seed で戻ってこないように）。同じフォルダを足し直すと戻る。
+  - 別の案: `ProjectAdded` / `ProjectRemoved` のイベントを kernel に足し、protocol の版を 2 に上げる。
+  - **更新: 再開後に 085b7e2 で `ProjectsChanged`（中身なし。受け手が一覧を取り直す）を足して、この制限は外した。protocol の版は 2。**
+- **K31. 画面のコマンド `project.add` / `project.remove` を `project.addFromFolder` / `project.confirmRemove` に改名した**（core の `project.add {root}` / `project.remove {project}` と ID を分けるため。K10 と同じ分け方）。キー割り当てに旧い ID を書いていたら効かなくなる（旧い ID の読み替えはしていない）。
+- **K32. 作業場所ごとのタブの配置（レイアウト）は asterism-task の状態に、中身を見ない JSON として持たせた**（`layout.list` / `layout.save` / `layout.forget`、作業場所の ID ごと。表 `layouts`）。
+  - 理由: DESIGN §3.1 にレイアウトの責務の crate がない。配置はタスク（とプロジェクトそのもの）の作業場所ごとで、タスクの状態と同じ保存の口・同じトランザクションに乗せるのがいちばん小さい。各ウィンドウが自分の配置を持つので、イベントは出さない。
+  - 画面の `LayoutStatePort` は同期のまま（タスクを切り替えた瞬間に配置を出すため）。アプリでは起動時に全部を読み込み（`init`）、書くのは 0.5 秒まとめる。ブラウザは今までどおり localStorage。前の作りの localStorage の配置は 1 回だけ取り込む。
+  - 別の案: `asterism-layout` という責務の crate を作り、自分の port を持たせる。
+- **K33. 会話の記録は新しい責務の crate `asterism-session` に、追記だけの行（種類 + 中身を見ない JSON）として持たせた。** 種類は画面が決める: `emit`（エージェントの出力。ACP の `session/update` に当たる）・`user`（発言）・`resolve`（承認への答え）。
+  - 承認の履歴は別の表にせず、`kind = resolve` の行（要求・承認ルールの判定・答え・誰が答えたか）として残し、`session.events {session, kind: "resolve"}` で読む。
+  - 理由: DESIGN §3.1 の asterism-session（エージェントとの会話）の最初の中身として。エージェントがまだ偽物なので、行の中身を型にしない（P5 で ACP の型にする）。
+  - 別の案: 承認の履歴を asterism-approval の表にする（approval は今は I/O のない判定だけ）。
+- **K34. 記録のあるセッションは、起動し直したら記録を当て直してタイムラインを作り直し、エージェントは動かし直さない**（ACP の `session/load` に当たる。偽のエージェントの台本を最初から流し直さない）。記録の途中で止まった会話は、続きを動かすエージェントがいないので、終わったものとして見せる。
+  - 別の案: 当て直した後に偽のエージェントを続きから動かす（偽物に「続き」の考えがない）。
+- **K35. ワークツリーの状態は保存しない。** 今はワークツリーもブランチも偽物（`FakeWorktreeAdapter`）で、本物になる P3 では git から状態を読む（DESIGN §2「worktree」）ので、保存する中身がない。
+- **K36. 同じタスクを別ウィンドウで開くと、会話は 2 つのウィンドウで別々のまま。** メインのウィンドウで動いている偽のエージェントの出力は、別ウィンドウには届かない（別ウィンドウは記録があれば当て直すだけ）。本物のエージェント（P5）では、セッションを core に 1 つだけ持たせて全ウィンドウに配る。
+  - 推測: 偽物のうちに直すなら、会話の行も core のイベントで配る形になる。
+- **K37. 記録を当て直したセッションには、エージェントを「続き」としてつなぐ**（`AgentPort.start` の `resume`。偽のエージェントは台本を流さず、送った発言にだけ答える）。K34 の「エージェントは動かし直さない」だけだと、2 回目の起動から送信に返事がなくなるため。
+  - 別の案: 偽物のうちは当て直さない（起動のたびに台本を流し直す。記録は増え続ける）／「会話をやり直す」コマンドを足す。
+
 ## 朝に直してほしい文書の箇所
 
 - DESIGN.md §5「実装は `asterism-domain/src/approval/evaluate.rs` の純粋関数」→ 今は `crates/asterism-approval/src/evaluate.rs`。DESIGN の文面は決定を含むので書き換えていない。
@@ -229,24 +271,78 @@ core のコマンド（Rust の asterism-task が実装し、画面は中継と�
   - `git status` にバイナリは入っていない。
 - 未実施: PATH へのリンク（Orca のように `/usr/local/bin/asterism` などへ張る）。作業ツリーの外に書くため、今夜はしていない。`/Applications` への配置もしていない。
 
-追加の仮決め:
+### P1（途中）: タスクの並び順・対応済み・付帯情報と、プロジェクトの一覧を保存する
 
-- **K22. CLI のサイドカーは build 専用の設定で入れる**（上のとおり）。`pnpm tauri build` は入口のスクリプトを通るので、そのまま CLI 入りの .app ができる。
-  - 別の案 1: 基本の設定に入れ、サイドカーがなければ build.rs がプレースホルダーを置く。推測: tauri-build はサイドカーを triple を外した名前で `target/<profile>/` にコピーするので、CLI 本体（`target/debug/asterism`）を上書きするおそれがある（未確認）。
-  - 別の案 2: `bundle.macOS.files` で `Contents/MacOS` に入れる（tauri-build が存在を検査するかは未確認）。
+P0 の境界（f814fe1 と cbfa994）の後に積んだもの。P1 だけを捨てたいときは cbfa994 まで戻せばよい。
+
+#### やったこと
+
+| コミット | 中身 |
+|---|---|
+| b5b870a | asterism-task に保存の port（`TaskRepository`）と `PersistentBoard`、`asterism-adapter-sqlite`（tasks 表）、`Core::open(パス)`、ADE が `<ASTERISM_HOME>/state.db` を開く |
+| 7dd7a75 | 付帯情報（エージェント・起動の条件・Issue）を `task.add` の `meta` で core に渡し、DB（表の版 2、`tasks.meta`）に保存する。画面で作ったタスクは core から戻った `meta` で組み立てる（K28） |
+| eaa3335 | 設定の読み直しを、開いているタスクの文脈が変わったときだけにする（7dd7a75 で、core のイベントのたびに読み直すようになっていた） |
+| 0a2c358 | プロジェクトの一覧を core と DB に（表の版 3）。アプリでは `ProjectPort` の裏を core にする（K30・K31） |
+| 085b7e2 | プロジェクトの一覧が変わったら `ProjectsChanged` を配り、各ウィンドウが取り直す（K30 を解消。protocol の版を 2 に） |
+| f450618 | 作業場所ごとのタブの配置を core と DB に（表の版 4、K32） |
+| 38801d0 | 会話の記録を追記だけで保存し、起動し直したら当て直す（asterism-session、表の版 5、K33・K34）。付帯情報の形の検査の直し |
+
+- 保存の流れ: コマンドを TaskBoard の写しに当て、イベントが出た（状態が変わった）ときだけ一覧を丸ごと書き、書けてから入れ替える。書けなければ `Failed` を返し、メモリもイベントも変えない。起動のたびに画面が流す `task.seed` は、知らないタスクがなければ書かない。
+- 表: `tasks(id PRIMARY KEY, project, title, position, done)`。版は `PRAGMA user_version`（今は 1）。全体の書き直しは 1 つのトランザクション。新しすぎる版・SQLite でないファイルは、消さず・作り直さずに誤りを返す。
+- DB を開けなければ、アプリは落とさずにメモリだけで続ける（標準エラーに出す）。
+- 置き場所 `<ASTERISM_HOME>/state.db`: 設定の監視（`watch_config`）は拡張子が `.toml` のファイルだけを見るので、DB とその journal の変化で設定を読み直すことはない（コードで確かめた）。
+- kernel・protocol・ui は触っていない（`git diff --stat f814fe1..b5b870a -- ui crates/asterism-kernel crates/asterism-protocol` が空）。
+
+#### 確かめたこと
+
+- テスト: 保存に失敗する保存先で、`Failed` が返り、一覧が変わらず、イベントが出ない。保存 → 開き直しで並びと対応済みが同じ。新しすぎる版の DB は誤りで、ファイルも版も残る。壊れたファイルは誤り（ファイルは残る）。同じパスで 2 回 `Core::open` して `task.list` が同じ、同じ seed をもう一度流しても変わらない。
+- 実物のアプリ（`ASTERISM_HOME=target/ah` で `pnpm tauri dev`）を CLI で: `task.markDone web-app/add-export`、`task.move cli-tool/stream-test → web-app/fix-login の位置`、`task.add web-app "Persist me"` → アプリを止めて起動し直す → 起動直後の `task.list` も、画面が seed を流した 4 秒後の `task.list` も、止める前と同じ（並び・対応済み・足したタスク）。`state.db` が `target/ah` にできた。`dev.log` に `panicked` なし、DB の誤りの出力なし。
+- release の .app（b60302e の時点で `pnpm tauri build` し直した）でも: 中の本体を `ASTERISM_HOME=…/target/ah` で直接起動し、中の `asterism` で `status` → 起動している、`task.list` → 6 件、止めて起動し直す → 同じ一覧。`otool -L` で本体が `/usr/lib/libsqlite3.dylib` を指している（K26）。
+- DB を開けないとき（`state.db` をよけて「これは DB ではない」という文字のファイルを置いた）: 本体の標準エラーに「asterism: タスクの状態を保存できないので、メモリだけで動きます: …/state.db: file is not a database」と出て、アプリは起動し、`task.list` は 5 件（メモリ）。置いたファイルは元のまま。確認の後で DB を戻した。
+- `~/.asterism` は今も作業の開始より後に変わったファイルがない（23 時 50 分ごろに `find -newermt` で確認）。
+
+- 付帯情報（7dd7a75）: テストで、`meta` を保存して `task.list` で返す（ないタスクには出さない、オブジェクト以外は誤り）、SQLite で往復する、版 1 の DB を開くと版 2 に移り行が残る。偽の core も同じ動きをテストで固定した。
+- 実物（`pnpm tauri dev`、`ASTERISM_HOME=target/ah`）: 前の確認で残っていた版 1 の DB（6 件）で起動 → 版が 2 になり、6 件のまま。CLI で `task.add` に `meta`（`agent: codex`、`launch.model: o9`）を付けて足す → 止めて起動し直す → `task.list` の 7 件目にその `meta` が残っている。`dev.log` に `panicked` なし。
+- ブラウザ（偽の core）: タスク作成でエージェントに「Gemini CLI」（既定ではない）を選んで作る → Chat の下のエージェント名が「Gemini CLI」。⌘1 で別のタスクへ行ってカードで戻っても「Gemini CLI」（付帯情報を core の `meta` から組み立て直している）。
+
+- プロジェクト（0a2c358）: テストで、名前の重なりの解消・外したものは seed で戻らず足し直すと戻る・プロジェクトの変更はイベントを出さずに保存され、変わらない seed では書かない・SQLite で往復し版 2 から 3 に移る。偽の core も同じ動き、`CoreProjectAdapter` の localStorage の取り込み（1 回だけ、古いキーは残す）も node のテストで確かめた。
+- 実物（`pnpm tauri dev`、`ASTERISM_HOME=target/ah`、CLI）: 版 2 の DB（タスク 7 件）で起動 → 版 3、タスク 7 件のまま。`project.list` → `web-app` `cli-tool`（デモ）。`project.add root=…/target/ah-dummy-project` → 起動し直す → 残っている。`project.remove project=cli-tool` → 起動し直す → 戻らない（DB の `projects` に `cli-tool` が `removed = 1` で残る）。`dev.log` に `panicked` なし。確認の後、`cli-tool` を足し直してダミーを外した。
+- ブラウザ: サイドバーにプロジェクト 2 つ・カード 5 枚、パレットに `project.addFromFolder` / `project.confirmRemove` の行、コンソールの誤り 0 件。
+
+- プロジェクトのイベント（085b7e2）: テストで、一覧が変わったときだけ `ProjectsChanged` を出す（何も足さない seed では出さない）。protocol の固定値（`frames.json`）も版 2 に直した。画面で別ウィンドウ・CLI の変更が出ることは確かめていない（ロック中）。
+- タブの配置（f450618）: 実物で、起動すると画面が開いたタスクの配置を core に保存し（`layout.list` に `cli-tool/stream-test` と `web-app/fix-login`。推測: 後者は今夜の dev の localStorage から 1 回だけ取り込んだもの）、DB の版が 3 から 4 に移り、起動し直しても同じキーが残る。テストで、書くのは 0.5 秒まとめて 1 回・読むのは手元の写しから・localStorage の取り込みは 1 回だけ。
+- 会話の記録（38801d0）: 実物で、起動すると各タスクの会話が記録される（`session.list` に 6 セッション）。止めて起動し直すと、記録の行数が増えない（当て直しで、偽のエージェントを動かし直していない）。承認の履歴: `cli-tool/bump-deps` に、承認ルール（グローバルの locked deny）で `rm -rf node_modules` を自動で拒否した行（`by: auto`、判定の理由つき）が残った。DB の版は 4 から 5。
+- このとき見つけて直した不具合: 前の確認で CLI から `launch` の欠けた付帯情報（`prompt` がない）を付けたタスクがあると、起動時のセッションの開始がそのタスクで `TypeError` を出し、後ろのタスク（`web-app/meta-survives`、`cli-tool/fix-login`）のセッションが始まらなかった。core から戻った付帯情報は `readTaskMeta` で形を確かめてから使うようにし、直した後は全部のセッションが始まった。
+
+#### 確かめられなかったこと・P1 の残り
+
+- PLAN P1 の「できたら次へ」の 3 つのうち、満たしたのは「再起動しても並び順・対応済みが残る」の並び順と対応済みだけ。レイアウトは残らない（まだ localStorage）。「2 つのウィンドウで同じタスクの状態が食い違わない」は、並び順と対応済みについては全ウィンドウが core のイベントで取り直す作りだが、画面で確かめていない。「CLI でタスクを足すと、開いている画面に出る」も画面で確かめていない。
+- 残り: ワークツリーの状態は保存しない（K35）。会話を別ウィンドウと分け合うこと（K36、P5）。`tauri-specta` の採否は K29（決めてほしい）。
+- 画面で確かめていないこと（ロック中）: CLI で足したタスク・プロジェクトが開いている画面に出るか、2 つのウィンドウで状態が食い違わないか、起動し直したときの会話の見た目（当て直したタイムライン）。
+- 付帯情報・プロジェクトについて画面で確かめていないこと: アプリで既定でないエージェントのタスクを作って再起動したときのカード、別ウィンドウ・CLI で足したプロジェクトが再起動で出ること、前の作りで localStorage に足していたプロジェクトの取り込み（今夜の dev の localStorage は新しい置き場で空のはずなので、実物では試せていない）。
 
 ## 朝の報告
 
 ### まず知ってほしいこと
 
-- **実物の画面は、一晩中 1 度も操作して確かめられていない。** cua-driver を試したのは、作業の開始時（22 時半ごろ）・1 段目の後・2 段目の前（`caffeinate -u` で画面を起こしてから）・3 段目の後・P0 の締めの前（23 時 40 分ごろ）の 5 回で、すべて `screen_locked`（画面がパスワードでロックされている）を返し、アクセシビリティの木も操作も取れなかった。2・4・5 段目の後には試していない。代わりに、同じフロントをブラウザ（vite + Playwright、fake / 偽の core の adapter）で操作し、実物のアプリの中の経路は CLI から確かめた（webview が起動時に core へタスクを載せ、CLI の `task.list` で返ってくる）。
-- **P0 はコミット f814fe1（とその次のログのコミット）まで。** それより後のコミットは `P1-` で始め、報告もこの後の「P1」の節に分ける。P1 だけを捨てたいときは、f814fe1 の次のログのコミット（「docs: P0 の境界」）まで戻せばよい。
+- **再開について**: 0 時 21 分ごろに止まっていたところを、見回りのセッションの依頼で再開し、P1 の残り（プロジェクトのイベント・タブの配置・会話の記録と承認の履歴・後から現れたタスクのチャット）を進めた（コミット 085b7e2〜6f92615）。P2 には進んでいない（ユーザーの許可は「P1 に進んでよい」までのため）。
+- **（P1）実物の `~/.asterism` で起動すると、`~/.asterism/state.db` ができ、デモの 5 件が入る。** 以後、タスクの並び順・対応済み・付帯情報、プロジェクトの一覧、作業場所ごとのタブの配置、会話の記録（エージェントの出力・発言・承認への答え）が残る。消したいときは、アプリを止めてから `state.db` を消せば、次の起動でデモの 5 件から始まる。
+- **（P1）起動し直すと、会話は記録を当て直して作り直す。** 偽のエージェントの台本は最初から流し直さない（送った発言にだけ答える。ACP の `session/load` に当たる。K34・K37）。そのため、承認カードや長い出力（DESIGN §8 の「5 タスクの並列ストリーミング」の確認）を見たいときは、新しいタスクを作るか、アプリを止めて `state.db` を消す。
+- **（P1）再開後の確認の途中で、画面が「読み込み中…」で止まっていた時間がある（事実）。** CLI で `launch` の欠けた付帯情報を付けたタスクを足したため、起動時にチャットを始める処理が `TypeError`（`task.launch?.prompt.trim`）で止まり、画面の初期化が終わっていなかった。そのあいだの確認（meta-check〜session-check。dev のログに `Unhandled` が出ていた）が示すのは core・DB・ソケットと起動処理の前半までで、画面が出たことではない。とくに、前に書いた「画面が開いたタスクの配置を core に保存した」は取り下げる（その 2 つのキーは localStorage の 1 回きりの取り込みで説明がつく）。6f92615 で直し、その後は dev のログの JS の誤り（`Unhandled`/`TypeError`）も合否に入れて、画面が動いたことを CLI から確かめ直した（「締めに確かめたこと」）。
+- **画面の localStorage（プロジェクトの追加・隠したもの、レイアウト）の置き場所が、dev では変わった。** WKWebView は実行ファイル名（または bundle の identifier）ごとに `~/Library/WebKit/<名前>/` に保存する（読むだけで確かめた。中は見ていない）。
+  - `~/Library/WebKit/asterism-app/`: 今夜より前の dev（実行ファイル名 `asterism-app`）のもの。最後の更新は 12-15 の 14:50 で、今夜は書いていない。
+  - `~/Library/WebKit/asterism-ade/`: 1 段目で crate 名（実行ファイル名）を `asterism-ade` にしたので、今夜の `pnpm tauri dev` はここに書いた（22:32 にできた）。
+  - `~/Library/WebKit/dev.asterism.app/`: release の .app（bundle の identifier）が書いた（23:31 にできた）。
+  - そのため、**今夜より前に dev で足したプロジェクトや、保存したレイアウトは、今の dev では見えない**（`asterism-app` の下に残っていて、消えてはいない）。移したり消したりはしていない。
+- **実物の画面は、一晩中 1 度も操作して確かめられていない。** cua-driver を試したのは、最初のコミット（ba58512、22:32）より前・1 段目の後・2 段目の前（`caffeinate -u` で画面を起こしてから）・3 段目の後・P0 の締めの前（fa042e4、23:40 の前）の 5 回で、すべて `screen_locked`（画面がパスワードでロックされている）を返し、アクセシビリティの木も操作も取れなかった。2・4・5 段目の後には試していない。代わりに、同じフロントをブラウザ（vite + Playwright、fake / 偽の core の adapter）で操作し、実物のアプリの中の経路は CLI から確かめた（webview が起動時に core へタスクを載せ、CLI の `task.list` で返ってくる）。
+- **P0 はコミット f814fe1（とその次のログのコミット）まで。** それより後のコミットは `P1-` で始め、記録は「段ごとの記録」の「P1（途中）」に分けた。P1 だけを捨てたいときは、f814fe1 の次のログのコミット（「docs: P0 の境界」）まで戻せばよい。
 - 朝に最初に実物で見てほしい操作（ブラウザでは確かめたが、WKWebView の実物ではまだ）:
   1. ⌘⇧P のパレット（一覧・絞り込み・Enter での実行）、⌘P のタスクの切り替え、パレットで日本語入力を確定する Enter で誤って実行されないか
   2. 2 段のキー（⌘K ⌘S で設定のキーバインド）。⌘K の後に日本語を打ち始めても 1 文字目が消えないか（3 秒で待ちを解く）
   3. カードのチェックで対応済み → 「対応済み（1）」、元に戻す、カードのドラッグでの並べ替え、タスクの作成
   4. 別ウィンドウで開く（カードの右クリック）。別ウィンドウ側でも対応済みや並びが同じになるか（core のイベントを全ウィンドウが受ける作り）
-  5. CLI（`asterism run task.add project=web-app title=…`）で足したタスクが、開いている画面のサイドバーに出るか。出たカードを押して落ちないか
+  5. CLI（`asterism run task.add project=web-app title=…`）で足したタスクが、開いている画面のサイドバーに出るか。出たカードを押して落ちないか（チャットが始まることは CLI から確かめた）
+  7. 起動し直したときのチャットの見た目（当て直したタイムライン）と、送った発言に返事が来るか
   6. エクスプローラーのファイル・ツールカードのファイル名を押すと Diff タブが開くか
 
 ### やったこと（コミット一覧、古い順）
@@ -270,6 +366,21 @@ core のコマンド（Rust の asterism-task が実装し、画面は中継と�
 | fa042e4 | パレットの切り替え（⌘⇧P → ⌘P）で一覧を作り直す、公開範囲を pub(crate) に絞る、AGENTS.md を今のコードに合わせる |
 | 52a3d13 | 朝の報告を直す |
 | f814fe1 | パレットに、実行時に決まる引数の値ごとの行（タブの切り替え、プロファイル別のターミナル、layout.presets） |
+| cbfa994 | ログ（P0 の境界） |
+| b5b870a | P1-1: タスクの並び順と対応済みを SQLite に保存する（「段ごとの記録」の「P1（途中）」） |
+| b60302e | ログ（P1） |
+| 0f63745 | ログ（報告の並びを直す） |
+| 7dd7a75 | P1-2: タスクの付帯情報も core と DB に保存する（表の版 2） |
+| 3ce6d8c・68a4b29 | ログ（P1-2、K29 tauri-specta の材料） |
+| eaa3335 | 設定の読み直しを文脈が変わったときだけに、AGENTS.md、WebKit の保存場所の事実 |
+| 0a2c358 | P1-3: プロジェクトの一覧を core と DB に（表の版 3） |
+| 085b7e2 | P1-4: プロジェクトのイベント（protocol の版 2） |
+| f450618 | P1-5: タブの配置を core と DB に（表の版 4） |
+| 38801d0 | P1-6: 会話の記録と承認の履歴（asterism-session、表の版 5） |
+| fb525b7 ほか | ログ（P1-4〜P1-6、K32〜K36） |
+| 6f92615 | P1-7: 後から現れたタスクにもチャットを始める、起動処理が 1 つの壊れたタスクで止まらないように、当て直した会話にもエージェントをつなぐ（resume）、`session.append` を 1 トランザクションに |
+| 7751109 | ログ（P1-3、K30・K31） |
+| 57391c3 | テスト: checkout の場所が深くてソケットのパスが長すぎるときは /tmp の下を使う |
 
 ### 画面と CLI で確かめたこと
 
@@ -277,13 +388,26 @@ core のコマンド（Rust の asterism-task が実装し、画面は中継と�
 - ブラウザ（P0 の締めの前に追加で確かめたこと）: タスク作成のダイアログで名前を入れて ⌘⏎ → カード「Add dark mode toggle（add-dark-mode-toggle）」が足され、そのタスクの Chat が始まる（`task.add` を偽の core に通す経路）。⌘⇧P を開いたまま ⌘P → タスクの一覧に切り替わる（直す前は古いコマンドの一覧が残っていた。fa042e4 で直した）。パレットの「新しいターミナル: 右に分割」→ 新しいグループに zsh のタブ。⌘K ⌘S → 設定のキーバインド。⌘K の後 3.5 秒おいて打った「a」は入力欄に入り、⌘K の直後に打った「b」は入らない（VS Code と同じ）。カードのドラッグ（「API クライアントの重複を整理して」を「ログイン後の…」の上へ）→ 先頭に来る。パレットに「タブに切り替える: Chat / Diff / zsh」「新しいターミナル: bash / tmux / zsh」の行が出て、「タブに切り替える Diff」で Enter → 実行される（f814fe1）。
 - CLI（実物のアプリ、`pnpm tauri dev` と release の .app の両方）: 「4 段目の確認」と「5 段目」のとおり。`status`、`run task.list`（seed の 5 件）、`task.markDone` → `done: true`、`task.add`、`task.move`、失敗時の終了コード 1、未起動の終了コード 3、`commands` / `commands --json`、`config get / set / --unset / validate / schema`、ソケットの 0600。
 
+### 締めに確かめたこと
+
+- **クリーンな clone で CI の手順**（`.github/workflows/ci.yml` と同じ: fmt・clippy・test、スキーマと `core-commands.json` の差分、`pnpm install --frozen-lockfile`・test・check・depcruise・build）: 0a2c358 では `asterism-cli` のテストが 2 件落ちた。原因は、スクラッチパッドの深い場所に clone したので、テストのソケットのパスが macOS の上限を超えたこと（146 バイト）。テストが checkout の場所に左右されないよう、長すぎるときは `/tmp` の下を使うようにした（57391c3）。57391c3 では全部通った。推測: GitHub の macOS の runner のパスは短いので、0a2c358 のままでも CI では通った。
+- **release の .app を 7751109 で作り直した**（57391c3 はテストだけの変更なので中身は同じ）。中の本体と CLI で: `status`、`task.list`（7 件）・`project.list`（2 件）、止めて起動し直して同じ。DB の版は 3。本体は `/usr/lib/libsqlite3.dylib` を使う。中の `asterism` の shasum は `target/aarch64-apple-darwin/release/asterism` と一致。
+- 止め残しのプロセスなし、`~/.asterism` に今夜変わったファイルなし（0 時 13 分ごろ）、ログに実在のパスなし。
+- **再開後（6f92615）の確認:**
+  - dev（`pnpm tauri dev`、`ASTERISM_HOME=target/ah`）: 2 回の起動とも、dev のログに JS の誤り（`Unhandled`/`TypeError`）も `panicked` もない。配置のないタスク（`web-app/add-export`）を `task.move` で先頭にして起動し直すと、`layout.list` にそのキーが出た（画面の Shell と Workspace が動き、開いたタスクの配置を保存した証拠）。起動中に CLI で `task.add`（台本のある slug）すると、数秒後に `session.list` にそのセッション（`web-app/refactor-api-2`）が出た（core のイベント → 画面 → 一覧 → チャットの開始 → 記録、の全部が通った証拠）。
+  - release の .app を 6f92615 で作り直した: `status` → protocol 2、配置のないタスク（`web-app/refactor-api`）を先頭にして起動し直すと配置のキーが出た、起動中に CLI で足したタスク（`web-app/fix-login-2`）にセッションができた、止めて起動し直して `task.list` と `project.list` が同じ、DB の版は 5、中の `asterism` の shasum は `target/aarch64-apple-darwin/release/asterism` と一致。
+  - ブラウザ（偽の core）: チャットが流れる、⌘2 → ⌘⏎ で承認待ちが次へ進む、タスク作成でカードとチャットができる、サイドチャットが出る、コンソールの誤りは favicon の 404 だけ。送信に返事が来なかったのは、偽のエージェントが前の承認待ち（`src/export/csv.ts`）で止まっているため（今までと同じ順番待ちの動き）。
+  - クリーンな clone での CI の手順（6f92615）: 全部通った（crate が 1 つ増えた後でも）。
+  - 止め残しのプロセスなし、`~/.asterism` に今夜変わったファイルなし（1 時 11 分ごろ）。
+
 ### 確かめられなかったこと
 
 - 実物の画面の操作すべて（上の「まず知ってほしいこと」）。
 - CI は 1 度も走っていない（push していないため）。依存の表の検査や生成物の差分検査も、手元の `cargo test` と check のスクリプトでしか回していない。
 - 別ウィンドウ（ブラウザ版では開けない）と、ウィンドウをまたいだ状態の一致。
 - パレットでの IME の確定（Chromium では再現しない）。
-- CLI で足した・変えたタスクが開いている画面に出るか（P1 の「できたら次へ」に当たる）。
+- CLI で足したタスクが開いている画面のサイドバーに出るか（画面の中で一覧に入り、チャットが始まったことまでは CLI から確かめた。見た目は未確認）。
+- 承認の履歴の `by: user` の行（画面で承認を押せないため）。`full_access` にして自動の許可の行を作ろうとした確認では、15 秒のうちに台本が承認の段まで進まず、行が出なかった（推測: 台本の手前の段が長い。原因は確かめていない）。実物の証拠は、グローバルの locked deny で自動で拒否した 1 行（`by: auto`）だけ。
 - PATH へのリンク（未実施）。
 - 各コミットの時点で、チェック一式を全部回し直したか（「チェック用スクリプトの不具合」のとおり、e4881ca までは最後の `pnpm build` しか合否に効いていなかった。今の HEAD では全部通る）。
 
@@ -300,22 +424,40 @@ core のコマンド（Rust の asterism-task が実装し、画面は中継と�
 - **K15** タブの × は確認なしのまま（キー・パレット・タブ一覧からは確認あり）。
 - **K18〜K21** protocol の置き場、protocol 越しの登録は未実装、画面のコマンドは CLI から呼べない、`commands` はアプリが要る。
 - **K22** CLI のサイドカーを build 専用の設定と `pnpm tauri` の入口スクリプトで入れる。
+- **K23** パレットの行を、実行時に決まる引数の値（開いているタブ・プロファイル・レイアウト）からも作る。
+- **K29** `tauri-specta` は今は入れない（rc のため）ことを推奨。材料あり。
+- **K24〜K28**（P1）保存の port と組み立て、DB を開けないときはメモリで続ける、rusqlite は `bundled` なし、毎回丸ごと書く、付帯情報は中身を見ない JSON で保存。
+- **K37**（P1）起動し直した会話には、偽のエージェントを「続き」として（台本を流さずに）つなぐ。
+- **K32〜K36**（P1）レイアウトは task の状態に JSON で、会話は asterism-session の追記だけの記録（承認の履歴は resolve の行）、起動し直したら当て直してエージェントは動かし直さない、ワークツリーは保存しない、会話は別ウィンドウと分け合わない。
+- **K30・K31**（P1）プロジェクトを core に持たせた（イベントは 085b7e2 で足した）。画面のコマンドを `project.addFromFolder` / `project.confirmRemove` に改名。
 - そのほか K1・K2・K5〜K7・K11・K13・K14・K16・K17。
 
 ### 次にやること
 
-- **P1 には入っていない。** 理由: 実物の画面を確かめられていないこと、P1 は K4・K8・K9 の仮決めの上に積むので覆ると作り直しになること、P0 に残りがあること（下）。
+- P1 は、PLAN の永続化の項目のうち、プロジェクト・タスク・並び順・対応済み・レイアウト・会話（`session/update` に当たる記録）・承認履歴まで、core と DB に持たせた。ワークツリーは保存しない（K35、P3 で git から読む）。「できたら次へ」の 3 つのうち、再起動で残ることと、CLI で足したタスクが画面に入ることは CLI から確かめた。2 つのウィンドウの一致は、並び・対応済み・プロジェクトは core のイベントで配る作りだが、画面では確かめていない。会話は別ウィンドウと分け合わない（K36）。
+- P2（設定の自由度）には進んでいない。ユーザーの許可は「P1 に進んでよい」までで、P1 の「できたら次へ」も画面で確かめていないため。
 - P0 の残り:
   - PATH へのリンク（.app の中の `asterism` を `/usr/local/bin` などへ）。
   - protocol 越しのコマンドとイベントの登録（プラグインの土台。K19）。PLAN P0 の項目だが、DESIGN §3.7「仕組みはまだ作らない」に合わせて封筒の形だけにした。
   - 朝の確認（上の 6 つ）で見つかったものの手直し。
-- P1 の前に決めてほしいこと: K3・K4・K8・K9。
+- P1 を続ける前に決めてほしいこと: K3・K4・K8・K9、P1 で置いた K24〜K31（とくに K28 の付帯情報を中身を見ない JSON にしたこと、K30 のプロジェクトのイベントを足すか）、K29（tauri-specta）。
+
+### 既知の限界
+
+- 同じタスクを別ウィンドウで開くと、会話は 2 つのウィンドウで別々（K36）。
+- 起動し直した会話は、偽のエージェントの台本を流し直さない（K34・K37）。
+- 7dd7a75 より前に画面で作ったタスク（DB に `meta` がないもの）は、再起動すると既定のエージェントで戻る。7dd7a75 からは付帯情報も残る。
+- `task.remove` がないので、一覧から外したプロジェクトのタスクは DB に残る。同じ名前のプロジェクトを足し直すと戻ってくる。
+- 同じ DB を 2 つのアプリが開くと、後に書いたほうが勝つ（二重起動を防ぐのはソケットの確認だけ）。
 
 ### 残したもの
 
 - `target/ah/`（手での確認に使った `ASTERISM_HOME`。デモの設定・タスク・古い `asterism.sock`）。`target/` の下なので git には入らない。消してよい。
 - `target/release/bundle/macos/Asterism.app`（5 段目でビルドしたもの）。
 - `.git/info/exclude` に `.playwright-mcp/` を足した（Playwright の一時ファイルを git に入れないため）。
-- `src-tauri/binaries/`（サイドカー）は、確認のためにスクラッチパッドへよけたまま。次の `pnpm tauri build` で作り直される。
+- `src-tauri/binaries/`（サイドカー）: 最後の `pnpm tauri build` で作り直したものがある（.gitignore 済み）。
+- `target/ah/` の DB は版 5（確認で足したタスク `web-app/persist-me`・`web-app/meta-survives`・`cli-tool/fix-login`・`web-app/refactor-api-2`・`web-app/fix-login-2` などと、その会話の記録・配置を含む）。
+- `/tmp/asterism-cli-test-<番号>-config` / `-down` / `-up`（2 回分で 8 個）: クリーンな clone でテストを回したときに、テストが作った一時ディレクトリ（作業ツリーの外なので消していない。消してよい）。
+- スクラッチパッドの `ci-clone/`（3.2 GB、clone とそのビルド）。セッションのスクラッチパッドなので、作業ツリーには入っていない。
 - 止め残しのプロセス（`asterism-ade`、`tauri dev`、vite）はない（確認済み）。
-- 実物の `~/.asterism`: 作業の開始より前の時刻（19 時半）より後に変わったファイルが 1 つもないことを `find -newermt` で確かめた（23 時 40 分ごろ）。アプリも CLI も、すべて `ASTERISM_HOME` を一時ディレクトリに向けて動かした。
+- 実物の `~/.asterism`: 作業の開始より前の時刻（19 時半）より後に変わったファイルが 1 つもないことを `find -newermt` で確かめた。アプリも CLI も、すべて `ASTERISM_HOME` を一時ディレクトリに向けて動かした。ただし画面の localStorage は `ASTERISM_HOME` の外（`~/Library/WebKit/` の下）に書いた（上の「まず知ってほしいこと」）。

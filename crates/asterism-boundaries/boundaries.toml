@@ -1,0 +1,92 @@
+# 依存の表（DESIGN §3.1〜§3.3）。cargo test が `cargo metadata` と突き合わせ、表にない依存が入ったら落とす。
+# 新しい crate を作ったら、ここに役割と uses を足す。uses は「直接依存してよい workspace の crate」の全部。
+
+# ── 役割ごとの規則 ─────────────────────────────────────────────
+
+[roles.kernel]
+# ID・イベント・エラーの型だけ。何にも依存しない
+may_use = []
+forbid = ["tauri", "notify", "trash", "tokio", "rusqlite"]
+
+[roles.responsibility]
+# 責務の crate。互いに依存しない。I/O を持たない
+may_use = ["kernel"]
+forbid = ["tauri", "notify", "trash", "tokio", "rusqlite"]
+
+[roles.adapter]
+# 責務の crate の port を実装する。外の世界と話すのはここだけ
+may_use = ["kernel", "responsibility"]
+forbid = ["tauri"]
+
+[roles.core]
+# 組み立て役。責務の crate と adapter をつなぎ、イベントを配る
+may_use = ["kernel", "responsibility", "adapter"]
+forbid = ["tauri"]
+
+[roles.protocol]
+# CLI と ADE の間の約束。core の中身は見せない
+may_use = ["kernel"]
+forbid = ["tauri", "notify", "trash", "rusqlite", "asterism-core"]
+
+[roles.ade]
+# GUI（Tauri）。core を中で動かす
+may_use = ["kernel", "responsibility", "adapter", "core", "protocol"]
+
+[roles.cli]
+# `asterism` コマンド。ADE の中身も core の中身も知らない
+may_use = ["kernel", "responsibility", "adapter", "protocol"]
+forbid = ["tauri", "wry", "asterism-core", "asterism-ade"]
+
+[roles.tool]
+# 開発用の道具（この検査など）。本体の crate には依存しない
+may_use = []
+
+# ── crate ごとの登録 ──────────────────────────────────────────
+
+[crates.asterism-kernel]
+role = "kernel"
+
+[crates.asterism-approval]
+role = "responsibility"
+uses = ["asterism-kernel"]
+
+[crates.asterism-config]
+role = "responsibility"
+uses = ["asterism-kernel", "asterism-approval"]
+# 例外（仮決め、docs/overnight-log.md の K3）: 設定のモデルが承認ルールの型（ApprovalRule・ApprovalMode）を
+# そのまま持ち、スキーマの生成にも使っている。消し方（型の複製か、スキーマの合成か）は未決。
+exceptions = ["asterism-approval"]
+
+[crates.asterism-command]
+role = "responsibility"
+uses = ["asterism-kernel"]
+
+[crates.asterism-task]
+role = "responsibility"
+uses = ["asterism-kernel"]
+
+[crates.asterism-core]
+role = "core"
+uses = ["asterism-kernel", "asterism-command", "asterism-task"]
+
+[crates.asterism-protocol]
+role = "protocol"
+uses = ["asterism-kernel"]
+
+[crates.asterism-cli]
+role = "cli"
+uses = ["asterism-kernel", "asterism-protocol", "asterism-config", "asterism-adapter-config-fs"]
+
+[crates.asterism-adapter-config-fs]
+role = "adapter"
+uses = ["asterism-kernel", "asterism-config"]
+
+[crates.asterism-adapter-repo-fs]
+role = "adapter"
+
+[crates.asterism-ade]
+role = "ade"
+uses = ["asterism-kernel", "asterism-approval", "asterism-config", "asterism-core", "asterism-protocol", "asterism-adapter-config-fs", "asterism-adapter-repo-fs"]
+
+[crates.asterism-boundaries]
+role = "tool"

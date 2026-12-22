@@ -1,4 +1,4 @@
-use asterism_config_fs::watch::watch_config;
+use asterism_adapter_config_fs::watch::watch_config;
 use notify::{RecommendedWatcher, RecursiveMode};
 use tauri::{AppHandle, Emitter};
 

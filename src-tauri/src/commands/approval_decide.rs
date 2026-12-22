@@ -1,5 +1,5 @@
-use asterism_config_fs::{context::ConfigContext, load::load_snapshot};
-use asterism_domain::approval::{decision::Decision, request::PermissionRequest};
+use asterism_adapter_config_fs::{context::ConfigContext, load::load_snapshot};
+use asterism_approval::{decision::Decision, request::PermissionRequest};
 use tauri::State;
 
 use crate::state::AppState;

@@ -3,18 +3,16 @@
   import { useApp } from '../../app/context';
   import Menu, { type MenuItem } from '../../components/Menu.svelte';
   import Icon from '../../components/icons/Icon.svelte';
-  import { openAnotherPanel, openPanel, type AnotherPanelOptions } from './layout-ops';
 
   /**
-   * + は既定のターミナルを 1 つ足す。⌄ は VS Code の「新規作成」のようなメニュー。
+   * + は既定のターミナルを 1 つ足す。⌄ は VS Code の「新規作成」のようなメニュー。どちらもコマンドを呼ぶだけ。
    * group がなければ（タブを全部閉じたとき）新しいグループに開く。
    */
-  let { dock, group }: { dock: DockviewApi; group?: DockviewGroupPanel } = $props();
-  const { tasks, config, ui } = useApp();
+  let { group }: { dock: DockviewApi; group?: DockviewGroupPanel } = $props();
+  const { config, commands } = useApp();
 
-  const terminal = (opts: AnotherPanelOptions = {}) =>
-    tasks.activeId && openAnotherPanel(dock, 'terminal', tasks.activeId, { group, ...opts });
-  const defaultProfile = () => config.snapshot?.config.terminal.default_profile;
+  const g = () => (group ? { group: group.id } : {});
+  const terminal = (args: Record<string, unknown> = {}) => commands.run('terminal.new', { ...g(), ...args });
 
   // メニューを開くたびに作る（ターミナルの種類は設定で変わるため）
   const items = (): MenuItem[] => {
@@ -24,22 +22,22 @@
         label: '新しいターミナル',
         icon: 'terminal',
         submenu: [
-          ...profiles.map((p): MenuItem => ({ label: p, icon: 'terminal', run: () => terminal({ extra: { profile: p } }) })),
+          ...profiles.map((p): MenuItem => ({ label: p, icon: 'terminal', run: () => terminal({ profile: p }) })),
           'separator',
-          { label: 'ターミナルを右に分割', icon: 'split-right', run: () => terminal({ direction: 'right', extra: { profile: defaultProfile() } }) },
-          { label: 'ターミナルを下に分割', icon: 'split-down', run: () => terminal({ direction: 'below', extra: { profile: defaultProfile() } }) },
+          { label: 'ターミナルを右に分割', icon: 'split-right', run: () => terminal({ direction: 'right' }) },
+          { label: 'ターミナルを下に分割', icon: 'split-down', run: () => terminal({ direction: 'below' }) },
         ],
       },
       'separator',
-      { label: 'Diff', icon: 'diff', run: () => tasks.activeId && openPanel(dock, 'diff', tasks.activeId, group) },
+      { label: 'Diff', icon: 'diff', run: () => commands.run('panel.openDiff', g()) },
       'separator',
-      { label: 'ターミナルの設定...', icon: 'gear', run: () => ui.openSettings('terminal') },
+      { label: 'ターミナルの設定...', icon: 'gear', run: () => commands.run('settings.open', { category: 'terminal' }) },
     ];
   };
   const btn = 'rounded p-1 text-muted hover:bg-raised hover:text-fg';
 </script>
 
-<button class={btn} aria-label="ターミナルを追加" title="ターミナルを追加" onclick={() => terminal({ extra: { profile: defaultProfile() } })}>
+<button class={btn} aria-label="ターミナルを追加" title="ターミナルを追加" onclick={() => terminal()}>
   <Icon name="plus" size={14} />
 </button>
 <Menu label="新規作成" {items} class={btn} placement="below-end" subPlacement="left-start">

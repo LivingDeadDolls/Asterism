@@ -1,4 +1,4 @@
-//! 設定のモデル・階層の合成・検証・JSON Schema。I/O を持たない（ファイルは asterism-config-fs）。
+//! 設定のモデル・階層の合成・検証・JSON Schema。I/O を持たない（ファイルは asterism-adapter-config-fs）。
 
 pub mod merge;
 pub mod model;

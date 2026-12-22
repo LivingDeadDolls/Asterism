@@ -1,8 +1,6 @@
+use asterism_approval::{decision::Reason, request::PermissionRequest, rule::RuleAction};
 use asterism_config::{snapshot::ConfigSnapshot, source::LayerSource};
-use asterism_domain::{
-    approval::{decision::Reason, request::PermissionRequest, rule::RuleAction},
-    layer::Layer,
-};
+use asterism_kernel::layer::Layer;
 
 fn layer(layer: Layer, toml: &str) -> LayerSource {
     LayerSource::new(layer, toml.parse().expect("テスト用の TOML"))

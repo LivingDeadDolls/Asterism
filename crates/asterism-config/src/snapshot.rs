@@ -1,4 +1,4 @@
-use asterism_domain::approval::{decision::Decision, evaluate::evaluate, request::PermissionRequest, rule::ScopedRule};
+use asterism_approval::{decision::Decision, evaluate::evaluate, request::PermissionRequest, rule::ScopedRule};
 use serde::Serialize;
 
 use crate::{

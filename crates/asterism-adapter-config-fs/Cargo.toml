@@ -1,0 +1,17 @@
+[package]
+name = "asterism-adapter-config-fs"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+asterism-kernel.workspace = true
+asterism-config.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+toml_edit.workspace = true
+notify.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

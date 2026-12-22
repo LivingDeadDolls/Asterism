@@ -1,0 +1,16 @@
+[package]
+name = "asterism-cli"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[[bin]]
+name = "asterism"
+path = "src/main.rs"
+
+[dependencies]
+asterism-kernel.workspace = true
+asterism-protocol.workspace = true
+asterism-config.workspace = true
+asterism-adapter-config-fs.workspace = true
+serde_json.workspace = true

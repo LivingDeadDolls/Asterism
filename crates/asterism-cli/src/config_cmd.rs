@@ -1,0 +1,73 @@
+//! アプリなしで動く設定のコマンド（読む・書く・検証する・スキーマを出す）。
+
+use asterism_adapter_config_fs::{context::ConfigContext, edit::set_value, load::load_snapshot, paths::ConfigPaths};
+use asterism_kernel::layer::Layer;
+use serde_json::Value;
+
+use crate::{args::Scope, exit};
+
+fn context(scope: &Scope) -> ConfigContext {
+    ConfigContext {
+        repo_name: scope.repo.as_ref().and_then(|r| r.file_name()).map(|n| n.to_string_lossy().into_owned()),
+        repo_root: scope.repo.clone(),
+        task: scope.task.clone(),
+    }
+}
+
+/// `config get <key>`: 合成した後の値（JSON）。キーは `terminal.font_size` のように点でつなぐ。
+pub fn get(paths: &ConfigPaths, key: &str, scope: &Scope) -> i32 {
+    let snapshot = load_snapshot(paths, &context(scope));
+    let config = serde_json::to_value(&snapshot.config).unwrap_or_default();
+    match key.split('.').try_fold(&config, |v, k| v.get(k)) {
+        Some(v) => {
+            println!("{}", serde_json::to_string_pretty(v).unwrap_or_default());
+            exit::OK
+        }
+        None => {
+            eprintln!("asterism: 設定に {key} はありません");
+            exit::FAILED
+        }
+    }
+}
+
+/// `config set <key> <value>`: その階層のファイルの 1 キーを書き換える（コメントと書式は残す）。
+pub fn set(paths: &ConfigPaths, key: &str, value: Option<&Value>, layer: Layer, scope: &Scope) -> i32 {
+    let Some(file) = paths.file_for(layer, &context(scope)) else {
+        eprintln!(
+            "asterism: この階層のファイルを決められません（repo は --repo、task は --repo と --task が要ります）"
+        );
+        return exit::USAGE;
+    };
+    let parts: Vec<String> = key.split('.').map(String::from).collect();
+    match set_value(&file, &parts, value) {
+        Ok(_) => {
+            println!("{}", file.display());
+            exit::OK
+        }
+        Err(e) => {
+            eprintln!("asterism: {} に書けません: {e}", file.display());
+            exit::FAILED
+        }
+    }
+}
+
+/// `config validate`: 捨てた値（壊れた値・不明なキー）を出す。1 件でもあれば終了コード 1。
+pub fn validate(paths: &ConfigPaths, scope: &Scope) -> i32 {
+    let snapshot = load_snapshot(paths, &context(scope));
+    for w in &snapshot.warnings {
+        let layer = w.layer.map(|l| format!("{l:?}").to_lowercase()).unwrap_or_else(|| "-".into());
+        println!("{layer}\t{}\t{}", w.path, w.message);
+    }
+    if snapshot.warnings.is_empty() {
+        println!("問題はありません");
+        exit::OK
+    } else {
+        exit::FAILED
+    }
+}
+
+/// `config schema`: 設定の JSON Schema（エディタの補完用）。
+pub fn schema() -> i32 {
+    println!("{}", serde_json::to_string_pretty(&asterism_config::schema::config_schema()).unwrap_or_default());
+    exit::OK
+}

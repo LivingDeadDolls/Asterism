@@ -1,0 +1,10 @@
+[package]
+name = "asterism-command"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+asterism-kernel.workspace = true
+serde_json.workspace = true
+regex = "1"

@@ -1,0 +1,321 @@
+# 夜間作業ログ（PLAN P0）
+
+2026-12-15 の夜から翌朝まで、確認を取らずに PLAN.md の P0 を進めた記録。パスは `~/...` で書く。
+
+## 0. 始める前
+
+- 変更前の main（95e042d）でチェック一式が通ることを確かめた: `cargo fmt --check` / `clippy -D warnings` / `cargo test` / スキーマの再生成で差分なし / `pnpm check` / `pnpm depcruise` / `pnpm test` / `pnpm build`。
+- 毎コミット前のチェックは、ユーザー指定のものに CI と同じ「スキーマと TS 型の再生成で差分が出ないこと」と `pnpm build` を足して回す。
+- 画面での確認のため、`ASTERISM_HOME` を一時ディレクトリに向けて `pnpm tauri dev` で起動した（実物の `~/.asterism` には触らない）。
+  - 事実: ウィンドウは出たが、cua-driver が `screen_locked`（画面がロックされている、またはスクリーンセーバー）を返し、アクセシビリティの木も操作も取れなかった。スクリーンショットは真っ黒な枠だけ。
+  - 各段の終わりにもう一度試す。ロックが続く間は、同じフロントをブラウザ（vite の dev サーバー + Playwright）で開いて、フロントの挙動だけを確かめる。この場合、設定は既定値、Tauri の adapter は使われない（DESIGN §8）。
+
+## 仮決め
+
+（決定ではない。朝に決めてほしいもの。各項目に理由と別の案を書く）
+
+- **K1. `src-tauri` のディレクトリは動かさず、crate 名だけ `asterism-ade` にした**（lib 名 `asterism_ade`）。
+  - 理由: PLAN は「名前を変える」とだけ書いている。ディレクトリを動かすと tauri CLI の探索・`tauri.conf.json` の相対パス・CI に波及し、動きを変えない 1 段目の範囲を超える。
+  - 別の案: `crates/asterism-ade/` に移す（crates/* にそろう）。
+- **K2. 依存の表は `crates/asterism-boundaries/boundaries.toml` に置き、検査は同じ crate の `cargo test` にした。**
+  - 表は「役割（kernel / responsibility / adapter / core / protocol / ade / cli / tool）ごとの規則」と「crate ごとの uses（直接依存してよい workspace の crate の全部）」の 2 段。uses にない依存、役割の規則に反する依存、推移的に入った禁止の外部 crate（例: 責務の crate に tauri・notify・trash）、表にない crate を落とす。
+  - 理由: CI は `cargo test --workspace` をすでに回しているので、別の仕組みを足さずに済む。
+  - 別の案: `cargo-deny` の bans、xtask。
+- **K3. `asterism-config` → `asterism-approval` の依存を、1 段目だけ名前付きの例外として表に書いた。**
+  - 事実: 設定のモデル（`model/approval.rs`）が承認ルールの型を持ち、`rules.rs` が glob の検証を、`snapshot.rs` の `decide` が判定を呼んでいる。そのまま移すと DESIGN §3.2 の 1（責務の crate どうしは依存しない）に反する。
+  - 理由: 1 段目は動きを変えない引っ越しに限るため。例外が 1 本だけであることはテストで固定した。
+  - 判定（`decide`）を core に移しても、`Config` のモデルが `ApprovalRule` / `ApprovalMode` を型として持ち、JSON Schema の生成にも使うので、依存は残る。今夜は例外のまま残した。**朝に決めてほしい**:
+    - 案 A: config に同じ形の型を複製し、core で承認の型に詰め替える（スキーマは変わらない。型が 2 か所になる）
+    - 案 B: 承認ルールの部分スキーマを approval が出し、config のスキーマ生成時に core（か export-schema）で合成する（型は 1 か所。スキーマ生成が複雑になる）
+    - 案 C: 例外として認める（DESIGN §3.2 の 1 に但し書きを足す）
+    - 避けた案: 承認の型を kernel に置く（§3.1「ID・イベント・エラーの型だけ」に合わない）。
+
+- **K4. コマンドの説明の型（`CommandSpec`）とエラーの型（`CommandError`）を kernel に置いた。**
+  - 理由: DESIGN §3.2 の 4（各責務の crate が自分のコマンドを提供し、asterism-command は中身を知らずに受け取る）と 1（責務の crate どうしは依存しない）を両立するには、task などが asterism-command に依存せずにコマンドを差し出す必要がある。§3.1 の kernel は「ID・イベント・エラーの型」で、コマンドの説明は約束の型なのでここに含めた。
+  - 責務の crate の差し出し方は `specs() -> Vec<CommandSpec>` と `run(状態, id, 引数の JSON) -> (結果の JSON, イベント)`。登録簿への載せ替えは core が行う。
+  - 別の案: asterism-command を「kernel に近い特別な crate」として、責務の crate からの依存を許す（表に役割を 1 つ足す）。
+- **K5. `when` 式の、VS Code の文書に書かれていない部分を次のように決めた**（文書で確かめたこと: 演算子の一覧、`!` > `&&` > `||` の優先順位、右辺は文脈から引かない値で、空白を含むなら `'...'`、`=~` のフラグ i・s・m・u と無視する g・y、`in` は配列の要素かオブジェクトのキー）。
+  - 比較（`==` `!=` `>` など、`=~`、`in`）は 1 つの項で、`!` より強い。`!a == b` は `!(a == b)`。
+  - 右辺の引用符なしの `true` / `false` は真偽値、それ以外は文字列。文脈の数値 1 と右辺の `1` は等しい。
+  - キーだけの項は JavaScript の真偽（null・false・0・空文字が偽）。キーがない・型が合わない比較は偽。ただし `!=` と `not in` は真。
+  - `>` などは、両辺を数値として読めなければ偽。比較演算子の前後の空白は必須にしていない（VS Code は必須）。
+  - 読めない式は、評価では偽（キー割り当てが暴発しないように）、登録時は誤り。
+  - `=~` は Rust の `regex` と JS の `RegExp` で書ける範囲が違う（後読み・後方参照は JS だけ）。共有の期待値には両方で書ける式だけを入れた。
+  - Rust（`crates/asterism-command/src/when/`）と TS（`ui/src/domain/when.ts`）の 2 つを持つ。キー入力のたびに同期で評価する必要があるため。期待値は `crates/asterism-command/tests/when-cases.json` を両方のテストが読む。
+- **K6. 引数の検証は、受け取る crate が型つきの struct に serde で読むこと（`deny_unknown_fields`）にした。** JSON Schema は schemars で出すが、説明（パレット・CLI・プラグイン向け）にだけ使う。
+  - 別の案: `jsonschema` crate でスキーマに対して検証する（依存が大きい）。
+
+- **K7. slug は画面が作って `task.add` の `slug` で渡し、重なりの解消だけを core（asterism-task）で行う。** Rust 側の `slugify`（CLI から slug なしで足したときに使う）は NFKC をかけない。
+  - 理由: NFKC のために依存（`unicode-normalization`）を足すほどではない。画面からの経路は TS の slugify（NFKC あり）を使うので、差が出るのは CLI で全角英数だけの名前を付けたときだけ（`task` になる）。
+  - 渡された slug は英小文字・数字・`-` だけを許す（`/` や `@repo` で ID が衝突しないように）。
+  - 別の案: `unicode-normalization` を足して Rust でも NFKC をかける。
+
+- **K8. コマンドの `when` は、キー割り当てとパレットでだけ見る。** ボタン・メニュー・CLI・ほかのコマンドから直接実行するときは見ない（VS Code の `executeCommand` と同じ）。Rust の登録簿も同じにし、`ErrorCode::Disabled` を消した（`enabled(id, ctx)` で問い合わせる）。
+  - 理由: 承認カードの「許可」はサイドチャットのセッションにも使うので、今のタスクの `approvalPending` で止められると押せなくなる。CLI は画面の文脈を持たないので、`when: activeTask && taskDone` のような式で CLI からの `task.reopen` が止まってしまう。
+  - 別の案: 直接実行でも `when` を見て、ボタン側に専用のコマンドを用意する。
+- **K9. P0 で core が持つのは、タスクの並び順と対応済みと ID の一覧だけ。** エージェント・起動の条件・Issue などの付帯情報は画面（TaskStore の `details`）に残した。タスクの出どころは今の fake の adapter で、各ウィンドウが起動時に `task.seed`（知らないものだけを足す）で core に載せる。core のイベントが来たら、各ウィンドウが `task.list` を取り直して丸ごと置き換える。
+  - 理由: advisor の助言（PLAN P0 が「対応済み」と並べ替えを core のコマンドにしているので、画面の `doneIds` を正にはできない）。付帯情報とプロジェクトの一覧まで移すのは P1（SQLite）の範囲。
+  - CLI で足したタスクは、付帯情報がないので既定のエージェントで組み立てて出す（プロジェクトが一覧にないものは出さない）。画面での確認はしていない。
+  - 別の案: P0 では core の状態と画面の状態を別々に持ち、P1 でまとめる。
+- **K10. 対応済みにする操作は ID を 2 つに分けた。** core の `task.markDone {task, cleanup}`（片付けは聞かない。パレットには出さない）と、画面の `task.confirmDone {task?}`（片付けの確認を出し、最後に `task.markDone` を呼ぶ）。片付け（偽のワークツリーの削除）は画面側で先に済ませ、失敗したら対応済みにしない（今までの動きを保つ）。
+  - 別の案: ID を 1 つにして、core の `TaskMarkedDone` の受け手（P3 の worktree）で片付ける。そのときは確認を出す場所を別に考える必要がある。
+- **K11. core のコマンドを画面から呼ぶとき、引数 `task` を省いたら今開いているタスクを入れる**（中継の `app/core-commands.ts`）。パレットも同じ規則で「必須の引数が埋まる」と見なす。CLI では省けない（必須）。
+- **K12. `file.open {path, line?}` の既定の開く先は Diff タブ。** そのファイルの差分の位置へ動かし、差分がなければ「差分がありません（エディタはまだないので、ここでは開けません）」と出す。開く先は `app/file-openers.ts` で名前つきで差し替えられる（`use(name)`）。設定の項目はまだ作っていない。
+  - 別の案: OS の既定のアプリで開く（`open` コマンド。Rust 側に口が要る）、`editor.command`（PLAN Q3 の A）を設定に足す。
+- **K13. 旧い形のコマンド ID（`task.focus.3`、`layout.apply.<名前>`）は、実行時に ID と引数へ読み替える**（`domain/command.ts` の `legacyCommand`）。既定のキー割り当ては新しい形（`task.focus` + `{ index = 3 }`）に変えた。実物の `config.toml` に旧い ID が残っていても動く。
+  - 別の案: 設定の読み込み時に警告を出して読み替える（設定画面に出る）。
+- **K14. 既定のキー割り当てを足した**: ⌘⇧P（`palette.commands`）、⌘P（`palette.tasks`、`!taskWindow`）、⌘K ⌘S（設定のキーバインド）。⌘1〜⌘9 に `when = "!taskWindow"` を付けた（今までは別ウィンドウでは `task.focus.*` を登録しないことで同じ動きにしていた）。
+- **K15. タブの × は今までどおり確認なしで閉じる**（`tab.close {force: true}`）。キー・パレット・タブ一覧から閉じるときは、動いている途中なら確認を出す。
+  - 推測: × でも確認を出すほうが一貫するが、動きを変えるので決めてほしい。
+- **K16. ブラウザ用の偽の core（`adapters/fake/FakeCoreAdapter.ts`）は、Rust の asterism-task と同じ動きを TS でもう一度書いた。** 画面がロックされている間、画面の確認がブラウザでしかできないため。ずれは、Rust が書き出す `ui/src/domain/core-commands.json` を偽の core のテストが読み、全 ID を実装していること・同じ動き（並べ替え・slug の検査・重なり）をテストで固定して止める。
+- **K17. 2 段のキーの 1 打目の後、3 秒で待ちを解く。** マウスを押す・ウィンドウからフォーカスが外れる、でも解く。VS Code は時間では解かないが、日本語入力の 1 打目を奪わないようにするため。
+
+- **K18. ソケットの送り受け（`serve` / `call`）も `asterism-protocol` に置いた。** 要求を core の呼び出しに変える部分だけを ade に置いた。
+  - 理由: 「CLI と ADE がつながるのは protocol だけ」（§3.2 の 6）が文字どおり保て、往復のテストを 1 つの crate で書ける。
+  - 別の案: `asterism-adapter-socket` のような別の crate にする（protocol は型だけにする）。
+- **K19. protocol 越しのコマンドとイベントの登録（プラグイン）は作っていない。** `Frame` をどちらの側からも要求とイベントを出せる形にしただけ。core 側の登録は、外からも中と同じ形（`ID + JSON → JSON` の処理）で載せられるようにしてある（テストあり）。DESIGN §3.7「仕組みはまだ作らない」に合わせた。
+- **K20. 画面のコマンド（パレットを開く、タブを閉じるなど）は CLI から呼べない。** CLI が呼べるのは core のコマンドだけ（PLAN P0「core のコマンドは asterism run でも実行できる」）。
+  - 別の案: 画面が自分のコマンドを core に外から登録し、core が `core-event` のように画面へ転送して答えを待つ（プラグインの仕組みと同じ形になる）。
+- **K21. `asterism commands` はアプリが起動していないと使えない**（core の一覧はアプリの中にあるため）。`config` だけがアプリなしで動く。
+  - 別の案: ビルド時に書き出した `core-commands.json` を CLI に埋め込み、アプリなしでも一覧を出す。
+
+- **K23. パレットの行を、実行時に決まる引数の値からも作る（`argChoices`）。** 開いているタブ（`tab.focus`）、設定のターミナルのプロファイル（`terminal.new`）、`layout.presets` の名前（`layout.apply`）。画面のコマンドだけが持ち、core のコマンドの説明（`CommandSpec`）と CLI の `commands --json` には載らない。
+  - 別の案: タブを選ぶ専用のパレット（⌘P のような）を足す。
+
+## 朝に直してほしい文書の箇所
+
+- DESIGN.md §5「実装は `asterism-domain/src/approval/evaluate.rs` の純粋関数」→ 今は `crates/asterism-approval/src/evaluate.rs`。DESIGN の文面は決定を含むので書き換えていない。
+- PLAN.md §1 の表の「Asterism の今」の列が古い: キー割り当て（`args` と 2 段のキーは入った。`task.focus.1`〜`9` は `task.focus` + `{ index }` になった）、`when` 式（VS Code と同じ演算子になった）、コマンドパレット（入った）、CLI（`asterism` が入った）。
+- DESIGN.md §8「モック（現状）」: タスクの並び順と対応済みは core（Rust）が持つようになった。CLI の口がある。
+- DESIGN.md §3.1 の図の `asterism-adapter-config-fs` などの名前は合っている。`asterism-boundaries`（依存の表の検査）は図にない。
+
+## 段ごとの記録
+
+### 1 段目: crate の引っ越しと境界の検査（動きは変えない）
+
+- `asterism-domain` を分けた: `Layer` → `asterism-kernel`、承認 → `asterism-approval`。`asterism-config-fs` → `asterism-adapter-config-fs`、`asterism-repo-fs` → `asterism-adapter-repo-fs`。`src-tauri` の crate 名 → `asterism-ade`。すべて `git mv` で履歴を残した。
+- 依存の表の検査（K2）。検査そのものの単体テスト（責務どうしの依存、uses に書いても役割で禁止、推移的な tauri、表にない crate・使っていない uses）に加え、実物の workspace でも一度赤くなるのを確かめた: `asterism-approval` に `asterism-adapter-repo-fs` を足すと「uses にない依存」と「trash が推移的に入っている」で落ちる（コミットはしていない）。
+- crate ごとの AGENTS.md（kernel・approval・config・adapter-config-fs・adapter-repo-fs・boundaries・src-tauri）。ルートの AGENTS.md の Rust の依存の行を、表を見るように書き換えた。
+- `cargo metadata` は `--locked` で呼ぶ（`--offline` だとキャッシュの薄い CI で、macOS 以外の依存の manifest が無くて落ちうるため）。
+- 画面での確認:
+  - 事実: `pnpm tauri dev` で `target/debug/asterism-ade` が起動し、ウィンドウ「Asterism」が出た（list_windows で確認）。
+  - 事実: cua-driver は `screen_locked` のまま。`caffeinate -u` で画面を起こしても変わらず、スクリーンセーバーのプロセスも無いので、パスワード付きのロックと判断して解除は試していない。中身の描画と操作は確かめられていない。
+  - 事実: 同じフロントをブラウザ（Playwright、vite の dev サーバー）で開き、サイドバーにプロジェクト（web-app、cli-tool）とタスクのカードが出ることを見た。ただしブラウザでは fake / static の adapter しか通らないので、Rust しか触っていない 1 段目の確認にはならない。1 段目の証拠は、起動したことと `cargo test` だけ。
+
+### 2 段目: asterism-command・asterism-task・asterism-core
+
+- `asterism-kernel` に `TaskId`、`Event`（TaskAdded / TaskMarkedDone / TaskReopened / TaskOrderChanged）、`Cleanup`、`CommandSpec`、`CommandError` を足した（K4）。
+- `asterism-command`: 名前空間つきの ID の検査、登録簿（重複・ID・when の構文を登録時に拒む。`when` が成り立たなければ Disabled）、`when` 式（K5）。
+- `asterism-task`: 一覧・並び順・対応済み（メモリ）。コマンド `task.list` / `task.add` / `task.markDone` / `task.reopen` / `task.move` と、画面が手持ちのタスクを載せるための `task.seed`（パレットに出さない。同じものを何度渡しても並び順と対応済みは変わらない）。
+- `asterism-core`: 登録簿への載せ替え、イベントと受け手の対応表（`routes.rs`。受け手は今は「購読者」だけ。網羅の match とテストで固定）、外からの登録（core の中と同じ「ID + JSON → JSON」の形）。
+- フロントの `when` 評価を `ui/src/domain/when.ts` に置き換えた。今ある割り当て（`approvalPending`、`terminalFocus`）も共有の期待値に入れた。値を import するために tsconfig に `allowImportingTsExtensions`（と `noEmit`）を足した。
+
+### 3 段目: 画面の操作をすべてコマンドにする・2 段のキー・パレット
+
+#### 画面の操作とコマンド ID の表
+
+core のコマンド（Rust の asterism-task が実装し、画面は中継として登録簿に載せる）:
+
+| ID | 中身 | 画面のどこから |
+|---|---|---|
+| `task.list` | タスクの一覧（hidden ではないが引数なし） | 起動時・イベントのたびに TaskStore が呼ぶ |
+| `task.add` | タスクを足す（slug は画面が渡す） | タスク作成のダイアログ |
+| `task.markDone` | 対応済みにする（片付けの選択を `cleanup` で受ける） | 対応済みの確認ダイアログ・確認が要らないとき |
+| `task.reopen` | 対応済みを取り消す | カードのチェック（対応済みのとき）・右クリックの「元に戻す」 |
+| `task.move` | 並べ替え | カードのドラッグ |
+| `task.seed` | 手持ちのタスクを載せる（hidden） | 起動時 |
+
+画面のコマンド（TS の登録簿。ID は名前空間つき）:
+
+| ID | 中身 | 画面のどこから |
+|---|---|---|
+| `settings.open` `{category?}` | 設定を開く | 歯車・「無視した設定」・⌘,・⌘K ⌘S（keybindings）・「ターミナルの設定...」 |
+| `settings.openFile` `{layer?}` | 設定ファイル（TOML）を開く | パレット（設定画面の「ファイルを開く」は開いたパスを出すのでダイアログの中のまま） |
+| `task.focus` `{index?, task?}` | タスクを開く（別ウィンドウなら前に出す） | カードのクリック・⌘1〜⌘9 |
+| `task.new` `{project?}` | タスク作成のダイアログ | プロジェクトの + |
+| `task.confirmDone` `{task?}` | 片付けを選んで対応済みにする（確認が要らなければそのまま `task.markDone`） | カードのチェック・右クリック |
+| `task.openInNewWindow` `{task?}` | 別ウィンドウで開く | カードの右クリック |
+| `project.add` | フォルダを選んで追加（git でなければ確認） | 検索欄の横のフォルダのボタン |
+| `project.openWorkspace` `{project?}` | プロジェクトのフォルダそのもので作業する | プロジェクト名 |
+| `project.toggleTasks` `{project?, open?}` | タスク一覧の開閉 | ⌄ ボタン・⋯ メニュー |
+| `project.toggleDoneTasks` `{project?}` | 「対応済み（件数）」の開閉 | 対応済みの見出し |
+| `project.openConfig` `{project?}` | `.asterism.toml` を開く | ⋯ メニュー |
+| `project.gitInit` `{project?}` | git init | ⋯ メニュー |
+| `project.remove` `{project?}` | 削除の確認ダイアログ | ⋯ メニュー |
+| `sidebar.toggle` / `rightPanel.toggle` | サイドバー・右パネルの開閉 | 右上の 2 つのアイコン |
+| `rightPanel.show` `{view}` | 右パネルの表示（explorer / scm / sidechat / subagents） | 右パネルの上のアイコン |
+| `sidebar.focusSearch` | 検索欄へ | パレット |
+| `panel.openChat` / `panel.openDiff` / `panel.openTerminal` `{group?}` | そのタブを開く（あれば前に出す） | ⌘T・⌘⇧D・⌘⇧T・⌄ メニューの Diff |
+| `terminal.new` `{group?, profile?, direction?}` | ターミナルをもう 1 つ（分割も） | タブ列の +・⌄ メニュー |
+| `tab.close` `{panel?, force?}` | タブを閉じる（動いている途中なら確認） | タブの ×（`force`、今までどおり確認なし）・タブ一覧の × |
+| `tab.focus` `{panel}` | タブに切り替える | タブ一覧の行 |
+| `layout.reset` / `layout.apply` `{name}` | レイアウト | ⌘⇧L・キー割り当て |
+| `approval.allow` / `approval.deny` `{session?, request?}` | 承認待ちに答える | 承認カードのボタン・⌘⏎・⌘⌫ |
+| `worktree.remove` / `branch.delete` `{task?}` | ワークツリー・ローカルブランチの削除（確認） | 情報の区画のゴミ箱 |
+| `file.open` `{path, line?}` | ファイルを開く（開く先は差し替えられる。既定は Diff タブ） | エクスプローラーのファイル行・ツールカードのファイル名・Diff の見出し |
+
+コマンドにしなかったもの（線引き: 状態を変える操作と、画面を開く・切り替える操作だけをコマンドにする）:
+
+- ダイアログの中のボタン（キャンセル・確定・選択肢）、設定画面の入力欄・ルールとキー割り当ての編集（フォームの中の操作）
+- 入力欄そのもの（チャットの送信、検索欄の文字、タスク作成の入力）。送信は入力の中身が要るため
+- その場の見た目だけの開閉（情報の区画の開閉、エクスプローラーのフォルダの開閉、設定のカテゴリ）
+- サイドバーの幅のドラッグ、プロジェクトのドラッグでの並べ替え（`ui.repoOrder`、保存しない画面の状態）。推測: P1 でプロジェクトの並びを core に持たせるときにコマンドにするのがよい
+
+#### パレット・2 段のキー
+
+- コマンドパレット（⌘⇧P、`palette.commands`）とタスクの切り替え（⌘P、`palette.tasks`）を同じ `components/QuickPick.svelte` で出す。出す行は `domain/palette.ts` の純粋関数で決める: hidden でない・when が成り立つ・必須の引数が埋まる（`task` は今のタスクで埋まる）もの。必須の引数が 1 つで値が決まっている（oneOf / enum）コマンドは値ごとの行にする（例:「右パネルの表示を切り替える: ソース管理」）。割り当てたキーを右端に出す。
+- パレットの Enter は、IME の確定（`isComposing`、WebKit の `keyCode 229`）では決めない。
+- 2 段のキー（`cmd+k cmd+s` → 設定のキーバインド）。続きを待つほうを優先し、待っている間の 2 打目が割り当てにないキーでも、ほかへは流さない（VS Code と同じ）。
+
+#### 3 段目の画面での確認
+
+- 実物のアプリ（`pnpm tauri dev`）: 起動し、`dev.log` に `panicked` はなかった。cua-driver は `screen_locked` のままで、操作はできなかった。
+- ブラウザ（vite + Playwright。偽の core・fake の adapter）で確かめたこと。いずれも期待どおりだった:
+  - ⌘2 で 2 番目のタスク（「一覧画面に CSV エクスポートを付けて」）に切り替わる
+  - ⌘⏎ で承認待ち（`.env.local` の edit）が消え、次の承認待ち（`src/export/csv.ts`）に進む。承認カードの「許可」ボタンでも消える
+  - ⌘K ⌘S で設定が「keybindings キーバインド」のカテゴリで開く
+  - カードのチェック → 片付けの 3 択のダイアログ → 「対応済みにする」で「対応済み（1）」ができる（偽の core を通る）
+  - プロジェクトの + でタスク作成のダイアログ、⌄ でタスク一覧の開閉
+  - エクスプローラーのファイル（favicon.svg）を押す → Diff タブが開き、「差分がありません」の知らせが出る。ツールカードのファイル名（src/auth/callback.ts）を押す → Diff タブのそのファイルの差分へ
+  - 右パネルの表示の切り替え、サイドバーの開閉、タブの × で Terminal タブが閉じる
+  - ⌘⇧P で 32 行のパレットが開き、割り当てたキー（⌘T、⌘⇧P など）が出る。「右 ソース」で絞って Enter → 右パネルがソース管理になる
+  - ⌘P で「依存」と打つと「依存パッケージを最新にして cli-tool ⌘4」の 1 行になり、Enter でそのタスクに切り替わる
+- 確かめていないこと: 別ウィンドウ（ブラウザ版では開けない）、カードのドラッグでの並べ替え、Tauri の実物の経路（webview → core_run → core-event）、パレットでの日本語 IME の確定（Chromium では再現しないため）
+
+### 4 段目: asterism-protocol と asterism-cli
+
+- `asterism-protocol`: 1 行 1 JSON の `Frame`（`kind` が request / response / event、全部に版番号 `v` と `id`）。要求は `hello` / `commands` / `run`。答えは `hello` / `commands` / `ok` / `commandFailed` / `protocolError`。版の不一致・知らない要求・壊れた JSON は `protocolError` で返し、接続は切らない。std だけの `serve` / `call`（接続ごとにスレッド）。固定の JSON（`tests/frames.json`）で形を固定した。
+- ソケットは `<ASTERISM_HOME>/asterism.sock`（パーミッション 0600）。開く前にファイルがあればつないでみて、つながれば別の起動とみなして開かない。つながらなければ古いものとして消す。パスが 103 バイトを超えるときは理由を出して開かない。開けなくてもアプリは落とさない（標準エラーに出すだけ）。
+- ade: `socket_handler.rs`（要求 → core の呼び出し。ソケットなしの単体テストあり）と `socket.rs`（起動時に開く）。
+- `asterism-cli`（バイナリ名 `asterism`）: `status` / `commands [--json]` / `run <ID> [key=value… | JSON]` / `config get・set（--layer、--repo、--task、--unset）・validate・schema`。終了コードは 0 成功 / 1 コマンドの失敗・設定の警告 / 2 使い方の誤り / 3 アプリが起動していない。ビルドしたバイナリを偽のソケットに当てるテストがある。
+- 依存の表: cli は `asterism-core`・`asterism-ade`・tauri を推移的にも持たない。protocol も core を持たない。
+
+#### 4 段目の確認（CLI はターミナルから実際に叩いた）
+
+`ASTERISM_HOME` を作業ツリーの `target/ah`（ソケットのパスが上限に収まる短い場所）にして `pnpm tauri dev` で起動し、スクラッチパッドのラッパー（必ずこの `ASTERISM_HOME` を付ける）から `target/debug/asterism` を叩いた。
+
+- 起動前: `asterism status` → 「Asterism が起動していません（ソケット: …/target/ah/asterism.sock）」、終了コード 3。
+- 起動後: `status` → 「Asterism は起動しています（protocol 1）」、0。
+- `run task.list` → 画面が起動時に `task.seed` で載せた 5 件（web-app の 3 件、cli-tool の 2 件）が返った。**画面がロックされていても webview の JS が動き、webview → `core_run` → core の経路が通っている証拠**になった。
+- `run task.markDone task=web-app/refactor-api cleanup=worktree` → 0。続く `task.list` で `"done": true`。
+- `run task.add project=web-app title="Fix the CLI path"` → `web-app/fix-the-cli-path` が返る。`run task.move task=web-app/fix-the-cli-path to=web-app/fix-login` → 一覧の先頭に来た。
+- `run task.reopen task=web-app/nope` → 「タスク `web-app/nope` がない」、1。`run task.add title=x` → 「引数が正しくない: missing field `project`」、1。
+- `commands` → 6 件の表。`commands --json` → 引数の JSON Schema つきの配列。
+- `config get terminal.font_size` → 12、`config set terminal.font_size 16` → 書いたファイルのパスを出し、`get` が 16 に。`--unset` で 12 に戻る。`config validate` → 「問題はありません」、0。`config get nope.x` → 1。`config schema` → JSON Schema。
+- ソケットのファイルは 0600。`dev.log` に `panicked` なし。
+- 事実: アプリを kill するとソケットのファイルは残る（`Drop` が走らない）。次の起動では、つながらない古いファイルとして消して開き直す（テストで確かめた）。
+- 確かめられなかったこと: CLI で足した・対応済みにしたタスクが、開いている画面に出るか（画面を見られない。イベントで各ウィンドウが `task.list` を取り直す作りにはしてある）。付帯情報のない（CLI で足した）タスクのカードを押したときに落ちないか。推測: どちらも P1 で状態を core に集めるときに確かめるのがよい。
+
+#### 事実: チェック用スクリプトの不具合（自分の作業の誤り）
+
+- 毎コミット前に回していたスクリプト（スクラッチパッドの check.sh）が、`if (run)` の中で `set -e` を使っていたため、途中のコマンドが落ちても最後の `pnpm build` の結果だけで ALL_OK を出していた。コミット e4881ca の後に気づいて `&&` でつなぐ形に直した。
+- 直した後に回すと、`cargo clippy` が 1 件（`asterism-command` のテストの `redundant_closure`、dba0c6a で入れたもの）で落ちた。次のコミットで直した。
+- 推測: それ以前のコミット（ba58512〜e4881ca）は、fmt は毎回 `cargo fmt --all` をかけてから回し、`cargo test` / `pnpm check` / `pnpm test` / `pnpm depcruise` も途中で個別に回して通っていたので、落ちていたのは上の clippy 1 件だけと考えている。ただし、各コミットの時点で全部を回し直しては確かめていない。
+- 生成物（スキーマ・`core-commands.json`）の差分検査は、index と比べるので、生成し直したものを `git add` してから回す。
+
+### 5 段目: `pnpm tauri build` で CLI 入りの Asterism.app
+
+- 事実: `externalBin` を基本の `tauri.conf.json` に入れると、サイドカーのファイルがない状態で `cargo build -p asterism-ade` が、tauri-build の build script の次のエラーで落ちる（試して元に戻した）:
+  ``resource path `binaries/asterism-aarch64-apple-darwin` doesn't exist``
+  これだと、クリーンな checkout と CI の `cargo clippy` / `cargo test`、`tauri dev` が落ちる。
+- そこで、`externalBin` は build 専用の `src-tauri/tauri.bundle.conf.json` に分け、`ui/scripts/tauri.mjs`（`pnpm tauri` の入口）が `build` のときだけ `--config` で足すようにした。`beforeBuildCommand` で `ui/scripts/prepare-cli-sidecar.mjs` が CLI を release でビルドし、`src-tauri/binaries/asterism-<target triple>`（.gitignore 済み）へコピーする。
+- 確かめたこと:
+  - `pnpm tauri build` → 終了コード 0。`target/release/bundle/macos/Asterism.app`（18.69 MiB）。
+  - `Contents/MacOS/` に `asterism`（3.4 MB、CLI）と `asterism-ade`（14.6 MB、本体）の 2 つ。名前は衝突していない。`Info.plist` の `CFBundleExecutable` は `asterism-ade`。
+  - 中の `asterism` の shasum が `target/aarch64-apple-darwin/release/asterism` と一致。`--version` → `asterism 0.1.0（protocol 1）`、`config schema` → JSON Schema。
+  - 中の本体を `ASTERISM_HOME=…/target/ah` 付きで直接起動し（`open` は使っていない。環境変数が渡らず実物の `~/.asterism` に書くため）、中の `asterism` で `status` → 起動している、`run task.list` → seed の 5 件。release の画面（webview）とソケットが通っている。
+  - `src-tauri/binaries` をよけた状態（クリーンな checkout の再現）でチェック一式が ALL_OK。
+  - 入口を変えた後も `pnpm tauri dev` が起動し、CLI の `status` が通る。
+  - `git status` にバイナリは入っていない。
+- 未実施: PATH へのリンク（Orca のように `/usr/local/bin/asterism` などへ張る）。作業ツリーの外に書くため、今夜はしていない。`/Applications` への配置もしていない。
+
+追加の仮決め:
+
+- **K22. CLI のサイドカーは build 専用の設定で入れる**（上のとおり）。`pnpm tauri build` は入口のスクリプトを通るので、そのまま CLI 入りの .app ができる。
+  - 別の案 1: 基本の設定に入れ、サイドカーがなければ build.rs がプレースホルダーを置く。推測: tauri-build はサイドカーを triple を外した名前で `target/<profile>/` にコピーするので、CLI 本体（`target/debug/asterism`）を上書きするおそれがある（未確認）。
+  - 別の案 2: `bundle.macOS.files` で `Contents/MacOS` に入れる（tauri-build が存在を検査するかは未確認）。
+
+## 朝の報告
+
+### まず知ってほしいこと
+
+- **実物の画面は、一晩中 1 度も操作して確かめられていない。** cua-driver を試したのは、作業の開始時（22 時半ごろ）・1 段目の後・2 段目の前（`caffeinate -u` で画面を起こしてから）・3 段目の後・P0 の締めの前（23 時 40 分ごろ）の 5 回で、すべて `screen_locked`（画面がパスワードでロックされている）を返し、アクセシビリティの木も操作も取れなかった。2・4・5 段目の後には試していない。代わりに、同じフロントをブラウザ（vite + Playwright、fake / 偽の core の adapter）で操作し、実物のアプリの中の経路は CLI から確かめた（webview が起動時に core へタスクを載せ、CLI の `task.list` で返ってくる）。
+- **P0 はコミット f814fe1（とその次のログのコミット）まで。** それより後のコミットは `P1-` で始め、報告もこの後の「P1」の節に分ける。P1 だけを捨てたいときは、f814fe1 の次のログのコミット（「docs: P0 の境界」）まで戻せばよい。
+- 朝に最初に実物で見てほしい操作（ブラウザでは確かめたが、WKWebView の実物ではまだ）:
+  1. ⌘⇧P のパレット（一覧・絞り込み・Enter での実行）、⌘P のタスクの切り替え、パレットで日本語入力を確定する Enter で誤って実行されないか
+  2. 2 段のキー（⌘K ⌘S で設定のキーバインド）。⌘K の後に日本語を打ち始めても 1 文字目が消えないか（3 秒で待ちを解く）
+  3. カードのチェックで対応済み → 「対応済み（1）」、元に戻す、カードのドラッグでの並べ替え、タスクの作成
+  4. 別ウィンドウで開く（カードの右クリック）。別ウィンドウ側でも対応済みや並びが同じになるか（core のイベントを全ウィンドウが受ける作り）
+  5. CLI（`asterism run task.add project=web-app title=…`）で足したタスクが、開いている画面のサイドバーに出るか。出たカードを押して落ちないか
+  6. エクスプローラーのファイル・ツールカードのファイル名を押すと Diff タブが開くか
+
+### やったこと（コミット一覧、古い順）
+
+| コミット | 中身 |
+|---|---|
+| ba58512 | 1 段目: crate を DESIGN §3.1 の形に（kernel・approval・adapter-config-fs・adapter-repo-fs、src-tauri の crate 名を asterism-ade）、依存の表（boundaries.toml）を cargo test で検査、crate ごとの AGENTS.md |
+| 2c86bb7 | `cargo metadata --locked`、config → approval の例外を未決として記録 |
+| dba0c6a | 2 段目: asterism-command（登録簿・ID の検査・VS Code と同じ演算子の when 式）、asterism-task（一覧・並び順・対応済み、`task.*` コマンド）、asterism-core（登録・イベントと受け手の対応表） |
+| 1fb0590 | `task.add` に slug を渡せるように、when の期待値を足す |
+| d89a199 | 3 段目: 画面の登録簿を 1 つに、args、2 段のキー、when の文脈（focus・タスクの状態・agent・`config.*`）、キー割り当ての画面で args と when の誤りを出す |
+| 81e24f7 | タスクの並び順と対応済みを core の写しに（CorePort、Tauri の core_run / core-event、ブラウザ用の偽の core） |
+| e4881ca | 画面の操作をすべてコマンドに（ダイアログは 1 か所の DialogHost）、`file.open` |
+| 09ec835 | コマンドパレット（⌘⇧P）とタスクの切り替え（⌘P） |
+| b32f2c7 | ログ（3 段目の確認） |
+| 9db6e26 | 偽の core に slug の検査、タスク作成の失敗をダイアログに出す、2 段のキーの待ちを解く、仮決め K8〜K17 |
+| 33e2c79 | 4 段目: asterism-protocol と asterism-cli |
+| 13aaff8 | ログ（4 段目と CLI の確認） |
+| bb4d7bb | 5 段目: `pnpm tauri build` で CLI をサイドカーとして .app に入れる |
+| 7d7acdf | パレットに、任意の引数の値ごとの行（ターミナルを右・下に分割） |
+| fa042e4 | パレットの切り替え（⌘⇧P → ⌘P）で一覧を作り直す、公開範囲を pub(crate) に絞る、AGENTS.md を今のコードに合わせる |
+| 52a3d13 | 朝の報告を直す |
+| f814fe1 | パレットに、実行時に決まる引数の値ごとの行（タブの切り替え、プロファイル別のターミナル、layout.presets） |
+
+### 画面と CLI で確かめたこと
+
+- ブラウザ（fake の adapter）: 3 段目の確認（このログの「3 段目の画面での確認」）。⌘2、⌘⏎、⌘K ⌘S、承認カード、対応済みの確認ダイアログと「対応済み（1）」、タスク作成のダイアログ、プロジェクトの開閉、エクスプローラー・ツールカードからの `file.open`、右パネルの切り替え、サイドバーの開閉、タブの ×、パレット（32 行、絞り込み、Enter）、⌘P の絞り込みと切り替え。
+- ブラウザ（P0 の締めの前に追加で確かめたこと）: タスク作成のダイアログで名前を入れて ⌘⏎ → カード「Add dark mode toggle（add-dark-mode-toggle）」が足され、そのタスクの Chat が始まる（`task.add` を偽の core に通す経路）。⌘⇧P を開いたまま ⌘P → タスクの一覧に切り替わる（直す前は古いコマンドの一覧が残っていた。fa042e4 で直した）。パレットの「新しいターミナル: 右に分割」→ 新しいグループに zsh のタブ。⌘K ⌘S → 設定のキーバインド。⌘K の後 3.5 秒おいて打った「a」は入力欄に入り、⌘K の直後に打った「b」は入らない（VS Code と同じ）。カードのドラッグ（「API クライアントの重複を整理して」を「ログイン後の…」の上へ）→ 先頭に来る。パレットに「タブに切り替える: Chat / Diff / zsh」「新しいターミナル: bash / tmux / zsh」の行が出て、「タブに切り替える Diff」で Enter → 実行される（f814fe1）。
+- CLI（実物のアプリ、`pnpm tauri dev` と release の .app の両方）: 「4 段目の確認」と「5 段目」のとおり。`status`、`run task.list`（seed の 5 件）、`task.markDone` → `done: true`、`task.add`、`task.move`、失敗時の終了コード 1、未起動の終了コード 3、`commands` / `commands --json`、`config get / set / --unset / validate / schema`、ソケットの 0600。
+
+### 確かめられなかったこと
+
+- 実物の画面の操作すべて（上の「まず知ってほしいこと」）。
+- CI は 1 度も走っていない（push していないため）。依存の表の検査や生成物の差分検査も、手元の `cargo test` と check のスクリプトでしか回していない。
+- 別ウィンドウ（ブラウザ版では開けない）と、ウィンドウをまたいだ状態の一致。
+- パレットでの IME の確定（Chromium では再現しない）。
+- CLI で足した・変えたタスクが開いている画面に出るか（P1 の「できたら次へ」に当たる）。
+- PATH へのリンク（未実施）。
+- 各コミットの時点で、チェック一式を全部回し直したか（「チェック用スクリプトの不具合」のとおり、e4881ca までは最後の `pnpm build` しか合否に効いていなかった。今の HEAD では全部通る）。
+
+### 仮決めの一覧（決めてほしいこと）
+
+詳しくは上の「仮決め」。特に決めてほしいもの:
+
+- **K3** config → approval の依存（責務の crate どうしの依存）を例外として残している。案 A（型を複製して core で詰め替え）/ B（スキーマを合成）/ C（例外として認め DESIGN に但し書き）。
+- **K4** コマンドの説明の型を kernel に置いた（責務の crate が asterism-command に依存せずにコマンドを差し出すため）。
+- **K8** コマンドの `when` はキーとパレットでだけ見る（直接実行・CLI では見ない）。
+- **K9** P0 で core が持つのは並び順・対応済み・ID の一覧だけ（付帯情報は画面）。出どころは画面の `task.seed`。
+- **K10** `task.markDone`（core）と `task.confirmDone`（画面、片付けの確認）の 2 つの ID。
+- **K12** `file.open` の既定の開く先を Diff タブにした。
+- **K15** タブの × は確認なしのまま（キー・パレット・タブ一覧からは確認あり）。
+- **K18〜K21** protocol の置き場、protocol 越しの登録は未実装、画面のコマンドは CLI から呼べない、`commands` はアプリが要る。
+- **K22** CLI のサイドカーを build 専用の設定と `pnpm tauri` の入口スクリプトで入れる。
+- そのほか K1・K2・K5〜K7・K11・K13・K14・K16・K17。
+
+### 次にやること
+
+- **P1 には入っていない。** 理由: 実物の画面を確かめられていないこと、P1 は K4・K8・K9 の仮決めの上に積むので覆ると作り直しになること、P0 に残りがあること（下）。
+- P0 の残り:
+  - PATH へのリンク（.app の中の `asterism` を `/usr/local/bin` などへ）。
+  - protocol 越しのコマンドとイベントの登録（プラグインの土台。K19）。PLAN P0 の項目だが、DESIGN §3.7「仕組みはまだ作らない」に合わせて封筒の形だけにした。
+  - 朝の確認（上の 6 つ）で見つかったものの手直し。
+- P1 の前に決めてほしいこと: K3・K4・K8・K9。
+
+### 残したもの
+
+- `target/ah/`（手での確認に使った `ASTERISM_HOME`。デモの設定・タスク・古い `asterism.sock`）。`target/` の下なので git には入らない。消してよい。
+- `target/release/bundle/macos/Asterism.app`（5 段目でビルドしたもの）。
+- `.git/info/exclude` に `.playwright-mcp/` を足した（Playwright の一時ファイルを git に入れないため）。
+- `src-tauri/binaries/`（サイドカー）は、確認のためにスクラッチパッドへよけたまま。次の `pnpm tauri build` で作り直される。
+- 止め残しのプロセス（`asterism-ade`、`tauri dev`、vite）はない（確認済み）。
+- 実物の `~/.asterism`: 作業の開始より前の時刻（19 時半）より後に変わったファイルが 1 つもないことを `find -newermt` で確かめた（23 時 40 分ごろ）。アプリも CLI も、すべて `ASTERISM_HOME` を一時ディレクトリに向けて動かした。

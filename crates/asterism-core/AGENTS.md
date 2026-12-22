@@ -1,0 +1,18 @@
+# asterism-core
+
+役割: core（組み立て役）。
+
+## 責務
+
+責務の crate のコマンドを登録簿に載せ、出たイベントを対応表（`routes.rs`）のとおりに配る。外（画面・将来のプラグイン）からのコマンドの登録も、中と同じ形で受ける。自分ではロジックを持たない。
+
+## 持ってよい依存
+
+- workspace の crate: kernel・責務の crate・adapter（依存の表の uses に書いたもの）
+- 外部: `serde_json`。tauri には依存しない（GUI は asterism-ade）
+
+## 触ってよい範囲
+
+- 新しい責務の crate をつなぐときは `core.rs` に登録を足し、その crate のイベントを `routes.rs` の対応表に足す
+- 対応表を変えたら `routing_table_is_pinned` のテストを直して、意図した受け手かを確かめる
+- 判定や状態の操作を書きたくなったら、それは責務の crate の仕事

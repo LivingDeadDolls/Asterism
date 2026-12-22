@@ -1,0 +1,204 @@
+use asterism_kernel::{
+    command::CommandSpec,
+    error::{CommandError, ErrorCode},
+    event::{Cleanup, Event, TaskSummary},
+    id::TaskId,
+};
+use schemars::{JsonSchema, schema_for};
+use serde::{Deserialize, de::DeserializeOwned};
+use serde_json::{Value, json};
+
+use crate::board::{TaskBoard, UnknownTask};
+
+/// `task.add` の引数。
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct AddArgs {
+    /// プロジェクト名
+    project: String,
+    /// タスク名
+    title: String,
+    /// ID の後半（英小文字・数字・`-`）。重なれば番号を付ける。省略するとタスク名から作る
+    #[serde(default)]
+    slug: Option<String>,
+}
+
+/// slug に使えるのは英小文字・数字・`-` だけ（`/` や `@` は ID の区切りやリポジトリの作業場所と衝突する）。
+fn valid_slug(s: &str) -> bool {
+    !s.is_empty() && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}
+
+/// 対象のタスクを 1 つ取るコマンドの引数（画面から呼ぶときは省くと今開いているタスク）。
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct TaskArgs {
+    /// タスクの ID（`<プロジェクト>/<slug>`）
+    task: TaskId,
+}
+
+/// `task.markDone` の引数。
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct MarkDoneArgs {
+    /// タスクの ID
+    task: TaskId,
+    /// 片付け。省略すると片付けない
+    #[serde(default)]
+    cleanup: Cleanup,
+}
+
+/// `task.move` の引数。
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct MoveArgs {
+    /// 動かすタスク
+    task: TaskId,
+    /// この位置へ（下へ動かすときはこの後ろ、上へは前）
+    to: TaskId,
+}
+
+/// `task.seed` の引数。
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct SeedArgs {
+    tasks: Vec<TaskSummary>,
+}
+
+fn spec<A: JsonSchema>(id: &str, title: &str) -> CommandSpec {
+    CommandSpec { id: id.into(), title: title.into(), args: schema_for!(A).to_value(), when: None, hidden: false }
+}
+
+/// 引数を取らないコマンドのスキーマ。
+fn no_args() -> Value {
+    json!({ "type": "object", "additionalProperties": false })
+}
+
+/// この crate が差し出すコマンドの説明。`when` と `hidden` はパレットとキー割り当てのためのもので、
+/// CLI などから直接実行するときは見ない。
+pub fn specs() -> Vec<CommandSpec> {
+    vec![
+        // 一覧は CLI と画面の写しのためのもの。パレットには出さない
+        CommandSpec {
+            id: "task.list".into(), title: "タスクの一覧".into(), args: no_args(), when: None, hidden: true
+        },
+        spec::<AddArgs>("task.add", "タスクを足す"),
+        // 画面のパレットでは、片付けを選べる task.confirmDone を出す
+        CommandSpec {
+            hidden: true,
+            ..spec::<MarkDoneArgs>("task.markDone", "タスクを対応済みにする（片付けを聞かない）")
+        },
+        CommandSpec {
+            when: Some("activeTask && taskDone".into()),
+            ..spec::<TaskArgs>("task.reopen", "対応済みを取り消す")
+        },
+        spec::<MoveArgs>("task.move", "タスクを並べ替える"),
+        CommandSpec {
+            hidden: true, ..spec::<SeedArgs>("task.seed", "タスクを一覧に載せる（知らないものだけ）")
+        },
+    ]
+}
+
+/// コマンドを実行し、結果と、配るべきイベントを返す。
+pub fn run(board: &mut TaskBoard, id: &str, args: Value) -> Result<(Value, Vec<Event>), CommandError> {
+    let unknown = |UnknownTask(t)| CommandError::new(ErrorCode::Failed, format!("タスク `{t}` がない"));
+    match id {
+        "task.list" => {
+            let _: Empty = parse(args)?;
+            Ok((json!(board.list()), vec![]))
+        }
+        "task.add" => {
+            let a: AddArgs = parse(args)?;
+            if let Some(s) = a.slug.as_deref().filter(|s| !valid_slug(s)) {
+                return Err(CommandError::new(
+                    ErrorCode::InvalidArgs,
+                    format!("slug `{s}` には英小文字・数字・- だけを使う"),
+                ));
+            }
+            let (task, e) = board.add(&a.project, &a.title, a.slug.as_deref());
+            Ok((json!(task), vec![e]))
+        }
+        "task.markDone" => {
+            let a: MarkDoneArgs = parse(args)?;
+            Ok((Value::Null, vec![board.mark_done(&a.task, a.cleanup).map_err(unknown)?]))
+        }
+        "task.reopen" => {
+            let a: TaskArgs = parse(args)?;
+            Ok((Value::Null, vec![board.reopen(&a.task).map_err(unknown)?]))
+        }
+        "task.move" => {
+            let a: MoveArgs = parse(args)?;
+            Ok((Value::Null, board.move_task(&a.task, &a.to).map_err(unknown)?.into_iter().collect()))
+        }
+        "task.seed" => {
+            let a: SeedArgs = parse(args)?;
+            Ok((Value::Null, board.seed(a.tasks)))
+        }
+        _ => Err(CommandError::new(ErrorCode::NotFound, format!("asterism-task は `{id}` を持っていない"))),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Empty {}
+
+/// 引数を型に読む。これが引数の検証になる（スキーマは説明として出すだけ）。null は `{}` と同じ。
+fn parse<A: DeserializeOwned>(args: Value) -> Result<A, CommandError> {
+    let args = if args.is_null() { json!({}) } else { args };
+    serde_json::from_value(args)
+        .map_err(|e| CommandError::new(ErrorCode::InvalidArgs, format!("引数が正しくない: {e}")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_spec_is_runnable_and_namespaced() {
+        let mut b = TaskBoard::default();
+        for s in specs() {
+            assert!(s.id.starts_with("task."), "{}", s.id);
+            let err = run(&mut b, &s.id, json!({"bogus": 1})).unwrap_err();
+            assert_eq!(err.code, ErrorCode::InvalidArgs, "{} は知らない引数を拒む", s.id);
+        }
+    }
+
+    #[test]
+    fn mark_done_via_json() {
+        let mut b = TaskBoard::default();
+        let (task, _) = run(&mut b, "task.add", json!({"project": "web", "title": "Fix login"})).unwrap();
+        assert_eq!(task["id"], "web/fix-login");
+        let (_, events) =
+            run(&mut b, "task.markDone", json!({"task": "web/fix-login", "cleanup": "worktree"})).unwrap();
+        assert_eq!(
+            events,
+            [Event::TaskMarkedDone { task: TaskId("web/fix-login".into()), cleanup: Cleanup::Worktree }]
+        );
+        let (list, _) = run(&mut b, "task.list", Value::Null).unwrap();
+        assert_eq!(list[0]["done"], true);
+    }
+
+    #[test]
+    fn add_takes_a_checked_slug_and_core_resolves_clashes() {
+        let mut b = TaskBoard::default();
+        let add =
+            |b: &mut TaskBoard, slug: &str| run(b, "task.add", json!({"project": "web", "title": "x", "slug": slug}));
+        assert_eq!(add(&mut b, "issue-142").unwrap().0["id"], "web/issue-142");
+        assert_eq!(add(&mut b, "issue-142").unwrap().0["id"], "web/issue-142-2");
+        for bad in ["a/b", "@repo", "API", ""] {
+            assert_eq!(add(&mut b, bad).unwrap_err().code, ErrorCode::InvalidArgs, "{bad}");
+        }
+    }
+
+    #[test]
+    fn missing_task_is_a_failure_not_a_panic() {
+        let mut b = TaskBoard::default();
+        let err = run(&mut b, "task.reopen", json!({"task": "web/none"})).unwrap_err();
+        assert_eq!(err.code, ErrorCode::Failed);
+    }
+
+    #[test]
+    fn args_schema_lists_required_fields() {
+        let s = specs().into_iter().find(|s| s.id == "task.markDone").unwrap();
+        assert_eq!(s.args["required"], json!(["task"]));
+    }
+}

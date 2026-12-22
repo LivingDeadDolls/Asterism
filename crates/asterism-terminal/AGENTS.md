@@ -7,7 +7,8 @@
 ターミナル（PTY）のセッションの持ち主（DESIGN §2「PTY」。DESIGN §3.1 の図には無い責務。仮決め K54）。キーはタスクとパネル。
 
 - `terminals::Terminals`: 開く（同じキーで動いているものがあれば付け直すだけで、`run` は流さない）・書く・大きさ・出力の末尾（上限 `TAIL_BYTES`）・受け口の付け外し（外してもシェルは止めない）・前面のコマンド・止める（タブを明示で閉じたとき、タスクの片付け、アプリの終了だけ）。
-- コマンドは `terminal.open`・`write`・`read`・`resize`・`close`・`list`・`which`（画面と CLI が使う。画面のコマンド `terminal.new` とは別）。`which` はターミナルから起動できるコマンドかを PTY の port（`Pty::which`）に聞く。
+- コマンドは `terminal.open`・`write`・`read`・`resize`・`close`・`list`・`which`・`saved`・`clearResumable`・`wait`（呼んだ後の出力を待つ）と `agent.prompt`・`agent.wait`（TUI のエージェントに指示を送る・ターンの数で待つ）（画面と CLI が使う。画面のコマンド `terminal.new` とは別）。`which` はターミナルから起動できるコマンドかを PTY の port（`Pty::which`）に聞く。
+- 残す（`saved.rs`、port `SavedStore`）: アプリの終了（`close_all`）と休止（`hibernate_idle`）で、出力の末尾とエージェントのセッション（フックの `session_id`）を残す。次に新しく起動したときに出力の先頭へ写し（`restored_prelude`）、「再開」（`Resumable`）を持つ。タブを明示で閉じた・タスクを片付けたら消す。休止は Idle・セッション ID が分かる・前面がそのエージェントのときだけ（自動で止める唯一の例。仮決め K70）
 - 出力は kernel の `Event` に載せない（全ウィンドウに配られ、protocol の版が上がるため）。ADE が受け口（Tauri の Channel）で付けたウィンドウにだけ送る。
 
 PTY は port（`pty::Pty`）越しに呼ぶ。実装は asterism-adapter-pty。
@@ -19,5 +20,5 @@ PTY は port（`pty::Pty`）越しに呼ぶ。実装は asterism-adapter-pty。
 
 ## 触ってよい範囲
 
-- この crate の中。止める操作は明示の呼び出しだけにする（受け口が外れた・画面の部品が消えたことで止めない）
+- この crate の中。止める操作は明示の呼び出しと休止（`hibernate_idle`）だけにする（受け口が外れた・画面の部品が消えたことで止めない）
 - コマンドを足したら `specs` と `run` の両方に足し、`cargo run -p asterism-core --bin export-commands -- ui/src/domain` と偽の core（`ui/src/adapters/fake/FakeCoreAdapter.ts`）も合わせる

@@ -1,55 +1,76 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { useApp } from '../../app/context';
+  import { createTask } from '../../app/create-task';
   import SegmentedControl from '../../components/SegmentedControl.svelte';
   import Icon from '../../components/icons/Icon.svelte';
   import ProviderLogo from '../../components/icons/ProviderLogo.svelte';
-  import type { Issue } from '../../domain/issue';
+  import Menu, { type MenuItem } from '../../components/Menu.svelte';
+  import { issueMeta, issueSlug, type ImportedIssue } from '../../domain/issue-import';
+  import { launchPrompt } from '../../domain/research';
   import { slugify } from '../../domain/slug';
   import { agentCommandLine } from '../../domain/agent-command-line';
   import { configContextOf, EFFORTS, type Effort, type RepoRef, type Task, type TaskLaunch } from '../../domain/task';
-  import { dateStamp, expandTemplate } from '../../domain/template';
-  import { baseOf } from '../../domain/worktree-status';
-  import IssuePicker from './IssuePicker.svelte';
+  import { dateStamp } from '../../domain/template';
+  import GithubIssueImport from './GithubIssueImport.svelte';
+  import { IMPORT_SOURCES, type ImportSource } from './import-sources';
   import ModelPicker from './ModelPicker.svelte';
+  import WorktreeFields from './WorktreeFields.svelte';
 
   /**
    * プロジェクトにタスクを作るポップアップ。後ろはぼかして暗くする。Esc か「キャンセル」で閉じる。
-   * ブランチ名・ワークツリー名・場所の初期値は設定の worktree.branch_template / name_template / root から作り、
-   * 自分で書き換えた欄はそれ以降は自動で変えない。
+   * タスクの欄の右の取り込み（GitHub の Issue など）で、タスク・ブランチ名・ワークツリー名を埋める。Issue の URL と本文は欄には入れず、起動するときに渡す。
+   * ブランチとワークツリーは「すぐ作る」か「あとで作る（調査から始める）」。あとで作るなら、リポジトリ本体でファイルを書き換えずに調査する。
    */
   let { repo, onClose }: { repo: RepoRef; onClose: () => void } = $props();
-  const { tasks, sessions, config, ports, ui } = useApp();
+  const app = useApp();
+  const { tasks, sessions, config, ports, ui, commands } = app;
 
   let dialog: HTMLDialogElement;
-  let source = $state<'new' | 'issue'>('new');
-  let issue = $state<Issue | null>(null);
+  /** 取り込んだ Issue（取り込んでいなければ null） */
+  let issue = $state<ImportedIssue | null>(null);
+  /** 取り込みの入力欄を出している取り込み元 */
+  let importing = $state<ImportSource['id'] | null>(null);
+  /** 取り込み元ごとの、使えない理由（null は使える。無いのは確かめている途中） */
+  let unavailable = $state<Record<string, string | null>>({});
+  /** このプロジェクトの Issue のリポジトリ（設定 project.issue_repo） */
+  let issueRepo = $state<string | null>(null);
   let title = $state('');
   // svelte-ignore state_referenced_locally
   let agent = $state(config.snapshot?.config.agents.default ?? 'claude');
   let model = $state<string | null>(null);
-  let effort = $state<Effort | null>(null);
+  // svelte-ignore state_referenced_locally
+  let effort = $state<Effort>(config.snapshot?.config.agents.default_effort ?? 'medium');
   // svelte-ignore state_referenced_locally
   let permission = $state<'normal' | 'full'>(config.snapshot?.config.approval.mode === 'full_access' ? 'full' : 'normal');
   let prompt = $state('');
+  /** 「最初の指示」の見出しを押すと開閉する（閉じても入力は残す） */
+  let promptOpen = $state(false);
+  let promptBox = $state<HTMLTextAreaElement>();
+  /** 開いたら入力欄にカーソルを入れる（autofocus は、あとから出した欄には効かない） */
+  async function togglePrompt() {
+    promptOpen = !promptOpen;
+    if (!promptOpen) return;
+    await tick();
+    promptBox?.focus();
+  }
 
-  // 自分で書き換えた欄は、そのあと自動で変えない
-  let edited = $state({ branch: false, worktree: false, location: false });
-  let branchInput = $state('');
-  let worktreeInput = $state('');
-  let locationInput = $state('');
+  let branch = $state('');
+  let worktreeName = $state('');
+  let location = $state('');
 
-  const wt = $derived(config.snapshot?.config.worktree);
   const profiles = $derived(Object.entries(config.snapshot?.config.agents.profiles ?? {}).filter(([, p]) => p.enabled));
   const profile = $derived(config.snapshot?.config.agents.profiles[agent]);
-  const slug = $derived(issue && source === 'issue' ? `issue-${issue.number}` : slugify(title) || 'task');
-  const vars = $derived({ repo: repo.name, slug, agent, date: dateStamp(), issue: issue && source === 'issue' ? String(issue.number) : '' });
-  const branch = $derived(edited.branch ? branchInput : expandTemplate(wt?.branch_template ?? 'asterism/{slug}', vars));
-  const worktreeName = $derived(edited.worktree ? worktreeInput : expandTemplate(wt?.name_template ?? '{slug}', vars));
-  const location = $derived(edited.location ? locationInput : expandTemplate(wt?.root ?? '~/.asterism/worktrees/{repo}', vars));
-  // git ではないプロジェクトでは、ブランチとワークツリーを作れない（欄は入力できなくし、空のまま作る）
+  const slug = $derived(issue ? issueSlug(issue) : slugify(title) || 'task');
+  const vars = $derived({ repo: repo.name, slug, agent, date: dateStamp(), issue: issue ? String(issue.number) : '' });
+  // git ではないプロジェクトでは、ブランチとワークツリーを作れない（空のまま作る）
   const noGit = $derived(repo.git === false);
-  const ready = $derived(!!title.trim() && (noGit || (!!location.trim() && !!branch.trim() && !!worktreeName.trim())));
+  // ブランチ名とワークツリー名が両方空なら、ブランチとワークツリーは作らずに調査から始める（片方だけは作れない）
+  const deferred = $derived(!noGit && !branch.trim() && !worktreeName.trim());
+  const half = $derived(!noGit && !branch.trim() !== !worktreeName.trim());
+  const ready = $derived(!!title.trim() && !half && (noGit || deferred || !!location.trim()));
+  /** 取り込んだ Issue が、このプロジェクトの Issue のリポジトリのものでないか */
+  const otherRepo = $derived(!!issue && issue.repo !== issue.projectRepo);
 
   // エージェントを変えたら、前のエージェントのモデルは選び直す
   $effect(() => {
@@ -57,19 +78,35 @@
     model = null;
   });
 
-  onMount(() => dialog.showModal());
+  onMount(() => {
+    dialog.showModal();
+    for (const src of IMPORT_SOURCES)
+      void src.unavailable(ports).then(
+        (reason) => (unavailable[src.id] = reason),
+        (e) => (unavailable[src.id] = e instanceof Error ? e.message : String(e)),
+      );
+    void ports.config.snapshot({ repoRoot: repo.root, repoName: repo.name }).then(
+      (s) => (issueRepo = s.config.project.issue_repo ?? null),
+      () => {},
+    );
+  });
 
-  function pickIssue(picked: Issue) {
+  const importItems = (): MenuItem[] =>
+    IMPORT_SOURCES.map((src) => {
+      const reason = src.id in unavailable ? unavailable[src.id] : '使えるか確かめています…';
+      return { label: src.label, icon: src.icon, disabled: reason !== null, title: reason ?? undefined, run: () => (importing = src.id) };
+    });
+
+  /** 取り込んだ Issue で、タスク・ブランチ名・ワークツリー名を埋める（あとから手で直せる）。URL と本文は起動するときに渡す */
+  function applyIssue(picked: ImportedIssue) {
     issue = picked;
     title = picked.title;
+    importing = null;
   }
 
-  async function browse() {
-    const picked = await ports.folderPicker.pick(location);
-    if (picked) {
-      locationInput = picked;
-      edited.location = true;
-    }
+  function openExisting(task: Task) {
+    dialog.close();
+    void commands.run('task.focus', { task: task.id });
   }
 
   let launchError = $state<string | null>(null);
@@ -87,39 +124,29 @@
   }
 
   async function create(mode: 'chat' | 'terminal') {
+    const noTree = noGit || deferred;
     const l: TaskLaunch = {
-      branch: noGit ? '' : branch.trim(),
-      worktreeName: noGit ? '' : worktreeName.trim(),
-      location: noGit ? '' : location.trim(),
+      branch: noTree ? '' : branch.trim(),
+      worktreeName: noTree ? '' : worktreeName.trim(),
+      location: noTree ? '' : location.trim(),
       model,
       effort,
       permission,
-      prompt,
-      issue: source === 'issue' ? (issue?.number ?? null) : null,
+      prompt: launchPrompt({ issue, prompt, deferred }),
+      issue: issue?.number ?? null,
       mode,
+      ...(deferred ? { deferred: true } : {}),
     };
     let task: Task;
     try {
       launchError = null;
-      // git のプロジェクトなら、先にワークツリーとブランチを作る（作れなければタスクも作らない）。
-      // 分岐元と準備は、作る先のリポジトリの設定（.asterism.toml を含む）から読む
-      let base: string | null = null;
-      if (!noGit) {
-        const target = (await ports.config.snapshot({ repoRoot: repo.root, repoName: repo.name })).config.worktree;
-        const made = await ports.worktrees.create(repo, l, { base: target.base_ref, setup: target.setup });
-        // shortcut: 準備の失敗はコンソールに出すだけ（ワークツリーは残る）。タスクの通知ができたらそこに出す
-        if (made.setup.error) console.error(`ワークツリーの準備が失敗しました（${made.path}）: ${made.setup.error}`, made.setup.ran);
-        base = baseOf(made.base);
-      }
-      task = await tasks.add(repo, title.trim(), agent, l, slug, source === 'issue' && issue ? [issue] : undefined);
-      // 片付けに使うので、作ったワークツリーをタスクに結び付ける（失敗してもタスクは使える。画面からの片付けは場所を自分で知っている）
-      if (!noGit) await ports.worktrees.attach(task, base).catch((e) => console.error(`ワークツリーをタスク ${task.id} に結び付けられません`, e));
+      task = await createTask(app, repo, title.trim(), agent, l, slug, issue ? [issueMeta(issue)] : undefined);
     } catch (e) {
       // 作れなかったらダイアログを閉じずに理由を出す
       launchError = e instanceof Error ? e.message : String(e);
       return;
     }
-    // 「全許可」はこのタスクの設定（タスク階層）に承認モードとして書く
+    // 「全許可」はこのタスクの設定（タスク階層）に承認モードとして書く（調査のあいだは、タスク作成が書いた編集の禁止のほうが先に効く）
     if (permission === 'full') void ports.config.set('task', configContextOf(task), ['approval', 'mode'], 'full_access');
     if (mode === 'chat') sessions.start(task);
     else {
@@ -147,7 +174,7 @@
   onclick={(e) => e.target === dialog && dialog.close()}
   onkeydown={onKey}
   aria-labelledby="new-task-title"
-  class="m-auto max-h-[90vh] w-[min(620px,94vw)] rounded-xl border border-line bg-panel p-0 text-fg shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm"
+  class="m-auto max-h-[90vh] w-[min(620px,94vw)] rounded-xl outline-none border border-line bg-panel p-0 text-fg shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm"
 >
   <!-- Enter（入力欄で）は「ターミナルで起動」、⌘Enter は「チャットで起動」 -->
   <form
@@ -157,51 +184,40 @@
       launch('terminal');
     }}
   >
-    <div class="flex items-center gap-3">
-      <h2 id="new-task-title" class="text-sm font-semibold">{repo.name} にタスクを作成</h2>
-      <div class="ml-auto">
-        <SegmentedControl label="作り方" bind:value={source} options={[{ value: 'new', label: '新規' }, { value: 'issue', label: 'GitHub の Issue から' }]} />
+    <h2 id="new-task-title" class="text-sm font-semibold">{repo.name} にタスクを作成</h2>
+
+    <div class="flex flex-col gap-1.5">
+      <label for="new-task-input" class={fieldLabel}>タスク</label>
+      <div class="flex gap-2">
+        <!-- svelte-ignore a11y_autofocus -->
+        <input id="new-task-input" class="{input} min-w-0 flex-1 text-sm" placeholder="例: ログイン後のリダイレクトを直す" bind:value={title} required autofocus />
+        <!-- 取り込み元（今は GitHub だけ）。使えないものは押せず、理由を出す -->
+        <Menu label="取り込む" items={importItems} placement="below-end" class="flex items-center rounded-md border border-line px-2 text-muted hover:bg-raised hover:text-fg">
+          {#snippet button()}<Icon name="import" size={15} />{/snippet}
+        </Menu>
       </div>
+      {#if issue}
+        {@const i = issue}
+        <!-- 取り込んだ Issue の札。プロジェクトの Issue のリポジトリのものでなければ黄色 -->
+        <span
+          class="flex w-fit items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] {otherRepo ? 'border-warn/60 bg-warn/10 text-warn' : 'border-line text-muted'}"
+          title={`${otherRepo ? 'このプロジェクトの Issue のリポジトリではありません\n' : ''}${i.repo}#${i.number} ${i.title}\n${i.url}`}
+        >
+          <Icon name="git" size={12} />#{i.number}
+          <button type="button" class="rounded-full p-0.5 hover:bg-raised hover:text-fg" aria-label="取り込みを外す" onclick={() => (issue = null)}><Icon name="close" size={10} /></button>
+        </span>
+      {/if}
     </div>
 
-    {#if source === 'issue'}
-      <IssuePicker {repo} selected={issue} onPick={pickIssue} />
+    {#if importing === 'github'}
+      <GithubIssueImport {repo} {issueRepo} onImport={applyIssue} onOpenTask={openExisting} onCancel={() => (importing = null)} />
     {/if}
 
-    <label class="flex flex-col gap-1">
-      <span class={fieldLabel}>タスク名</span>
-      <!-- svelte-ignore a11y_autofocus -->
-      <input class="{input} text-sm" placeholder="例: ログイン後のリダイレクトを直す" bind:value={title} required autofocus />
-    </label>
-
-    <div class="flex flex-col gap-1">
-      <div class="grid grid-cols-2 gap-3">
-        <label class="flex flex-col gap-1">
-          <span class={fieldLabel}>ブランチ名</span>
-          <input class="{input} font-mono disabled:opacity-50" value={noGit ? '' : branch} placeholder={noGit ? '使えません' : ''} disabled={noGit} aria-describedby={noGit ? 'no-git-note' : undefined}
-            oninput={(e) => { branchInput = e.currentTarget.value; edited.branch = true; }} />
-        </label>
-        <label class="flex flex-col gap-1">
-          <span class={fieldLabel}>ワークツリー名</span>
-          <input class="{input} font-mono disabled:opacity-50" value={noGit ? '' : worktreeName} placeholder={noGit ? '使えません' : ''} disabled={noGit} aria-describedby={noGit ? 'no-git-note' : undefined}
-            oninput={(e) => { worktreeInput = e.currentTarget.value; edited.worktree = true; }} />
-        </label>
-      </div>
-      {#if noGit}<p id="no-git-note" class="text-[11px] text-muted">このプロジェクトは git で管理されていないため、ブランチとワークツリーは使えません。{tasks.gitAvailable ? "サイドバーのプロジェクトの ⋯ から git で管理を始められます。" : ""}</p>{/if}
-    </div>
-
-    <!-- 場所はワークツリーを置くフォルダなので、ワークツリーを作らない git なしのプロジェクトでは出さない -->
-    {#if !noGit}
-    <label class="flex flex-col gap-1">
-      <span class={fieldLabel}>場所</span>
-      <div class="flex gap-2">
-        <input class="{input} min-w-0 flex-1 font-mono" value={location} oninput={(e) => { locationInput = e.currentTarget.value; edited.location = true; }} />
-        <button type="button" class="flex items-center gap-1.5 rounded-md border border-line px-3 text-xs hover:bg-raised disabled:opacity-50" onclick={browse} disabled={!ports.folderPicker.available} title={ports.folderPicker.available ? 'フォルダを選ぶ' : 'ブラウザ版では使えません'}>
-          <Icon name="folder" size={14} />参照
-        </button>
-      </div>
-      <span class="text-[11px] text-muted">ワークツリー: <code class="font-mono">{location}/{worktreeName}</code></span>
-    </label>
+    {#if noGit}
+      <p class="text-[11px] text-muted">このプロジェクトは git で管理されていないため、ブランチとワークツリーは使えません。{tasks.gitAvailable ? 'サイドバーのプロジェクトの ⋯ から git で管理を始められます。' : ''}</p>
+    {:else}
+      <!-- 空欄ならリポジトリ本体で調査から始め、あとでタスクの ⋯ か右パネルの「情報」から作る -->
+      <WorktreeFields {vars} optional bind:branch bind:worktreeName bind:location />
     {/if}
 
     <fieldset class="flex flex-col gap-1.5">
@@ -224,7 +240,7 @@
     <div class="flex flex-wrap gap-x-6 gap-y-3">
       <div class="flex flex-col gap-1">
         <span class={fieldLabel}>エフォート</span>
-        <SegmentedControl label="エフォート" bind:value={effort} options={[{ value: null, label: '既定' }, ...EFFORTS.map((e) => ({ value: e, label: e }))]} />
+        <SegmentedControl label="エフォート" bind:value={effort} options={EFFORTS.map((e) => ({ value: e, label: e }))} />
       </div>
       <div class="flex flex-col gap-1">
         <span class={fieldLabel}>権限</span>
@@ -232,10 +248,16 @@
       </div>
     </div>
 
-    <label class="flex flex-col gap-1">
-      <span class={fieldLabel}>最初の指示（任意）</span>
-      <textarea class="{input} resize-y" rows="3" placeholder="エージェントに最初に伝えること" bind:value={prompt}></textarea>
-    </label>
+    <div class="flex flex-col gap-1">
+      <!-- 見出しを押すと開閉する。閉じても入力は残し、入力があれば「入力あり」と出す -->
+      <button type="button" class="flex w-fit items-center gap-1 text-[11px] text-muted hover:text-fg" aria-expanded={promptOpen} aria-controls="new-task-prompt" onclick={togglePrompt}>
+        <span class="transition-transform {promptOpen ? 'rotate-90' : ''}"><Icon name="chevron-right" size={12} /></span>最初の指示
+        {#if !promptOpen && prompt.trim()}<span class="ml-1 rounded-full border border-line px-1.5 text-[10px]">入力あり</span>{/if}
+      </button>
+      {#if promptOpen}
+        <textarea bind:this={promptBox} id="new-task-prompt" class="{input} resize-y" rows="3" aria-label="最初の指示" placeholder="エージェントに最初に伝えること（取り込んだ Issue の URL と本文は、起動するときに添えます）" bind:value={prompt}></textarea>
+      {/if}
+    </div>
 
     {#if launchError}<p class="text-xs text-err" role="alert">タスクを作れませんでした: {launchError}</p>{/if}
     <div class="flex items-center justify-end gap-2">

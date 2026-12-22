@@ -29,11 +29,17 @@ export class UiStore {
   rightView = $state<RightView>('explorer');
   settingsOpen = $state(false);
   /** 開いているパレット（コマンド ⌘⇧P / タスクの切り替え ⌘P） */
-  palette = $state<'commands' | 'tasks' | null>(null);
+  palette = $state<'commands' | 'tasks' | 'files' | null>(null);
   /** 設定を開いたときに最初に出すカテゴリ（null なら前回のまま） */
   settingsCategory = $state<string | null>(null);
   /** プロジェクトの「⋯」から開いたとき、そのプロジェクト（設定の文脈と書き込む階層をそのリポジトリにする） */
   settingsProject = $state<RepoRef | null>(null);
+  /** 画面の下に少しの間だけ出す一言（送った・写したなど。読み上げにも届く） */
+  notice = $state<string | null>(null);
+  /** 受信箱の一覧を開いている */
+  inboxOpen = $state(false);
+  /** CLI から起動したエージェントのターミナルが増えた（Workspace がタブを足し直す合図） */
+  launchedPanels = $state(0);
   pendingTerminal = $state<PendingTerminal | null>(null);
   /**
    * 明示の操作（ターミナルで起動・ユーザーコマンド）で作ったばかりのターミナルのパネル（`<タスク>\n<パネル>`）。

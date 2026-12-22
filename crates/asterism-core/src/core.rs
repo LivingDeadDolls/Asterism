@@ -121,6 +121,14 @@ impl Core {
             let handler: Handler = Arc::new(move |args| asterism_forge::commands::run(gh.as_ref(), &id, args));
             registry.register(spec, handler).expect("asterism-forge のコマンドは正しい ID を持つ");
         }
+        // エージェントの過去のセッション: エージェント自身のファイル（~/.claude・~/.codex）を読むだけ
+        let home = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default();
+        let history = Arc::new(asterism_adapter_agent_history::AgentFiles::from_home(&home));
+        for spec in asterism_agent_history::specs() {
+            let (history, id) = (history.clone(), spec.id.clone());
+            let handler: Handler = Arc::new(move |args| asterism_agent_history::run(history.as_ref(), &id, args));
+            registry.register(spec, handler).expect("asterism-agent-history のコマンドは正しい ID を持つ");
+        }
         Self { registry: RwLock::new(registry), dispatcher, terminals, conversations }
     }
 
@@ -158,6 +166,11 @@ impl Core {
     /// ターミナルのセッション（ADE が出力の受け口を付ける・前面のコマンドを見る・終了で全部止めるのに使う）。
     pub fn terminals(&self) -> Arc<Terminals> {
         self.terminals.clone()
+    }
+
+    /// アプリを閉じたとき・休止したときのターミナルの出力を `dir` に残す（ADE が起動時に。次に開いたときに戻す）。
+    pub fn keep_terminal_output(&self, dir: std::path::PathBuf) {
+        self.terminals.set_store(Arc::new(asterism_adapter_pty::saved_store::FileSavedStore::new(dir)));
     }
 
     pub fn subscribe(&self, s: Subscriber) {

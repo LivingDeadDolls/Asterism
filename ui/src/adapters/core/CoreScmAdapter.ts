@@ -1,5 +1,5 @@
 import type { NewPullRequest, PullRequest } from '../../domain/pr';
-import type { ScmStatus } from '../../domain/scm';
+import type { CiCheck, ScmStatus } from '../../domain/scm';
 import type { Task } from '../../domain/task';
 import type { CorePort } from '../../ports/CorePort';
 import type { ScmPort } from '../../ports/ScmPort';
@@ -30,10 +30,23 @@ export class CoreScmAdapter implements ScmPort {
     return { ...s, branch: s.branch ?? '（ブランチなし）' };
   }
 
-  async commit(task: Task, message: string): Promise<string> {
+  async commit(task: Task, message: string, opts: { all?: boolean; amend?: boolean } = {}): Promise<string> {
     const tree = await this.worktrees.tree(task);
-    if (!tree) return this.fallback.commit(task, message);
-    return ((await this.core.run('scm.commit', { path: tree.path, message, all: true })) as { hash: string }).hash;
+    if (!tree) return this.fallback.commit(task, message, opts);
+    const args = { path: tree.path, message, all: opts.all ?? true, amend: opts.amend ?? false };
+    return ((await this.core.run('scm.commit', args)) as { hash: string }).hash;
+  }
+
+  async stage(task: Task, files: string[], stage: boolean): Promise<void> {
+    const tree = await this.worktrees.tree(task);
+    if (!tree) return this.fallback.stage(task, files, stage);
+    await this.core.run(stage ? 'scm.stage' : 'scm.unstage', { path: tree.path, files });
+  }
+
+  async checks(task: Task): Promise<CiCheck[]> {
+    const tree = await this.worktrees.tree(task);
+    if (!tree) return this.fallback.checks(task);
+    return (await this.core.run('forge.checks', { path: tree.path })) as CiCheck[];
   }
 
   async push(task: Task): Promise<void> {

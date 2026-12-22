@@ -50,6 +50,31 @@ fn kind_of(c: char) -> ChangeKind {
     }
 }
 
+/// 全文検索で見つかった 1 行。
+#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+pub struct Match {
+    /// 作業ツリーからの相対パス
+    pub path: String,
+    /// 1 から数えた行
+    pub line: u32,
+    pub text: String,
+}
+
+/// `git grep -z -n` の出力（`パス\0行\0中身\n`）を読む。`limit` 件で打ち切り、打ち切ったかを返す。長い行は 300 文字で切る。
+pub fn grep(raw: &[u8], limit: usize) -> (Vec<Match>, bool) {
+    let mut out = vec![];
+    for row in String::from_utf8_lossy(raw).lines() {
+        let mut f = row.splitn(3, '\0');
+        let (Some(path), Some(line), Some(text)) = (f.next(), f.next(), f.next()) else { continue };
+        let Ok(line) = line.parse() else { continue };
+        if out.len() == limit {
+            return (out, true);
+        }
+        out.push(Match { path: path.into(), line, text: text.chars().take(300).collect() });
+    }
+    (out, false)
+}
+
 /// `git diff --name-status -z -M` を読む。名前を変えたもの（`R100\0前\0後`）は後の名前で、前の名前を添える。
 pub fn name_status(raw: &[u8]) -> Vec<Change> {
     let f = fields(raw);
@@ -124,6 +149,16 @@ pub fn unified(path: &str, text: &str) -> FileDiff {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn grep_reads_path_line_and_text_and_stops_at_the_limit() {
+        let raw = b"src/a.ts\x0012\x00const a = 1; // x\0y\nREADME.md\x003\x00# a\nbad\n";
+        let (m, more) = super::grep(raw, 5);
+        assert!(!more);
+        assert_eq!(m.len(), 2);
+        assert_eq!((m[0].path.as_str(), m[0].line, m[0].text.as_str()), ("src/a.ts", 12, "const a = 1; // x\0y"));
+        assert_eq!(super::grep(raw, 1), (vec![m[0].clone()], true));
+    }
+
     use super::*;
 
     #[test]

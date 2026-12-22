@@ -1,6 +1,6 @@
 import { isAddedFile } from '../../domain/diff.ts';
 import type { PullRequest } from '../../domain/pr';
-import type { ScmStatus } from '../../domain/scm';
+import type { CiCheck, ScmStatus } from '../../domain/scm';
 import type { Task } from '../../domain/task';
 import type { ScmPort } from '../../ports/ScmPort';
 import { DIFFS_BY_SLUG } from './diffs.ts';
@@ -25,6 +25,14 @@ export class FakeScmAdapter implements ScmPort {
 
   async commit(): Promise<string> {
     throw new Error('見本のタスクにはワークツリーが無いので、コミットできません');
+  }
+
+  async stage(): Promise<void> {
+    throw new Error('見本のタスクにはワークツリーが無いので、ステージできません');
+  }
+
+  async checks(): Promise<CiCheck[]> {
+    return [];
   }
 
   async push(): Promise<void> {

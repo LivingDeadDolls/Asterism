@@ -3,6 +3,8 @@
   import { useApp } from '../../app/context';
   import type { EditableLayer } from '../../domain/config/snapshot';
   import CategoryNav from './CategoryNav.svelte';
+  import { UI_CATEGORIES } from './category-groups';
+  import GithubSettings from './GithubSettings.svelte';
   import { provideInspector, SettingsInspector } from './inspector.svelte';
   import KeybindingsEditor from './KeybindingsEditor.svelte';
   import LayerPicker from './LayerPicker.svelte';
@@ -14,13 +16,14 @@
   import { toTomlText } from '../../domain/toml-text';
   import { configContextOf } from '../../domain/task';
   import { fieldFilter, parseSettingsQuery } from './settings-query';
+  import { scheduleLabel, scheduleProblem } from '../../domain/schedule-due';
 
   /**
    * 設定のポップアップ。左: 分類、中央: 設定項目、右: 選んでいる（マウスを乗せている）項目の説明。
    * 後ろの画面はぼかして暗くする（::backdrop）。Esc か × で閉じる
    */
   let { onClose }: { onClose: () => void } = $props();
-  const { config, tasks, ui } = useApp();
+  const { config, tasks, ui, commands } = useApp();
 
   // 「ターミナルの設定...」のように、開く場所の指定があればその分類から始める
   let category = $state(ui.settingsCategory ?? 'approval');
@@ -101,9 +104,12 @@
     <div class="flex min-h-0 min-w-0 flex-col">
       <header class="flex items-center gap-2 border-b border-line px-4 py-2.5">
         <h2 class="font-mono text-sm">{category}</h2>
-        <span class="text-xs text-muted">{catSchema?.description ?? ''}</span>
+        <span class="text-xs text-muted">{UI_CATEGORIES[category] ?? catSchema?.description ?? ''}</span>
       </header>
       <div class="min-h-0 flex-1 overflow-y-auto p-4">
+        {#if category === 'github'}
+          <GithubSettings close={() => dialog.close()} />
+        {:else}
         <div class="mb-3 flex flex-wrap items-center gap-2">
           <span class="text-xs text-muted">書き込む階層</span>
           <LayerPicker bind:layer {labels} />
@@ -143,6 +149,19 @@
                 <RulesEditor rules={snap.rules} {layer} {disabled}
                   setRule={(i, rule) => void config.set(layer, ['approval', 'rules', String(i)], rule)} />
               {/if}
+              {#if category === 'schedules' && snap.config.schedules.list.length}
+                {@const ids = snap.config.schedules.list.map((s) => s.id)}
+                <div class="mt-4 mb-1 text-[11px] font-semibold text-muted">今すぐ実行（新しいタスクを作り、エージェントに指示を送る）</div>
+                <p class="mb-1 text-[11px] text-muted">時刻どおりに動くのは、グローバルの階層に書いた予定だけです（アプリを開いている間）。</p>
+                {#each snap.config.schedules.list as s, i (i)}
+                  {@const problem = scheduleProblem(s, tasks.repos.map((r) => r.name), ids)}
+                  <div class="flex items-center gap-2 py-0.5 text-xs">
+                    <span class="min-w-0 flex-1 truncate">{s.name || s.id || '（名前なし）'}<span class="ml-2 text-muted">{scheduleLabel(s)}{s.enabled === false ? '（止めている）' : ''}</span>
+                      {#if problem}<span class="ml-2 text-warn">動きません: {problem}</span>{/if}</span>
+                    <button class="rounded border border-line px-2 py-0.5 disabled:opacity-40" disabled={!!problem} onclick={() => commands.run('schedule.runNow', { id: s.id })}>今すぐ実行</button>
+                  </div>
+                {/each}
+              {/if}
               <!-- プロジェクトの分類には、プロジェクトごとに決めることが多い worktree の項目も並べる（値の置き場所は worktree のまま） -->
               {#if category === 'project'}
                 {@const wt = deref(root.properties?.worktree, root)}
@@ -155,6 +174,7 @@
               {/if}
             {/if}
           {/if}
+        {/if}
         {/if}
       </div>
     </div>

@@ -1,0 +1,64 @@
+import type { Schedule } from '../domain/config/types.gen';
+import { scheduleDecision, scheduleLabel } from '../domain/schedule-due';
+import type { AppContext } from './context';
+import { runSchedule } from './run-schedule';
+
+const KEY = 'asterism.schedules.lastRun';
+/** 予定を確かめる間隔 */
+const TICK_MS = 30_000;
+type KeyValueStore = Pick<Storage, 'getItem' | 'setItem'>;
+type App = Pick<AppContext, 'ports' | 'tasks' | 'ui' | 'inbox'>;
+
+/** 前回いつ実行したか（定期実行の ID ごと）。画面の保存に置く */
+export function readLastRuns(storage: KeyValueStore): Record<string, number> {
+  try {
+    const v = JSON.parse(storage.getItem(KEY) ?? '{}');
+    return v && typeof v === 'object' ? (v as Record<string, number>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * 定期実行を見張る（メインのウィンドウで 1 つだけ。アプリを開いている間だけ動く）。
+ * 時刻を過ぎた直後なら実行し、大きく遅れていたら（アプリを閉じていた）実行せずに受信箱に知らせる。戻り値で止める。
+ * 設定はグローバルのもの（タスクやリポジトリを開いているかで変わらないように）を読む。
+ */
+export function startScheduler(app: App, storage: KeyValueStore): () => void {
+  let prevTick: number | null = null;
+  const tick = async () => {
+    // 毎回読み直す（「今すぐ実行」が書いた時刻を上書きしないように）
+    const last = readLastRuns(storage);
+    const save = () => storage.setItem(KEY, JSON.stringify(last));
+    const list = (await app.ports.config.snapshot({}).catch(() => null))?.config.schedules.list ?? [];
+    const now = Date.now();
+    for (const s of list) {
+      // 足したばかりで ID が空のもの・止めているものは数えない
+      if (!s.id || s.enabled === false) continue;
+      // 初めて見たものは、今から数え始める（足した瞬間に動かさない）
+      if (last[s.id] === undefined) {
+        last[s.id] = now;
+        save();
+        continue;
+      }
+      const d = scheduleDecision(s, now, last[s.id], prevTick);
+      if (!d) continue;
+      last[s.id] = now;
+      save();
+      if (d === 'missed') app.inbox.add('missed', '', `${s.name}（${scheduleLabel(s)}）`);
+      else void runSchedule(app, s).catch((e) => app.inbox.add('error', '', `定期実行 ${s.name}: ${e instanceof Error ? e.message : String(e)}`));
+    }
+    prevTick = now;
+  };
+  void tick();
+  const timer = setInterval(() => void tick(), TICK_MS);
+  return () => clearInterval(timer);
+}
+
+/** 今すぐ実行する（設定の「今すぐ実行」）。前回の時刻も今にする */
+export async function runScheduleNow(app: App, storage: KeyValueStore, s: Schedule): Promise<void> {
+  const last = readLastRuns(storage);
+  last[s.id] = Date.now();
+  storage.setItem(KEY, JSON.stringify(last));
+  await runSchedule(app, s);
+}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { agentCommandLine, agentLaunchLine } from './agent-command-line.ts';
+import { agentCommandLine, agentLaunchLine, forkCommand, resumeLine } from './agent-command-line.ts';
 import type { TaskLaunch } from './task.ts';
 
 const launch = (over: Partial<TaskLaunch> = {}): TaskLaunch => ({
@@ -31,6 +31,20 @@ test('codex: 端末の通知（OSC 9）を出させ、モデルとエフォー�
   assert.match(line, / -m 'gpt-5' -c 'model_reasoning_effort=high' --dangerously-bypass-approvals-and-sandbox$/);
 });
 
+test('調査（ワークツリーをあとで作る）は、ファイルを書き換えない形で起動する（全許可より強い）', () => {
+  assert.match(agentCommandLine('claude', launch({ deferred: true, permission: 'full' }), 'full_access'), /--permission-mode plan/);
+  const codex = agentCommandLine('codex', launch({ deferred: true, permission: 'full' }), 'supervised');
+  assert.match(codex, /--sandbox read-only/);
+  assert.doesNotMatch(codex, /dangerously/);
+});
+
+test('forkCommand は Claude Code だけ、セッションを分岐して続きから始める', () => {
+  assert.equal(forkCommand('claude', 'abc'), "claude --resume 'abc' --fork-session");
+  assert.equal(forkCommand('codex', 'abc'), null);
+  // フック・権限のモード・最初の指示は、そのあとに付く
+  assert.match(agentCommandLine(forkCommand('claude', 'abc')!, launch({ prompt: 'go' }), 'supervised'), /^claude --resume 'abc' --fork-session --settings .* --permission-mode manual 'go'$/);
+});
+
 test('ほかのコマンド: 最初の指示だけ', () => {
   assert.equal(agentCommandLine('gemini', launch({ model: 'x', prompt: 'hi' }), 'supervised'), "gemini 'hi'");
 });
@@ -39,4 +53,13 @@ test('列から起動するときは、フックと通知の引数だけ足す�
   assert.equal(agentLaunchLine('claude', 'supervised'), 'claude --settings "${ASTERISM_HOME:-$HOME/.asterism}/agent-hooks/claude.json" --permission-mode manual');
   assert.match(agentLaunchLine('codex', 'supervised'), /^codex -c tui.notification_method=osc9 /);
   assert.equal(agentLaunchLine('gemini --yolo', 'supervised'), 'gemini --yolo');
+});
+
+test('セッションの続きから・分岐して起動する', () => {
+  assert.match(resumeLine('claude', 'abc', false, 'supervised')!, /^claude --resume 'abc' --settings /);
+  assert.match(resumeLine('claude', 'abc', true, 'supervised')!, /^claude --resume 'abc' --fork-session --settings /);
+  assert.equal(resumeLine('claude', undefined, false, 'supervised'), null, 'ID が無いと続きを選べない');
+  assert.match(resumeLine('codex', 'u-1', true, 'supervised')!, /^codex fork 'u-1' -c tui/);
+  assert.match(resumeLine('codex', undefined, false, 'supervised')!, /^codex resume --last /);
+  assert.equal(resumeLine('gemini', 'x', false, 'supervised'), null);
 });

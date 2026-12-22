@@ -1,4 +1,5 @@
 import { configContextOf, type Task } from '../../domain/task.ts';
+import type { LaunchRequest, Resumable, SavedTerminal } from '../../domain/terminal-saved';
 import type { TerminalAgent, TerminalAgentState } from '../../domain/terminal-agent';
 import type { AttachTerminal } from '../../domain/terminal';
 import type { CorePort } from '../../ports/CorePort';
@@ -16,17 +17,24 @@ export class CoreTerminalAdapter implements TerminalPort {
   private readonly worktrees: CoreWorktreeAdapter;
   private readonly attach: AttachTerminal;
   private readonly listenAgents: (on: (a: TerminalAgent) => void) => () => void;
+  private readonly listenLaunch: (on: (r: LaunchRequest) => void) => () => void;
 
   constructor(
     core: CorePort,
     worktrees: CoreWorktreeAdapter,
     attach: AttachTerminal,
     listenAgents: (on: (a: TerminalAgent) => void) => () => void = () => () => {},
+    listenLaunch: (on: (r: LaunchRequest) => void) => () => void = () => () => {},
   ) {
     this.core = core;
     this.worktrees = worktrees;
     this.attach = attach;
     this.listenAgents = listenAgents;
+    this.listenLaunch = listenLaunch;
+  }
+
+  onLaunchRequest(on: (r: LaunchRequest) => void): () => void {
+    return this.listenLaunch(on);
   }
 
   async agents(): Promise<TerminalAgent[]> {
@@ -60,12 +68,19 @@ export class CoreTerminalAdapter implements TerminalPort {
     const context = configContextOf(task);
     // ターミナルの中のエージェントや CLI が、どのタスクの中かを知れるように（起動元のアプリの変数は Rust の側で消す）
     const env = { ...extra, ASTERISM_PROJECT: task.repo.name, ASTERISM_TASK: task.id, ASTERISM_WORKTREE: cwd };
-    const { id } = (await this.core.run('terminal.open', { task: task.id, panel, cwd, program, args, cols, rows, context, env, ...(run ? { run } : {}) })) as {
+    const { id, resumable } = (await this.core.run('terminal.open', { task: task.id, panel, cwd, program, args, cols, rows, context, env, ...(run ? { run } : {}) })) as {
       id: string;
+      resumable?: Resumable | null;
     };
+    sink.resumable?.(resumable ?? null);
+    // 付けると最初に今までの出力（前に残した出力を含む）が届く。それは写し直しとして渡す
+    let first = true;
     let foreground: string | null = null;
     const attached = await this.attach(id, (m) => {
-      if (m instanceof ArrayBuffer) sink.data(new Uint8Array(m));
+      if (m instanceof ArrayBuffer) {
+        sink.data(new Uint8Array(m), first);
+        first = false;
+      }
       else if (m.kind === 'status') sink.status((foreground = m.foreground));
       else sink.exit();
     });
@@ -77,6 +92,7 @@ export class CoreTerminalAdapter implements TerminalPort {
     const run_ = (cmd: string, a: Record<string, unknown>) => void this.core.run(cmd, { id, ...a }).catch((e) => console.error(`ターミナル ${id}`, e));
     return {
       write: (data) => run_('terminal.write', { data }),
+      clearResumable: () => run_('terminal.clearResumable', {}),
       resize: (c, r) => run_('terminal.resize', { cols: c, rows: r }),
       detach,
       busy: () => foreground !== null,
@@ -86,6 +102,10 @@ export class CoreTerminalAdapter implements TerminalPort {
   /** タスクとパネルで止める（開き終わる前に閉じられても止まるように、ID ではなくキーで）。 */
   async close(task: Task, panel: string): Promise<void> {
     await this.core.run('terminal.close', { task: task.id, panel });
+  }
+
+  async saved(task: Task, panel: string): Promise<SavedTerminal | null> {
+    return ((await this.core.run('terminal.saved', { task: task.id, panel })) as SavedTerminal | null) ?? null;
   }
 
   async closeTask(task: Task): Promise<void> {

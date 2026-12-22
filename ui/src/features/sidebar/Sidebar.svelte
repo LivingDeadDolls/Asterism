@@ -1,4 +1,5 @@
 <script lang="ts">
+  import InboxButton from './InboxButton.svelte';
   import { useApp } from '../../app/context';
   import Icon from '../../components/icons/Icon.svelte';
   import { filterProjects } from '../../domain/project-filter';
@@ -27,6 +28,7 @@
     <div data-tauri-drag-region class="flex min-w-0 flex-1 justify-center">
       <span data-tauri-drag-region class="translate-x-0.5 truncate text-xs font-semibold tracking-widest text-muted">ASTERISM</span>
     </div>
+    <InboxButton />
     <button class="{iconBtn}" aria-label="設定" title="設定（⌘,）" onclick={() => commands.run('settings.open')}>
       <Icon name="gear" />
     </button>

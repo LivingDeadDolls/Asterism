@@ -83,6 +83,14 @@ uses = ["asterism-kernel"]
 role = "adapter"
 uses = ["asterism-forge"]
 
+[crates.asterism-agent-history]
+role = "responsibility"
+uses = ["asterism-kernel"]
+
+[crates.asterism-adapter-agent-history]
+role = "adapter"
+uses = ["asterism-agent-history"]
+
 [crates.asterism-adapter-hooks]
 role = "adapter"
 uses = ["asterism-config"]
@@ -105,7 +113,7 @@ uses = ["asterism-session"]
 
 [crates.asterism-core]
 role = "core"
-uses = ["asterism-kernel", "asterism-config", "asterism-approval", "asterism-command", "asterism-task", "asterism-session", "asterism-worktree", "asterism-scm", "asterism-forge", "asterism-terminal", "asterism-adapter-sqlite", "asterism-adapter-git", "asterism-adapter-gh", "asterism-adapter-pty", "asterism-adapter-acp"]
+uses = ["asterism-kernel", "asterism-config", "asterism-approval", "asterism-command", "asterism-task", "asterism-session", "asterism-worktree", "asterism-scm", "asterism-forge", "asterism-terminal", "asterism-agent-history", "asterism-adapter-sqlite", "asterism-adapter-git", "asterism-adapter-gh", "asterism-adapter-pty", "asterism-adapter-acp", "asterism-adapter-agent-history"]
 
 [crates.asterism-protocol]
 role = "protocol"

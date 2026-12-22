@@ -29,6 +29,8 @@ fn settings(cli: &Path) -> Value {
         "UserPromptSubmit": hook("UserPromptSubmit"),
         "Stop": hook("Stop"),
         "SessionEnd": hook("SessionEnd"),
+        // セッション ID を最初の発言の前に知るため（再開・分岐した直後も、新しい ID がここで届く）
+        "SessionStart": hook("SessionStart"),
     } })
 }
 

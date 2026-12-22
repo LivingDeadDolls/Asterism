@@ -7,7 +7,9 @@ use std::{
     process::{Command, Stdio},
 };
 
-use asterism_forge::forge::{Forge, Issue, NewPr, PrState, PullRequest};
+use asterism_forge::forge::{
+    Account, AuthStatus, Check, Forge, Issue, IssueDetail, NewPr, PrState, PullRequest, check_state,
+};
 use serde::Deserialize;
 
 /// `gh` を呼ぶもの。`program` と `envs` はテストで偽の gh に差し替えるために使う。
@@ -33,6 +35,19 @@ impl GhCli {
         Self { program: program.into(), envs }
     }
 
+    /// gh の場所。名前だけなら PATH を探し、無ければ Homebrew などがよく置く場所を見る
+    /// （Finder から起動した .app の PATH には /opt/homebrew/bin が無いため）。見つからなければ None
+    fn locate(&self) -> Option<PathBuf> {
+        if self.program.components().count() > 1 {
+            return self.program.is_file().then(|| self.program.clone());
+        }
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        std::env::split_paths(&path)
+            .chain(FALLBACK_DIRS.iter().map(PathBuf::from))
+            .map(|d| d.join(&self.program))
+            .find(|p| p.is_file())
+    }
+
     /// `dir` で gh を実行し、標準出力を返す。失敗したら標準エラー（無ければ終了の様子）を返す。
     /// 入力を待たない（標準入力を閉じ、gh の対話を切る）。
     fn run(&self, dir: &Path, args: &[&str]) -> Result<String, String> {
@@ -44,16 +59,28 @@ impl GhCli {
         if !dir.join(".git").exists() {
             return Err(format!("{} は git のリポジトリ（の一番上）ではありません", dir.display()));
         }
-        let out = Command::new(&self.program)
+        self.exec(Some(dir), args)
+    }
+
+    fn exec(&self, dir: Option<&Path>, args: &[&str]) -> Result<String, String> {
+        let program = self.locate().ok_or(
+            "gh が見つかりません（GitHub CLI を入れて `gh auth login` してください。設定の「GitHub」からできます）",
+        )?;
+        let mut cmd = Command::new(program);
+        if let Some(dir) = dir {
+            cmd.current_dir(dir);
+        }
+        let out = cmd
             .args(args)
-            .current_dir(dir)
             .env("GH_PROMPT_DISABLED", "1")
             .env("GH_NO_UPDATE_NOTIFIER", "1")
             .env("NO_COLOR", "1")
             .envs(self.envs.iter().map(|(k, v)| (k, v)))
             .stdin(Stdio::null())
             .output()
-            .map_err(|e| format!("gh を実行できません（GitHub CLI を入れて `gh auth login` してください）: {e}"))?;
+            .map_err(|e| {
+                format!("gh を実行できません（GitHub CLI を入れて `gh auth login` してください。設定の「GitHub」からできます）: {e}")
+            })?;
         if out.status.success() {
             Ok(String::from_utf8_lossy(&out.stdout).into_owned())
         } else {
@@ -65,6 +92,15 @@ impl GhCli {
             })
         }
     }
+}
+
+/// PATH に無いときに gh を探す場所（Homebrew の Apple シリコン・Intel・Linux）
+const FALLBACK_DIRS: [&str; 3] = ["/opt/homebrew/bin", "/usr/local/bin", "/home/linuxbrew/.linuxbrew/bin"];
+
+/// `gh auth status --json hosts` の形（ホスト → アカウントの並び）。
+#[derive(Deserialize)]
+struct GhAuth {
+    hosts: std::collections::BTreeMap<String, Vec<Account>>,
 }
 
 /// `gh pr view --json number,url,state,isDraft` の形。
@@ -151,5 +187,98 @@ impl Forge for GhCli {
                 author: i.author.map(|a| a.login).unwrap_or_default(),
             })
             .collect())
+    }
+
+    fn issue(&self, repo: &str, number: u64) -> Result<IssueDetail, String> {
+        let number = number.to_string();
+        let out =
+            self.exec(None, &["issue", "view", &number, "--repo", repo, "--json", "number,title,body,state,url"])?;
+        let mut issue: IssueDetail = serde_json::from_str(&out).map_err(|e| format!("gh の出力を読めません: {e}"))?;
+        // gh は OPEN・CLOSED で返す
+        issue.state = issue.state.to_lowercase();
+        Ok(issue)
+    }
+
+    fn origin_url(&self, dir: &Path) -> Result<Option<String>, String> {
+        if !dir.is_absolute() || !dir.is_dir() {
+            return Err(format!("{} はフォルダではありません", dir.display()));
+        }
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(["remote", "get-url", "origin"])
+            .output()
+            .map_err(|e| e.to_string())?;
+        let url = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        Ok((out.status.success() && !url.is_empty()).then_some(url))
+    }
+
+    fn auth_status(&self) -> Result<AuthStatus, String> {
+        let Some(path) = self.locate() else { return Ok(AuthStatus::default()) };
+        let version = self.exec(None, &["--version"])?.lines().next().map(str::to_string);
+        // --json のときは、ログインしていなくても 0 で終わる（失敗はアカウントの state に出る）
+        let out = self.exec(None, &["auth", "status", "--json", "hosts"])?;
+        let auth: GhAuth = serde_json::from_str(&out).map_err(|e| format!("gh の出力を読めません: {e}"))?;
+        Ok(AuthStatus {
+            installed: true,
+            path: Some(path.display().to_string()),
+            version,
+            accounts: auth.hosts.into_values().flatten().collect(),
+        })
+    }
+
+    fn checks(&self, dir: &Path) -> Result<Vec<Check>, String> {
+        // 今のコミット（ワークツリーの HEAD）の実行だけを見る
+        let head =
+            Command::new("git").arg("-C").arg(dir).args(["rev-parse", "HEAD"]).output().map_err(|e| e.to_string())?;
+        let head = String::from_utf8_lossy(&head.stdout).trim().to_string();
+        if head.is_empty() {
+            return Ok(vec![]);
+        }
+        let out = self.run(
+            dir,
+            &["run", "list", "--commit", &head, "--limit", "50", "--json", "workflowName,status,conclusion,url"],
+        )?;
+        let runs: Vec<GhRun> = serde_json::from_str(&out).map_err(|e| format!("gh の出力を読めません: {e}"))?;
+        Ok(latest_per_workflow(runs))
+    }
+}
+
+/// `gh run list --json workflowName,status,conclusion,url` の形。
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GhRun {
+    workflow_name: String,
+    status: String,
+    #[serde(default)]
+    conclusion: String,
+    url: String,
+}
+
+/// 新しい順に並んだ実行から、ワークフローごとに最初（最後の実行）だけを残す
+fn latest_per_workflow(runs: Vec<GhRun>) -> Vec<Check> {
+    let mut seen = std::collections::BTreeSet::new();
+    runs.into_iter()
+        .filter(|r| seen.insert(r.workflow_name.clone()))
+        .map(|r| Check { state: check_state(&r.status, &r.conclusion), name: r.workflow_name, url: r.url })
+        .collect()
+}
+
+#[cfg(test)]
+mod check_tests {
+    use asterism_forge::forge::CheckState;
+
+    use super::*;
+
+    #[test]
+    fn keeps_the_latest_run_per_workflow() {
+        let runs: Vec<GhRun> = serde_json::from_str(
+            r#"[{"workflowName":"ci","status":"in_progress","conclusion":"","url":"u1"},
+                {"workflowName":"ci","status":"completed","conclusion":"failure","url":"u0"},
+                {"workflowName":"lint","status":"completed","conclusion":"success","url":"u2"}]"#,
+        )
+        .unwrap();
+        let got: Vec<(String, CheckState)> = latest_per_workflow(runs).into_iter().map(|c| (c.name, c.state)).collect();
+        assert_eq!(got, [("ci".to_string(), CheckState::Pending), ("lint".to_string(), CheckState::Success)]);
     }
 }

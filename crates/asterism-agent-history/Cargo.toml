@@ -1,0 +1,11 @@
+[package]
+name = "asterism-agent-history"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+asterism-kernel.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+schemars.workspace = true

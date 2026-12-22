@@ -2,7 +2,7 @@
   import { SvelteSet } from 'svelte/reactivity';
   import Icon from '../../components/icons/Icon.svelte';
   import type { Layer } from '../../domain/config/snapshot';
-  import { CATEGORY_GROUPS } from './category-groups';
+  import { CATEGORY_GROUPS, UI_CATEGORIES } from './category-groups';
   import { deref, type Schema } from './schema';
   import { categoryHasMatch, parseSettingsQuery } from './settings-query';
 
@@ -18,8 +18,10 @@
   }: { category: string; query?: string; root: Schema | null; provenance: Record<string, Layer> } = $props();
   const parsed = $derived(parseSettingsQuery(query));
   const closed = new SvelteSet<string>();
+  // 画面だけの分類は、検索欄が空か、名前・説明に打った文字があるときに出す
+  const uiMatch = (c: string) => !query.trim() || `${c} ${UI_CATEGORIES[c]}`.toLowerCase().includes(query.trim().toLowerCase());
   const groups = $derived(
-    CATEGORY_GROUPS.map((g) => ({ ...g, categories: root ? g.categories.filter((c) => categoryHasMatch(root, c, parsed, provenance)) : g.categories })).filter(
+    CATEGORY_GROUPS.map((g) => ({ ...g, categories: root ? g.categories.filter((c) => (c in UI_CATEGORIES ? uiMatch(c) : categoryHasMatch(root, c, parsed, provenance))) : g.categories })).filter(
       (g) => g.categories.length > 0,
     ),
   );
@@ -58,7 +60,7 @@
             onclick={() => (category = c)}
           >
             {c}
-            <span class="block text-[10px] text-muted">{root ? deref(root.properties?.[c], root).description : ''}</span>
+            <span class="block text-[10px] text-muted">{UI_CATEGORIES[c] ?? (root ? deref(root.properties?.[c], root).description : '')}</span>
           </button>
         {/each}
       {/if}

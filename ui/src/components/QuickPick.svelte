@@ -27,7 +27,11 @@
   let index = $state(0);
   // 名前か ID がそのまま同じものを先頭に（ほかは元の順のまま。sort は安定）
   const shown = $derived(
-    items.filter((i) => matchesQuery(query, i.label, i.detail)).sort((a, b) => Number(exactMatch(query, b.label, b.detail)) - Number(exactMatch(query, a.label, a.detail))),
+    items
+      .filter((i) => matchesQuery(query, i.label, i.detail))
+      .sort((a, b) => Number(exactMatch(query, b.label, b.detail)) - Number(exactMatch(query, a.label, a.detail)))
+      // 大きなリポジトリのファイル一覧（Quick Open）でも重くならないよう、出すのは先頭だけ
+      .slice(0, 300),
   );
 
   onMount(() => {

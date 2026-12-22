@@ -14,8 +14,12 @@ export type LauncherKind = 'command' | 'terminal' | 'diff';
 /**
  * 右パネルのビュー
  */
-export type RightView = 'explorer' | 'scm' | 'sidechat' | 'subagents';
+export type RightView = ('explorer' | 'scm' | 'sidechat' | 'subagents') | 'sessions' | 'search' | 'ports';
 export type Channel = 'system' | 'sound' | 'badge';
+/**
+ * 曜日
+ */
+export type Weekday = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
 
 /**
  * Asterism の設定（`~/.asterism/config.toml`、`<repo>/.asterism.toml`、タスク単位の上書き）。
@@ -31,6 +35,7 @@ export interface Config {
   mcp?: Mcp;
   notifications?: Notifications;
   project?: Project;
+  schedules?: Schedules;
   terminal?: Terminal;
   timeline?: Timeline;
   worktree?: Worktree;
@@ -43,6 +48,10 @@ export interface Agents {
    * 新しいタスクで使うエージェント（profiles のキー）
    */
   default?: string;
+  /**
+   * タスク作成で最初に選ばれているエフォート
+   */
+  default_effort?: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
   /**
    * エージェントの定義。キーがエージェント名
    */
@@ -326,7 +335,8 @@ export interface Layout {
   sidebar?: Sidebar;
 }
 /**
- * タスクを初めて開いたときに開くタブ（起動時に開くタブ）。既定は何も開かない（タブ列の「+」「⌄」から開く）。
+ * タスクを初めて開いたときに開くタブ（起動時に開くタブ）。既定は Terminal を 1 つ。
+ * 空にしても、開いたときにタブが 1 つも無ければ Terminal を 1 つ開く。
  * 例: `main = ["chat"]`、`side = ["diff", "terminal"]`
  */
 export interface LayoutPreset {
@@ -565,9 +575,65 @@ export interface Project {
    */
   initial_commit?: boolean;
   /**
+   * Issue のあるリポジトリ（`owner/name`。GitHub Enterprise なら `host/owner/name`）。タスク作成で Issue を番号だけで取り込むときはここから読み、
+   * ほかのリポジトリの Issue を取り込んだときに知らせる。省略すると git の origin のリポジトリ
+   */
+  issue_repo?: string | null;
+  /**
    * サイドバーに出す名前。省略するとフォルダ名（タスクの ID などに使う名前は変わらない）
    */
   name?: string | null;
+}
+/**
+ * 定期実行
+ */
+export interface Schedules {
+  /**
+   * 定期実行の一覧（設定の「定期実行」で足す・止める・今すぐ実行）
+   */
+  list?: Schedule[];
+}
+/**
+ * 定期実行の 1 件: 決めた時刻か間隔で、プロジェクトに新しいタスク（ワークツリー）を作り、エージェントに指示を実行させる。
+ * アプリを開いている間だけ動く（閉じていた間の分は実行せず、次に開いたときに受信箱に「実行しなかった」と出す）
+ */
+export interface Schedule {
+  /**
+   * エージェント（agents.profiles のキー）
+   */
+  agent: string;
+  /**
+   * `time` の曜日（空なら毎日）
+   */
+  days?: Weekday[];
+  /**
+   * 止めているときは false
+   */
+  enabled?: boolean;
+  /**
+   * 前回いつ実行したかを覚えるための ID（英数字・`-`・`_`）
+   */
+  id: string;
+  /**
+   * この分数ごとに実行する（5 分以上）。`time` とどちらか
+   */
+  interval_minutes?: number | null;
+  /**
+   * 名前（作るタスクの名前の頭）
+   */
+  name: string;
+  /**
+   * プロジェクト（リポジトリのフォルダの名前。サイドバーの表示名 `project.name` ではない）
+   */
+  project: string;
+  /**
+   * エージェントへの指示
+   */
+  prompt: string;
+  /**
+   * 毎日この時刻（`HH:MM`、24 時間）に実行する。`interval_minutes` とどちらか
+   */
+  time?: string | null;
 }
 /**
  * ターミナル
@@ -591,6 +657,10 @@ export interface Terminal {
    */
   font_family?: string | null;
   font_size?: number;
+  /**
+   * エージェントの TUI（claude・codex）が入力待ちのまま、この分数だけ使われなければ止める（休止）。出力とセッションは残し、タブの「再開」で続きから始める。0 で止めない
+   */
+  hibernate_after_minutes?: number;
   /**
    * 起動するものの一覧。キーが表示名
    */

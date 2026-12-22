@@ -177,3 +177,46 @@ fn diff_follows_the_context_and_whitespace_settings() {
     assert_eq!(w["hunks"], json!([]), "空白だけの違いは出さない");
     assert!(w["from"].is_string());
 }
+
+#[test]
+fn stage_unstage_files_and_amend_even_before_the_first_commit() {
+    let t = tempfile::tempdir().unwrap();
+    let dir = t.path().join("fresh");
+    fs::create_dir_all(&dir).unwrap();
+    sh(&dir, &["init", "-q", "-b", "main"]);
+    fs::write(dir.join("a.txt"), "a\n").unwrap();
+    fs::write(dir.join("-n"), "dash\n").unwrap();
+    let path = dir.to_str().unwrap();
+    scm("scm.stage", json!({ "path": path, "files": ["a.txt", "-n"] }));
+    assert_eq!(
+        sh(&dir, &["diff", "--cached", "--name-only"]).trim(),
+        "-n\na.txt",
+        "- で始まる名前もファイルとして扱う"
+    );
+    scm("scm.unstage", json!({ "path": path, "files": ["-n"] }));
+    assert_eq!(sh(&dir, &["diff", "--cached", "--name-only"]).trim(), "a.txt", "コミットが無くても外せる");
+    scm("scm.commit", json!({ "path": path, "message": "first", "all": false }));
+    scm("scm.unstage", json!({ "path": path, "files": ["a.txt"] }));
+    scm("scm.stage", json!({ "path": path, "files": ["-n"] }));
+    scm("scm.commit", json!({ "path": path, "message": "", "all": false, "amend": true }));
+    assert_eq!(sh(&dir, &["log", "--format=%s"]).trim(), "first", "amend は直前のコミットを直し、メッセージはそのまま");
+    assert_eq!(sh(&dir, &["show", "--name-only", "--format="]).trim(), "-n\na.txt");
+}
+
+#[test]
+fn search_finds_tracked_and_untracked_text_but_not_ignored_or_binary_files() {
+    let t = tempfile::tempdir().unwrap();
+    let (_, wt) = repo_and_worktree(t.path());
+    fs::write(wt.join(".gitignore"), "skip.txt\n").unwrap();
+    fs::write(wt.join("new.txt"), "Two words\n").unwrap();
+    fs::write(wt.join("skip.txt"), "two\n").unwrap();
+    fs::write(wt.join("bin.dat"), b"two\0\x01").unwrap();
+    let got = scm("scm.search", json!({ "path": wt.to_str().unwrap(), "query": "TWO" }));
+    assert_eq!(
+        got["matches"],
+        json!([{ "path": "a.txt", "line": 2, "text": "two" }, { "path": "new.txt", "line": 1, "text": "Two words" }])
+    );
+    // オプションに見える文字列もそのまま探す
+    let dash = scm("scm.search", json!({ "path": wt.to_str().unwrap(), "query": "-v" }));
+    assert_eq!(dash["matches"], json!([]));
+}

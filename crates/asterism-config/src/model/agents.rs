@@ -63,6 +63,20 @@ pub struct Agents {
     pub default: String,
     /// エージェントの定義。キーがエージェント名
     pub profiles: BTreeMap<String, AgentProfile>,
+    /// タスク作成で最初に選ばれているエフォート
+    pub default_effort: Effort,
+}
+
+/// エフォート（考える量）
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Effort {
+    Low,
+    #[default]
+    Medium,
+    High,
+    Xhigh,
+    Max,
 }
 
 fn profile(label: &str, provider: &str, command: &str, args: &[&str], terminal: &str, models: &[&str]) -> AgentProfile {
@@ -100,6 +114,7 @@ impl Default for Agents {
             profile("Gemini CLI", "google", "gemini", &["--acp"], "gemini", &["gemini-2.5-pro", "gemini-2.5-flash"]);
         Self {
             default: "claude".into(),
+            default_effort: Effort::Medium,
             profiles: BTreeMap::from([("claude".into(), claude), ("codex".into(), codex), ("gemini".into(), gemini)]),
         }
     }

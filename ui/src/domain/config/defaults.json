@@ -1,6 +1,7 @@
 {
   "agents": {
     "default": "claude",
+    "default_effort": "medium",
     "profiles": {
       "claude": {
         "args": [
@@ -217,7 +218,9 @@
   "layout": {
     "default": {
       "direction": "right",
-      "main": [],
+      "main": [
+        "terminal"
+      ],
       "side": [],
       "side_ratio": 0.4
     },
@@ -334,6 +337,12 @@
           "label": "新しいウィンドウで開く"
         },
         {
+          "command": "task.createWorktree",
+          "icon": "tree",
+          "label": "ブランチとワークツリーを作る...",
+          "when": "taskDeferred"
+        },
+        {
           "command": "-"
         },
         {
@@ -376,6 +385,9 @@
       "views": [
         "explorer",
         "scm",
+        "search",
+        "sessions",
+        "ports",
         "sidechat",
         "subagents"
       ]
@@ -406,6 +418,9 @@
   "project": {
     "initial_commit": true
   },
+  "schedules": {
+    "list": []
+  },
   "terminal": {
     "commands": {},
     "copy_on_select": false,
@@ -413,6 +428,7 @@
     "cursor_style": "block",
     "default_profile": "zsh",
     "font_size": 12,
+    "hibernate_after_minutes": 60,
     "profiles": {
       "bash": {
         "args": [

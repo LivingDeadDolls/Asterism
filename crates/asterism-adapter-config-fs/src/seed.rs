@@ -1,6 +1,6 @@
 use std::{io, path::Path};
 
-use crate::atomic::atomic_write;
+use crate::atomic::write_if_missing;
 
 const GLOBAL_SAMPLE: &str = r##"# Asterism のグローバル設定。スキーマ: ui/src/domain/config/schema.json
 # 書いていない項目は既定値になる。保存するとアプリに即時反映される。
@@ -36,8 +36,5 @@ commands = ["npm install"]
 
 /// ファイルがなければサンプルを書く。既存のファイルには触らない。
 pub fn seed_if_missing(path: &Path, repo: bool) -> io::Result<()> {
-    if path.exists() {
-        return Ok(());
-    }
-    atomic_write(path, if repo { REPO_SAMPLE } else { GLOBAL_SAMPLE })
+    write_if_missing(path, if repo { REPO_SAMPLE } else { GLOBAL_SAMPLE })
 }

@@ -27,7 +27,8 @@ pub struct Saved {
 
 /// 残す先（adapter が実装する）。キーはタスクとパネル。
 pub trait SavedStore: Send + Sync {
-    fn save(&self, task: &str, panel: &str, saved: &Saved);
+    /// 書けなければ Err（休止は、書けたものだけを止める）
+    fn save(&self, task: &str, panel: &str, saved: &Saved) -> Result<(), String>;
     fn get(&self, task: &str, panel: &str) -> Option<Saved>;
     fn remove(&self, task: &str, panel: &str);
     /// そのタスクの全部（タスクを片付けたとき）

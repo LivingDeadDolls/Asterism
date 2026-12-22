@@ -62,17 +62,24 @@ impl ScmGit for GitCli {
     ) -> Result<String, String> {
         let dir = self.check_top(dir)?;
         let context = opts.context.map(|n| format!("-U{n}"));
-        let mut args = vec!["diff"];
+        let mut args = vec!["--literal-pathspecs", "diff"];
         args.extend(context.as_deref());
         if opts.ignore_whitespace {
             args.push("-w");
         }
         let out = if untracked {
+            // 途中のフォルダがリンクなら読まない（リンクをたどって作業ツリーの外のファイルを出さないように）
+            if Path::new(file).parent().is_some_and(|p| crate::setup::through_symlink(&dir, p)) {
+                return Err(format!("{file} はリンクのフォルダの下にあるので読みません"));
+            }
             // 空のファイルとの差（差があると 1 で終わる）。インデックスには足さない
             args.extend(["--no-index", "--", "/dev/null", file]);
             self.run_bytes(&dir, &args, &[0, 1])?
         } else {
-            args.extend(["-M", from, "--", file]);
+            args.extend(["-M", from, "--"]);
+            // 名前を変えたものは前の名前も渡す（-M で名前の変更として比べる）
+            args.extend(opts.old_file.as_deref());
+            args.push(file);
             self.run_bytes(&dir, &args, &[0])?
         };
         Ok(String::from_utf8_lossy(&out).into_owned())
@@ -126,14 +133,39 @@ impl ScmGit for GitCli {
     fn stage(&self, dir: &Path, files: &[String], stage: bool) -> Result<(), String> {
         let dir = self.check_top(dir)?;
         let paths = files.iter().map(String::as_str);
+        // ファイル名はそのまま（`[id].ts` などをパターンとして読ませず、ほかのファイルを巻き込まない）
         if stage {
-            let args: Vec<&str> = ["add", "-A", "--"].into_iter().chain(paths).collect();
-            return self.run(&dir, &args).map(|_| ());
+            // 消したファイルの場所に同じ名前のフォルダができているものは、そのファイルの削除だけをステージする
+            // （add -A -- <名前> だと、選んでいないフォルダの中のファイルまで足す）
+            let (gone, rest): (Vec<&str>, Vec<&str>) = paths.partition(|f| file_became_folder(&dir, f));
+            if !gone.is_empty() {
+                let rm: Vec<&str> = ["--literal-pathspecs", "rm", "-q", "--cached", "--ignore-unmatch", "--"]
+                    .into_iter()
+                    .chain(gone)
+                    .collect();
+                self.run(&dir, &rm)?;
+            }
+            if !rest.is_empty() {
+                let args: Vec<&str> = ["--literal-pathspecs", "add", "-A", "--"].into_iter().chain(rest).collect();
+                self.run(&dir, &args)?;
+            }
+            return Ok(());
+        }
+        // 消したファイルの場所にできたフォルダの中の変更がステージにあると、ファイルの削除だけは外せない
+        // （ファイルとフォルダの中のパスは索引に同時に置けない。reset -- <名前> だとフォルダの中の変更まで外れる）
+        for f in files.iter().filter(|f| file_became_folder(&dir, f)) {
+            let inside = self.run(&dir, &["--literal-pathspecs", "ls-files", "--cached", "--", f.as_str()])?;
+            if inside.lines().any(|l| l.starts_with(&format!("{f}/"))) {
+                return Err(format!(
+                    "{f} の削除は、{f}/ の中のステージ済みの変更と一緒にしか外せません（{f}/ の中も選んでください）"
+                ));
+            }
         }
         // ステージを外す。まだコミットが 1 つも無いリポジトリでは HEAD が無いので、索引から外す
-        let reset: Vec<&str> = ["reset", "-q", "--"].into_iter().chain(paths.clone()).collect();
+        let reset: Vec<&str> = ["--literal-pathspecs", "reset", "-q", "--"].into_iter().chain(paths.clone()).collect();
         self.run(&dir, &reset).or_else(|_| {
-            let rm: Vec<&str> = ["rm", "-q", "-r", "--cached", "--"].into_iter().chain(paths).collect();
+            let rm: Vec<&str> =
+                ["--literal-pathspecs", "rm", "-q", "-r", "--cached", "--"].into_iter().chain(paths).collect();
             self.run(&dir, &rm)
         })?;
         Ok(())
@@ -149,4 +181,10 @@ impl ScmGit for GitCli {
 /// `-z` で区切った名前の並び
 fn nul_list(out: &[u8]) -> Vec<String> {
     out.split(|b| *b == 0).filter(|f| !f.is_empty()).map(|f| String::from_utf8_lossy(f).into_owned()).collect()
+}
+
+/// 消したファイルの場所に、同じ名前のフォルダができているか（サブモジュールは除く。中身はフォルダでも、更新として扱う）
+fn file_became_folder(dir: &Path, rel: &str) -> bool {
+    let p = dir.join(rel);
+    p.is_dir() && !p.is_symlink() && !p.join(".git").exists()
 }

@@ -75,5 +75,6 @@ test('後片付けはワークツリーのパスとコマンドを core に渡�
   await w.create(repo, launch, { base: 'origin/HEAD', setup: {} });
   await w.teardown(task(), []);
   await w.teardown(task(), ['make stop']);
-  assert.deepEqual(sent, [{ repoRoot: '/repos/web', path: '/ah/worktrees/web/fix', commands: ['make stop'] }]);
+  // ブランチも渡す（同じ場所を別のタスクが使い直していたら、そちらで流さない）
+  assert.deepEqual(sent, [{ repoRoot: '/repos/web', path: '/ah/worktrees/web/fix', branch: 'asterism/fix', commands: ['make stop'] }]);
 });

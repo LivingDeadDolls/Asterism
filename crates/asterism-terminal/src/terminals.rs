@@ -150,6 +150,18 @@ struct Shared {
     observers: Observers,
 }
 
+/// 待つ口が付けた受け口を、待ち終わったら外す
+struct Unwatch {
+    shared: Arc<Shared>,
+    listener: u64,
+}
+
+impl Drop for Unwatch {
+    fn drop(&mut self) {
+        self.shared.listeners.lock().unwrap_or_else(|e| e.into_inner()).retain(|(n, _)| *n != self.listener);
+    }
+}
+
 impl Shared {
     fn push(&self, data: &[u8]) {
         // 付け直し（attach）と取り違えないよう、受け口の一覧のロックを持ったまま末尾に足して配る
@@ -251,9 +263,19 @@ impl Terminals {
     fn saved_of(s: &Session, hibernated: bool) -> Saved {
         let tail: Vec<u8> = s.shared.tail.lock().unwrap_or_else(|e| e.into_inner()).iter().copied().collect();
         let foreground = if s.shared.exited.load(Ordering::SeqCst) { None } else { s.proc.foreground() };
-        let agent = s.shared.agent_session.lock().unwrap_or_else(|e| e.into_inner()).clone().or_else(|| {
-            foreground.filter(|f| RESUMABLE_AGENTS.contains(&f.as_str())).map(|agent| AgentSession { agent, id: None })
-        });
+        let agent = s
+            .shared
+            .agent_session
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+            .or_else(|| {
+                foreground
+                    .filter(|f| RESUMABLE_AGENTS.contains(&f.as_str()))
+                    .map(|agent| AgentSession { agent, id: None })
+            })
+            // 戻したが「再開」を押さずにまた閉じたときも、前のセッションを残す（押すか × で消すまで）
+            .or_else(|| s.shared.resumable.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|r| r.agent.clone()));
         Saved { text: decode_tail(&tail), agent, hibernated }
     }
 
@@ -287,17 +309,22 @@ impl Terminals {
             })
             .map(|(id, _)| id.clone())
             .collect();
-        let store = self.store();
-        for id in &idle {
-            if let Some(mut s) = sessions.remove(id) {
-                if let Some(store) = &store {
-                    store.save(&s.task, &s.panel, &Self::saved_of(&s, true));
-                }
+        // 残す先が無い・書けないものは止めない（止めると出力と再開の手がかりを失う）
+        let Some(store) = self.store() else { return vec![] };
+        let mut stopped = vec![];
+        for id in idle {
+            let Some(s) = sessions.get(&id) else { continue };
+            if let Err(e) = store.save(&s.task, &s.panel, &Self::saved_of(s, true)) {
+                eprintln!("asterism: 休止しません: {e}");
+                continue;
+            }
+            if let Some(mut s) = sessions.remove(&id) {
                 s.proc.hangup();
                 s.shared.set_agent(None);
             }
+            stopped.push(id);
         }
-        idle
+        stopped
     }
 
     /// 残した出力を消す（タブを明示で閉じたとき）
@@ -341,7 +368,8 @@ impl Terminals {
             ..Shared::default()
         });
         // 前に残した出力（アプリを閉じた・休止した）を、出力の先頭に写しておく（タブを付け直しても見えるように）。2 回は戻さない
-        if let Some(saved) = self.take_saved(task, panel) {
+        let restored = self.saved(task, panel);
+        if let Some(saved) = restored.clone() {
             shared.tail.lock().unwrap_or_else(|e| e.into_inner()).extend(restored_prelude(&saved.text).into_bytes());
             *shared.resumable.lock().unwrap_or_else(|e| e.into_inner()) =
                 saved.agent.map(|agent| Resumable { agent, hibernated: saved.hibernated });
@@ -359,10 +387,28 @@ impl Terminals {
                 exit.notify(&Output::Exit);
             }),
         )?;
-        if let Some(cmd) = run.filter(|c| !c.trim().is_empty()) {
-            proc.write(format!("{cmd}\r").as_bytes())?;
+        let cmd = run.filter(|c| !c.trim().is_empty()).map(|c| format!("{c}\r"));
+        let input = proc.input();
+        // 書く口が無ければ、今までどおり一覧のロックの中で書く
+        if let (Some(cmd), None) = (&cmd, &input) {
+            proc.write(cmd.as_bytes())?;
         }
         sessions.insert(id.clone(), Session { task: task.into(), panel: panel.into(), proc, shared });
+        drop(sessions);
+        // 起動のコマンドは一覧のロックを放してから書く（読まないプログラムに長いコマンドを渡して詰まっても、ほかのターミナルを止めない）。
+        // 書けなければ、起動したものを止めて一覧から外す
+        if let (Some(cmd), Some(input)) = (cmd, input)
+            && let Err(e) = input(cmd.as_bytes())
+        {
+            if let Some(mut s) = self.sessions().remove(&id) {
+                s.proc.hangup();
+            }
+            return Err(e);
+        }
+        // 残した出力を消すのは、再開のコマンドを書けて一覧に入れてから（途中で失敗したら、次に開き直したときにまた戻せるように）
+        if restored.is_some() {
+            self.forget(task, panel);
+        }
         Ok((id, true))
     }
 
@@ -413,6 +459,28 @@ impl Terminals {
     ) -> Result<Waited, String> {
         let shared = self.shared(id)?;
         let (start, began) = (shared.written.load(Ordering::SeqCst), Instant::now());
+        // 届いた出力を、その場で文字と照らす（見に行く間に大量の出力が来ると、末尾から文字が押し出されて見逃すため）
+        let seen = Arc::new(AtomicBool::new(false));
+        let watch = pattern.filter(|p| !p.is_empty()).map(|p| {
+            let (needle, seen) = (p.as_bytes().to_vec(), seen.clone());
+            // 塊の境目をまたぐ文字のために、前の塊の終わりを残す
+            let carry = Mutex::new(Vec::<u8>::new());
+            let n = self.next.fetch_add(1, Ordering::SeqCst);
+            let listener: Listener = Arc::new(move |o: &Output| {
+                let Output::Data(data) = o else { return true };
+                let mut c = carry.lock().unwrap_or_else(|e| e.into_inner());
+                c.extend_from_slice(data);
+                if c.windows(needle.len()).any(|w| w == needle.as_slice()) {
+                    seen.store(true, Ordering::SeqCst);
+                    return false;
+                }
+                let over = c.len().saturating_sub(needle.len() - 1);
+                c.drain(..over);
+                true
+            });
+            shared.listeners.lock().unwrap_or_else(|e| e.into_inner()).push((n, listener));
+            Unwatch { shared: shared.clone(), listener: n }
+        });
         loop {
             let since = shared.written.load(Ordering::SeqCst) - start;
             let output = || {
@@ -422,7 +490,8 @@ impl Terminals {
             };
             if let Some(p) = pattern.filter(|p| !p.is_empty()) {
                 let text = output();
-                if text.contains(p) {
+                if seen.load(Ordering::SeqCst) || text.contains(p) {
+                    drop(watch);
                     return Ok(Waited { reason: WaitReason::Pattern, output: text });
                 }
             }
@@ -452,6 +521,8 @@ impl Terminals {
             let turn = shared.turns.load(Ordering::SeqCst);
             let state = shared.agent();
             let outcome = match &state {
+                // シェルごと終わったら、エージェントの状態が作業中のまま残っていても終わり
+                _ if shared.exited.load(Ordering::SeqCst) => Some(AgentOutcome::Ended),
                 Some(AgentState::Waiting { message }) => Some(AgentOutcome::Waiting { message: message.clone() }),
                 Some(AgentState::Idle) if turn > after_turn => Some(AgentOutcome::Done),
                 None if seen || shared.exited.load(Ordering::SeqCst) || shared.agent_ended.load(Ordering::SeqCst) => {
@@ -469,7 +540,20 @@ impl Terminals {
     }
 
     pub fn write(&self, id: &str, data: &[u8]) -> Result<(), String> {
-        self.sessions().get_mut(id).ok_or_else(|| unknown(id))?.proc.write(data)
+        let input = {
+            let mut sessions = self.sessions();
+            let s = sessions.get_mut(id).ok_or_else(|| unknown(id))?;
+            // 入力待ちのエージェントに打ち始めたら、使っていない時間を数え直す（書きかけの指示ごと休止しないように）
+            if let Some(since) = s.shared.idle_since.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+                *since = Instant::now();
+            }
+            match s.proc.input() {
+                Some(input) => input,
+                None => return s.proc.write(data),
+            }
+        };
+        // 一覧のロックを放してから書く（書き込みが詰まっても、ほかのターミナルの操作と閉じる操作を止めない）
+        input(data)
     }
 
     pub fn resize(&self, id: &str, cols: u16, rows: u16) -> Result<(), String> {
@@ -624,8 +708,10 @@ impl Terminals {
         let mut sessions = std::mem::take(&mut *self.sessions());
         let store = self.store();
         for s in sessions.values_mut() {
-            if let Some(store) = &store {
-                store.save(&s.task, &s.panel, &Self::saved_of(s, false));
+            if let Some(store) = &store
+                && let Err(e) = store.save(&s.task, &s.panel, &Self::saved_of(s, false))
+            {
+                eprintln!("asterism: {e}");
             }
             s.proc.hangup();
         }
@@ -641,13 +727,6 @@ impl Terminals {
         let shared = self.sessions().get(id).ok_or_else(|| unknown(id))?.shared.clone();
         *shared.resumable.lock().unwrap_or_else(|e| e.into_inner()) = None;
         Ok(())
-    }
-
-    /// 残していた出力を受け取る（受け取ったら消す。2 回戻さないように）
-    fn take_saved(&self, task: &str, panel: &str) -> Option<Saved> {
-        let saved = self.saved(task, panel)?;
-        self.forget(task, panel);
-        Some(saved)
     }
 }
 

@@ -348,7 +348,7 @@
           "type": "boolean"
         },
         "paths": {
-          "description": "対象パスの glob。allow は全パスの一致、deny / ask は 1 つでも一致で成立",
+          "description": "対象パスの glob。allow は全パスの一致、deny / ask は 1 つでも一致で成立。allow は省いても、作業フォルダの外のパス（`..` を含むものも）には一致しない",
           "items": {
             "type": "string"
           },

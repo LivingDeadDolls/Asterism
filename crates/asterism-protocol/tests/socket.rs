@@ -82,8 +82,13 @@ fn a_second_server_on_a_live_socket_is_refused_and_stale_files_are_replaced() {
     ));
     drop(first);
     assert!(!path.exists(), "閉じたらソケットのファイルを消す");
-    // 古いファイルが残っていても（つながらなければ）開ける
-    std::fs::write(&path, "").unwrap();
+    // ソケットでない同じ名前のファイルは消さずに誤りにする
+    std::fs::write(&path, "data").unwrap();
+    assert!(matches!(serve(&path, Arc::new(|_| Response::Ok { value: Value::Null })), Err(ServeError::Io(_))));
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "data");
+    std::fs::remove_file(&path).unwrap();
+    // 古いソケットが残っていても（つながらなければ）開ける
+    drop(std::os::unix::net::UnixListener::bind(&path).unwrap());
     let _again = echo_server(&path);
     assert!(call(&path, Request::Hello).is_ok());
 }

@@ -40,7 +40,20 @@ impl Git for GitCli {
         let root = self.check_top(root)?;
         let head = format!("refs/heads/{branch}");
         let branch_exists = self.has_commit(&root, &head);
-        let worktree = path.filter(|p| self.check_top(p).is_ok());
+        // 中でブランチを切り替えても、このタスクのワークツリーのまま（同じ場所を別のタスクが使い直したかは、
+        // core が記録と今いるブランチ（head）を照らして見分ける）
+        // 別のリポジトリが同じ場所・同じブランチ名で置いたものも、このタスクのものとはみなさない（共有の .git の実体で比べる）
+        let common = |dir: &Path| {
+            self.run(dir, &["rev-parse", "--path-format=absolute", "--git-common-dir"])
+                .ok()
+                .and_then(|d| Path::new(&d).canonicalize().ok())
+        };
+        let root_common = common(&root);
+        let worktree = path.filter(|p| self.check_top(p).is_ok() && root_common.is_some() && common(p) == root_common);
+        // 今いるブランチ（--short は同じ名前のタグがあると heads/<名前> を返すので、完全な名前から外す）
+        let current = worktree
+            .and_then(|p| self.run(p, &["symbolic-ref", "-q", "HEAD"]).ok())
+            .and_then(|r| r.strip_prefix("refs/heads/").map(String::from));
         let uncommitted = match worktree {
             Some(p) => self.run(p, &["status", "--porcelain"])?.lines().filter(|l| !l.is_empty()).count(),
             None => 0,
@@ -55,11 +68,34 @@ impl Git for GitCli {
         } else {
             0
         };
-        Ok(WorktreeStatus { uncommitted, unpushed, worktree_exists: worktree.is_some(), branch_exists })
+        Ok(WorktreeStatus {
+            uncommitted,
+            unpushed,
+            worktree_exists: worktree.is_some(),
+            branch_exists,
+            head: current,
+            taken: false,
+        })
     }
 
     fn remove_worktree(&self, root: &Path, path: &Path, force: bool) -> Result<(), String> {
         let root = self.check_top(root)?;
+        // detached HEAD で作ったコミット（どのブランチにもリモートにも無いもの）は、ワークツリーを消すと辿れなくなるので、force でも消さない。
+        // HEAD がまだ無い（コミットの無い空のブランチ）ときだけ 0 とみなす。それ以外で数えられなければ消さない
+        // （末尾の -- は、HEAD という名前のファイルがあっても ref として読ませるため）
+        if self.check_top(path).is_ok() && self.has_commit(path, "HEAD") {
+            let n = self
+                .run(path, &["rev-list", "--count", "HEAD", "--not", "--branches", "--remotes", "--"])
+                .map_err(|e| {
+                    format!("どのブランチにも無いコミットがあるかを確かめられないので、ワークツリーを消しません: {e}")
+                })?;
+            if n.trim() != "0" {
+                return Err(format!(
+                    "どのブランチにも無いコミットが {} 件あるので、ワークツリーを消しません（git branch <名前> で残してから消してください）",
+                    n.trim()
+                ));
+            }
+        }
         let path_s = path.to_string_lossy();
         let mut args = vec!["worktree", "remove"];
         if force {
@@ -80,39 +116,99 @@ impl Git for GitCli {
     }
 
     fn setup(&self, root: &Path, path: &Path, setup: &Setup) -> SetupReport {
-        let mut report = run_setup(root, path, setup);
-        // コピーとリンクしたものは、git に無視させる（「全部コミット」で拾わないように。`node_modules/` は symlink に当たらない）
-        let made: Vec<&String> = report.copied.iter().chain(&report.linked).collect();
-        if !made.is_empty()
-            && let Err(e) = self.exclude(path, &made)
-            && report.error.is_none()
-        {
-            report.error = Some(format!("コピー・リンクしたものを git に無視させられません: {e}"));
-        }
-        report
+        // コピーとリンクしたものは、準備のコマンドより先に git に無視させる（「全部コミット」や、コマンドの中の git add -A で拾わないように。
+        // `node_modules/` は symlink に当たらない）。無視させられなければコマンドは流さない
+        run_setup(root, path, setup, |report| {
+            let made: Vec<&String> = report.copied.iter().chain(&report.linked).collect();
+            if made.is_empty() {
+                return Ok(());
+            }
+            let ignored = self
+                .exclude(path, &made)
+                .map_err(|e| format!("コピー・リンクしたものを git に無視させられません: {e}"))
+                .and_then(|()| self.ensure_ignored(path, &made));
+            // 無視させられた・確かめられたと言えないときは、置いたばかりの写しとリンクを全部取り除く（「全部コミット」に入らないように）
+            if let Err(e) = ignored {
+                // 足した無視の区画も外す（取り除いた名前を、本体やほかのワークツリーで隠し続けないように）
+                let tag = path.to_string_lossy();
+                let _ = self.edit_exclude(path, |old| exclude::without_block(old, &tag));
+                let left: Vec<&str> = made
+                    .iter()
+                    .filter(|r| {
+                        let p = path.join(r);
+                        std::fs::remove_file(&p).is_err() && std::fs::symlink_metadata(&p).is_ok()
+                    })
+                    .map(|r| r.as_str())
+                    .collect();
+                return Err(if left.is_empty() {
+                    format!("{e}（置いたものは取り除きました）")
+                } else {
+                    format!("{e}（{} を取り除けませんでした。コミットに入れないよう消してください）", left.join("・"))
+                });
+            }
+            Ok(())
+        })
     }
 }
 
 impl GitCli {
+    /// `rels` が git に無視されるかを確かめる（info/exclude に書いても、.gitignore の `!` の行が勝つと無視されない）。
+    /// 無視されないものがあれば誤りにする（呼ぶ側が、置いたばかりの写し・リンクを取り除く）
+    fn ensure_ignored(&self, worktree: &Path, rels: &[&String]) -> Result<(), String> {
+        // 日本語の名前をそのまま出させる（`"` や改行を含む名前は引用されて一致しないが、そのときは無視されないとみなして取り除く側に倒れる）
+        let mut args = vec!["-c", "core.quotePath=false", "check-ignore", "--"];
+        args.extend(rels.iter().map(|r| r.as_str()));
+        // 1 は「どれも無視されない」
+        let out = self.run_bytes(worktree, &args, &[0, 1])?;
+        let ignored: Vec<String> = String::from_utf8_lossy(&out).lines().map(String::from).collect();
+        let shown: Vec<&String> = rels.iter().copied().filter(|r| !ignored.contains(r)).collect();
+        if shown.is_empty() {
+            return Ok(());
+        }
+        let names: Vec<&str> = shown.iter().map(|s| s.as_str()).collect();
+        Err(format!("{} は .gitignore の `!` の行で無視されません", names.join("・")))
+    }
+
     /// リポジトリの `info/exclude`（コミットしない、手元だけの無視の一覧。本体と全ワークツリーで 1 つ）の、このワークツリーの区画に書く。
     fn exclude(&self, worktree: &Path, rels: &[&String]) -> Result<(), String> {
-        let lines: Vec<String> = rels.iter().map(|r| format!("/{}", r.trim_start_matches("./"))).collect();
+        // 改行を含む名前は 1 行に書けない（書くと別の名前の無視の行になる）ので、書かずに断る
+        if let Some(bad) = rels.iter().find(|r| r.contains(['\n', '\r'])) {
+            return Err(format!("{bad:?} は名前に改行を含むので、無視の一覧に書けません"));
+        }
+        let lines: Vec<String> = rels.iter().map(|r| exclude::literal_line(r)).collect();
         let tag = worktree.to_string_lossy().into_owned();
         self.edit_exclude(worktree, |old| exclude::with_block(old, &tag, &lines))
     }
 
     /// `info/exclude` を読んで書き換える（`dir` は本体かワークツリーのどれか。どこから聞いても同じファイル）。変わらなければ書かない。
+    /// 読んでから書くまでは、同じリポジトリのほかの書き換え（別のタスクのワークツリーの作成・削除）と 1 つずつにし、一時ファイルから置き換える
+    /// （同時に書いて、先に足した無視の行が消えると、コピーした .env などが「全部コミット」に入るため）。
+    /// 読めないとき（無い以外）は書かない（利用者の無視の行を空から作り直して消さないように）。
     fn edit_exclude(&self, dir: &Path, change: impl Fn(&str) -> String) -> Result<(), String> {
         let file = self.run(dir, &["rev-parse", "--path-format=absolute", "--git-path", "info/exclude"])?;
         let file = Path::new(&file);
-        let old = std::fs::read_to_string(file).unwrap_or_default();
+        let parent = file.parent().ok_or("info/exclude の場所が分かりません")?;
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        let lock = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(parent.join(".asterism-exclude.lock"))
+            .map_err(|e| e.to_string())?;
+        lock.lock().map_err(|e| e.to_string())?;
+        let old = match std::fs::read_to_string(file) {
+            Ok(t) => t,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(e) => return Err(format!("{} を読めません: {e}", file.display())),
+        };
         let new = change(&old);
         if new == old {
             return Ok(());
         }
-        if let Some(parent) = file.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-        }
-        std::fs::write(file, new).map_err(|e| e.to_string())
+        let tmp = parent.join(format!(".exclude.tmp-{}", std::process::id()));
+        std::fs::write(&tmp, new).and_then(|()| std::fs::rename(&tmp, file)).map_err(|e| {
+            let _ = std::fs::remove_file(&tmp);
+            e.to_string()
+        })
     }
 }

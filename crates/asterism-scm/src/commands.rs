@@ -43,6 +43,9 @@ struct DiffArgs {
     /// 空白だけの違いを無視する（設定 `diff.ignore_whitespace`）
     #[serde(default)]
     ignore_whitespace: bool,
+    /// 名前を変えたファイルの前の名前（`scm.changes` の oldPath）
+    #[serde(default)]
+    old_file: Option<String>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -137,7 +140,8 @@ pub fn run(git: &dyn ScmGit, id: &str, args: Value) -> Result<Value, CommandErro
             let dir = absolute(&a.path)?;
             let file = relative(&a.file)?;
             let from = from(git, &dir, a.base.as_deref())?;
-            let opts = DiffOptions { context: a.context, ignore_whitespace: a.ignore_whitespace };
+            let old_file = a.old_file.as_deref().map(relative).transpose()?.map(String::from);
+            let opts = DiffOptions { context: a.context, ignore_whitespace: a.ignore_whitespace, old_file };
             let text = git.file_diff(&dir, &from, file, a.untracked, &opts).map_err(failed)?;
             let mut out = json!(parse::unified(file, &text));
             // 比べた先のコミット（外部の diff ツールで、ベースの側を `git show <from>:<file>` で出すため）。空のツリーなら null
@@ -155,7 +159,11 @@ pub fn run(git: &dyn ScmGit, id: &str, args: Value) -> Result<Value, CommandErro
                 None => (0, 0),
             };
             let commits = git.log(&dir, (from != EMPTY_TREE).then_some(from.as_str())).map_err(failed)?;
+            // 直前のコミットを直せるか: ベースがあれば、このブランチで足したコミットがあるとき（分岐元のコミットは直させない）。
+            // ベースが無い（リポジトリ本体）なら、HEAD があるとき（HEAD..HEAD の一覧は空なので、一覧では決めない）
+            let amendable = if base.is_some() { !commits.is_empty() } else { from != EMPTY_TREE };
             Ok(json!({
+                "amendable": amendable,
                 "branch": git.branch(&dir).map_err(failed)?,
                 "base": base,
                 "ahead": ahead,
@@ -174,6 +182,10 @@ pub fn run(git: &dyn ScmGit, id: &str, args: Value) -> Result<Value, CommandErro
         }
         id @ ("scm.stage" | "scm.unstage") => {
             let a: StageArgs = parse_args(args)?;
+            // 空の一覧は何もしない（git に空で渡すと、全部のステージ・全部の取り消しになる）
+            if a.files.is_empty() {
+                return Ok(Value::Null);
+            }
             // 作業ツリーの外を指すパスは断る（git にオプションとして読ませないよう、`--` の後ろに渡すのは adapter）
             if let Some(bad) =
                 a.files.iter().find(|f| f.is_empty() || Path::new(f).is_absolute() || f.split('/').any(|p| p == ".."))
@@ -183,7 +195,18 @@ pub fn run(git: &dyn ScmGit, id: &str, args: Value) -> Result<Value, CommandErro
                     format!("{bad} は作業ツリーからの相対パスで書いてください"),
                 ));
             }
-            git.stage(&absolute(&a.path)?, &a.files, id == "scm.stage").map_err(failed)?;
+            let dir = absolute(&a.path)?;
+            let mut files = a.files;
+            // 名前を変えたファイルは、前の名前の削除も一緒にステージする・外す（新しい名前だけだと、追加か削除だけが残る）。
+            // ステージするときは未ステージの側の名前の変更、外すときはステージ済みの側のものを見る
+            let staging = id == "scm.stage";
+            let renamed: Vec<String> = parse::status(&git.status(&dir).map_err(failed)?)
+                .into_iter()
+                .filter(|e| e.staged != staging && files.contains(&e.path))
+                .filter_map(|e| e.old_path)
+                .collect();
+            files.extend(renamed.into_iter().filter(|o| !files.contains(o)).collect::<Vec<_>>());
+            git.stage(&dir, &files, id == "scm.stage").map_err(failed)?;
             Ok(Value::Null)
         }
         "scm.push" => {
@@ -308,10 +331,10 @@ mod tests {
             untracked: bool,
             o: &DiffOptions,
         ) -> Result<String, String> {
-            self.calls
-                .lock()
-                .unwrap()
-                .push(format!("diff {from} {file} {untracked} {:?} {}", o.context, o.ignore_whitespace));
+            self.calls.lock().unwrap().push(format!(
+                "diff {from} {file} {untracked} {:?} {} {:?}",
+                o.context, o.ignore_whitespace, o.old_file
+            ));
             Ok("@@ -1 +1 @@\n-a\n+b\n".into())
         }
         fn grep(&self, _: &Path, query: &str) -> Result<Vec<u8>, String> {
@@ -387,13 +410,13 @@ mod tests {
         let g = FakeGit::default();
         let out = run(&g, "scm.diff", json!({ "path": "/w", "file": "src/a.ts", "untracked": true })).unwrap();
         assert_eq!(out["hunks"][0]["lines"][1], json!({ "type": "add", "text": "b" }));
-        assert_eq!(calls(&g), [format!("diff {EMPTY_TREE} src/a.ts true None false")]);
+        assert_eq!(calls(&g), [format!("diff {EMPTY_TREE} src/a.ts true None false None")]);
         assert_eq!(out["from"], Value::Null, "空のツリーと比べたときは null");
         let head = FakeGit { bases: vec![("HEAD", "h1")], ..Default::default() };
         let out = run(&head, "scm.diff", json!({ "path": "/w", "file": "a", "context": 1, "ignoreWhitespace": true }))
             .unwrap();
         assert_eq!(out["from"], "h1");
-        assert_eq!(calls(&head), ["diff h1 a false Some(1) true"], "設定の行数と空白の無視を git に渡す");
+        assert_eq!(calls(&head), ["diff h1 a false Some(1) true None"], "設定の行数と空白の無視を git に渡す");
         for bad in ["../x", "/etc/passwd", "-p", "a/../../b", ""] {
             let err = run(&g, "scm.diff", json!({ "path": "/w", "file": bad })).unwrap_err();
             assert_eq!(err.code, ErrorCode::InvalidArgs, "{bad}");
@@ -435,6 +458,9 @@ mod tests {
         run(&g, "scm.commit", json!({ "path": "/w", "message": "", "all": false, "amend": true })).unwrap();
         run(&g, "scm.stage", json!({ "path": "/w", "files": ["a.rs", "-n"] })).unwrap();
         run(&g, "scm.unstage", json!({ "path": "/w", "files": ["a.rs"] })).unwrap();
+        // 空の一覧は git を呼ばない（呼ぶと全部が対象になる）
+        run(&g, "scm.stage", json!({ "path": "/w", "files": [] })).unwrap();
+        run(&g, "scm.unstage", json!({ "path": "/w", "files": [] })).unwrap();
         for bad in ["/etc/passwd", "../x", ""] {
             assert!(run(&g, "scm.stage", json!({ "path": "/w", "files": [bad] })).is_err(), "{bad}");
         }

@@ -315,8 +315,9 @@ fn agent_state_follows_terminal_signals_and_hook_reports() {
 struct MemoryStore(Mutex<std::collections::BTreeMap<(String, String), crate::saved::Saved>>);
 
 impl crate::saved::SavedStore for MemoryStore {
-    fn save(&self, task: &str, panel: &str, saved: &crate::saved::Saved) {
+    fn save(&self, task: &str, panel: &str, saved: &crate::saved::Saved) -> Result<(), String> {
         self.0.lock().unwrap().insert((task.into(), panel.into()), saved.clone());
+        Ok(())
     }
     fn get(&self, task: &str, panel: &str) -> Option<crate::saved::Saved> {
         self.0.lock().unwrap().get(&(task.into(), panel.into())).cloned()
@@ -361,6 +362,56 @@ fn closing_the_app_keeps_output_and_agent_and_the_next_open_takes_it_once() {
 }
 
 #[test]
+fn a_failed_start_keeps_the_saved_output_for_the_next_try() {
+    struct Broken;
+    impl Pty for Broken {
+        fn spawn(&self, _: &SpawnSpec, _: OutputFn, _: ExitFn) -> Result<Box<dyn PtyProcess>, String> {
+            Err("no shell".into())
+        }
+    }
+    let t = Terminals::new(Arc::new(Broken));
+    let store = Arc::new(MemoryStore::default());
+    t.set_store(store.clone());
+    crate::saved::SavedStore::save(
+        &*store,
+        "web/a",
+        "p",
+        &crate::saved::Saved { text: "kept".into(), agent: None, hibernated: false },
+    )
+    .unwrap();
+    assert!(t.open("web/a", "p", &spec(), None).is_err());
+    assert_eq!(t.saved("web/a", "p").map(|s| s.text), Some("kept".into()), "起動に失敗したら、残した出力は消さない");
+
+    // シェルは起動できたが、再開のコマンドを書けなかった（すぐ終わったなど）
+    struct Mute;
+    impl PtyProcess for Mute {
+        fn pid(&self) -> Option<u32> {
+            None
+        }
+        fn write(&mut self, _: &[u8]) -> Result<(), String> {
+            Err("closed".into())
+        }
+        fn resize(&mut self, _: u16, _: u16) -> Result<(), String> {
+            Ok(())
+        }
+        fn foreground(&self) -> Option<String> {
+            None
+        }
+        fn hangup(&mut self) {}
+    }
+    struct Quits;
+    impl Pty for Quits {
+        fn spawn(&self, _: &SpawnSpec, _: OutputFn, _: ExitFn) -> Result<Box<dyn PtyProcess>, String> {
+            Ok(Box::new(Mute))
+        }
+    }
+    let t = Terminals::new(Arc::new(Quits));
+    t.set_store(store.clone());
+    assert!(t.open("web/a", "p", &spec(), Some("claude --resume s1")).is_err());
+    assert_eq!(t.saved("web/a", "p").map(|s| s.text), Some("kept".into()), "再開のコマンドを書けなければ消さない");
+}
+
+#[test]
 fn only_idle_agents_with_a_known_session_in_the_foreground_are_hibernated() {
     let pty = Arc::new(FakePty::default());
     let t = Terminals::new(pty.clone());
@@ -378,6 +429,30 @@ fn only_idle_agents_with_a_known_session_in_the_foreground_are_hibernated() {
     assert_eq!(t.hibernate_idle(zero), std::slice::from_ref(&id));
     assert!(t.saved("web/a", "p").unwrap().hibernated);
     assert_eq!(*pty.hung.lock().unwrap(), [101]);
+}
+
+#[test]
+fn an_agent_whose_output_cannot_be_saved_is_not_hibernated() {
+    struct Full;
+    impl crate::saved::SavedStore for Full {
+        fn save(&self, _: &str, _: &str, _: &crate::saved::Saved) -> Result<(), String> {
+            Err("disk full".into())
+        }
+        fn get(&self, _: &str, _: &str) -> Option<crate::saved::Saved> {
+            None
+        }
+        fn remove(&self, _: &str, _: &str) {}
+        fn remove_task(&self, _: &str) {}
+    }
+    let pty = Arc::new(FakePty::default());
+    let t = Terminals::new(pty.clone());
+    t.set_store(Arc::new(Full));
+    let (id, _) = t.open("web/a", "p", &spec(), None).unwrap();
+    *pty.front.lock().unwrap() = Some("claude".into());
+    t.report(&id, &crate::agent::Report::Stop, None).unwrap();
+    t.set_agent_session(&id, crate::saved::AgentSession { agent: "claude".into(), id: Some("s1".into()) }).unwrap();
+    assert!(t.hibernate_idle(std::time::Duration::ZERO).is_empty());
+    assert!(pty.hung.lock().unwrap().is_empty(), "残せないなら止めない");
 }
 
 #[test]
@@ -434,4 +509,97 @@ fn agent_wait_counts_turns_so_a_send_does_not_look_done_and_reports_waiting_and_
     assert_eq!((w["outcome"].as_str(), w["turn"].as_u64()), (Some("done"), Some(2)));
     t.report(&id, &Report::End, None).unwrap();
     assert_eq!(t.wait_agent(&id, 2, ms(200)).unwrap().outcome, AgentOutcome::Ended);
+}
+
+#[test]
+fn a_shell_that_ends_while_the_agent_works_is_reported_as_ended_not_timeout() {
+    let pty = Arc::new(FakePty::default());
+    let t = Terminals::new(pty.clone());
+    let (id, _) = t.open("web/a", "p", &spec(), None).unwrap();
+    t.report(&id, &crate::agent::Report::Prompt, None).unwrap();
+    pty.outputs.lock().unwrap()[0].1();
+    let w = t.wait_agent(&id, 0, std::time::Duration::from_secs(5)).unwrap();
+    assert_eq!(w.outcome, crate::terminals::AgentOutcome::Ended);
+}
+
+#[test]
+fn closing_again_without_resuming_keeps_the_restored_session() {
+    let pty = Arc::new(FakePty::default());
+    let t = Terminals::new(pty.clone());
+    let store = Arc::new(MemoryStore::default());
+    t.set_store(store.clone());
+    let session = crate::saved::AgentSession { agent: "claude".into(), id: Some("s1".into()) };
+    crate::saved::SavedStore::save(
+        &*store,
+        "web/a",
+        "p",
+        &crate::saved::Saved { text: "x".into(), agent: Some(session.clone()), hibernated: true },
+    )
+    .unwrap();
+    t.open("web/a", "p", &spec(), None).unwrap();
+    // 「再開」を押さずに、もう一度アプリを閉じる
+    t.close_all();
+    assert_eq!(t.saved("web/a", "p").and_then(|s| s.agent), Some(session), "次に開いたときも再開できる");
+}
+
+#[test]
+fn a_stuck_write_does_not_block_other_terminals() {
+    // 書き込みが 2 秒詰まるターミナル
+    struct Slow;
+    impl PtyProcess for Slow {
+        fn pid(&self) -> Option<u32> {
+            None
+        }
+        fn write(&mut self, _: &[u8]) -> Result<(), String> {
+            Ok(())
+        }
+        fn input(&self) -> Option<crate::pty::InputFn> {
+            Some(Arc::new(|_: &[u8]| {
+                std::thread::sleep(std::time::Duration::from_secs(2));
+                Ok(())
+            }))
+        }
+        fn resize(&mut self, _: u16, _: u16) -> Result<(), String> {
+            Ok(())
+        }
+        fn foreground(&self) -> Option<String> {
+            None
+        }
+        fn hangup(&mut self) {}
+    }
+    struct SlowPty;
+    impl Pty for SlowPty {
+        fn spawn(&self, _: &SpawnSpec, _: OutputFn, _: ExitFn) -> Result<Box<dyn PtyProcess>, String> {
+            Ok(Box::new(Slow))
+        }
+    }
+    let t = Arc::new(Terminals::new(Arc::new(SlowPty)));
+    let (a, _) = t.open("web/a", "p", &spec(), None).unwrap();
+    let (b, _) = t.open("web/b", "p", &spec(), None).unwrap();
+    let (t2, a2) = (t.clone(), a.clone());
+    let stuck = std::thread::spawn(move || t2.write(&a2, b"x"));
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    let start = std::time::Instant::now();
+    t.resize(&b, 80, 24).unwrap();
+    t.close(&b).unwrap();
+    assert!(start.elapsed() < std::time::Duration::from_secs(1), "ほかのターミナルの操作が書き込みを待っている");
+    stuck.join().unwrap().unwrap();
+}
+
+#[test]
+fn a_pattern_pushed_out_of_the_tail_by_a_flood_is_still_seen() {
+    let pty = Arc::new(FakePty::default());
+    let t = Arc::new(Terminals::new(pty.clone()));
+    let (id, _) = t.open("web/a", "p", &spec(), None).unwrap();
+    let out = pty.outputs.lock().unwrap()[0].0.clone();
+    let (t2, id2) = (t.clone(), id.clone());
+    let h = std::thread::spawn(move || {
+        t2.wait_output(&id2, Some("DONE"), None, std::time::Duration::from_secs(3)).unwrap()
+    });
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    // 文字の直後に、末尾に残す量より多い出力が、見に行く前に続けて来る（境目もまたぐ）
+    out(b"build DO");
+    out(b"NE\r\n");
+    out(&vec![b'x'; TAIL_BYTES + 1024]);
+    assert_eq!(h.join().unwrap().reason, crate::terminals::WaitReason::Pattern);
 }

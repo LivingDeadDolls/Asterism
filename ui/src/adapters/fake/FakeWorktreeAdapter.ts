@@ -15,6 +15,10 @@ export class FakeWorktreeAdapter implements WorktreePort {
     return { path: `${launch.location}/${launch.worktreeName}`, base: { kind: 'head', commit: '0000000' }, setup: { copied: [], linked: [], ran: [], error: null } };
   }
 
+  async pathOf(_repo: RepoRef, launch: TaskLaunch): Promise<string> {
+    return `${launch.location}/${launch.worktreeName}`;
+  }
+
   async attach(): Promise<void> {}
 
   async teardown(): Promise<void> {}

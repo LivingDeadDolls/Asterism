@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { useApp } from '../../app/context';
+  import type { ConfigSnapshot } from '../../domain/config/snapshot';
   import { createTask } from '../../app/create-task';
   import SegmentedControl from '../../components/SegmentedControl.svelte';
   import Icon from '../../components/icons/Icon.svelte';
@@ -9,7 +10,7 @@
   import { issueMeta, issueSlug, type ImportedIssue } from '../../domain/issue-import';
   import { launchPrompt } from '../../domain/research';
   import { slugify } from '../../domain/slug';
-  import { agentCommandLine } from '../../domain/agent-command-line';
+  import { agentCommandLine, canStartReadOnly, terminalCommandOf } from '../../domain/agent-command-line';
   import { configContextOf, EFFORTS, type Effort, type RepoRef, type Task, type TaskLaunch } from '../../domain/task';
   import { dateStamp } from '../../domain/template';
   import GithubIssueImport from './GithubIssueImport.svelte';
@@ -35,6 +36,8 @@
   let unavailable = $state<Record<string, string | null>>({});
   /** このプロジェクトの Issue のリポジトリ（設定 project.issue_repo） */
   let issueRepo = $state<string | null>(null);
+  /** Issue のリポジトリの設定を読めたか（undefined は読み込み中、null は読めた、文字は読めなかった理由） */
+  let issueRepoError = $state<string | null | undefined>(undefined);
   let title = $state('');
   // svelte-ignore state_referenced_locally
   let agent = $state(config.snapshot?.config.agents.default ?? 'claude');
@@ -59,8 +62,10 @@
   let worktreeName = $state('');
   let location = $state('');
 
-  const profiles = $derived(Object.entries(config.snapshot?.config.agents.profiles ?? {}).filter(([, p]) => p.enabled));
-  const profile = $derived(config.snapshot?.config.agents.profiles[agent]);
+  /** 作るプロジェクトの設定（開いているタスクが別のプロジェクトでも、そちらの設定を使わない）。読めるまでは作らせない */
+  let repoConfig = $state<ConfigSnapshot['config'] | null>(null);
+  const profiles = $derived(Object.entries(repoConfig?.agents.profiles ?? {}).filter(([, p]) => p.enabled));
+  const profile = $derived(repoConfig?.agents.profiles[agent]);
   const slug = $derived(issue ? issueSlug(issue) : slugify(title) || 'task');
   const vars = $derived({ repo: repo.name, slug, agent, date: dateStamp(), issue: issue ? String(issue.number) : '' });
   // git ではないプロジェクトでは、ブランチとワークツリーを作れない（空のまま作る）
@@ -68,7 +73,9 @@
   // ブランチ名とワークツリー名が両方空なら、ブランチとワークツリーは作らずに調査から始める（片方だけは作れない）
   const deferred = $derived(!noGit && !branch.trim() && !worktreeName.trim());
   const half = $derived(!noGit && !branch.trim() !== !worktreeName.trim());
-  const ready = $derived(!!title.trim() && !half && (noGit || deferred || !!location.trim()));
+  const ready = $derived(!!repoConfig && !!title.trim() && !half && (noGit || deferred || !!location.trim()));
+  /** 調査から始めるのに、ターミナルでは読み取りだけを守れないエージェント（Claude Code・Codex 以外）。チャットなら承認ルールで編集を止められる */
+  const terminalUnsafe = $derived(deferred && !canStartReadOnly(terminalCommandOf(profile, agent)));
   /** 取り込んだ Issue が、このプロジェクトの Issue のリポジトリのものでないか */
   const otherRepo = $derived(!!issue && issue.repo !== issue.projectRepo);
 
@@ -86,14 +93,25 @@
         (e) => (unavailable[src.id] = e instanceof Error ? e.message : String(e)),
       );
     void ports.config.snapshot({ repoRoot: repo.root, repoName: repo.name }).then(
-      (s) => (issueRepo = s.config.project.issue_repo ?? null),
-      () => {},
+      (s) => {
+        issueRepo = s.config.project.issue_repo ?? null;
+        issueRepoError = null;
+        // 初期値も、このプロジェクトの設定から決め直す
+        agent = s.config.agents.default ?? agent;
+        effort = s.config.agents.default_effort ?? effort;
+        permission = s.config.approval.mode === 'full_access' ? 'full' : 'normal';
+        repoConfig = s.config;
+      },
+      (e) => (issueRepoError = `Issue のリポジトリの設定を読めません: ${e instanceof Error ? e.message : String(e)}`),
     );
   });
 
   const importItems = (): MenuItem[] =>
     IMPORT_SOURCES.map((src) => {
-      const reason = src.id in unavailable ? unavailable[src.id] : '使えるか確かめています…';
+      // Issue のリポジトリ（設定 project.issue_repo）が分かるまでは取り込ませない（分からないまま origin から取り込まないように）
+      const reason =
+        !(src.id in unavailable) ? '使えるか確かめています…'
+        : unavailable[src.id] ?? (issueRepoError === undefined ? '設定を読み込んでいます…' : issueRepoError);
       return { label: src.label, icon: src.icon, disabled: reason !== null, title: reason ?? undefined, run: () => (importing = src.id) };
     });
 
@@ -114,7 +132,7 @@
   let busy = $state(false);
 
   async function launch(mode: 'chat' | 'terminal') {
-    if (!ready || busy) return;
+    if (!ready || busy || (mode === 'terminal' && terminalUnsafe)) return;
     busy = true;
     try {
       await create(mode);
@@ -124,6 +142,8 @@
   }
 
   async function create(mode: 'chat' | 'terminal') {
+    // 押した時点の選択で作る（ワークツリーの準備を待つあいだに選び直しても、保存と起動で食い違わないように）
+    const [chosenAgent, chosenProfile, chosenPermission] = [agent, profile, permission];
     const noTree = noGit || deferred;
     const l: TaskLaunch = {
       branch: noTree ? '' : branch.trim(),
@@ -131,28 +151,61 @@
       location: noTree ? '' : location.trim(),
       model,
       effort,
-      permission,
-      prompt: launchPrompt({ issue, prompt, deferred }),
+      permission: chosenPermission,
+      prompt: launchPrompt({ issue, prompt, deferred, title }),
       issue: issue?.number ?? null,
       mode,
       ...(deferred ? { deferred: true } : {}),
+      // チャットは一覧に載ると自動で始まるので、権限を書き終えるまで止めておく
+      ...(mode === 'chat' ? { preparing: true } : {}),
     };
     let task: Task;
     try {
       launchError = null;
-      task = await createTask(app, repo, title.trim(), agent, l, slug, issue ? [issueMeta(issue)] : undefined);
+      task = await createTask(app, repo, title.trim(), chosenAgent, l, slug, issue ? [issueMeta(issue)] : undefined);
     } catch (e) {
       // 作れなかったらダイアログを閉じずに理由を出す
       launchError = e instanceof Error ? e.message : String(e);
       return;
     }
-    // 「全許可」はこのタスクの設定（タスク階層）に承認モードとして書く（調査のあいだは、タスク作成が書いた編集の禁止のほうが先に効く）
-    if (permission === 'full') void ports.config.set('task', configContextOf(task), ['approval', 'mode'], 'full_access');
-    if (mode === 'chat') sessions.start(task);
+    // 選んだ権限を、このタスクの設定（タスク階層）の承認モードにする: 「全許可」は full_access、
+    // 「通常（確認あり）」なのに上の階層から全許可を引き継いでいるときは supervised に戻す（調査のあいだは、タスク作成が書いた編集の禁止のほうが先に効く）
+    const ctx = configContextOf(task);
+    let chosen: Awaited<ReturnType<typeof ports.config.snapshot>>['config']['approval']['mode'];
+    try {
+      const inherited = (await ports.config.snapshot(ctx)).config.approval.mode ?? 'supervised';
+      chosen = chosenPermission === 'full' ? 'full_access' : inherited === 'full_access' ? 'supervised' : inherited;
+      if (chosen !== inherited) {
+        await ports.config.set('task', ctx, ['approval', 'mode'], chosen);
+        // エージェント別の上書き（agents.profiles.<名前>.overrides）は全階層の後ろに重なるので、そこに全許可があると上で書いても負ける。
+        // そのときはタスク階層の上書きにも書く（再開のときも同じ結果になるように）
+        const effective = async () => (await ports.config.snapshot(ctx)).config.approval.mode ?? 'supervised';
+        if ((await effective()) !== chosen) await ports.config.set('task', ctx, ['agents', 'profiles', chosenAgent, 'overrides', 'approval', 'mode'], chosen);
+        const now = await effective();
+        if (now !== chosen) throw new Error(`承認モードが ${now} のままです`);
+      }
+    } catch (e) {
+      // 選んだ権限にできないまま起動しない（上の階層の全許可で動いてしまうため）
+      launchError = `タスクは作りましたが、権限を設定できなかったので起動していません（タスクの設定で承認モードを直してから起動してください）: ${e instanceof Error ? e.message : String(e)}`;
+      return;
+    }
+    if (mode === 'chat') {
+      const { preparing: _, ...ready } = l;
+      try {
+        await tasks.setLaunch(task.id, ready);
+      } catch (e) {
+        launchError = `タスクは作りましたが、チャットを始められませんでした（チャットのタブの「始める」から始めてください）: ${e instanceof Error ? e.message : String(e)}`;
+        return;
+      }
+      sessions.start({ ...task, launch: ready });
+    }
     else {
-      // エージェントの権限のモードは、そのタスクの文脈の承認モード（設定 approval.mode）に合わせる
-      const mode = (await ports.config.snapshot(configContextOf(task))).config.approval.mode ?? 'supervised';
-      ui.pendingTerminal = { taskId: task.id, command: agentCommandLine(profile?.terminal_command || agent, l, mode) };
+      const command = terminalCommandOf(chosenProfile, chosenAgent);
+      if (!command) {
+        launchError = 'タスクは作りましたが、エージェントのコマンドが空なので起動していません（agents.profiles の terminal_command を確かめてください）';
+        return;
+      }
+      ui.pendingTerminal = { taskId: task.id, command: agentCommandLine(command, l, chosen) };
     }
     dialog.close();
   }
@@ -217,7 +270,7 @@
       <p class="text-[11px] text-muted">このプロジェクトは git で管理されていないため、ブランチとワークツリーは使えません。{tasks.gitAvailable ? 'サイドバーのプロジェクトの ⋯ から git で管理を始められます。' : ''}</p>
     {:else}
       <!-- 空欄ならリポジトリ本体で調査から始め、あとでタスクの ⋯ か右パネルの「情報」から作る -->
-      <WorktreeFields {vars} optional bind:branch bind:worktreeName bind:location />
+      <WorktreeFields {vars} optional worktreeConfig={repoConfig?.worktree} bind:branch bind:worktreeName bind:location />
     {/if}
 
     <fieldset class="flex flex-col gap-1.5">
@@ -259,13 +312,14 @@
       {/if}
     </div>
 
+    {#if terminalUnsafe}<p class="text-xs text-warn">このエージェントは、ターミナルではファイルを書き換えない状態で起動できません。調査から始めるなら「チャットで起動」を使ってください（承認ルールで編集を止めます）。</p>{/if}
     {#if launchError}<p class="text-xs text-err" role="alert">タスクを作れませんでした: {launchError}</p>{/if}
     <div class="flex items-center justify-end gap-2">
       <button type="button" class="rounded-md border border-line px-3 py-1.5 text-xs" onclick={() => dialog.close()}>キャンセル</button>
       <button type="button" class="rounded-md border border-line px-3 py-1.5 text-xs hover:bg-raised disabled:opacity-50" disabled={!ready || busy} onclick={() => launch('chat')}>
         チャットで起動 <kbd class="ml-1 text-muted">⌘↩</kbd>
       </button>
-      <button type="submit" class="rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-bg disabled:opacity-50" disabled={!ready || busy}>
+      <button type="submit" class="rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-bg disabled:opacity-50" disabled={!ready || busy || terminalUnsafe}>
         ターミナルで起動 <kbd class="ml-1 opacity-70">↩</kbd>
       </button>
     </div>

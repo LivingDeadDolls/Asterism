@@ -30,6 +30,10 @@ export class CoreWorktreeAdapter implements WorktreePort {
     return { repoRoot: repo.root, path: worktreePath(await this.resolve(launch.location), launch.worktreeName), branch: launch.branch };
   }
 
+  async pathOf(repo: RepoRef, launch: TaskLaunch): Promise<string> {
+    return (await this.where(repo, launch)).path;
+  }
+
   async create(repo: RepoRef, launch: TaskLaunch, opts: { base: string; setup: Setup }): Promise<WorktreeCreated> {
     const where = await this.where(repo, launch);
     const out = (await this.core.run('worktree.create', { ...where, base: opts.base, setup: opts.setup })) as Omit<WorktreeCreated, 'path'>;
@@ -46,7 +50,12 @@ export class CoreWorktreeAdapter implements WorktreePort {
     // ブランチとワークツリーをあとで作るタスクは、作るまでリポジトリ本体で調査する
     if (!l) return (task.kind === 'repo' || task.launch?.deferred) && task.repo.root ? { path: task.repo.root, base: null } : null;
     const record = (await this.core.run('worktree.get', { task: task.id })) as { path: string; base?: string } | null;
-    return record ? { path: record.path, base: record.base ?? null } : { path: (await this.where(task.repo, l)).path, base: null };
+    if (record) return { path: record.path, base: record.base ?? null };
+    // 記録が無い（結び付ける前の古いタスク・同じ場所を別のタスクが使い直して外れた）: 別のタスクが持っている場所は使わない
+    const where = await this.where(task.repo, l);
+    const status = (await this.core.run('worktree.status', where)) as WorktreeStatus & { taken?: boolean };
+    if (status.taken) throw new Error(`タスク ${task.title} のワークツリーの場所（${where.path}）は、別のタスクが使っています`);
+    return { path: where.path, base: null };
   }
 
   async attach(task: Task, base: string | null = null): Promise<void> {
@@ -72,9 +81,10 @@ export class CoreWorktreeAdapter implements WorktreePort {
   async teardown(task: Task, commands: string[]): Promise<void> {
     const l = worktreeLaunch(task);
     if (!l || !commands.length) return;
-    const { repoRoot, path } = await this.where(task.repo, l);
+    const { repoRoot, path, branch } = await this.where(task.repo, l);
     try {
-      const report = (await this.core.run('worktree.teardown', { repoRoot, path, commands })) as { error?: string | null };
+      // ブランチも渡す（同じ場所を別のタスクが使い直していたら、そちらで流さない）
+      const report = (await this.core.run('worktree.teardown', { repoRoot, path, branch, commands })) as { error?: string | null };
       if (report.error) console.warn(`タスク ${task.id} の後片付け（worktree.teardown）が途中で止まりました`, report.error);
     } catch (e) {
       console.warn(`タスク ${task.id} の後片付け（worktree.teardown）を流せません`, e);
@@ -84,8 +94,9 @@ export class CoreWorktreeAdapter implements WorktreePort {
   async removeWorktree(task: Task, force: boolean): Promise<void> {
     const l = worktreeLaunch(task);
     if (!l) return;
-    const { repoRoot, path } = await this.where(task.repo, l);
-    await this.core.run('worktree.remove', { repoRoot, path, force });
+    const { repoRoot, path, branch } = await this.where(task.repo, l);
+    // ブランチも渡す（同じ場所を別のタスクが使い直していたら、そちらを消さない）
+    await this.core.run('worktree.remove', { repoRoot, path, branch, force });
   }
 
   async deleteBranch(task: Task, force: boolean, blockIfUnpushed: boolean): Promise<void> {

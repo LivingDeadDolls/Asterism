@@ -1,5 +1,6 @@
 import type { AppContext } from '../../app/context';
 import { objectArgs } from '../../domain/command';
+import { bracketed } from '../../domain/bracketed-paste';
 import { formatNotes } from '../../domain/review-notes';
 
 /** 送り先を探すターミナルの一覧の形（core の terminal.list） */
@@ -10,8 +11,6 @@ interface TerminalRow {
   agent?: { state: string } | null;
 }
 
-/** 文をそのまま 1 回の貼り付けとして送る（複数行でも、エージェントの入力欄で 1 つの発言になる） */
-const bracketed = (text: string) => `\x1b[200~${text}\x1b[201~`;
 
 /**
  * 差分のメモのコマンド。`review.sendNotes` はメモをまとめて、そのタスクのエージェントに送る:
@@ -39,7 +38,11 @@ export function registerReviewCommands(app: AppContext): () => void {
         await ports.core.run('terminal.write', { id: agent.id, data: '\r' });
         ui.notice = `メモ ${notes.length} 件を、ターミナルのエージェントに送りました`;
       } else if (sessions.get(taskId)) {
-        sessions.send(taskId, text);
+        // 送れなかったら、メモは消さずに残す
+        if (!(await sessions.send(taskId, text))) {
+          ui.notice = 'チャットのエージェントに送れませんでした（メモは残しています）';
+          return;
+        }
         ui.notice = `メモ ${notes.length} 件を、チャットのエージェントに送りました`;
       } else {
         await navigator.clipboard.writeText(text);

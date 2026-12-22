@@ -1,4 +1,4 @@
-import { shellQuote } from './shell-quote.ts';
+import { shellQuote, typedShellQuote } from './shell-quote.ts';
 import type { TaskLaunch } from './task.ts';
 
 /** Asterism の承認モード（設定 approval.mode）。 */
@@ -18,8 +18,31 @@ const CLAUDE_SETTINGS = '"${ASTERISM_HOME:-$HOME/.asterism}/agent-hooks/claude.j
  * 最初の指示は、シェルで展開されない 1 語にする。
  * shortcut: エージェントの見分けはコマンド名。プロファイルの設定で選べるようにするときは、agents.profiles に項目を足す
  */
+/**
+ * ターミナルで起動するコマンド: プロファイルの terminal_command（空白だけなら無いものとする）か、プロファイルの名前。
+ * 空なら空文字（呼ぶ側が断る。空のまま最初の指示を付けると、指示そのものをシェルが実行するため）
+ */
+export const terminalCommandOf = (profile: { terminal_command?: string | null } | undefined, agent: string) =>
+  profile?.terminal_command?.trim() || agent.trim();
+
+/** コマンド行の先頭のコマンドの名前（`/usr/local/bin/claude --x` なら claude） */
+export const commandName = (command: string) => command.trim().split(/\s+/)[0]?.split('/').pop() ?? '';
+
+/**
+ * ターミナルで、読み取りだけ（調査）で起動できるエージェントか（Claude Code の plan、Codex の read-only）。
+ * 単純な語の並びとして読めるものに限る（`claude && x` の複合コマンドや `codex # メモ` のコメントでは、読み取りの引数が効かない）
+ */
+export const canStartReadOnly = (command: string) =>
+  ['claude', 'codex'].includes(commandName(command)) &&
+  // シェルが特別に読む文字（; & | < > ` $ ( ) 引用符 \ # * ? ~ { } [ ] 改行など）を使っていない、単純な語の並びに限る。
+  // 使っていると、後ろに付ける読み取りの引数が別のコマンドに付く・コメントになる・オプションとして読まれない、などで効かなくなる
+  // 起動に渡すのは元の文字列なので、trim せずに検査する（前後はスペース・タブだけ許す。改行があると、その前で実行されてしまう）
+  /^[ \t]*[\w./@%+=:,-]+(?:[ \t]+[\w./@%+=:,-]+)*[ \t]*$/.test(command) &&
+  // オプションの終わり（--）があると、後ろに付ける読み取りの引数がオプションとして読まれない
+  !command.trim().split(/\s+/).includes('--');
+
 export function agentCommandLine(command: string, launch: TaskLaunch, mode: ApprovalModeName): string {
-  const name = command.trim().split(/\s+/)[0]?.split('/').pop() ?? '';
+  const name = commandName(command);
   const full = launch.permission === 'full' ? 'full_access' : mode;
   const parts = [command];
   if (name === 'claude') {
@@ -34,20 +57,23 @@ export function agentCommandLine(command: string, launch: TaskLaunch, mode: Appr
     if (launch.deferred) parts.push('--sandbox', 'read-only');
     else if (full === 'full_access') parts.push('--dangerously-bypass-approvals-and-sandbox');
   }
-  if (launch.prompt.trim()) parts.push(shellQuote(launch.prompt.trim()));
+  const prompt = launch.prompt.trim();
+  // `-` で始まる指示は、CLI にオプションとして読まれないよう `--` の後ろに置く
+  // 打ち込んで渡すので、タブ・改行などは $'…' の \t \n で書く（引用符の中でもタブは補完として読まれて消える）
+  if (prompt) parts.push(...(prompt.startsWith('-') ? ['--'] : []), typedShellQuote(prompt));
   return parts.join(' ');
 }
 
 /** 最初の指示もモデルの指定も無く、エージェントの CLI を起動するときのコマンド行（タブ列の ⌄ の列から。フックと通知の引数だけ足す） */
-export function agentLaunchLine(command: string, mode: ApprovalModeName): string {
-  const bare: TaskLaunch = { branch: '', worktreeName: '', location: '', model: null, effort: null, permission: 'normal', prompt: '', issue: null, mode: 'terminal' };
+export function agentLaunchLine(command: string, mode: ApprovalModeName, deferred = false): string {
+  // 調査中のタスク（ワークツリーをあとで作る）なら、どの口から起動しても読み取りだけにする
+  const bare: TaskLaunch = { branch: '', worktreeName: '', location: '', model: null, effort: null, permission: 'normal', prompt: '', issue: null, mode: 'terminal', deferred };
   return agentCommandLine(command, bare, mode);
 }
 
 /** Claude Code なら、セッションを分岐して続きから始めるコマンド（--resume --fork-session）。ほかのエージェントは null */
 export function forkCommand(command: string, sessionId: string): string | null {
-  const name = command.trim().split(/\s+/)[0]?.split('/').pop();
-  return name === 'claude' ? `${command} --resume ${shellQuote(sessionId)} --fork-session` : null;
+  return commandName(command) === 'claude' ? `${command} --resume ${shellQuote(sessionId)} --fork-session` : null;
 }
 
 /**
@@ -55,8 +81,8 @@ export function forkCommand(command: string, sessionId: string): string | null {
  * Codex でセッション ID が分からないときは、このフォルダの最後のセッション（`codex resume --last`。作業フォルダで絞られる）。
  * 再開の仕方を知らないエージェントは null
  */
-export function resumeLine(agent: string, id: string | undefined, fork: boolean, mode: ApprovalModeName): string | null {
-  if (agent === 'claude' && id) return agentLaunchLine(`claude --resume ${shellQuote(id)}${fork ? ' --fork-session' : ''}`, mode);
-  if (agent === 'codex') return agentLaunchLine(`codex ${fork ? 'fork' : 'resume'} ${id ? shellQuote(id) : '--last'}`, mode);
+export function resumeLine(agent: string, id: string | undefined, fork: boolean, mode: ApprovalModeName, deferred = false): string | null {
+  if (agent === 'claude' && id) return agentLaunchLine(`claude --resume ${shellQuote(id)}${fork ? ' --fork-session' : ''}`, mode, deferred);
+  if (agent === 'codex') return agentLaunchLine(`codex ${fork ? 'fork' : 'resume'} ${id ? shellQuote(id) : '--last'}`, mode, deferred);
   return null;
 }

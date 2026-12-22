@@ -22,20 +22,26 @@
   let error = $state<string | null>(null);
   /** 読んだが、取り込む前に確かめてもらうもの */
   let pending = $state<{ issue: ImportedIssue; closed: boolean; existing: Task | undefined } | null>(null);
+  /** 閉じたあと（× や取り込み元の切り替え）に届いた答えは使わない */
+  let alive = true;
+  $effect(() => () => (alive = false));
 
   async function load() {
     if (!ref.trim() || busy) return;
     busy = true;
     error = null;
     pending = null;
+    const asked = ref.trim();
     try {
-      const issue = await ports.issues.get(repo, ref.trim(), issueRepo);
+      const issue = await ports.issues.get(repo, asked, issueRepo);
+      // 閉じた・読み込みの間に入力を変えたなら、前の入力の答えは使わない
+      if (!alive || ref.trim() !== asked) return;
       const closed = issue.state === 'closed';
       const existing = taskFromIssue(tasks.list, repo.name, issue);
       if (closed || existing) pending = { issue, closed, existing };
       else onImport(issue);
     } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
+      if (alive && ref.trim() === asked) error = e instanceof Error ? e.message : String(e);
     } finally {
       busy = false;
     }

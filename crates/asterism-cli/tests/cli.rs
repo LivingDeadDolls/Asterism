@@ -105,6 +105,10 @@ fn config_works_without_the_app() {
     let (code, out, _) = asterism(&h, &["config", "validate"]);
     assert_eq!(code, 1);
     assert!(out.contains("terminal.font_size"), "{out}");
+    // 無いプロファイルを書いたら、default に書かずに止める（打ち間違い）
+    let before = std::fs::read_to_string(h.join("config.toml")).unwrap();
+    assert_eq!(asterism(&h, &["config", "set", "terminal.font_size", "20", "--profile", "wrok"]).0, 2);
+    assert_eq!(std::fs::read_to_string(h.join("config.toml")).unwrap(), before);
     let (code, out, _) = asterism(&h, &["config", "schema"]);
     assert_eq!(code, 0);
     assert!(serde_json::from_str::<Value>(&out).unwrap()["properties"]["terminal"].is_object());

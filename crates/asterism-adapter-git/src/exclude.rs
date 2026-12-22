@@ -8,6 +8,24 @@ fn start(worktree: &str) -> String {
 
 const END: &str = "# Asterism worktree.setup end";
 
+/// ファイルのパス（作業ツリーからの相対）を、その名前のファイルだけに当たる無視の行にする。
+/// `[id]` などをパターンとして読ませない（当たらずに、コピーした .env が「全部コミット」に入るため）。頭の `/` で本体の一番上に固定する
+pub fn literal_line(rel: &str) -> String {
+    let mut out = String::from("/");
+    for c in rel.trim_start_matches("./").chars() {
+        if matches!(c, '[' | ']' | '*' | '?' | '\\' | '!' | '#') {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    // 終わりの空白は git が捨てるので逃がす
+    if out.ends_with(' ') {
+        out.pop();
+        out.push_str("\\ ");
+    }
+    out
+}
+
 /// `worktree` の区画を、`lines` で置き換える（無ければ末尾に足す）。`lines` が空なら区画を消す。
 pub fn with_block(old: &str, worktree: &str, lines: &[String]) -> String {
     let mut text = without_block(old, worktree);
@@ -68,5 +86,12 @@ mod tests {
             with_block("no-newline", "/w/a", &["/z".into()]),
             format!("no-newline\n# Asterism worktree.setup: /w/a\n/z\n{END}\n")
         );
+    }
+
+    #[test]
+    fn literal_lines_escape_pattern_characters() {
+        assert_eq!(super::literal_line("apps/[id]/.env"), "/apps/\\[id\\]/.env");
+        assert_eq!(super::literal_line("./a*b?.txt"), "/a\\*b\\?.txt");
+        assert_eq!(super::literal_line(".env.local"), "/.env.local");
     }
 }

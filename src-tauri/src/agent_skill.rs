@@ -31,7 +31,10 @@ fn write(file: &Path, text: &str) -> bool {
     match std::fs::read_to_string(file) {
         Ok(old) if old == text => return true,
         Ok(old) if !old.contains(MARK) => return false,
-        _ => {}
+        Ok(_) => {}
+        // 無いときだけ新しく作る。読めない（文字コード・権限）ものは、利用者のファイルかもしれないので触らない
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(_) => return false,
     }
     file.parent().is_some_and(|d| std::fs::create_dir_all(d).is_ok()) && std::fs::write(file, text).is_ok()
 }
@@ -39,6 +42,16 @@ fn write(file: &Path, text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_unreadable_skill_file_is_left_alone() {
+        let home = tempfile::tempdir().unwrap();
+        let file = home.path().join(".claude/skills/asterism/SKILL.md");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, [0xff, 0xfe, b'x']).unwrap();
+        install(home.path(), false);
+        assert_eq!(std::fs::read(&file).unwrap(), [0xff, 0xfe, b'x'], "読めないファイルは書き換えない");
+    }
 
     #[test]
     fn writes_only_where_skills_live_and_keeps_files_the_user_took_over() {

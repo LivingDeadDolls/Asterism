@@ -1,10 +1,8 @@
 //! `config profile`: 設定プロファイルの一覧・切り替え・書き出し・リポジトリへの結び付け（アプリなしで動く）。
 
-use std::fs;
-
 use asterism_adapter_config_fs::{
     paths::ConfigPaths,
-    profiles::{bind_repo, current_profile, list_profiles, profile_file, use_profile},
+    profiles::{bind_repo, current_profile, export_profile, list_profiles, profile_file, use_profile},
 };
 
 use crate::{
@@ -31,14 +29,16 @@ pub fn run(paths: &ConfigPaths, cmd: &ProfileCmd, scope: &Scope) -> i32 {
             exit::OK
         }
         ProfileCmd::Use(name) => done(use_profile(paths, name)),
-        ProfileCmd::Export(name) => {
-            if !list_profiles(paths).contains(name) {
-                eprintln!("asterism: プロファイル {name} はありません");
-                return exit::FAILED;
+        ProfileCmd::Export(name) => match export_profile(paths, name) {
+            Ok(text) => {
+                print!("{text}");
+                exit::OK
             }
-            print!("{}", fs::read_to_string(profile_file(paths, name)).unwrap_or_default());
-            exit::OK
-        }
+            Err(e) => {
+                eprintln!("asterism: {e}");
+                exit::FAILED
+            }
+        },
         ProfileCmd::Bind(name) => {
             let Some(repo) = scope.repo.as_ref().map(|r| r.to_string_lossy().into_owned()) else { return exit::USAGE };
             done(bind_repo(paths, &repo, name.as_deref()))

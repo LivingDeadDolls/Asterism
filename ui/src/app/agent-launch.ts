@@ -1,5 +1,5 @@
-import { agentCommandLine, forkCommand } from '../domain/agent-command-line';
-import { configContextOf, type TaskLaunch } from '../domain/task';
+import { agentCommandLine, canStartReadOnly, forkCommand, terminalCommandOf } from '../domain/agent-command-line';
+import { configContextOf, type Task, type TaskLaunch } from '../domain/task';
 import type { LaunchRequest } from '../domain/terminal-saved';
 import type { AppContext } from './context';
 
@@ -8,13 +8,21 @@ import type { AppContext } from './context';
  * コマンド行はタスク作成と同じ（フック・そのタスクの承認モード・最初の指示）。タブは無くても動く（core がターミナルを持つ）。
  * そのタスクを開いていればタブを足し、開いていなければ、次に開いたときに足す（Workspace）。
  */
-export async function launchAgent(app: Pick<AppContext, 'ports' | 'tasks' | 'ui'>, r: LaunchRequest): Promise<void> {
-  const task = app.tasks.byId(r.task);
-  if (!task) return;
-  const cfg = (await app.ports.config.snapshot(configContextOf(task))).config;
+export async function launchAgent(app: Pick<AppContext, 'ports' | 'tasks' | 'ui'>, r: LaunchRequest, known?: Task): Promise<void> {
+  // 作ったばかりのタスクは、一覧の取り直しが追い越されてまだ載っていないことがあるので、呼ぶ側が持っていればそれを使う
+  const task = known ?? app.tasks.byId(r.task);
+  if (!task) throw new Error(`タスク ${r.task} が見つからないので、エージェントを起動できません`);
+  // 起動するエージェント（タスクのエージェントと違うことがある）の上書き（agents.profiles.<名前>.overrides）で読む
+  const cfg = (await app.ports.config.snapshot({ ...configContextOf(task), agent: r.agent })).config;
   const profile = cfg.agents.profiles[r.agent];
-  const launch: TaskLaunch = { branch: '', worktreeName: '', location: '', model: r.model ?? null, effort: r.effort ?? null, permission: 'normal', prompt: r.prompt, issue: null, mode: 'terminal' };
-  const command = profile?.terminal_command || r.agent;
+  const launch: TaskLaunch = { branch: '', worktreeName: '', location: '', model: r.model ?? null, effort: r.effort ?? null, permission: 'normal', prompt: r.prompt, issue: null, mode: 'terminal', deferred: !!task.launch?.deferred };
+  const command = terminalCommandOf(profile, r.agent);
+  // コマンドが空だと、最初の指示そのものをシェルが実行してしまう
+  if (!command.trim()) throw new Error('起動するエージェントのコマンドが空です（agents.profiles か、定期実行の agent を確かめてください）');
+  // 調査中（リポジトリ本体）は、読み取りだけで起動できるエージェント（Claude Code・Codex）に限る
+  if (task.launch?.deferred && !canStartReadOnly(command)) {
+    throw new Error(`調査中のタスクでは、${r.agent} をターミナルで起動できません（ファイルの書き換えを止められないため）`);
+  }
   const line = agentCommandLine((r.forkFrom && forkCommand(command, r.forkFrom)) || command, launch, cfg.approval.mode ?? 'supervised');
   const shell = cfg.terminal.profiles[cfg.terminal.default_profile];
   const sink = { data: () => {}, status: () => {}, exit: () => {} };

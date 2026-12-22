@@ -1,6 +1,7 @@
 use std::{
+    collections::BTreeSet,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, Mutex},
 };
 
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
@@ -9,8 +10,10 @@ use crate::seen::SeenContents;
 
 /// 設定ファイルの変更を監視する。エディタは rename で保存するので、ファイルではなくディレクトリを見る。
 /// 内容が変わったときだけ `on_change` を呼ぶ（自分で書いた内容は `seen` に記録済みなので呼ばない）。
+/// `files` は、拡張子にかかわらず見るファイル（設定ファイルのリンク先。拡張子の無い dotfiles もある）。あとから足せる
 pub fn watch_config(
     dirs: &[(PathBuf, RecursiveMode)],
+    files: Arc<Mutex<BTreeSet<PathBuf>>>,
     seen: Arc<SeenContents>,
     on_change: impl Fn(&Path) + Send + 'static,
 ) -> notify::Result<RecommendedWatcher> {
@@ -20,7 +23,9 @@ pub fn watch_config(
             return;
         }
         // 設定とテーマ（.toml）と、ユーザー CSS（.css。見ているフォルダに置いたときだけ）
-        for path in event.paths.iter().filter(|p| p.extension().is_some_and(|e| e == "toml" || e == "css")) {
+        let named = files.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let wanted = |p: &PathBuf| p.extension().is_some_and(|e| e == "toml" || e == "css") || named.contains(p);
+        for path in event.paths.iter().filter(|p| wanted(p)) {
             let content = std::fs::read_to_string(path).unwrap_or_default();
             if seen.update(path, &content) {
                 on_change(path);
@@ -46,9 +51,14 @@ mod tests {
         let file = dir.path().join("config.toml");
         let seen = Arc::new(SeenContents::default());
         let (tx, rx) = mpsc::channel();
-        let _w = watch_config(&[(dir.path().to_path_buf(), RecursiveMode::NonRecursive)], seen.clone(), move |p| {
-            let _ = tx.send(p.to_path_buf());
-        })
+        let _w = watch_config(
+            &[(dir.path().to_path_buf(), RecursiveMode::NonRecursive)],
+            Arc::default(),
+            seen.clone(),
+            move |p| {
+                let _ = tx.send(p.to_path_buf());
+            },
+        )
         .unwrap();
         std::thread::sleep(Duration::from_millis(300)); // FSEvents の監視開始を待つ
 

@@ -27,9 +27,17 @@ impl FileSavedStore {
     }
 }
 
-/// タスクの ID（`web-app/fix-login`）とパネルの ID を、1 つのファイル名にする（`/` と `%` を逃がす）
+/// タスクの ID（`web-app/fix-login`）とパネルの ID を、1 つのファイル名にする（`/` と `%` を逃がす）。
+/// 空・`.`・`..` が保存先そのものや親を指さないよう、空は `%`、頭の `.` は `%2E` にする（`%` は逃がしてあるので重ならない）
 fn encode(s: &str) -> String {
-    s.replace('%', "%25").replace('/', "%2F")
+    let e = s.replace('%', "%25").replace('/', "%2F");
+    if e.is_empty() {
+        "%".into()
+    } else if let Some(rest) = e.strip_prefix('.') {
+        format!("%2E{rest}")
+    } else {
+        e
+    }
 }
 
 fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
@@ -40,13 +48,11 @@ fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
 }
 
 impl SavedStore for FileSavedStore {
-    fn save(&self, task: &str, panel: &str, saved: &Saved) {
+    fn save(&self, task: &str, panel: &str, saved: &Saved) -> Result<(), String> {
         let path = self.file(task, panel);
-        let result = std::fs::create_dir_all(self.task_dir(task))
-            .and_then(|_| write_private(&path, &serde_json::to_string(saved).unwrap_or_default()));
-        if let Err(e) = result {
-            eprintln!("asterism: ターミナルの出力を残せません（{}）: {e}", path.display());
-        }
+        std::fs::create_dir_all(self.task_dir(task))
+            .and_then(|_| write_private(&path, &serde_json::to_string(saved).unwrap_or_default()))
+            .map_err(|e| format!("ターミナルの出力を残せません（{}）: {e}", path.display()))
     }
 
     fn get(&self, task: &str, panel: &str) -> Option<Saved> {
@@ -66,6 +72,23 @@ impl SavedStore for FileSavedStore {
 mod tests {
     use std::os::unix::fs::PermissionsExt;
 
+    #[test]
+    fn odd_ids_stay_inside_the_folder_and_removing_one_task_keeps_the_others() {
+        assert_eq!(super::encode(""), "%");
+        assert_eq!(super::encode("."), "%2E");
+        assert_eq!(super::encode(".."), "%2E.");
+        assert_eq!(super::encode("web/fix"), "web%2Ffix");
+        let t = tempfile::tempdir().unwrap();
+        let store = super::FileSavedStore::new(t.path().join("terminals"));
+        let saved = Saved { text: "x".into(), agent: None, hibernated: false };
+        store.save("web/a", "p", &saved).unwrap();
+        for odd in ["", ".", ".."] {
+            store.remove_task(odd);
+        }
+        assert!(store.get("web/a", "p").is_some(), "ほかのタスクの出力は消えない");
+        assert!(t.path().join("terminals").is_dir());
+    }
+
     use asterism_terminal::saved::{AgentSession, Saved, SavedStore};
 
     use super::FileSavedStore;
@@ -79,8 +102,8 @@ mod tests {
             agent: Some(AgentSession { agent: "claude".into(), id: Some("s".into()) }),
             hibernated: true,
         };
-        store.save("web/a", "terminal-2", &saved);
-        store.save("web/a", "terminal", &saved);
+        store.save("web/a", "terminal-2", &saved).unwrap();
+        store.save("web/a", "terminal", &saved).unwrap();
         assert_eq!(store.get("web/a", "terminal-2"), Some(saved));
         let file = dir.path().join("terminals/web%2Fa/terminal-2.json");
         assert_eq!(file.metadata().unwrap().permissions().mode() & 0o777, 0o600);

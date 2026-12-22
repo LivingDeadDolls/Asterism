@@ -19,6 +19,8 @@ pub struct SpawnSpec {
 pub type OutputFn = Arc<dyn Fn(&[u8]) + Send + Sync>;
 /// 子が終わったら呼ばれる。
 pub type ExitFn = Arc<dyn Fn() + Send + Sync>;
+/// 入力を書く口（ターミナルの一覧のロックの外で呼べるもの）
+pub type InputFn = Arc<dyn Fn(&[u8]) -> Result<(), String> + Send + Sync>;
 
 /// 待ち受けている TCP のポート 1 つ（`Pty::listening`）。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,6 +37,11 @@ pub struct Listening {
 pub trait PtyProcess: Send {
     fn pid(&self) -> Option<u32>;
     fn write(&mut self, data: &[u8]) -> Result<(), String>;
+    /// 入力を書く口。あれば、ターミナルの一覧のロックを放してから書く（読まないプロセスに大量に貼って書き込みが詰まっても、
+    /// ほかのターミナルの操作と閉じる操作を止めない）。無ければ `write` をロックの中で呼ぶ
+    fn input(&self) -> Option<InputFn> {
+        None
+    }
     fn resize(&mut self, cols: u16, rows: u16) -> Result<(), String>;
     /// 前面で動いているコマンドの名前。シェル自身が前面（何も動いていない）なら None
     fn foreground(&self) -> Option<String>;

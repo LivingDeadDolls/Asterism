@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { agentCommandLine, agentLaunchLine, forkCommand, resumeLine } from './agent-command-line.ts';
+import { agentCommandLine, agentLaunchLine, canStartReadOnly, forkCommand, resumeLine } from './agent-command-line.ts';
 import type { TaskLaunch } from './task.ts';
 
 const launch = (over: Partial<TaskLaunch> = {}): TaskLaunch => ({
@@ -49,6 +49,11 @@ test('ほかのコマンド: 最初の指示だけ', () => {
   assert.equal(agentCommandLine('gemini', launch({ model: 'x', prompt: 'hi' }), 'supervised'), "gemini 'hi'");
 });
 
+test('`-` で始まる指示は `--` の後ろに置く（オプションとして読ませない）', () => {
+  assert.equal(agentCommandLine('gemini', launch({ prompt: '--help を説明して' }), 'supervised'), "gemini -- '--help を説明して'");
+  assert.match(agentCommandLine('claude', launch({ prompt: '-v' }), 'supervised'), / -- '-v'$/);
+});
+
 test('列から起動するときは、フックと通知の引数だけ足す（ほかのコマンドはそのまま）', () => {
   assert.equal(agentLaunchLine('claude', 'supervised'), 'claude --settings "${ASTERISM_HOME:-$HOME/.asterism}/agent-hooks/claude.json" --permission-mode manual');
   assert.match(agentLaunchLine('codex', 'supervised'), /^codex -c tui.notification_method=osc9 /);
@@ -62,4 +67,24 @@ test('セッションの続きから・分岐して起動する', () => {
   assert.match(resumeLine('codex', 'u-1', true, 'supervised')!, /^codex fork 'u-1' -c tui/);
   assert.match(resumeLine('codex', undefined, false, 'supervised')!, /^codex resume --last /);
   assert.equal(resumeLine('gemini', 'x', false, 'supervised'), null);
+});
+
+test('読み取りだけで起動できるのは claude・codex の 1 つのコマンドだけ（複合コマンドは断る）', () => {
+  assert.equal(canStartReadOnly('claude'), true);
+  assert.equal(canStartReadOnly('/usr/local/bin/codex --x'), true);
+  assert.equal(canStartReadOnly('claude && echo done'), false);
+  assert.equal(canStartReadOnly('claude; rm -rf x'), false);
+  assert.equal(canStartReadOnly('gemini'), false);
+  assert.equal(canStartReadOnly('claude --'), false, 'オプションの終わりがあると読み取りの引数が効かない');
+  assert.equal(canStartReadOnly('claude "--"'), false, '引用符で囲んでも同じ');
+  assert.equal(canStartReadOnly("codex '--'"), false);
+  assert.equal(canStartReadOnly('codex # 作業用'), false, 'コメントで後ろの引数が消える');
+  assert.equal(canStartReadOnly('codex\n'), false, '末尾の改行で、読み取りの引数の前に実行される');
+  assert.equal(canStartReadOnly(' claude '), true, '前後のスペースはよい');
+  assert.equal(canStartReadOnly('claude --model opus-4'), true, '単純な引数は使える');
+});
+
+test('タブ・改行を含む指示は ANSI-C の引用で、文字として渡す（打ち込むとタブが補完として消えるため）', () => {
+  assert.equal(agentCommandLine('gemini', launch({ prompt: "a\tb\nc'd" }), 'supervised'), "gemini $'a\\tb\\nc\\'d'");
+  assert.equal(agentCommandLine('gemini', launch({ prompt: 'plain' }), 'supervised'), "gemini 'plain'");
 });

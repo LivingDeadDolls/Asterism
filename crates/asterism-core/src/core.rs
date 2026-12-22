@@ -57,7 +57,12 @@ impl Core {
         Ok(Self::with_parts(board, Box::new(log), worktrees))
     }
 
-    fn with_parts(board: PersistentBoard, log: Box<dyn SessionLog>, worktrees: Worktrees) -> Self {
+    fn with_parts(mut board: PersistentBoard, log: Box<dyn SessionLog>, worktrees: Worktrees) -> Self {
+        // 会話の記録が残っている ID（消したタスクのもの）を、新しいタスクに使い回さない
+        match log.sessions() {
+            Ok(sessions) => board.retire(sessions.into_iter().map(|(s, _)| asterism_kernel::id::TaskId(s))),
+            Err(e) => eprintln!("asterism: 会話の記録の一覧を読めません: {e}"),
+        }
         let worktrees = Arc::new(worktrees);
         let terminals = Arc::new(Terminals::new(Arc::new(NativePty)));
         let log = Arc::new(Mutex::new(log));

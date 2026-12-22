@@ -196,7 +196,7 @@
         class="w-full resize-none rounded border border-line bg-bg px-2 py-1 outline-none focus:border-accent"
       ></textarea>
       <label class="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted" title="直前のコミットに今の変更を足す。メッセージが空なら直前のメッセージのまま（push 済みのコミットを直すと、次の push は force が要る）">
-        <input type="checkbox" bind:checked={amend} disabled={!status.commits.length} />直前のコミットを直す（amend）
+        <input type="checkbox" bind:checked={amend} disabled={!(status.amendable ?? status.commits.length > 0)} />直前のコミットを直す（amend）
       </label>
       <div class="mt-1 flex gap-1.5">
         <button class="flex-1 rounded bg-accent px-2 py-1 text-bg disabled:opacity-40" disabled={!canCommit} onclick={commit}>

@@ -17,12 +17,22 @@
     branch = $bindable(''),
     worktreeName = $bindable(''),
     location = $bindable(''),
-  }: { vars: Record<string, string>; reset?: number; optional?: boolean; branch?: string; worktreeName?: string; location?: string } = $props();
+    worktreeConfig,
+  }: {
+    vars: Record<string, string>;
+    reset?: number;
+    optional?: boolean;
+    branch?: string;
+    worktreeName?: string;
+    location?: string;
+    /** 作る先のプロジェクトの worktree の設定（渡さなければ、開いているタスクの設定） */
+    worktreeConfig?: { branch_template?: string; name_template?: string; root?: string } | null;
+  } = $props();
   const { config, ports } = useApp();
 
   let edited = $state({ branch: false, worktree: false, location: false });
 
-  const wt = $derived(config.snapshot?.config.worktree);
+  const wt = $derived(worktreeConfig ?? config.snapshot?.config.worktree);
   const defaults = $derived({
     branch: expandTemplate(wt?.branch_template ?? 'asterism/{slug}', vars),
     worktree: expandTemplate(wt?.name_template ?? '{slug}', vars),

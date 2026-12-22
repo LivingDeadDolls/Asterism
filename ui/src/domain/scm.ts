@@ -1,3 +1,5 @@
+import type { ApprovalRule } from './config/types.gen';
+
 export type ChangeKind = 'M' | 'A' | 'D' | 'R' | '?';
 
 export interface FileChange {
@@ -22,6 +24,57 @@ export interface ScmStatus {
   commits: Commit[];
   /** 直前のコミットを直せるか（core が決める。無ければ commits があるかで決める） */
   amendable?: boolean;
+  /** 衝突しているファイル（changes には入らない） */
+  conflicts?: Conflict[];
+  /** 衝突で止まっている途中の操作（無ければ null。stash の取り出しの衝突などは操作なしで衝突だけある） */
+  operation?: Operation | null;
+}
+
+export type Operation = 'merge' | 'rebase' | 'cherry-pick' | 'revert';
+
+/**
+ * コミットのメッセージを作るときに中身を渡さないファイル: 承認ルールの deny のパス（エージェントに読ませないもの）。
+ * 作業フォルダからの相対の glob だけ（絶対パス・~ のものは作業ツリーの差分に出ない）。秘密を含みやすいファイルは core がいつも除く
+ */
+export function messageExcludes(rules: readonly Pick<ApprovalRule, 'action' | 'paths'>[]): string[] {
+  const paths = rules.filter((r) => r.action === 'deny').flatMap((r) => r.paths ?? []).flatMap(expandBraces);
+  return [...new Set(paths.filter((p) => p.trim() && !p.startsWith('/') && !p.startsWith('~')))];
+}
+
+/** 承認ルールの glob の `{a,b}`（選択）を、git の pathspec が読める形に開く（git は `{` を読まず、黙って何も除かない） */
+function expandBraces(p: string): string[] {
+  const m = /\{([^{}]*)\}/.exec(p);
+  if (!m) return [p];
+  return m[1].split(',').flatMap((alt) => expandBraces(p.slice(0, m.index) + alt + p.slice(m.index + m[0].length)));
+}
+
+/** 衝突しているファイル。ours・theirs はその側に版があるか（その側で消したものは false） */
+export interface Conflict {
+  path: string;
+  ours: boolean;
+  theirs: boolean;
+}
+
+/** 衝突したファイルをどうするか: こちらの版・あちらの版・今のファイルを解決済みにする */
+export type ConflictTake = 'ours' | 'theirs' | 'mark';
+
+/**
+ * ours・theirs の呼び名。rebase では ours が取り込み先（上流）、theirs が自分のコミットになる（merge などと逆）
+ */
+export function sideLabels(op: Operation | null | undefined): { ours: string; theirs: string } {
+  return op === 'rebase'
+    ? { ours: '取り込み先（ours）', theirs: '自分のコミット（theirs）' }
+    : { ours: 'こちら（ours）', theirs: 'あちら（theirs）' };
+}
+
+/** 片方の版を選んだときに消えるものの説明（確かめる文に使う）。版が無い側を選ぶとファイルを消す */
+export function takeWarning(c: Conflict, take: 'ours' | 'theirs', op: Operation | null | undefined): string {
+  const labels = sideLabels(op);
+  const [keep, drop] = take === 'ours' ? [labels.ours, labels.theirs] : [labels.theirs, labels.ours];
+  const has = take === 'ours' ? c.ours : c.theirs;
+  return has
+    ? `${c.path} を${keep}の版にします。${drop}の変更は消えます`
+    : `${keep}では ${c.path} が消されています。ファイルを消します（${drop}の変更は消えます）`;
 }
 
 /** CI の結果（asterism-forge の `Check`。今のコミットの、ワークフローごとの最後の実行）。 */

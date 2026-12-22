@@ -4,6 +4,7 @@
 //!   （Claude Code が人に聞く）、ターミナルの状態を承認待ちにする。
 //! - PreToolUse: 承認ルールが deny のときだけ止める（確認の出ない操作にも deny を効かせる）。
 //! - UserPromptSubmit / Stop / SessionEnd: ターミナルの状態を、作業中 / 入力待ち / いない にする。
+//! - SubagentStart / SubagentStop と Agent ツールの PreToolUse / PostToolUse: サブエージェントの一覧（asterism-terminal の `subagents`）。
 //! - Notification の idle_prompt（入力待ちが続いた）: 入力待ちにする（TUI の確認で人が断ったときは、ほかのフックが来ないため）。
 
 use std::{path::Path, sync::Arc};
@@ -38,6 +39,10 @@ pub fn register(core: &Arc<Core>, paths: ConfigPaths) {
         if let (Some(id), Some(session)) = (terminal, args["input"]["session_id"].as_str()) {
             let session = AgentSession { agent: "claude".into(), id: Some(session.into()) };
             let _ = terminals.set_agent_session(id, session);
+        }
+        // サブエージェントの一覧（SubagentStart・SubagentStop・Agent ツールの呼び出し・SessionEnd を読む）
+        if let Some(id) = terminal {
+            let _ = terminals.subagent_hook(id, event, &args["input"]);
         }
         let ctx = || {
             let mut ctx: ConfigContext = serde_json::from_value(args["context"].clone()).unwrap_or_default();

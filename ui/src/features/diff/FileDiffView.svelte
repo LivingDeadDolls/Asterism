@@ -4,8 +4,9 @@
   import { countChanges, type ChangedFile, type DiffLine, type FileDiff } from '../../domain/diff';
   import { externalDiffCommand } from '../../domain/external-diff';
   import { anchorOf, numberLines, type NumberedLine, type ReviewNote } from '../../domain/review-notes';
+  import { highlightDiff } from './highlight';
 
-  // shortcut: 自前の簡易描画。シンタックスハイライトが要るときに @pierre/diffs へ差し替える
+  // 自前の描画。色は highlight.js（必要な言語だけ。highlight.ts）
   /** 中身（`load`）は、このファイルが画面に入ったときに初めて読む（表示しているファイルの分だけ計算する。DESIGN §7）。external は設定 `diff.external_tool`（あれば、ターミナルのタブで開くボタンを出す） */
   let {
     taskId,
@@ -55,10 +56,20 @@
   const sign = (t: DiffLine['type']) => (t === 'add' ? '+' : t === 'del' ? '-' : ' ');
   const KIND_LABEL: Record<ChangedFile['kind'], string> = { M: '変更', A: '追加', D: '削除', R: '名前の変更', '?': '未追加' };
 
+  /** 行ごとの色付きの HTML（hunk ごと）。色を付けないファイル・読み込み中は null（色なしで出す） */
+  let colors = $state<string[][] | null>(null);
+  /** 読み直すたびに増やす（前の回の色付けが後から届いても入れない） */
+  let fetched = 0;
   let started = false;
   const fetchDiff = () =>
     load().then(
-      (d) => ((diff = d), (error = null)),
+      (d) => {
+        const seq = ++fetched;
+        diff = d;
+        error = null;
+        colors = null;
+        void highlightDiff(d, file.path).then((c) => seq === fetched && (colors = c));
+      },
       (e) => (error = e instanceof Error ? e.message : String(e)),
     );
   let lastRound = untrack(() => round);
@@ -82,7 +93,7 @@
 </script>
 
 <!-- 1 行: 行番号・メモを書く「+」・中身。その行のメモと、書いている途中の欄を下に出す -->
-{#snippet row(l: NumberedLine, side: 'new' | 'old')}
+{#snippet row(l: NumberedLine & { html?: string }, side: 'new' | 'old')}
   {@const at = anchorOf(l)}
   {@const no = side === 'old' ? l.oldNo : l.newNo}
   <div class="group/line flex {tone(l.type)}">
@@ -94,7 +105,7 @@
       disabled={!at}
       onclick={() => startNote(l)}
     >+</button>
-    <div class="min-w-0 flex-1 pr-3 {wrap ? 'whitespace-pre-wrap' : 'whitespace-pre'}">{sign(l.type)} {l.text}</div>
+    <div class="min-w-0 flex-1 pr-3 {wrap ? 'whitespace-pre-wrap' : 'whitespace-pre'}">{#if l.html === undefined}{sign(l.type)} {l.text}{:else}{sign(l.type)} <span class="text-fg">{@html l.html}</span>{/if}</div>
   </div>
   <!-- split 表示では、変わっていない行が左右に出る。メモと書く欄は、その行の置き場所（at.side）の列にだけ出す -->
   {#if at && at.side === side}
@@ -146,7 +157,8 @@
     <div class="px-3 py-1 text-muted">バイナリのファイル（行の差分はありません）</div>
   {/if}
   {#each diff?.hunks ?? [] as h, hi (hi)}
-    {@const lines = numberLines(h)}
+    <!-- 色付きの HTML は highlight.js が文字をエスケープしたもの -->
+    {@const lines = numberLines(h).map((l, i) => ({ ...l, html: colors?.[hi]?.[i] }))}
     <div class="bg-info/10 px-3 py-0.5 text-info">{h.header}</div>
     {#if split}
       <div class="grid grid-cols-2">

@@ -26,10 +26,20 @@
 | アプリを閉じたとき | エージェントも一緒に止める。チャットは次回 `session/load` で会話を再開する。TUI は、ターミナルの出力の末尾とエージェントのセッションを残し、次に開いたときにタブと出力を戻して「再開」（続きから・分岐して）を出す。押すまでエージェントは動かさない（2026-12-16、利用者の決定。§9-8）。入力待ちのまま使われていない TUI のエージェントも同じ形で止める（休止。設定 `terminal.hibernate_after_minutes`）。常駐プロセスは作らない |
 | 承認 | サイドバーのバッジと macOS の通知で知らせる（チャットではタイムライン内の承認カードも）。既定のモードは Supervised。TUI では、起動時に差し込んだフックが Asterism の承認ルール（§5）で allow / deny を返し、決まらないものはエージェント自身の確認に任せる。エージェントの権限のモードは、Asterism の承認モードに合わせて起動時に渡す。`allow_always` を覚えるのはエージェント側 |
 | Diff | レビュー画面は worktree のベースに対する `git diff`。ツールカードは ACP の `diff` を使う。ターン単位の差分は作らない |
+| Diff の色 | 自前の描画に highlight.js（必要な言語だけ、遅延読み込み）で色を付ける。hunk ごとに変更前・変更後の側をまとめて色を付けて行に割り戻す。4000 行・1 行 1000 文字を超えるものは色なし |
+| ソース管理 | コミットのメッセージは、設定 `scm.commit_message.command`（既定 `claude -p --model haiku --tools "" --strict-mcp-config --no-session-persistence`）に、指示と縮めた差分を標準入力で渡して作る（コミットはしない。秘密を含みやすいファイルと、承認ルールの deny のパスの中身は渡さない）。衝突は `scm.status` の `conflicts`・`operation` に出し、`scm.resolve`・`scm.abort`・`scm.continue` で解決する。片方を捨てる操作と中止は確かめてから行い、衝突が残っている間の全部コミットは断る |
+| エディタ | エクスプローラーの右クリック（設定 `layout.menus.explorer_context`）から外部のエディタで開く。設定 `editor.command`（`{path}` は絶対パス、書かなければ末尾に足す）があればタスクのターミナルの新しいタブで動かし、無ければ macOS の既定のアプリで開く。新しいファイル・フォルダ・名前の変更は `scm.create`・`scm.rename`（作業ツリーの外と `.git` を断り、上書きしない）、削除はゴミ箱へ |
+| サブエージェント | ターミナルで動く Claude Code のフック（SubagentStart・SubagentStop、Agent / Task ツールの PreToolUse・PostToolUse、SessionEnd）から、ターミナルごとに一覧（種類・説明・始まりと終わり・状態・最後の発言・記録の場所。上限 50、セッションが変わったら空）を持ち、`terminal.list` の各行で返す。変わったら `terminal-subagents` を配る。記録は `agentHistory.subagentTranscript` で `subagents/agent-*.jsonl` だけを読む。知らせの無いエージェントは空 |
+| エージェントの一覧 | サイドバーの上（受信箱の隣）とコマンド `agents.open`。全タスクのターミナルのエージェントを、承認待ち → 作業中 → 入力待ちの順に、タスク・エージェント・状態・経過時間で出し、押すとそのタブへ移る |
+| メニューバー | トレイのアイコン（`appearance.tray`、既定 true）に承認待ちの数と一覧（ターミナルと会話）、開く・終了。数え直すのは状態・承認・設定が変わったときだけ（§7） |
+| クラッシュ | `<ASTERISM_HOME>/crashes/<UTC 日時>-<出どころ>.txt`（出どころは rust か ui）に書くだけで、外へは送らない（版・OS・メッセージ 1000 文字まで・バックトレース）。次に起動したとき、増えた分を受信箱で知らせる |
+| 自動更新 | GitHub Releases の `latest.json` と Tauri の updater。`plugins.updater` に公開鍵と取りに行く先があるビルドだけ確かめる（リリース用の `src-tauri/tauri.updater.conf.json` を `--config` で重ねる）。手順は docs/release.md |
+| 音声入力 | 作らない。macOS の音声入力に任せる |
+| 半透明と背景画像 | 設定 `appearance.translucency`（`enabled`・`opacity`・`image`・`image_opacity`・`image_blur`）。ウィンドウはいつも透明で作り、オンのときだけ macOS のすりガラス（effects の sidebar）を付ける。色の変数は変えず、透けさせる面（サイドバー・タブの列・右パネル・ターミナル・空のワークスペース）だけを `color-mix` で半透明にし、メニュー・ダイアログ・ポップアップは不透明のまま。半透明のターミナルは DOM で描く（addon-webgl の薄い文字の問題が直るまで）。背景画像は Asterism のホームの `backgrounds/` に中身から決めた名前でコピーし、設定にはファイル名だけを書く（古い画像は消さない） |
 | 永続化 | SQLite に、プロジェクト・worktree・セッション・`session/update` イベント（追記のみ）・承認履歴を保存する |
 | worktree | 置き場所は `~/.asterism/worktrees/<repo>/<task>`、ブランチ名は `asterism/<slug>`。セットアップは `.asterism.toml` に書く。削除は確認を取ってから行い、未 push のコミットがあれば止める |
 | 画面 | タブと分割で組む型（Orca 寄り）。タブの種類は Terminal（エージェントの TUI もここ）/ Diff / Preview（Chat は後でプラグイン）。左にタスクのサイドバー、右にエクスプローラー・ソース管理・サイドチャット・サブエージェントを切り替えるパネル。設定はポップアップ（後ろをぼかして暗くする） |
-| ブラウザ（エージェント用） | Asterism には入れない。Playwright / Chrome DevTools / Cua などの MCP サーバーを、ACP のセッションを作るときにエージェントへ渡す。Asterism は MCP サーバーの設定（起動コマンド・引数・環境変数、エージェントごとの有効化）を持つだけ。設定の項目はまだない |
+| ブラウザ（エージェント用） | Asterism には入れない。Playwright / Chrome DevTools / Cua などの MCP サーバーを、ACP のセッションを作るとき（チャット）と、ターミナルで起動するとき（Claude Code は `--mcp-config` の JSON、Codex は `-c mcp_servers.<名前>`）にエージェントへ渡す。設定は `mcp.servers`（起動コマンド・引数・環境変数、`agents` でエージェントごとの有効化、`enabled`） |
 | ブラウザ（人が見るプレビュー） | v0.1 に入れる。「Preview」タブとして、Tauri の子 WebView（OS 標準の WKWebView）で開発中のアプリ（localhost）を表示する。ブラウザは同梱しない。子 WebView の API（`Window::add_child`）は Tauri の `unstable` feature が必要。まだ作っていない |
 | 別ウィンドウ | タスクのカードを右クリックして「新しいウィンドウで開く」を選ぶと、そのタスクの作業画面（タブ一式と右パネル）だけを、サイドバーのない別ウィンドウに出す（VS Code の「エディターを新しいウィンドウに移動」に近い）。ウィンドウはタスクごとに 1 つ。別ウィンドウにあるタスクはメインでは開かず、カードを押しても ⌘1〜⌘9 でも、そのウィンドウを前に出す。カードには別ウィンドウの印を出し、ウィンドウを閉じたら消す |
 | CLI | 状態の持ち主は Rust の core。GUI（Tauri）と CLI（`asterism` コマンド）は、どちらも core につなぐ側にする（Orca と同じ形）。core は GUI のプロセスの中で動かし、起動中はローカルのソケットで CLI からの操作を受け付ける。設定の読み書き・検証・スキーマの出力など、アプリなしでできるものは CLI 単体で動く。常駐プロセスは作らない（core を独立したプロセスにして SSH 先でも動かす形は、後から足せる） |
@@ -158,7 +168,7 @@ ui/src/
 - 設定画面とファイル編集は同じ TOML ファイルを読み書きする。書き戻しは `toml_edit` を使い、コメントと書式を残す。書き込みは一時ファイルを作ってから rename する。
 - ファイル監視でホットリロードする。監視するのはディレクトリ単位（エディタは rename で保存するため）。アプリ自身が書き込んだ変更は内容のハッシュで見分けて無視する。
 - JSON Schema は `cargo run -p asterism-config --bin export-schema` で出力する。taplo などのエディタで補完が効く。
-- シークレットは設定ファイルに書かない。値に `keychain:<名前>` と書いて、macOS のキーチェーンを参照する（実装はバックエンド着手時）。
+- シークレットは設定ファイルに書かない。値に `keychain:<名前>` と書くと、macOS のキーチェーンの汎用パスワード（サービス `asterism`・アカウント `<名前>`）を指す。エージェントと MCP サーバーの環境変数は、起動するときに同梱の CLI（`asterism secret exec`。`<home>/agent-hooks/secret-exec` から呼ぶ）が読んで入れ、値はコマンド行にもファイルにも出さない。webhook の URL も同じ書き方で、送る直前に読む。値は `asterism secret set <名前>` で書く。`keychain:` でない環境変数の値は、ターミナルのコマンド行に載る。
 
 ## 5. 承認ルール
 
@@ -228,10 +238,9 @@ locked  = false        # true にできるのはグローバルの deny だけ
 ## 8. モック（現状）
 
 - 2026-12-16 時点。状態の持ち主は Rust の core（タスク・プロジェクト・並び順・対応済み・配置・会話の記録・ワークツリーの記録は SQLite）。CLI（`asterism`）からソケットで操作できる。
-- 本物: 設定、承認の判定、ワークツリー（git）、ターミナル（PTY）、ワークツリーを持つタスクの Diff・ソース管理・ファイル一覧（git）、PR と Issue（`gh`）、チャットの会話（ACP）、フック、通知、Preview タブ。
-- 見本（fake adapter）のまま: 最初から入っている見本のタスクの会話・Diff・ソース管理、サブエージェント、ワークツリーを持たないタスクの Diff・ソース管理・ファイル一覧。
+- 本物: 設定、承認の判定、ワークツリー（git）、ターミナル（PTY）、ワークツリーを持つタスクの Diff・ソース管理・ファイル一覧（git）、PR と Issue（`gh`）、チャットの会話（ACP）、フック、通知、Preview タブ、ターミナルの Claude Code のサブエージェント。
+- 見本（fake adapter）のまま: 最初から入っている見本のタスクの会話・Diff・ソース管理・サブエージェント、ワークツリーを持たないタスクの Diff・ソース管理・ファイル一覧。
 - 本番の構成から簡略化しているところ:
-  - Diff は自前の簡易描画（`@pierre/diffs` への差し替えはシンタックスハイライトが必要になったとき）
   - 見本のリポジトリ（`~/.asterism/demo/`）
 - 同じフロントはブラウザでも開ける。その場合、設定は既定値を読むだけで、保存はできない。core は偽物（`FakeCoreAdapter`）。
 - 確認したいことは次の 2 つ。

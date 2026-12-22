@@ -12,13 +12,14 @@
   import { registerShellCommands } from './shell-commands';
   import Toast from './Toast.svelte';
   import { registerReviewCommands } from '../diff/review-commands';
+  import { registerExplorerCommands } from '../explorer/explorer-commands';
 
   const app = useApp();
   const { ui } = app;
 
   // サイドバー・右パネルの部品は閉じると消えるので、その操作のコマンドは常にある Shell から登録する
   onMount(() => {
-    const offs = [registerShellCommands(app), registerSidebarCommands(app), registerTaskInfoCommands(app), registerReviewCommands(app)];
+    const offs = [registerShellCommands(app), registerSidebarCommands(app), registerTaskInfoCommands(app), registerReviewCommands(app), registerExplorerCommands(app)];
     return () => offs.forEach((off) => off());
   });
 </script>

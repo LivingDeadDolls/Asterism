@@ -1,3 +1,4 @@
+import { mcpServersFor, type McpServerSpec } from '../../domain/agent-launch';
 import type { ConfigContext, ConfigSnapshot, EditableLayer, ProfileInfo } from '../../domain/config/snapshot';
 import type { ConfigPort } from '../../ports/ConfigPort';
 
@@ -24,11 +25,13 @@ export class ConfigStore {
   }
 
   /**
-   * 起動するタスクの承認モード。表示中の snapshot は使わない（タスクを切り替えた直後の読み直し中や、読み直しに失敗したときは、
+   * ターミナルで起動するエージェントの承認モードと、渡す MCP サーバー。表示中の snapshot は使わない（タスクを切り替えた直後の読み直し中や、読み直しに失敗したときは、
    * 前のタスクのもののまま。全許可のタスクの設定で、通常のタスクのエージェントを起動しないように）。読めなければ例外
    */
-  async approvalModeOf(ctx: ConfigContext): Promise<NonNullable<ConfigSnapshot['config']['approval']['mode']>> {
-    return (await this.port.snapshot(ctx)).config.approval.mode ?? 'supervised';
+  async terminalLaunchOf(ctx: ConfigContext): Promise<{ mode: NonNullable<ConfigSnapshot['config']['approval']['mode']>; mcp: McpServerSpec[] }> {
+    const config = (await this.port.snapshot(ctx)).config;
+    // 渡す MCP サーバーも同じ文脈（起動するエージェント）で選ぶ
+    return { mode: config.approval.mode ?? 'supervised', mcp: mcpServersFor(config, ctx.agent ?? '') };
   }
 
   async useContext(ctx: ConfigContext) {

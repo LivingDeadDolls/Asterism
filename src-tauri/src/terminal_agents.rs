@@ -1,5 +1,5 @@
 //! ターミナルで動くエージェントの TUI の状態が変わったら（組み立てだけ）:
-//! - 全ウィンドウに `terminal-agent` として配る（カードの状態）
+//! - 全ウィンドウに `terminal-agent` として配る（カードの状態）。サブエージェントの一覧が変わったら `terminal-subagents`
 //! - 会話と同じ「起きたこと」として、利用者のフック・通知に流す（承認待ちになった・ターンが終わった）
 
 use std::sync::Arc;
@@ -13,6 +13,11 @@ use serde_json::json;
 use tauri::{AppHandle, Emitter};
 
 pub fn start(app: AppHandle, terminals: &Terminals, happened: Observer) {
+    // サブエージェントの一覧が変わった。画面は terminal.list で取り直す
+    let emitter = app.clone();
+    terminals.observe_subagents(Arc::new(move |terminal: &str, task: &str| {
+        let _ = emitter.emit("terminal-subagents", json!({ "terminal": terminal, "task": task }));
+    }));
     terminals.observe(Arc::new(move |c: &AgentChange| {
         let _ = app.emit("terminal-agent", c);
         if let Some((what, detail)) = happening(c) {

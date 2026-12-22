@@ -39,14 +39,20 @@ import { TauriPreviewAdapter } from '../adapters/tauri/TauriPreviewAdapter';
 import { TauriRepoGitAdapter } from '../adapters/tauri/TauriRepoGitAdapter';
 import { TauriRepoIconAdapter } from '../adapters/tauri/TauriRepoIconAdapter';
 import { TauriThemeAdapter } from '../adapters/tauri/TauriThemeAdapter';
+import { TauriTranslucencyAdapter } from '../adapters/tauri/TauriTranslucencyAdapter';
+import { NoTranslucencyAdapter } from '../adapters/browser/NoTranslucencyAdapter';
 import { resolvePath } from '../adapters/tauri/resolve-path';
 import { attachConversations } from '../adapters/tauri/agent-attach';
 import { attachTerminal } from '../adapters/tauri/terminal-attach';
 import { listenTerminalAgents } from '../adapters/tauri/terminal-agents-listen';
+import { listenTerminalSubagents } from '../adapters/tauri/terminal-subagents-listen';
+import { CoreSubagentAdapter } from '../adapters/core/CoreSubagentAdapter';
 import { listenAgentLaunch } from '../adapters/tauri/agent-launch-listen';
 import { TauriTrashAdapter } from '../adapters/tauri/TauriTrashAdapter';
 import { TauriDesktopAdapter } from '../adapters/tauri/TauriDesktopAdapter';
 import { BrowserDesktopAdapter } from '../adapters/browser/BrowserDesktopAdapter';
+import { TauriUpdateAdapter } from '../adapters/tauri/TauriUpdateAdapter';
+import { NoUpdateAdapter } from '../adapters/browser/NoUpdateAdapter';
 import { TauriWindowAdapter } from '../adapters/tauri/TauriWindowAdapter';
 import { isTauri } from '../adapters/tauri/isTauri';
 import type { Ports } from '../ports';
@@ -81,9 +87,11 @@ export function createPorts(): Ports {
     layoutState: tauri ? new CoreLayoutAdapter(core, localStorage) : new LocalStorageLayoutAdapter(),
     repoIcon: tauri ? new TauriRepoIconAdapter() : new NoRepoIconAdapter(),
     themes: tauri ? new TauriThemeAdapter() : new SampleThemeAdapter(),
+    translucency: tauri ? new TauriTranslucencyAdapter() : new NoTranslucencyAdapter(),
     files: worktrees ? new CoreFileTreeAdapter(core, worktrees, new FakeFileTreeAdapter()) : new FakeFileTreeAdapter(),
     scm: worktrees ? new CoreScmAdapter(core, worktrees, new FakeScmAdapter()) : new FakeScmAdapter(),
-    subagents: new FakeSubagentAdapter(),
+    // アプリでは、タスクのターミナルで動く Claude Code のサブエージェント（core がフックで覚えたもの）。ブラウザは見本のまま
+    subagents: tauri ? new CoreSubagentAdapter(core, listenTerminalSubagents) : new FakeSubagentAdapter(),
     taskInfo: worktrees ? new CoreTaskInfoAdapter(worktrees, repoGit) : new FakeTaskInfoAdapter(),
     // アプリでは GitHub から読む（gh。利用者の gh auth login の認証）
     issues: tauri ? new CoreIssueAdapter(core) : new FakeIssueAdapter(),
@@ -92,6 +100,7 @@ export function createPorts(): Ports {
     projects: tauri ? new CoreProjectAdapter(core, repos, localStorage) : new LocalStorageProjectAdapter(repos),
     trash: tauri ? new TauriTrashAdapter() : new NoTrashAdapter(),
     desktop: tauri ? new TauriDesktopAdapter() : new BrowserDesktopAdapter(),
+    updates: tauri ? new TauriUpdateAdapter() : new NoUpdateAdapter(),
     repoGit,
     worktrees: worktrees ?? new FakeWorktreeAdapter(),
     windows: tauri ? new TauriWindowAdapter() : new BrowserWindowAdapter(),

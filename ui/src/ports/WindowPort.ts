@@ -10,4 +10,6 @@ export interface WindowPort {
   focusTask(taskId: string): Promise<boolean>;
   /** タスクのウィンドウが閉じたら呼ぶ。戻り値で購読をやめる */
   onClosed(listener: (taskId: string) => void): () => void;
+  /** メニューバーのアイコン（トレイ）のメニューで、承認待ちのエージェントを選んだら呼ぶ（そのタスクとタブ）。戻り値で購読をやめる */
+  onFocusRequest(listener: (r: { task: string; panel?: string }) => void): () => void;
 }

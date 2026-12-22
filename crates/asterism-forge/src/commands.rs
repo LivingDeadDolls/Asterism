@@ -36,6 +36,9 @@ struct CreateArgs {
     /// ドラフトの PR にする
     #[serde(default)]
     draft: bool,
+    /// 確認に出したブランチ。今のブランチと違えば断る（ターミナルで git switch したあと、確認と違うブランチから作らない）
+    #[serde(default)]
+    branch: Option<String>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -99,8 +102,20 @@ pub fn run(forge: &dyn Forge, id: &str, args: Value) -> Result<Value, CommandErr
                     format!("マージ先のブランチにできません: {b:?}"),
                 ));
             }
+            let dir = absolute(&a.path)?;
+            if let Some(want) = &a.branch {
+                // ブランチに居なければ確かめない（gh が断る）
+                if let Some(now) = forge.branch(&dir).map_err(failed)?.filter(|now| now != want) {
+                    return Err(CommandError::new(
+                        ErrorCode::Failed,
+                        format!(
+                            "今のブランチ（{now}）が表示（{want}）と異なります。最新の状態を確認してから、もう一度作成してください"
+                        ),
+                    ));
+                }
+            }
             let pr = NewPr { title: a.title.trim(), body: &a.body, base: a.base.as_deref(), draft: a.draft };
-            Ok(json!(forge.create_pr(&absolute(&a.path)?, &pr).map_err(failed)?))
+            Ok(json!(forge.create_pr(&dir, &pr).map_err(failed)?))
         }
         "forge.prStatus" => {
             let a: DirArgs = parse(args)?;
@@ -232,6 +247,9 @@ mod tests {
         fn origin_url(&self, _: &Path) -> Result<Option<String>, String> {
             Ok(Some("git@github.com:octo/app.git".into()))
         }
+        fn branch(&self, _: &Path) -> Result<Option<String>, String> {
+            Ok(Some("asterism/fix".into()))
+        }
         fn auth_status(&self) -> Result<crate::forge::AuthStatus, String> {
             Ok(crate::forge::AuthStatus { installed: true, ..Default::default() })
         }
@@ -246,7 +264,10 @@ mod tests {
         assert_eq!(bad(json!({ "path": "/w", "title": " " })), ErrorCode::InvalidArgs);
         assert_eq!(bad(json!({ "path": "/w", "title": "t", "base": "--repo=x" })), ErrorCode::InvalidArgs);
         assert_eq!(bad(json!({ "path": "rel", "title": "t" })), ErrorCode::InvalidArgs);
-        assert_eq!(*f.calls.lock().unwrap(), ["create Fix \"b\" None false"]);
+        // ターミナルで別のブランチに移ったあとの、古い確認からの作成
+        assert_eq!(bad(json!({ "path": "/w", "title": "t", "branch": "main" })), ErrorCode::Failed);
+        run(&f, "forge.prCreate", json!({ "path": "/w", "title": "t", "branch": "asterism/fix" })).unwrap();
+        assert_eq!(*f.calls.lock().unwrap(), ["create Fix \"b\" None false", "create t \"\" None false"]);
     }
 
     #[test]

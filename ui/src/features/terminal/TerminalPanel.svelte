@@ -77,7 +77,7 @@
     });
     // URL とファイルのパスをクリックで開く。パスはワークツリーからの相対で file.open に渡す
     let worktree: string | null = null;
-    void ports.taskInfo.info(task).then((i) => (worktree = i.location ?? null));
+    void ports.taskInfo.info(task).then((i) => (worktree = i.location ?? null), (e) => console.error(e));
     const links = installLinks(term, {
       openUrl: (url) => void ports.desktop.openUrl(url).catch((e) => console.error(e)),
       openFile: (path, line) => commands.run('file.open', { path, ...(line ? { line } : {}) }),
@@ -131,7 +131,10 @@
             },
             status: (fg) => {
               ui.terminalForeground.set(panelId, fg);
-              tab?.setTitle(terminalTitle(base, fg, config.snapshot?.config.terminal.tab_title ?? '{command}', name));
+              // 起動項目のタブは起動項目の名前のまま（見出しと同じ名前で見分ける）。今の名前で付け直すのは、前の版で同じ名前のまま
+              // 保存したタブに番号を付けるため（setTitle がほかのタブと重なる名前に番号を付ける）
+              if (launcher) tab?.setTitle(tab.title());
+              else tab?.setTitle(terminalTitle(base, fg, config.snapshot?.config.terminal.tab_title ?? '{command}', name));
             },
             // アプリを閉じる前・休止する前にエージェントが動いていたなら「再開」を出す（自分で続きを起動したときは出さない）
             resumable: (r) => {

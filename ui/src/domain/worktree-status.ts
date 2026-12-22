@@ -2,8 +2,12 @@
 export interface WorktreeStatus {
   /** まだコミットしていない変更（追跡していないファイルを含む）の数 */
   uncommitted: number;
-  /** push していない（リモートにない）コミットの数 */
+  /** このブランチにしかない（push していない）コミットの数 */
   unpushed: number;
+  /** サブモジュールにしか無いコミットの数（ブランチには残らず、ワークツリーと一緒に消える） */
+  submoduleUnpushed: number;
+  /** そのコミットがあるかを数えられなかったサブモジュールの数 */
+  submoduleUnknown: number;
   /** ワークツリーのフォルダがまだあるか */
   worktreeExists: boolean;
   /** ローカルブランチがまだあるか */
@@ -20,7 +24,18 @@ export function lossWarnings(status: WorktreeStatus, target: 'worktree' | 'branc
         ? `push していないコミットが ${status.unpushed} 件あります。ワークツリーを削除してもブランチには残ります。`
         : `push していないコミットが ${status.unpushed} 件あります。このブランチにしかないコミットは失われます。`
       : null,
+    isWorktree && status.submoduleUnpushed
+      ? `サブモジュールに、リモートにあると確認できないコミットが ${status.submoduleUnpushed} 件あります。手元にしか無いコミットは、ワークツリーを削除すると失われます。`
+      : null,
+    isWorktree && status.submoduleUnknown
+      ? 'どのリモートにも無いコミットがあるかを確かめられないサブモジュールがあります。ワークツリーを削除すると、そのコミットは失われます。'
+      : null,
   ].filter((w): w is string => !!w);
+}
+
+/** ワークツリーの削除で、知らせた（lossWarnings）ものだけを消してよいとして渡す（知らせていないものは core が断る）。 */
+export function removeOptions(status: WorktreeStatus): { force: boolean; dropSubmoduleCommits: boolean } {
+  return { force: status.uncommitted > 0, dropSubmoduleCommits: status.submoduleUnpushed > 0 || status.submoduleUnknown > 0 };
 }
 
 /** 差分を取るときのベースとして覚える値（ref の名前か、作ったときの HEAD のコミット。空のブランチは null）。 */

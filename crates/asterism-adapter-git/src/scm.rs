@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use asterism_scm::git::{Commit, DiffOptions, Operation, ScmGit, Side};
+use asterism_scm::git::{Commit, DiffOptions, EMPTY_TREE, Operation, ScmGit, Side};
 
 use crate::cli::GitCli;
 
@@ -130,6 +130,12 @@ impl ScmGit for GitCli {
         self.run_bytes(&dir, &["status", "--porcelain=v1", "-z", "-uall"], &[0])
     }
 
+    fn staged_raw(&self, dir: &Path) -> Result<Vec<u8>, String> {
+        let dir = self.check_top(dir)?;
+        let head = if self.has_commit(&dir, "HEAD") { "HEAD" } else { EMPTY_TREE };
+        self.run_bytes(&dir, &["diff-index", "--cached", "--raw", "-z", "--no-abbrev", head, "--"], &[0])
+    }
+
     fn log(&self, dir: &Path, from: Option<&str>) -> Result<Vec<Commit>, String> {
         let dir = self.check_top(dir)?;
         if !self.has_commit(&dir, "HEAD") {
@@ -213,7 +219,8 @@ impl ScmGit for GitCli {
             // -z: 日本語などの名前を引用させない（引用されると前置きが一致せず、断れない）
             let inside =
                 self.run_bytes(&dir, &["--literal-pathspecs", "ls-files", "-z", "--cached", "--", f.as_str()], &[0])?;
-            if nul_list(&inside).iter().any(|l| l.starts_with(&format!("{f}/"))) {
+            // 中の変更も一緒に外すなら断らない（全部の取り消しなど）
+            if nul_list(&inside).iter().any(|l| l.starts_with(&format!("{f}/")) && !files.contains(l)) {
                 return Err(format!(
                     "{f} の削除は、{f}/ の中のステージ済みの変更と一緒にしかステージングを解除できません。{f}/ の中も選択してください"
                 ));
@@ -253,6 +260,33 @@ impl ScmGit for GitCli {
         ]
         .into_iter()
         .find_map(|(yes, op)| yes.then_some(op)))
+    }
+
+    fn operation_target(&self, dir: &Path, op: Operation) -> Result<String, String> {
+        let dir = self.check_top(dir)?;
+        // 印のファイルはワークツリーごとの git のフォルダにある（operation と同じく --git-path で場所を聞く）。無いものは空
+        let read = |name: &str| {
+            self.run(&dir, &["rev-parse", "--git-path", name])
+                .ok()
+                .and_then(|p| std::fs::read_to_string(dir.join(p)).ok())
+                .unwrap_or_default()
+        };
+        Ok(match op {
+            Operation::Merge => read("MERGE_HEAD"),
+            Operation::CherryPick => read("CHERRY_PICK_HEAD"),
+            Operation::Revert => read("REVERT_HEAD"),
+            // 始めたブランチも入れる（rebase 中は HEAD がブランチに居ないので、同じ先端の別のブランチで始め直しても見分ける）
+            Operation::Rebase => ["onto", "orig-head", "head-name"]
+                .into_iter()
+                .flat_map(|f| [format!("rebase-merge/{f}"), format!("rebase-apply/{f}")])
+                .map(|f| read(&f))
+                .collect(),
+        })
+    }
+
+    fn unmerged(&self, dir: &Path) -> Result<Vec<u8>, String> {
+        let dir = self.check_top(dir)?;
+        self.run_bytes(&dir, &["ls-files", "-u", "-z"], &[0])
     }
 
     fn take_side(&self, dir: &Path, file: &str, side: Side) -> Result<(), String> {

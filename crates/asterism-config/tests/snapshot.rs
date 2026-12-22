@@ -69,6 +69,112 @@ fn schedules_keep_unfinished_rows_so_the_settings_screen_can_fix_them() {
 }
 
 #[test]
+fn schedules_warn_about_an_impossible_time_and_both_time_and_interval_but_keep_the_row() {
+    // 画面の scheduleProblem（ui/src/domain/schedule-due.ts）と同じ判定。行は捨てない（設定画面で直せるように）
+    let row = |extra: &str| {
+        format!(
+            "[[schedules.list]]\nid = 's'\nname = 'n'\nproject = 'web-app'\nagent = 'claude'\nprompt = 'p'\n{extra}\n"
+        )
+    };
+    let toml = [
+        "time = '09:60'",
+        "time = '24:00'",
+        "time = '9:30'",
+        "time = '23:59'",
+        "time = '08:00'\ninterval_minutes = 30",
+        "time = ''\ninterval_minutes = 30",
+    ]
+    .map(row)
+    .concat();
+    let snap = ConfigSnapshot::build(vec![layer(Layer::Repo, &toml)]);
+    assert_eq!(snap.config.schedules.list.len(), 6);
+    let warned: Vec<_> = snap.warnings.iter().map(|w| (w.layer, w.path.as_str())).collect();
+    assert_eq!(
+        warned,
+        [
+            (Some(Layer::Repo), "schedules.list[0].time"),
+            (Some(Layer::Repo), "schedules.list[1].time"),
+            (Some(Layer::Repo), "schedules.list[2].time"),
+            (Some(Layer::Repo), "schedules.list[4].time"),
+        ],
+        "{:?}",
+        snap.warnings
+    );
+    assert!(snap.warnings[3].message.contains("どちらか一方"), "{:?}", snap.warnings[3]);
+}
+
+#[test]
+fn an_unknown_key_in_a_named_table_drops_only_that_key() {
+    // 下の階層が足したものを、上の階層で無効にする。同じ表の知らないキー 1 つで enabled = false まで捨てると、有効に戻る
+    let snap = ConfigSnapshot::build(vec![
+        layer(
+            Layer::Global,
+            "[mcp.servers.web]\ncommand = 'npx'\n[agents.profiles.mine]\ncommand = 'mine'\n\
+             [layout.presets.wide]\n[appearance.theme_overrides.dark]\ncolors = { bg = '#000' }",
+        ),
+        layer(
+            Layer::Repo,
+            "[mcp.servers.web]\nenabled = false\ntypo = 1\nenv = { A = 'a', B = 2 }\n\
+             [agents.profiles.mine]\nenabled = false\ntypo = 1\n\
+             [layout.presets.wide]\ntypo = 1\n[appearance.theme_overrides.dark]\ntypo = 1",
+        ),
+    ]);
+    let web = &snap.config.mcp.servers["web"];
+    assert_eq!((web.command.as_str(), web.enabled), ("npx", false));
+    assert_eq!(web.env.get("A").map(String::as_str), Some("a"), "env の型違いの値だけを捨てる");
+    assert!(!snap.config.agents.profiles["mine"].enabled);
+    assert!(snap.config.layout.presets.contains_key("wide"));
+    assert_eq!(snap.config.appearance.theme_overrides["dark"].colors["bg"], "#000");
+    let mut paths: Vec<_> = snap.warnings.iter().map(|w| w.path.as_str()).collect();
+    paths.sort();
+    assert_eq!(
+        paths,
+        [
+            "agents.profiles.mine.typo",
+            "appearance.theme_overrides.dark.typo",
+            "layout.presets.wide.typo",
+            "mcp.servers.web.env.B",
+            "mcp.servers.web.typo"
+        ]
+    );
+    assert!(snap.warnings.iter().all(|w| w.layer == Some(Layer::Repo)), "{:?}", snap.warnings);
+}
+
+#[test]
+fn a_bad_enabled_or_agents_disables_the_server_or_profile() {
+    // 止める・絞るつもりで書いた値が型違いで捨てられても、「有効・全エージェント」で起動しない
+    let snap = ConfigSnapshot::build(vec![
+        layer(Layer::Global, "[mcp.servers.lower]\ncommand = 'npx'\n[agents.profiles.lower]\ncommand = 'lower'"),
+        layer(
+            Layer::Repo,
+            "[mcp.servers.only-here]\ncommand = 'npx'\nenabled = 'no'\n\
+             [mcp.servers.limited]\ncommand = 'npx'\nagents = 'codex'\nenabled = true\n\
+             [mcp.servers.emptied]\ncommand = 'npx'\nagents = [1]\n\
+             [mcp.servers.lower]\nenabled = 'no'\n\
+             [mcp.servers.typo]\ncommand = 'npx'\ntypo = 1\n\
+             [agents.profiles.mine]\ncommand = 'mine'\nenabled = 'false'\n\
+             [agents.profiles.lower]\nenabled = 'false'\n\
+             [agents.profiles.other]\ncommand = 'other'\nagents = 'codex'",
+        ),
+    ]);
+    assert!(
+        snap.config.agents.profiles["other"].enabled,
+        "プロファイルに agents の項目は無いので、そのキーだけを捨てる"
+    );
+    let servers = &snap.config.mcp.servers;
+    for name in ["only-here", "limited", "emptied", "lower"] {
+        assert!(!servers[name].enabled, "{name}");
+    }
+    assert!(servers["typo"].enabled, "ほかの知らないキーは、そのキーだけを捨てる");
+    assert_eq!(servers["lower"].command, "npx", "下の階層の定義は残る");
+    assert!(!snap.config.agents.profiles["mine"].enabled);
+    assert!(!snap.config.agents.profiles["lower"].enabled);
+    let disabled: Vec<_> =
+        snap.warnings.iter().filter(|w| w.message.contains("無効にしました")).map(|w| w.path.as_str()).collect();
+    assert_eq!(disabled.len(), 6, "{:?}", snap.warnings);
+}
+
+#[test]
 fn a_bad_element_of_a_replaced_list_is_warned_with_its_layer() {
     let snap = ConfigSnapshot::build(vec![layer(Layer::Repo, "[appearance]\ntask_card_meta = ['approval', 'nope']")]);
     assert_eq!(snap.warnings.len(), 1);
@@ -235,4 +341,67 @@ fn an_array_for_a_key_that_is_not_a_list_is_dropped_with_a_warning_not_a_panic()
     )]);
     assert_eq!(s.config.terminal.scrollback, 500, "ほかの値は残る");
     assert!(s.warnings.len() >= 3, "{:?}", s.warnings);
+}
+
+#[test]
+fn a_default_profile_that_does_not_exist_falls_back_to_the_lower_layer_with_a_warning() {
+    // 無い名前のままだと、その名前のタブが既定のシェルで開く
+    let snap = ConfigSnapshot::build(vec![
+        layer(Layer::Global, "[terminal]\ndefault_profile = 'bash'"),
+        layer(Layer::Repo, "[terminal]\ndefault_profile = '../..'"),
+    ]);
+    assert_eq!(snap.config.terminal.default_profile, "bash");
+    let warned: Vec<_> = snap.warnings.iter().map(|w| (w.layer, w.path.as_str())).collect();
+    assert_eq!(warned, [(Some(Layer::Repo), "terminal.default_profile")]);
+    assert!(snap.warnings[0].message.contains("../.."), "{}", snap.warnings[0].message);
+
+    // プロファイルは下の階層、既定のプロファイルは上の階層に書いてもよい
+    let snap = ConfigSnapshot::build(vec![
+        layer(Layer::Global, "[terminal.profiles.fish]\ncommand = 'fish'"),
+        layer(Layer::Task, "[terminal]\ndefault_profile = 'fish'"),
+    ]);
+    assert_eq!(snap.config.terminal.default_profile, "fish");
+    assert!(snap.warnings.is_empty(), "{:?}", snap.warnings);
+}
+
+#[test]
+fn a_missing_default_profile_is_checked_even_when_an_empty_profile_table_cannot_be_removed() {
+    // 空の表（必須の command が無い）は来歴が無く外せないまま残るが、既定のプロファイルの確かめは飛ばさない
+    let snap = ConfigSnapshot::build(vec![
+        layer(
+            Layer::Global,
+            "[terminal]
+default_profile = 'bash'",
+        ),
+        layer(
+            Layer::Repo,
+            "[terminal]
+default_profile = 'fish'
+[terminal.profiles.fish]
+",
+        ),
+    ]);
+    assert_eq!(snap.config.terminal.default_profile, "bash");
+    assert!(snap.warnings.iter().any(|w| w.path == "terminal.default_profile"), "{:?}", snap.warnings);
+}
+
+#[test]
+fn a_broken_profile_override_in_a_higher_layer_keeps_the_lower_default_profile() {
+    // 上の階層の壊れた上書きは捨てて合成し直すと定義が戻るので、既定のプロファイルまで捨てない
+    let snap = ConfigSnapshot::build(vec![
+        layer(
+            Layer::Global,
+            "[terminal]
+default_profile = 'fish'
+[terminal.profiles.fish]
+command = 'fish'",
+        ),
+        layer(
+            Layer::Repo,
+            "[terminal.profiles.fish]
+command = 123",
+        ),
+    ]);
+    assert_eq!(snap.config.terminal.default_profile, "fish");
+    assert!(snap.warnings.iter().all(|w| w.path != "terminal.default_profile"), "{:?}", snap.warnings);
 }

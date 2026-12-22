@@ -14,7 +14,8 @@
 
   function submit(e: KeyboardEvent) {
     // IME の変換確定の Enter では送らない（WebKit は確定のキーを isComposing なし・keyCode 229 で送ることがある）
-    if (e.key !== 'Enter' || e.shiftKey || e.isComposing || e.keyCode === 229 || !text.trim()) return;
+    // キー割り当てが先に使ったキー（空の入力欄での ⌘⏎ の承認など）では送らない（⌘⏎ は、文字があれば送信になる）
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing || e.keyCode === 229 || e.defaultPrevented || !text.trim()) return;
     e.preventDefault();
     onSend(text.trim());
     text = '';
@@ -26,6 +27,7 @@
     <textarea
       class="block w-full resize-none bg-transparent px-3 py-2 outline-none"
       rows="2"
+      data-composer
       placeholder="メッセージを入力（Enter で送信、Shift+Enter で改行）"
       bind:value={text}
       onkeydown={submit}

@@ -3,6 +3,7 @@
   import { useApp } from '../../app/context';
   import SettingsDialog from '../settings/SettingsDialog.svelte';
   import Sidebar from '../sidebar/Sidebar.svelte';
+  import ActivityBar from '../sidebar/ActivityBar.svelte';
   import { registerSidebarCommands } from '../sidebar/sidebar-commands';
   import { registerTaskInfoCommands } from '../taskinfo/taskinfo-commands';
   import Workspace from '../workspace/Workspace.svelte';
@@ -26,12 +27,13 @@
 
 <!--
   メイン領域の上には帯を置かない。パネルを閉じたときの開閉アイコンと信号機ボタン分の空きは、
-  タブ列の右上・左上のグループに出す（workspace/TabActions、TrafficLightSpacer）
+  タブ列の右上・左上のグループに出す（workspace/TabRowEnd、TabRowStart）
 -->
 <div class="flex h-full">
-  {#if ui.leftOpen && !ui.taskWindow}<Sidebar />{/if}
+  <!-- アクティビティバーはサイドバーの開閉にかかわらず窓の左端に出し、サイドバーはその右に開く -->
+  {#if !ui.taskWindow}<ActivityBar />{#if ui.sidebarOpen}<Sidebar />{/if}{/if}
   <main class="min-w-0 flex-1"><Workspace /></main>
-  {#if ui.rightOpen}<RightPanel />{/if}
+  {#if ui.rightPanelOpen}<RightPanel />{/if}
 </div>
 {#if ui.settingsOpen}<SettingsDialog onClose={() => (ui.settingsOpen = false)} />{/if}
 <DialogHost />

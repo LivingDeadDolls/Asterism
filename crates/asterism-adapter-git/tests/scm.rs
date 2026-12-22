@@ -204,6 +204,9 @@ fn staging_a_file_replaced_by_a_folder_stages_only_its_deletion() {
     scm("scm.stage", json!({ "path": dir.to_str().unwrap(), "files": ["foo/extra"] }));
     assert!(run(&git(), "scm.unstage", json!({ "path": dir.to_str().unwrap(), "files": ["foo"] })).is_err());
     assert!(sh(&dir, &["diff", "--cached", "--name-only"]).contains("foo/extra"), "中の変更は残る");
+    // 中の変更も一緒に選べば外せる（全部のステージの取り消しなど）
+    scm("scm.unstage", json!({ "path": dir.to_str().unwrap(), "files": ["foo", "foo/extra"] }));
+    assert_eq!(sh(&dir, &["diff", "--cached", "--name-only"]).trim(), "", "全部外れる");
 }
 
 #[test]
@@ -375,4 +378,136 @@ fn capped_output_stops_reading_at_the_limit() {
     assert_eq!(git().run_capped(&root, &args, &[0], 3).unwrap(), (b"one".to_vec(), true));
     assert_eq!(git().run_capped(&root, &args, &[0], 100).unwrap(), (b"one\ntwo\nthree \n".to_vec(), false));
     assert!(git().run_capped(&root, &["show", "HEAD:nope"], &[0], 100).is_err());
+}
+
+/// コミットが 1 つ（base.txt）あるリポジトリ。
+fn one_commit_repo(t: &Path) -> std::path::PathBuf {
+    let dir = t.join("repo");
+    fs::create_dir_all(&dir).unwrap();
+    sh(&dir, &["init", "-q", "-b", "main"]);
+    fs::write(dir.join("base.txt"), "base\n").unwrap();
+    sh(&dir, &["add", "-A"]);
+    sh(&dir, &["commit", "-q", "-m", "base"]);
+    dir
+}
+
+/// 画面が読んだときのステージ済みの印（`scm.status` の stagedId）
+fn staged_id(path: &str) -> Value {
+    scm("scm.status", json!({ "path": path }))["stagedId"].clone()
+}
+
+/// 画面が見ていたステージ済み（`stagedId`）と今のステージ済みが違えば、コミットせずに断る（ターミナルで git add・git reset したとき）
+#[test]
+fn commit_refuses_when_the_staged_files_changed_since_the_screen_read_them() {
+    let t = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let dir = one_commit_repo(t.path());
+    fs::write(dir.join("a.ts"), "a\n").unwrap();
+    fs::write(dir.join("b.ts"), "b\n").unwrap();
+    let path = dir.to_str().unwrap();
+    let head = || sh(&dir, &["rev-parse", "HEAD"]);
+    let index = || sh(&dir, &["diff", "--cached", "--name-only"]);
+    let before = head();
+
+    // 画面ではステージ済みが 0 件 → ターミナルで git add a.ts → 画面から全部コミット
+    let empty = staged_id(path);
+    sh(&dir, &["add", "a.ts"]);
+    let err = run(&git(), "scm.commit", json!({ "path": path, "message": "all", "all": true, "stagedId": empty }))
+        .unwrap_err();
+    assert!(err.message.contains("ステージ"), "{}", err.message);
+    assert_eq!(
+        (head(), index().trim().to_string()),
+        (before.clone(), "a.ts".into()),
+        "コミットせず、ステージもそのまま"
+    );
+
+    // 逆向き: 画面では a.ts がステージ済み → ターミナルで git reset → ステージ済みだけをコミット（amend も）
+    let seen = staged_id(path);
+    sh(&dir, &["reset", "-q"]);
+    for amend in [false, true] {
+        let args = json!({ "path": path, "message": "x", "all": false, "amend": amend, "stagedId": seen });
+        assert!(run(&git(), "scm.commit", args).is_err(), "amend: {amend}");
+        assert_eq!(head(), before, "amend: {amend}");
+    }
+
+    // 画面と同じなら、コミットする
+    sh(&dir, &["add", "a.ts", "b.ts"]);
+    let seen = staged_id(path);
+    scm("scm.commit", json!({ "path": path, "message": "ab", "all": false, "stagedId": seen }));
+    assert_eq!(sh(&dir, &["show", "--name-only", "--format="]).trim(), "a.ts\nb.ts");
+
+    // ターミナルでコミットされたあと、古い表示のまま amend すると、表示にない直前のコミットを直してしまう
+    fs::write(dir.join("c.ts"), "c\n").unwrap();
+    sh(&dir, &["add", "c.ts"]);
+    let seen = staged_id(path);
+    sh(&dir, &["commit", "-q", "-m", "c"]);
+    let after = head();
+    let args = json!({ "path": path, "message": "", "all": false, "amend": true, "stagedId": seen });
+    assert!(run(&git(), "scm.commit", args).is_err());
+    assert_eq!(head(), after);
+
+    // ステージ済みが 0 件のまま、ターミナルで git commit -am されたあとの amend（差分はどちらも空）
+    let seen = staged_id(path);
+    fs::write(dir.join("c.ts"), "c2\n").unwrap();
+    sh(&dir, &["commit", "-q", "-am", "z"]);
+    let after = head();
+    let args = json!({ "path": path, "message": "", "all": true, "amend": true, "stagedId": seen });
+    assert!(run(&git(), "scm.commit", args).is_err());
+    assert_eq!(head(), after);
+}
+
+/// パスの一覧が同じでも、名前の変更の検出で増えた削除や、同じパスの中身の入れ替えは表示と違うので断る
+#[test]
+fn commit_refuses_a_rename_or_new_content_behind_the_same_staged_paths() {
+    let t = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let dir = one_commit_repo(t.path());
+    let path = dir.to_str().unwrap();
+    let before = sh(&dir, &["rev-parse", "HEAD"]);
+    let commit =
+        |id: &Value| run(&git(), "scm.commit", json!({ "path": path, "message": "x", "all": false, "stagedId": id }));
+
+    // A b.txt（base.txt を写したもの）を見ていた → ターミナルで git rm base.txt → R base.txt → b.txt になる
+    fs::copy(dir.join("base.txt"), dir.join("b.txt")).unwrap();
+    sh(&dir, &["add", "b.txt"]);
+    let seen = staged_id(path);
+    sh(&dir, &["rm", "-q", "base.txt"]);
+    assert!(commit(&seen).is_err(), "表示にない base.txt の削除が入る");
+    assert_eq!(sh(&dir, &["rev-parse", "HEAD"]), before);
+
+    // 同じ b.txt を中身だけ変えて git add し直す
+    sh(&dir, &["reset", "-q", "--", "base.txt"]);
+    sh(&dir, &["checkout", "-q", "--", "base.txt"]);
+    let seen = staged_id(path);
+    fs::write(dir.join("b.txt"), "changed\n").unwrap();
+    sh(&dir, &["add", "b.txt"]);
+    assert!(commit(&seen).is_err(), "表示と違う中身が入る");
+    assert_eq!(sh(&dir, &["rev-parse", "HEAD"]), before);
+
+    // 読み直した印なら、コミットする
+    commit(&staged_id(path)).unwrap();
+    assert_eq!(sh(&dir, &["show", "HEAD:b.txt"]).trim(), "changed");
+}
+
+/// コミットの無いブランチと衝突の途中でも、ステージ済みの印を出す（画面は衝突の間も状態を読む）
+#[test]
+fn staged_id_is_available_without_commits_and_while_conflicted() {
+    let t = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let dir = t.path().join("unborn");
+    fs::create_dir_all(&dir).unwrap();
+    sh(&dir, &["init", "-q", "-b", "main"]);
+    let path = dir.to_str().unwrap();
+    let empty = staged_id(path);
+    fs::write(dir.join("a.txt"), "a\n").unwrap();
+    sh(&dir, &["add", "a.txt"]);
+    assert_ne!(staged_id(path), empty);
+
+    let dir = one_commit_repo(t.path());
+    let path = dir.to_str().unwrap();
+    sh(&dir, &["checkout", "-q", "-b", "other"]);
+    fs::write(dir.join("base.txt"), "other\n").unwrap();
+    sh(&dir, &["commit", "-q", "-am", "other"]);
+    sh(&dir, &["checkout", "-q", "main"]);
+    fs::write(dir.join("base.txt"), "main\n").unwrap();
+    sh(&dir, &["commit", "-q", "-am", "main"]);
+    assert!(git().run(&dir, &["merge", "-q", "other"]).is_err(), "衝突する");
+    assert!(staged_id(path).is_string());
 }

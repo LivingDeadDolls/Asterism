@@ -15,7 +15,7 @@ fn fixtures() -> Value {
 
 #[test]
 fn version_is_pinned() {
-    assert_eq!(VERSION, 4, "版を上げたら frames.json の v も直す");
+    assert_eq!(VERSION, 5, "版を上げたら frames.json の v も直す");
 }
 
 #[test]
@@ -61,14 +61,18 @@ fn every_frame_serializes_exactly_as_pinned_and_reads_back() {
         (
             "event",
             Frame::Event {
-                v: 4,
+                v: 5,
                 event: Event::TaskMarkedDone {
                     task: TaskId("web-app/fix-login".into()),
                     cleanup: Cleanup::WorktreeAndBranch,
                 },
             },
         ),
-        ("projectsChanged", Frame::Event { v: 4, event: Event::ProjectsChanged }),
+        ("projectsChanged", Frame::Event { v: 5, event: Event::ProjectsChanged }),
+        (
+            "worktreeChanged",
+            Frame::Event { v: 5, event: Event::WorktreeChanged { task: TaskId("web-app/fix-login".into()) } },
+        ),
     ];
     for (name, frame) in cases {
         assert_eq!(serde_json::to_value(&frame).unwrap(), f[name], "{name} の形が変わった");
@@ -79,7 +83,7 @@ fn every_frame_serializes_exactly_as_pinned_and_reads_back() {
 #[test]
 fn run_without_args_reads_as_null_args() {
     let f: Frame = serde_json::from_value(
-        json!({"kind": "request", "v": 4, "id": 9, "request": {"op": "run", "command": "task.list"}}),
+        json!({"kind": "request", "v": 5, "id": 9, "request": {"op": "run", "command": "task.list"}}),
     )
     .unwrap();
     assert_eq!(f, Frame::request(9, Request::Run { command: "task.list".into(), args: Value::Null }));

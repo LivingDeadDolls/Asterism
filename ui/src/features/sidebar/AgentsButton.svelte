@@ -7,7 +7,7 @@
   import { elapsed, type RunningAgent } from '../../domain/terminal-agent';
 
   /**
-   * エージェントの一覧（サイドバーの上、受信箱の隣）: すべてのタスクのターミナルで動いているエージェントを、
+   * エージェントの一覧（アクティビティバーの、受信箱の上）: すべてのタスクのターミナルで動いているエージェントを、
    * タスク名・エージェント・状態・経過時間で並べる。押すとそのタスクのそのタブへ移る。コマンド agents.open でも開く。
    */
   const app = useApp();
@@ -58,7 +58,7 @@
 
 <div class="relative" data-agents>
   <button
-    class="relative rounded p-1 text-muted hover:bg-raised hover:text-fg"
+    class="relative rounded p-1 hover:bg-raised hover:text-fg {ui.agentsOpen ? 'bg-raised text-fg' : 'text-muted'}"
     aria-label={waiting ? `エージェントの一覧（承認待ち ${waiting} 件）` : 'エージェントの一覧'}
     title="エージェントの一覧"
     aria-expanded={ui.agentsOpen}
@@ -70,8 +70,8 @@
     {/if}
   </button>
   {#if ui.agentsOpen}
-    <!-- サイドバーの幅より広いので、窓の左端から出す（受信箱と同じ） -->
-    <div class="fixed top-[38px] left-2 z-50 flex max-h-[60vh] w-96 flex-col rounded-md border border-line bg-panel text-xs shadow-xl" role="dialog" aria-label="エージェントの一覧">
+    <!-- アクティビティバーの右に出す（受信箱と同じ。サイドバーを開いていれば、その上に重ねる） -->
+    <div class="fixed top-[38px] left-12 z-50 flex max-h-[60vh] w-96 flex-col rounded-md border border-line bg-panel text-xs shadow-xl" role="dialog" aria-label="エージェントの一覧">
       <div class="border-b border-line px-3 py-2 font-semibold">エージェントの一覧</div>
       <div class="min-h-0 overflow-y-auto">
         {#each agents.running as a (a.terminal)}

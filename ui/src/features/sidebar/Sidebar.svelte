@@ -1,39 +1,28 @@
 <script lang="ts">
-  import AgentsButton from './AgentsButton.svelte';
-  import InboxButton from './InboxButton.svelte';
   import { useApp } from '../../app/context';
   import Icon from '../../components/icons/Icon.svelte';
   import { filterProjects } from '../../domain/project-filter';
   import RepoGroup from './RepoGroup.svelte';
   import SidebarResizer from './SidebarResizer.svelte';
 
-  const { tasks, config, commands, ui, ports } = useApp();
+  const { tasks, commands, ui, ports } = useApp();
 
   let query = $state('');
   const ordered = $derived(ui.sortRepos(tasks.repos.map((r) => [r.name, r] as [string, typeof r])).map(([, r]) => r));
   const groups = $derived(filterProjects(ordered, tasks.openTasks, query));
   const names = $derived(ordered.map((r) => r.name));
-  const warnings = $derived(config.snapshot?.warnings.length ?? 0);
   const iconBtn = 'rounded p-1 text-muted hover:bg-raised hover:text-fg disabled:opacity-40';
 
   let dragging = $state<string | null>(null);
 </script>
 
-<nav class="a-glass relative flex shrink-0 flex-col border-r border-line bg-bg" style:width="{ui.leftWidth}px" aria-label="タスク">
-  <!-- 一番上の行。macOS の信号機ボタンがこの行の左に重なるので、その分だけ空ける。窓のドラッグ領域 -->
+<nav class="a-glass relative flex shrink-0 flex-col border-r border-line bg-bg" style:width="{ui.sidebarWidth}px" aria-label="タスク">
   <!--
-    左 74px は信号機ボタン（右端が約 74px）。名前は信号機ボタンの右端と設定アイコンの左端（ボタンの余白 4px の内側）のちょうど真ん中に置く。
-    行全体が窓のドラッグ領域。文字は選択できず、カーソルも通常の矢印にする
+    一番上の行は名前だけ。macOS の信号機ボタン（窓の左端から 14〜74px）が、アクティビティバー（幅 40px）からこの行の左 34px まではみ出すので、
+    その分だけ空け、残りの幅のまん中に名前を置く。行全体が窓のドラッグ領域。文字は選択できず、カーソルも通常の矢印にする
   -->
-  <div data-tauri-drag-region class="flex h-[35px] shrink-0 cursor-default items-center pr-2 pl-[74px] select-none">
-    <div data-tauri-drag-region class="flex min-w-0 flex-1 justify-center">
-      <span data-tauri-drag-region class="translate-x-0.5 truncate text-xs font-semibold tracking-widest text-muted">ASTERISM</span>
-    </div>
-    <AgentsButton />
-    <InboxButton />
-    <button class="{iconBtn}" aria-label="設定" title="設定（⌘,）" onclick={() => commands.run('settings.open')}>
-      <Icon name="gear" />
-    </button>
+  <div data-tauri-drag-region class="flex h-[35px] shrink-0 cursor-default items-center justify-center pr-2 pl-[34px] select-none">
+    <span data-tauri-drag-region class="truncate text-xs font-semibold tracking-widest text-muted">ASTERISM</span>
   </div>
   <div class="flex items-center gap-1 px-2 pt-1 pb-2" class:hidden={!tasks.repos.length}>
     <input
@@ -80,13 +69,5 @@
       {/if}
     {/each}
   </div>
-  <!-- 無視した設定があるときだけ、下端に知らせる -->
-  {#if warnings}
-    <div class="border-t border-line p-2 text-xs">
-      <button class="flex items-center gap-1 rounded px-2 py-1 text-warn hover:bg-raised" onclick={() => commands.run('settings.open')}>
-        <Icon name="warning" size={14} />設定の誤り {warnings} 件
-      </button>
-    </div>
-  {/if}
   <SidebarResizer />
 </nav>

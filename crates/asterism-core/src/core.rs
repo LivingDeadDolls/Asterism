@@ -72,7 +72,9 @@ impl Core {
         let terminals = Arc::new(Terminals::new(Arc::new(NativePty)));
         let log = Arc::new(Mutex::new(log));
         // エージェントとの会話: 記録の書き手はここ 1 か所（同じ記録を session.* のコマンドが読む）
-        let conversations = Conversations::new(Arc::new(AcpRuntime), log.clone());
+        // エージェントはターミナルと同じログインシェルの PATH で探して起こす（Finder から起動した .app の PATH には Homebrew の npx・node が無い）
+        let acp = AcpRuntime::with_path(|| std::env::join_paths(asterism_adapter_pty::which::search_dirs()).ok());
+        let conversations = Conversations::new(Arc::new(acp), log.clone());
         let dispatcher = Arc::new(Dispatcher::new(worktrees.clone(), terminals.clone(), conversations.clone()));
         let mut registry = Registry::default();
         // 並びと保存を 1 つのロックで守る（分けると、2 つのスレッドの保存が前後してディスクが古くなりうる）
@@ -113,8 +115,13 @@ impl Core {
             registry.register(spec, handler).expect("asterism-terminal のコマンドは正しい ID を持つ");
         }
         for spec in asterism_worktree::commands::specs() {
-            let (worktrees, id) = (worktrees.clone(), spec.id.clone());
-            let handler: Handler = Arc::new(move |args| worktrees.run(&id, args));
+            let (worktrees, dispatcher, id) = (worktrees.clone(), dispatcher.clone(), spec.id.clone());
+            let handler: Handler = Arc::new(move |args| {
+                let (value, events) = worktrees.run_with_events(&id, args)?;
+                // 受け手は購読者だけ（失敗しない）。CLI で関連付け直しても、画面が情報の欄とソース管理を読み直せるように
+                events.iter().for_each(|e| drop(dispatcher.dispatch(e)));
+                Ok(value)
+            });
             registry.register(spec, handler).expect("asterism-worktree のコマンドは正しい ID を持つ");
         }
         // ソース管理: git は長く走りうる（push はネットワーク）ので、呼ぶ側（ADE）は別スレッドで呼ぶ

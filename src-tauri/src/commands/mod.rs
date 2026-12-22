@@ -4,6 +4,7 @@ pub mod agent_attach;
 pub mod approval_decide;
 pub mod background_import;
 pub mod background_read;
+pub mod codex_hook_trust;
 pub mod config_open;
 pub mod config_profile_bind;
 pub mod config_profile_export;

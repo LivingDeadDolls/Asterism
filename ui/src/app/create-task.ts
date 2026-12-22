@@ -2,6 +2,7 @@ import type { Issue } from '../domain/issue';
 import { READ_ONLY_RULES } from '../domain/research.ts';
 import { configContextOf, type RepoRef, type Task, type TaskLaunch } from '../domain/task.ts';
 import { baseOf } from '../domain/worktree-status.ts';
+import { worktreeNameError } from '../domain/worktree-target.ts';
 import type { AppContext } from './context';
 
 /**
@@ -25,6 +26,11 @@ export async function createTask(
   let base: string | null = null;
   let path = '';
   if (!noGit) {
+    // ダイアログを通らない作成（定期実行）でも、場所の外や下の階層に作らない
+    const badName = worktreeNameError(launch.worktreeName);
+    if (badName) throw new Error(badName);
+    // 定期実行は雛形を展開した値（{issue} は空）。空のまま作ると、場所そのものをワークツリーにして、エージェントはリポジトリ本体で動く
+    if (!launch.branch.trim() || !launch.worktreeName.trim() || !launch.location.trim()) throw new Error('ブランチ名・ワークツリー名・ワークツリーの場所は空にできません');
     const target = (await ports.config.snapshot({ repoRoot: repo.root, repoName: repo.name })).config.worktree;
     const made = await ports.worktrees.create(repo, launch, { base: target.base_ref, setup: target.setup });
     // shortcut: 準備の失敗はコンソールに出すだけ（ワークツリーは残る）。タスクの通知ができたらそこに出す
@@ -40,7 +46,7 @@ export async function createTask(
     // 持ち主のいないワークツリーを残さない（やり直すと同じ名前で作れない）。作ったばかりなので、消して失うものは無い
     const unowned = { repo, launch } as Task;
     try {
-      await ports.worktrees.removeWorktree(unowned, true);
+      await ports.worktrees.removeWorktree(unowned, true, true);
       await ports.worktrees.deleteBranch(unowned, true, true);
     } catch (cleanup) {
       const why = (x: unknown) => (x instanceof Error ? x.message : String(x));

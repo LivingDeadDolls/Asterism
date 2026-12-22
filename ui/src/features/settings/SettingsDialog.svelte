@@ -8,6 +8,7 @@
   import { scheduleLabel, scheduleProblem } from '../../domain/schedule-due';
   import { configContextOf, type RepoRef } from '../../domain/task';
   import { toTomlText } from '../../domain/toml-text';
+  import { pageValue } from './page-value';
   import CategoryNav from './CategoryNav.svelte';
   import { UI_CATEGORIES } from './category-groups';
   import GithubSettings from './GithubSettings.svelte';
@@ -23,8 +24,8 @@
   import WarningList from './WarningList.svelte';
 
   /**
-   * 設定のポップアップ。左: 分類、右: 上の帯（パンくず・既定に戻す・⋯・閉じる）と、真ん中に幅を決めて置いた設定項目。
-   * 書き込むのは、いつもグローバルの階層。プロジェクトの「⋯」か左列のいちばん下から開いたときは、そのリポジトリの階層に、
+   * 設定のポップアップ。左: 分類、右: 上の帯（パンくず・編集する対象・⋯・既定に戻す・閉じる）と、真ん中に幅を決めて置いた設定項目。
+   * 書き込むのは、いつもグローバルの階層。プロジェクトの「⋯」か右上の編集する対象でプロジェクトを選んだときは、そのリポジトリの階層に、
    * プロジェクトで変えられる項目だけを並べて書く（タスクの階層は画面から書かない）。
    * 後ろの画面はぼかして暗くする（::backdrop）。Esc か × で閉じる
    */
@@ -174,7 +175,7 @@
   const commit = (rel: string[], v: unknown) => void config.set(layer, [category, ...rel], v);
   /** 今の画面の値（読んでいる階層までを合わせた結果）を、設定ファイルに貼れる TOML でコピーする */
   async function copyPage() {
-    await navigator.clipboard.writeText(toTomlText([category, ...sub], node?.value));
+    await navigator.clipboard.writeText(toTomlText([category, ...sub], pageValue([category, ...sub], node?.value, snap?.rules ?? [])));
     notice = 'TOML をコピーしました';
   }
   /** 書き込む階層のファイルから、今の画面の表を消す（下の階層の値に戻る） */
@@ -207,6 +208,15 @@
     { label: 'アップデートを確認…', icon: 'history', run: () => void checkForUpdate(app, true).then((m) => m && (notice = m)) },
   ];
   const crumb = 'rounded px-1 py-0.5 hover:bg-raised hover:text-fg';
+  /** 編集する対象（グローバルか、どのプロジェクトか）。開くたびに今のプロジェクトの一覧で作る */
+  const scopes = (): MenuItem[] => {
+    const repos = tasks.repos.filter((r) => r.root);
+    return [
+      { label: 'グローバル', icon: 'computer', detail: 'すべてのプロジェクト', checked: !project, run: openGlobal },
+      'separator',
+      ...(repos.length ? repos.map((r) => ({ label: r.name, icon: 'folder' as const, checked: r.name === project?.name, run: () => openProject(r) })) : [{ label: 'プロジェクトがありません', disabled: true }]),
+    ];
+  };
 </script>
 
 <dialog
@@ -218,7 +228,7 @@
 >
   <div class="grid h-full grid-cols-[232px_minmax(0,1fr)]">
     <div class="min-h-0 border-r border-line">
-      <CategoryNav bind:category bind:query {root} provenance={snap?.provenance ?? {}} {ready} {project} projects={tasks.repos.filter((r) => r.root)} onPickProject={openProject} />
+      <CategoryNav bind:category bind:query {root} provenance={snap?.provenance ?? {}} {ready} project={!!project} />
     </div>
     <div class="flex min-h-0 min-w-0 flex-col">
       <header class="flex items-center gap-2 border-b border-line px-4 py-2">
@@ -240,6 +250,11 @@
           {/if}
         </nav>
         {#if notice}<span class="max-w-64 truncate text-[11px] text-muted" role="status" title={notice}>{notice}</span>{/if}
+        <Menu label="編集する対象" items={scopes} placement="below-end" class="flex max-w-48 items-center gap-1 rounded-md border border-line px-2 py-1 text-xs hover:bg-raised">
+          {#snippet button()}
+            <Icon name={project ? 'folder' : 'computer'} size={13} /><span class="min-w-0 truncate">{project ? project.name : 'グローバル'}</span><Icon name="chevron-down" size={12} />
+          {/snippet}
+        </Menu>
         {#if category !== 'github'}
           <Menu label="その他の操作" items={menu} placement="below-end" class="grid size-7 place-items-center rounded-md text-muted hover:bg-raised hover:text-fg">
             {#snippet button()}<Icon name="more" size={16} />{/snippet}

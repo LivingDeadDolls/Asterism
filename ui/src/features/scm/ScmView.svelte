@@ -4,7 +4,7 @@
   import { useApp } from '../../app/context';
   import { defaultPrBody, PR_STATE_LABEL, type NewPullRequest } from '../../domain/pr';
   import PrDialog from './PrDialog.svelte';
-  import { ciSummary, messageExcludes, sideLabels, takeWarning, type ChangeKind, type CiCheck, type Conflict, type ScmStatus } from '../../domain/scm';
+  import { canCommit, ciSummary, messageExcludes, sideLabels, takeWarning, type ChangeKind, type CiCheck, type Conflict, type ScmStatus } from '../../domain/scm';
   import { shellQuote } from '../../domain/shell-quote';
   import Icon from '../../components/icons/Icon.svelte';
 
@@ -44,9 +44,16 @@
     const t = tasks.byId(taskId);
     return t ? JSON.stringify([t.repo.root, t.launch ?? null]) : null;
   });
+  // 最新の状態を取れた読み直しの回。round++ した瞬間に今の回とずれ、取れるまで（失敗したらそのまま）コミットさせない
+  // 関連付け直したら（CLI の worktree.attach でも）読み直す。読み直すまでは古い場所でコミットさせない
+  const where = $derived(`${place}:${tasks.worktreeEpochs[taskId] ?? 0}`);
+  const wanted = $derived(`${round}:${where}`);
+  let loaded = $state<string | null>(null);
+  /** 表示している状態を読んだ場所（関連付け直した先を読み終えるまでは、確認を開かない。開くと、読み終えたあとに新しい場所で効く） */
+  let shown = $state<string | null>(null);
   $effect(() => {
-    void place;
-    void round;
+    const key = wanted;
+    const at = where;
     const task = untrack(() => tasks.byId(taskId));
     if (!task) return;
     let stale = false;
@@ -54,6 +61,10 @@
       (s) => {
         if (stale) return;
         status = s;
+        // 読み直して直せなくなった（ターミナルで reset されて分岐元だけになった）ら、amend の選択を外す（チェックは無効になって外せない）
+        if (!(s.amendable ?? s.commits.length > 0)) amend = false;
+        loaded = key;
+        shown = at;
         loadError = null;
       },
       (e) => !stale && (loadError = e instanceof Error ? e.message : String(e)),
@@ -89,10 +100,7 @@
   const commitAll = $derived(staged.length === 0);
   const conflicts = $derived(status?.conflicts ?? []);
   const sides = $derived(sideLabels(status?.operation));
-  // 衝突が残っている間の全部コミットは、衝突の印ごと解決済みにしてしまうので止める（core も断る）
-  const canCommit = $derived(
-    !busy && !(commitAll && conflicts.length) && (amend || (!!message.trim() && (status?.changes.length ?? 0) > 0)),
-  );
+  const commitReady = $derived(canCommit({ status, fresh: loaded === wanted, busy: !!busy, amend, message }));
 
   /** コミット・push・PR の共通部分: 二度押しを防ぎ、失敗は理由をそのまま出し、終わったら読み直す */
   async function act(kind: 'commit' | 'push' | 'stage' | 'resolve', run: () => Promise<string>) {
@@ -111,9 +119,10 @@
 
   function commit() {
     const task = tasks.byId(taskId);
-    if (!task || !canCommit) return;
+    if (!task || !commitReady) return;
     void act('commit', async () => {
-      const hash = await ports.scm.commit(task, message.trim(), { all: commitAll, amend });
+      // 画面が見ていたステージ済みの印を渡し、ターミナルで変わっていたら core に断らせる（古い表示のまま全部コミットしない）
+      const hash = await ports.scm.commit(task, message.trim(), { all: commitAll, amend, stagedId: status?.stagedId });
       message = '';
       const done = amend ? `直前のコミットを修正しました（${hash}）` : `${hash} をコミットしました`;
       amend = false;
@@ -124,12 +133,13 @@
   /** ファイルをステージする・外す（files が空なら何もしない） */
   function stage(files: string[], on: boolean) {
     const task = tasks.byId(taskId);
-    if (task && files.length) void act('stage', async () => (await ports.scm.stage(task, files, on), ''));
+    // 表示している状態を読んだ場所と違えば何もしない（捨てた読み込みの結果で、アダプターの照合は通ってしまうことがある）
+    if (task && files.length && shown === where) void act('stage', async () => (await ports.scm.stage(task, files, on), ''));
   }
 
   function push() {
     const task = tasks.byId(taskId);
-    if (task) void act('push', async () => (await ports.scm.push(task), `${status?.branch ?? ''} を push しました`));
+    if (task && shown === where) void act('push', async () => (await ports.scm.push(task, status?.branch), `${status?.branch ?? ''} を push しました`));
   }
 
   /** 消える操作（片方の版を選ぶ・中止する）の前の確かめ。実行を押すまで何もしない */
@@ -138,7 +148,7 @@
   /** 設定のコマンドでコミットのメッセージを作り、入力欄に入れる（コミットはしない）。書きかけがあれば、置き換える前に確かめる */
   function generateMessage() {
     const task = tasks.byId(taskId);
-    if (!task || busy) return;
+    if (!task || busy || shown !== where) return;
     const run = async () => {
       busy = 'message';
       error = notice = null;
@@ -161,8 +171,10 @@
   /** 衝突したファイルを片方の版にする（確かめてから）か、今のファイルを解決済みにする */
   function resolve(c: Conflict, take: 'ours' | 'theirs' | 'mark') {
     const task = tasks.byId(taskId);
-    if (!task) return;
-    const run = () => void act('resolve', async () => (await ports.scm.resolve(task, c.path, take), `${c.path} を解決済みにしました`));
+    if (!task || shown !== where) return;
+    // 確認を出したときの操作の印（そのあとにターミナルで別の操作に替わっていたら core が断る）
+    const id = status?.operationId ?? undefined;
+    const run = () => void act('resolve', async () => (await ports.scm.resolve(task, c.path, take, id), `${c.path} を解決済みにしました`));
     if (take === 'mark') return run();
     confirming = { text: takeWarning(c, take, status?.operation), label: `${take === 'ours' ? sides.ours : sides.theirs}を使う`, run };
   }
@@ -171,30 +183,41 @@
   function finishOperation(abort: boolean) {
     const task = tasks.byId(taskId);
     const op = status?.operation;
-    if (!task || !op) return;
+    if (!task || !op || shown !== where) return;
+    const id = status?.operationId ?? undefined;
     const run = () =>
-      void act('resolve', async () => (await ports.scm.finishOperation(task, abort), abort ? `${opName(op)} を中止しました` : `${opName(op)} を続行しました`));
+      void act('resolve', async () => (await ports.scm.finishOperation(task, abort, id), abort ? `${opName(op)} を中止しました` : `${opName(op)} を続行しました`));
     if (!abort) return run();
     confirming = { text: `${opName(op)} を中止して、開始前の状態に戻します。競合の解決など、途中の作業は失われます`, label: '中止', run };
   }
 
   /** 衝突したファイルを git mergetool（利用者の git の設定のツール）で、タスクのターミナルで開く */
-  const openMergeTool = (path: string) => (ui.pendingTerminal = { taskId, command: `git mergetool -- ${shellQuote(path)}` });
+  const openMergeTool = (path: string) => void (shown === where && (ui.pendingTerminal = { taskId, command: `git mergetool -- ${shellQuote(path)}` }));
 
   /** PR を作る前の確認（GitHub に公開されるので、タイトルと本文を見せて直せるようにする） */
   let prDraft = $state<NewPullRequest | null>(null);
 
+  // 作業場所が変わったら（CLI の worktree.attach でも）、前の場所で開いた確認（中止・片方の版を使う・PR の作成）を閉じる（押すと新しい場所に効くため）。
+  // 読み直して途中の操作の印が変わった（ターミナルで中止して別の操作を始めた・競合が変わった）ときも閉じる
+  const operation = $derived(status?.operationId ?? null);
+  $effect(() => {
+    void where;
+    void operation;
+    untrack(() => (confirming = prDraft = null));
+  });
+
   /** 確認を開く。既定はタイトルがタスク名、本文が最初の指示と紐付いた Issue。先に push しておくこと */
   function openPr() {
     const task = tasks.byId(taskId);
-    if (!task) return;
+    if (!task || shown !== where) return;
     prDraft = { title: task.title, body: defaultPrBody(task.launch?.prompt ?? '', (task.issues ?? []).map((i) => i.number)), draft: false };
   }
 
   async function createPr(pr: NewPullRequest) {
     const task = tasks.byId(taskId);
     if (!task) throw new Error(`タスク ${taskId} がありません`);
-    const made = await ports.scm.createPr(task, pr);
+    // 確認に出したブランチが今のブランチと違えば core が断る（ターミナルで git switch したあと、別のブランチから作らない）
+    const made = await ports.scm.createPr(task, pr, status?.branch);
     prs.set(taskId, made);
     notice = `PR #${made.number} を作成しました`;
   }
@@ -278,7 +301,7 @@
         <input type="checkbox" bind:checked={amend} disabled={!(status.amendable ?? status.commits.length > 0)} />直前のコミットを修正
       </label>
       <div class="mt-1 flex gap-1.5">
-        <button class="flex-1 rounded bg-accent px-2 py-1 text-bg disabled:opacity-40" disabled={!canCommit} onclick={commit}>
+        <button class="flex-1 rounded bg-accent px-2 py-1 text-bg disabled:opacity-40" disabled={!commitReady} onclick={commit}>
           {busy === 'commit' ? 'コミット中…' : amend ? '直前のコミットを修正' : commitAll ? 'すべてコミット' : 'ステージ済みをコミット'}
         </button>
         <button class="rounded border border-line px-2 py-1 disabled:opacity-40" disabled={!!busy} onclick={push}>{busy === 'push' ? 'push 中…' : 'push'}</button>

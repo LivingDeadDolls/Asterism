@@ -42,12 +42,22 @@ export class ConfigStore {
   /** 読み直しの番号。重なった読み直しは、最後に頼んだものの結果だけを使う（タスクを素早く切り替えたとき、前のタスクの設定で上書きしない） */
   private seq = 0;
 
+  /** snapshot を読んだ文脈（JSON）。タスクを切り替えた直後は、読み終えるまで前のタスクの文脈のまま */
+  loadedFor = $state<string | null>(null);
+
+  /** 今の snapshot が、この文脈で読んだものか */
+  isLoadedFor(ctx: ConfigContext): boolean {
+    return this.snapshot !== null && this.loadedFor === JSON.stringify(ctx);
+  }
+
   async reload() {
     const mine = ++this.seq;
+    const ctx = this.ctx;
     try {
-      const [snapshot, profiles] = await Promise.all([this.port.snapshot(this.ctx), this.port.profiles(this.ctx)]);
+      const [snapshot, profiles] = await Promise.all([this.port.snapshot(ctx), this.port.profiles(ctx)]);
       if (mine !== this.seq) return;
       this.snapshot = snapshot;
+      this.loadedFor = JSON.stringify(ctx);
       this.profiles = profiles;
       this.error = null;
     } catch (e) {

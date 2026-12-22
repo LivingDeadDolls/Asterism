@@ -28,6 +28,8 @@ export class FakeWorktreeAdapter implements WorktreePort {
     return {
       uncommitted: removedWorktrees.has(task.id) ? 0 : changed,
       unpushed: changed ? 1 : 0,
+      submoduleUnpushed: 0,
+      submoduleUnknown: 0,
       worktreeExists: !removedWorktrees.has(task.id),
       branchExists: !removedBranches.has(task.id),
     };

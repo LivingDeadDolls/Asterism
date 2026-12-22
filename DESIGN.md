@@ -30,12 +30,12 @@
 | ソース管理 | コミットのメッセージは、設定 `scm.commit_message.command`（既定 `claude -p --model haiku --tools "" --strict-mcp-config --no-session-persistence`）に、指示と縮めた差分を標準入力で渡して作る（コミットはしない。秘密を含みやすいファイルと、承認ルールの deny のパスの中身は渡さない）。競合は `scm.status` の `conflicts`・`operation` に出し、`scm.resolve`・`scm.abort`・`scm.continue` で解決する。片方を捨てる操作と中止は確認してから行い、競合が残っている間の全部コミットは断る |
 | エディタ | エクスプローラーの右クリック（設定 `layout.menus.explorer_context`）から外部のエディタで開く。設定 `editor.command`（`{path}` は絶対パス、書かなければ末尾に足す）があればタスクのターミナルの新しいタブで動かし、無ければ macOS の既定のアプリで開く。新しいファイル・フォルダ・名前の変更は `scm.create`・`scm.rename`（作業ツリーの外と `.git` を断り、上書きしない）、削除はゴミ箱へ |
 | サブエージェント | ターミナルで動く Claude Code のフック（SubagentStart・SubagentStop、Agent / Task ツールの PreToolUse・PostToolUse、SessionEnd）から、ターミナルごとに一覧（種類・説明・始まりと終わり・状態・最後の発言・記録の場所。上限 50、セッションが変わったら空）を持ち、`terminal.list` の各行で返す。変わったら `terminal-subagents` を配る。記録は `agentHistory.subagentTranscript` で `subagents/agent-*.jsonl` だけを読む。知らせの無いエージェントは空 |
-| エージェントの一覧 | サイドバーの上（受信箱の隣）とコマンド `agents.open`。全タスクのターミナルのエージェントを、承認待ち → 作業中 → 入力待ちの順に、タスク・エージェント・状態・経過時間で出し、押すとそのタブへ移る |
+| エージェントの一覧 | アクティビティバー（窓の左端の縦のアイコンの列。受信箱の上）とコマンド `agents.open`。全タスクのターミナルのエージェントを、承認待ち → 作業中 → 入力待ちの順に、タスク・エージェント・状態・経過時間で出し、押すとそのタブへ移る |
 | メニューバー | トレイのアイコン（`appearance.tray`、既定 true）に承認待ちの数と一覧（ターミナルと会話）、開く・終了。数え直すのは状態・承認・設定が変わったときだけ（§7） |
 | クラッシュ | `<ASTERISM_HOME>/crashes/<UTC 日時>-<出どころ>.txt`（出どころは rust か ui）に書くだけで、外へは送らない（版・OS・メッセージ 1000 文字まで・バックトレース）。次に起動したとき、増えた分を受信箱で知らせる |
 | 自動更新 | GitHub Releases の `latest.json` と Tauri の updater。`plugins.updater` に公開鍵と取りに行く先があるビルドだけ確かめる（リリース用の `src-tauri/tauri.updater.conf.json` を `--config` で重ねる）。手順は docs/release.md |
 | 音声入力 | 作らない。macOS の音声入力に任せる |
-| 半透明と背景画像 | 設定 `appearance.translucency`（`enabled`・`opacity`・`image`・`image_opacity`・`image_blur`）。ウィンドウはいつも透明で作り、オンのときだけ macOS のすりガラス（effects の sidebar）を付ける。色の変数は変えず、透けさせる面（サイドバー・タブの列・右パネル・ターミナル・空のワークスペース）だけを `color-mix` で半透明にし、メニュー・ダイアログ・ポップアップは不透明のまま。半透明のターミナルは DOM で描く（addon-webgl の薄い文字の問題が直るまで）。背景画像は Asterism のホームの `backgrounds/` に中身から決めた名前でコピーし、設定にはファイル名だけを書く（古い画像は消さない） |
+| 半透明と背景画像 | 設定 `appearance.translucency`（`enabled`・`opacity`・`image`・`image_opacity`・`image_blur`）。ウィンドウはいつも透明で作り、オンのときだけ macOS のすりガラス（effects の sidebar）を付ける。色の変数は変えず、透けさせる面（サイドバー・タブ列・右パネル・ターミナル・空のワークスペース）だけを `color-mix` で半透明にし、メニュー・ダイアログ・ポップアップは不透明のまま。半透明のターミナルは DOM で描く（addon-webgl の薄い文字の問題が直るまで）。背景画像は Asterism のホームの `backgrounds/` に中身から決めた名前でコピーし、設定にはファイル名だけを書く（古い画像は消さない） |
 | 永続化 | SQLite に、プロジェクト・worktree・セッション・`session/update` イベント（追記のみ）・承認履歴を保存する |
 | worktree | 置き場所は `~/.asterism/worktrees/<repo>/<task>`、ブランチ名は `asterism/<slug>`。セットアップは `.asterism.toml` に書く。削除は確認を取ってから行い、未 push のコミットがあれば止める |
 | 画面 | タブと分割で組む型（Orca 寄り）。タブの種類は Terminal（エージェントの TUI もここ）/ Diff / Preview（Chat は後でプラグイン）。左にタスクのサイドバー、右にエクスプローラー・ソース管理・サイドチャット・サブエージェントを切り替えるパネル。設定はポップアップ（後ろをぼかして暗くする）。設定画面はグローバルの値だけを読み書きし（左に分類、右に日本語の名前と説明の行。細かい項目は「今の値 ＞」で下の画面へ）、リポジトリごとの値はプロジェクトの「⋯」から開く「プロジェクトの設定」で変える。そこにはスキーマで `x-project` の印を付けた項目と、そのリポジトリで値を決めている項目だけを並べる（「プロジェクト」の分類はここにだけ出す）。タスクの階層は画面から書かない |
@@ -83,6 +83,7 @@ adapter の crate（責務の crate の port を実装する。外の世界と�
   asterism-adapter-acp       ACP の公式 SDK でエージェントを起動・会話
   asterism-adapter-gh        gh コマンド（forge の port。トークンは持たない）
   asterism-adapter-hooks     フックの run（sh）と webhook（curl）
+  asterism-adapter-codex     Codex に、起動の引数で渡すフックの信頼の印を出させる（app-server の hooks/list）
   asterism-adapter-config-fs 設定ファイルの読み書き・監視・テーマ・プロファイル
   asterism-adapter-repo-fs   リポジトリのファイル
   ↑

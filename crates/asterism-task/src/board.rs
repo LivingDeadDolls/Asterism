@@ -17,7 +17,8 @@ pub struct TaskBoard {
     /// 画面の付帯情報（エージェント・起動の条件・Issue など）。core は中身を見ない
     meta: BTreeMap<TaskId, Value>,
     /// 新しいタスクに使い回さない ID（消したタスクと、会話の記録が残っているもの）。
-    /// 同じ ID だと、作り直したタスクが前の会話（記録とエージェントのセッション）を引き継ぐため。保存はしない（起動時に記録から作る）
+    /// 同じ ID だと、作り直したタスクが前の会話・設定・タブの配置を引き継ぐため。
+    /// 保存する（設定と配置は記録から分からない）。会話の記録が残っているものは、起動時にも記録から足す
     retired: BTreeSet<TaskId>,
 }
 
@@ -110,6 +111,32 @@ impl TaskBoard {
         Ok(())
     }
 
+    /// 付帯情報の配列（`key`）を 1 件ずつ変え、変えた後の配列を返す。`remove` と中身まで等しい要素を消し、
+    /// `put` を同じ `id` の要素と置き換える（無ければ末尾に足す）。配列でない値は空として扱う。
+    /// 画面が配列を読んでから書くと、その間にほかのウィンドウが書いた分を消すので、ここで当てる。
+    pub fn edit_meta_list(
+        &mut self,
+        id: &TaskId,
+        key: &str,
+        put: Option<Value>,
+        remove: &[Value],
+    ) -> Result<Vec<Value>, UnknownTask> {
+        self.find(id)?;
+        let mut list = match self.meta.get(id).and_then(|m| m.get(key)) {
+            Some(Value::Array(a)) => a.clone(),
+            _ => vec![],
+        };
+        list.retain(|v| !remove.contains(v));
+        if let Some(p) = put {
+            match list.iter_mut().find(|v| v.get("id") == p.get("id")) {
+                Some(v) => *v = p,
+                None => list.push(p),
+            }
+        }
+        self.set_meta(id, key, if list.is_empty() { Value::Null } else { Value::Array(list.clone()) })?;
+        Ok(list)
+    }
+
     /// 対応済みにして一覧の末尾へ移す。対応済みの日時は持たないので、一覧の順が対応済みにした順になる（画面は逆順で新しい順に出す）。
     /// 未対応のタスクどうしの順は変わらない。
     pub fn mark_done(&mut self, id: &TaskId, cleanup: Cleanup) -> Result<Event, UnknownTask> {
@@ -130,9 +157,14 @@ impl TaskBoard {
         Ok(Event::TaskRemoved { task: id.clone() })
     }
 
-    /// 使い回さない ID を足す（起動時に、会話の記録が残っているもの）
+    /// 使い回さない ID を足す（保存したものと、起動時に会話の記録が残っているもの）
     pub fn retire(&mut self, ids: impl IntoIterator<Item = TaskId>) {
         self.retired.extend(ids);
+    }
+
+    /// 使い回さない ID（保存する）
+    pub fn retired(&self) -> &BTreeSet<TaskId> {
+        &self.retired
     }
 
     pub fn reopen(&mut self, id: &TaskId) -> Result<Event, UnknownTask> {

@@ -5,30 +5,25 @@ import type { DiffPort } from '../../ports/DiffPort';
 import type { CoreWorktreeAdapter } from './CoreWorktreeAdapter.ts';
 
 /**
- * 本物の差分（core の scm.changes・scm.diff → git）。ワークツリーを持つタスクと、プロジェクトそのもの（リポジトリ本体）。
- * それ以外（見本のタスク）は `fallback`（偽の差分）に任せる。
+ * 本物の差分（core の scm.changes・scm.diff → git）。ワークツリーを持つタスクはそのワークツリー、それ以外はリポジトリ本体（CoreWorktreeAdapter.tree）。
  */
 export class CoreDiffAdapter implements DiffPort {
   // node --test の型除去で読めるよう、コンストラクタの引数プロパティは使わない
   private readonly core: CorePort;
   private readonly worktrees: CoreWorktreeAdapter;
-  private readonly fallback: DiffPort;
 
-  constructor(core: CorePort, worktrees: CoreWorktreeAdapter, fallback: DiffPort) {
+  constructor(core: CorePort, worktrees: CoreWorktreeAdapter) {
     this.core = core;
     this.worktrees = worktrees;
-    this.fallback = fallback;
   }
 
   async files(task: Task): Promise<ChangedFile[]> {
     const tree = await this.worktrees.tree(task);
-    if (!tree) return this.fallback.files(task);
     return (await this.core.run('scm.changes', { path: tree.path, ...(tree.base ? { base: tree.base } : {}) })) as ChangedFile[];
   }
 
   async file(task: Task, file: ChangedFile, opts: DiffOptions): Promise<FileDiff> {
     const tree = await this.worktrees.tree(task);
-    if (!tree) return this.fallback.file(task, file, opts);
     const args = {
       path: tree.path,
       file: file.path,

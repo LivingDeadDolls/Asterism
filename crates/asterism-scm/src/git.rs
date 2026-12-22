@@ -47,7 +47,7 @@ pub struct Commit {
 }
 
 /// 衝突で止まっている途中の操作（`git <これ> --abort`・`--continue` で終える）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum Operation {
     Merge,
@@ -114,6 +114,9 @@ pub trait ScmGit: Send + Sync {
     fn grep(&self, dir: &Path, query: &str) -> Result<(Vec<u8>, bool), String>;
     /// `git status --porcelain=v1 -z`
     fn status(&self, dir: &Path) -> Result<Vec<u8>, String>;
+    /// ステージ済みの中身: `git diff-index --cached --raw -z --no-abbrev HEAD`（コミットが無ければ空のツリーと比べる）。
+    /// パス・モード・前後の blob を含み、名前の変更の検出に左右されない
+    fn staged_raw(&self, dir: &Path) -> Result<Vec<u8>, String>;
     /// `from..HEAD` のコミット（新しい順）。`from` が None なら HEAD までの全部（コミットが無ければ空）
     fn log(&self, dir: &Path, from: Option<&str>) -> Result<Vec<Commit>, String>;
     /// `base` に対して HEAD が (先に進んでいる数, 遅れている数)
@@ -127,6 +130,11 @@ pub trait ScmGit: Send + Sync {
     fn push(&self, dir: &Path, remote: &str) -> Result<(), String>;
     /// 途中の操作（merge・rebase・cherry-pick・revert）。無ければ None
     fn operation(&self, dir: &Path) -> Result<Option<Operation>, String>;
+    /// 途中の操作の対象を git が書き留めたもの（MERGE_HEAD・CHERRY_PICK_HEAD・REVERT_HEAD、rebase は onto と始める前の HEAD と始めたブランチ）。
+    /// 同じ種類の別の操作（マージを中止して別のブランチをマージした）を見分けるのに使う
+    fn operation_target(&self, dir: &Path, op: Operation) -> Result<String, String>;
+    /// 競合しているファイルの索引の各段（`git ls-files -u -z`。モード・blob・段・パス）。競合が無ければ空
+    fn unmerged(&self, dir: &Path) -> Result<Vec<u8>, String>;
     /// 衝突したファイルを片方の版にしてステージする。その側で消えていたら、ファイルを消す（`git rm`）
     fn take_side(&self, dir: &Path, file: &str, side: Side) -> Result<(), String>;
     /// 途中の操作を中止する（`abort`）か、続ける（`--continue`。コミットのメッセージは git の既定のまま）

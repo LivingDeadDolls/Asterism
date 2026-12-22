@@ -28,9 +28,27 @@ export interface ScmStatus {
   conflicts?: Conflict[];
   /** 衝突で止まっている途中の操作（無ければ null。stash の取り出しの衝突などは操作なしで衝突だけある） */
   operation?: Operation | null;
+  /** 途中の操作・競合の印（種類・対象・HEAD・競合の各段。操作なしの stash の競合にもある）。解決・中止・続行のときに渡すと、読んだあとに替わっていれば core が断る */
+  operationId?: string | null;
+  /** ステージ済みの中身（パス・中身・名前の変更）の印。コミットのときに渡すと、読んだあとに変わっていれば core が断る */
+  stagedId?: string;
 }
 
 export type Operation = 'merge' | 'rebase' | 'cherry-pick' | 'revert';
+
+/**
+ * コミットしてよいか。ステージ済みがあればそれだけ、無ければ全部（git add -A）をコミットする。
+ * `fresh`（最新の状態を取れている）でなければ断る: ステージした直後の古い状態のまま「ステージ済みなし → 全部」にしないため。
+ */
+export function canCommit(o: { status: ScmStatus | null; fresh: boolean; busy: boolean; amend: boolean; message: string }): boolean {
+  const s = o.status;
+  if (!s || !o.fresh || o.busy) return false;
+  // 衝突が残っている間の全部コミットは、衝突の印ごと解決済みにしてしまうので止める（core も断る）
+  if (!s.changes.some((c) => c.staged) && s.conflicts?.length) return false;
+  // 直せない（分岐元のコミットしか無い）のに amend を選んだまま: 読み直して直せなくなったときにチェックが外せず残らないよう、ここでも止める
+  if (o.amend && !(s.amendable ?? s.commits.length > 0)) return false;
+  return o.amend || (!!o.message.trim() && s.changes.length > 0);
+}
 
 /**
  * コミットのメッセージを作るときに中身を渡さないファイル: 承認ルールの deny のパス（エージェントに読ませないもの）。

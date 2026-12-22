@@ -57,12 +57,14 @@ test('Rust が書き出した core のコマンドを、偽の core がすべて
     'terminal.clearResumable': { id: 't2' },
     'terminal.wait': { id: 't2', timeoutMs: 10 },
     'agent.prompt': { terminal: 't2', text: 'x' },
+    'agent.targets': { task: 'web/a' },
     'agent.wait': { terminal: 't2', timeoutMs: 10 },
     'terminal.close': { id: 't1' },
     'terminal.closeTask': { task: 'p/zzz' },
     'terminal.agentReport': { id: 't2', event: 'stop' },
     'task.remove': { task: 'p/b' },
     'task.setMeta': { task: 'p/a', key: 'pr', value: { number: 1, url: 'u', state: 'open' } },
+    'task.editMetaList': { task: 'p/a', key: 'reviewNotes', put: { id: 'n1', text: 'x' } },
     'agent.start': { session: 'p/a', program: '/bin/fake', cwd: '/w/a' },
     'agent.send': { session: 'p/a', text: 'hi' },
     'agent.cancel': { session: 'p/a' },
@@ -141,6 +143,22 @@ test('Rust と同じ動き: task.add の meta を保存して task.list で返�
   await assert.rejects(core.run('task.add', { project: 'p', title: 'c', meta: [1] }), /meta/);
 });
 
+test('Rust と同じ動き: task.editMetaList は 1 件ずつ足し・置き換え、中身まで等しいものだけ消す', async () => {
+  const core = new FakeCoreAdapter();
+  await core.run('project.seed', { projects: [{ name: 'p', root: '/w/p' }] });
+  await core.run('task.add', { project: 'p', title: 'a', meta: { agent: 'codex' } });
+  const edit = (a: Record<string, unknown>) => core.run('task.editMetaList', { task: 'p/a', key: 'notes', ...a });
+  const n1 = { id: 'n1', text: '直す' };
+  const n1b = { text: '直す（追記）', id: 'n1' };
+  await edit({ put: n1 });
+  await edit({ put: { id: 'n2', text: 'x' } });
+  assert.deepEqual(await edit({ put: n1b }), [n1b, { id: 'n2', text: 'x' }]);
+  assert.deepEqual(await edit({ remove: [n1, { text: 'x', id: 'n2' }] }), [n1b], 'キーの順は見ない。書き換えた n1 は残る');
+  await edit({ remove: [n1b] });
+  assert.deepEqual(((await core.run('task.list', {})) as { meta?: unknown }[])[0].meta, { agent: 'codex' });
+  await assert.rejects(edit({ put: { text: 'id なし' } }), /id/);
+});
+
 test('Rust と同じ動き: プロジェクトの seed・add・remove（外したものは seed で戻らず、足し直すと戻る）', async () => {
   const core = new FakeCoreAdapter();
   const demo = { projects: [{ name: 'web-app', root: '/d/web-app' }, { name: 'cli-tool', root: '/d/cli-tool' }] };
@@ -165,6 +183,14 @@ test('Rust と同じ動き: プロジェクトの一覧が変わったときだ�
   await core.run('project.list', {});
   await core.run('project.remove', { project: 'web-app' });
   assert.deepEqual(seen, ['projectsChanged', 'projectsChanged']);
+});
+
+test('Rust と同じ動き: worktree.attach は worktreeChanged を出す（画面が情報の欄とソース管理を読み直す）', async () => {
+  const core = new FakeCoreAdapter();
+  const seen: CoreEvent[] = [];
+  core.onEvent((e) => seen.push(e));
+  await core.run('worktree.attach', { task: 'p/a', repoRoot: '/r', path: '/w/a', branch: 'asterism/a' });
+  assert.deepEqual(seen, [{ type: 'worktreeChanged', task: 'p/a' }]);
 });
 
 test('Rust と同じ動き: ファイルの作成・名前の変更は、作業ツリーの外と .git を断る', async () => {

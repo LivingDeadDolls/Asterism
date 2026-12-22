@@ -32,6 +32,7 @@ pub fn receivers(kind: EventKind) -> &'static [Receiver] {
         EventKind::TaskOrderChanged => &[Receiver::Subscribers],
         EventKind::TaskMetaChanged => &[Receiver::Subscribers],
         EventKind::ProjectsChanged => &[Receiver::Subscribers],
+        EventKind::WorktreeChanged => &[Receiver::Subscribers],
     }
 }
 
@@ -53,6 +54,7 @@ mod tests {
                 "TaskOrderChanged → [Subscribers]",
                 "TaskMetaChanged → [Subscribers]",
                 "ProjectsChanged → [Subscribers]",
+                "WorktreeChanged → [Subscribers]",
             ]
         );
     }

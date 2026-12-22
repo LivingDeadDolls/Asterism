@@ -2,6 +2,8 @@
   import { useApp } from '../../app/context';
   import Icon from '../../components/icons/Icon.svelte';
   import { expandTemplate } from '../../domain/template';
+  import { worktreeNameError } from '../../domain/worktree-target';
+  import type { WorktreeStatus } from '../../domain/worktree-status';
 
   /**
    * ブランチ名・ワークツリー名・場所の欄（タスク作成と「ブランチとワークツリーを作る」で使う）。
@@ -18,6 +20,8 @@
     worktreeName = $bindable(''),
     location = $bindable(''),
     worktreeConfig,
+    repoRoot,
+    problem = $bindable(null),
   }: {
     vars: Record<string, string>;
     reset?: number;
@@ -27,6 +31,10 @@
     location?: string;
     /** 作る先のプロジェクトの worktree の設定（渡さなければ、開いているタスクの設定） */
     worktreeConfig?: { branch_template?: string; name_template?: string; root?: string } | null;
+    /** 渡すと、すでにあるブランチ名かを作成の前に確かめる（あとから作るときは、前の試みのブランチを使い直すので渡さない） */
+    repoRoot?: string;
+    /** 作成できない理由（親は、これがある間は作成させない） */
+    problem?: string | null;
   } = $props();
   const { config, ports } = useApp();
 
@@ -52,6 +60,29 @@
     if (!optional && !edited.branch) branch = defaults.branch;
     if (!optional && !edited.worktree) worktreeName = defaults.worktree;
     if (!edited.location) location = defaults.location;
+  });
+
+  /** すでにあるブランチ名（確かめた名前。git が無い・読めないときは確かめない。作成は core も断る） */
+  let takenBranch = $state<string | null>(null);
+  $effect(() => {
+    const b = branch.trim();
+    if (!repoRoot || !b) return;
+    let stale = false;
+    // 入力のたびに git を呼ばないよう、打ち終えてから確かめる
+    const timer = setTimeout(() => {
+      ports.core.run('worktree.status', { repoRoot, branch: b }).then(
+        (s) => !stale && (takenBranch = (s as WorktreeStatus).branchExists ? b : null),
+        () => !stale && (takenBranch = null),
+      );
+    }, 250);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
+  });
+  $effect(() => {
+    const b = branch.trim();
+    problem = none ? null : (worktreeNameError(worktreeName.trim()) ?? (b && b === takenBranch ? `ブランチ ${b} はすでに存在します` : null));
   });
 
   /** 空の欄で Tab を押したら、プレースホルダの標準の名前を入れる（欄にとどまる。もう一度 Tab で次へ） */
@@ -87,7 +118,8 @@
         onkeydown={(e) => fillOnTab(e, 'worktree')} oninput={(e) => { worktreeName = e.currentTarget.value; edited.worktree = true; }} />
     </label>
   </div>
-  {#if half}<p class="text-[11px] text-warn" role="alert">ブランチ名とワークツリー名は両方入力するか、両方空欄にしてください</p>{/if}
+  {#if half}<p class="text-[11px] text-warn" role="alert">ブランチ名とワークツリー名は両方入力するか、両方空欄にしてください</p>
+  {:else if problem}<p class="text-[11px] text-warn" role="alert">{problem}</p>{/if}
 </div>
 <label class="flex flex-col gap-1">
   <span class={fieldLabel}>場所</span>

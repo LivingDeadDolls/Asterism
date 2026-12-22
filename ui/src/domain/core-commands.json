@@ -147,6 +147,22 @@
             "$ref": "#/$defs/McpServerSpec"
           },
           "description": "セッションを作成するときにエージェントへ渡す MCP サーバー（設定 `mcp.servers` のうち、このエージェントに渡すもの）"
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "モデル（ACP の `session/set_config_option`。エージェントの選択肢に無ければ当てずに、会話に理由を出します）。省略するとエージェントの既定",
+          "default": null
+        },
+        "effort": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "推論の強さ（`low` など。エージェントの選択肢に無ければ当てずに、会話に理由を出します）。省略するとエージェントの既定",
+          "default": null
         }
       },
       "required": [
@@ -217,6 +233,26 @@
         "session"
       ],
       "title": "SessionArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
+    "id": "agent.targets",
+    "title": "指示を送れるエージェントの一覧",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "task": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "task"
+      ],
+      "description": "`agent.targets` の引数。そのタスクでエージェントを起動した・エージェントが動いているターミナルを、送れないならその理由（承認待ち・承認待ちかを確かめられない・前面がエージェントでない）を添えて返します。",
+      "title": "TargetsArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
     "hidden": true
@@ -478,6 +514,14 @@
           "type": "boolean",
           "description": "ドラフトの PR にする",
           "default": false
+        },
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "確認に出したブランチ。今のブランチと違えば断る（ターミナルで git switch したあと、確認と違うブランチから作らない）",
+          "default": null
         }
       },
       "required": [
@@ -668,6 +712,14 @@
         "path": {
           "type": "string",
           "description": "作業ツリーの一番上の絶対パス"
+        },
+        "operationId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "scm.status の operationId。今の操作と違えば断る（確認を出したあとにターミナルで別の操作を始めていたら、それを中止しない）",
+          "default": null
         }
       },
       "required": [
@@ -729,6 +781,14 @@
           "type": "boolean",
           "description": "直前のコミットを修正する（メッセージが空なら直前のメッセージのまま）",
           "default": false
+        },
+        "stagedId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "呼び出し元が見ていたステージ済みの印（`scm.status` の stagedId）。指定すると、今のステージ済み（パス・中身・名前の変更）と違うときはコミットしません",
+          "default": null
         }
       },
       "required": [
@@ -785,6 +845,14 @@
         "path": {
           "type": "string",
           "description": "作業ツリーの一番上の絶対パス"
+        },
+        "operationId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "scm.status の operationId。今の操作と違えば断る（確認を出したあとにターミナルで別の操作を始めていたら、それを中止しない）",
+          "default": null
         }
       },
       "required": [
@@ -919,6 +987,14 @@
         "remote": {
           "type": "string",
           "default": "origin"
+        },
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "表示していたブランチ。今のブランチと違えば断る（ターミナルで git switch したあと、表示と違うブランチを push しない）",
+          "default": null
         }
       },
       "required": [
@@ -977,6 +1053,14 @@
         },
         "take": {
           "$ref": "#/$defs/Take"
+        },
+        "operationId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "scm.status の operationId。今の操作と違えば断る",
+          "default": null
         }
       },
       "required": [
@@ -1267,6 +1351,52 @@
       "title": "AddArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     }
+  },
+  {
+    "id": "task.editMetaList",
+    "title": "タスクの付帯情報の一覧を変更",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "task": {
+          "$ref": "#/$defs/TaskId"
+        },
+        "key": {
+          "type": "string",
+          "description": "付帯情報のキー（例: `reviewNotes`）"
+        },
+        "put": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true,
+          "description": "足す要素（文字列の `id` を持つオブジェクト）。同じ `id` の要素があれば置き換えます",
+          "default": null
+        },
+        "remove": {
+          "type": "array",
+          "items": true,
+          "description": "消す要素。中身まで等しい要素だけを消します（読んだ後にほかで書き換えられた要素は残します）",
+          "default": []
+        }
+      },
+      "required": [
+        "task",
+        "key"
+      ],
+      "description": "`task.editMetaList` の引数。付帯情報の配列を 1 件ずつ変えます（画面のレビューのメモ）。変えた後の配列を返します。\n配列を読んでから `task.setMeta` で書くと、その間にほかのウィンドウが書いた分を消すため、core の側で当てます。",
+      "title": "EditMetaListArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$defs": {
+        "TaskId": {
+          "type": "string",
+          "description": "タスクの ID（`<プロジェクト名>/<slug>`）。"
+        }
+      }
+    },
+    "hidden": true
   },
   {
     "id": "task.list",
@@ -1679,6 +1809,14 @@
         "context": {
           "description": "設定の文脈（リポジトリ・タスク・エージェント）。エージェントの状態の通知に載せ、フックには `ASTERISM_CONTEXT` で渡します",
           "default": null
+        },
+        "agent": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "エージェントとして起動するときの、前面に出るコマンド名（例: `claude`）。agent.prompt は、前面がこれか claude・codex のときだけ送ります",
+          "default": null
         }
       },
       "required": [
@@ -2022,6 +2160,14 @@
         "branch": {
           "type": "string"
         },
+        "task": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "このタスクの ID。渡すと、同じ名前のブランチを別のタスクが使っていれば削除しません",
+          "default": null
+        },
         "force": {
           "type": "boolean",
           "description": "マージしていなくても削除する（`git branch -D`）",
@@ -2084,9 +2230,22 @@
           "description": "このタスクのブランチ。渡すと、その場所が別のブランチのワークツリー（同じ場所を使い直した別のタスク）なら削除しません",
           "default": null
         },
+        "task": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "このタスクの ID。渡すと、その場所が別のタスクのワークツリーなら削除しません",
+          "default": null
+        },
         "force": {
           "type": "boolean",
           "description": "コミットしていない変更があっても削除する",
+          "default": false
+        },
+        "dropSubmoduleCommits": {
+          "type": "boolean",
+          "description": "サブモジュールにしか無いコミットがある（数えられない）ときも削除する（force とは別に、失われると知らせたときだけ渡す）",
           "default": false
         }
       },
@@ -2120,6 +2279,14 @@
         },
         "branch": {
           "type": "string"
+        },
+        "task": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "見ているタスクの ID。渡すと、その場所が別のタスクのワークツリーなら「無い」と返します（`taken` が true）",
+          "default": null
         }
       },
       "required": [
@@ -2151,6 +2318,14 @@
             "null"
           ],
           "description": "このタスクのブランチ。渡すと、その場所が別のブランチのワークツリーなら実行しません",
+          "default": null
+        },
+        "task": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "このタスクの ID。渡すと、その場所が別のタスクのワークツリーなら実行しません",
           "default": null
         },
         "commands": {

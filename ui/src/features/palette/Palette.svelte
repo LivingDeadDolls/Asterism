@@ -42,7 +42,7 @@
         choices.set(path, { id: 'file.open', args: { path } });
         return { key: path, label: path.split('/').pop() ?? path, detail: path };
       });
-    });
+    }, (e) => console.error('ファイルの一覧を読めません', e));
 
   function pick(key: string) {
     const c = choices.get(key);

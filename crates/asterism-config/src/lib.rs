@@ -3,10 +3,12 @@
 pub mod agent_overrides;
 pub mod merge;
 pub mod model;
+mod profile_check;
 pub mod provenance;
 mod prune;
 pub mod resolve;
 pub mod rules;
+mod schedule_check;
 pub mod schema;
 pub mod snapshot;
 pub mod source;

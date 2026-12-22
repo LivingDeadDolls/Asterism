@@ -13,6 +13,13 @@ pub struct WorktreeStatus {
     pub uncommitted: usize,
     /// このブランチにしかないコミット（ほかのブランチにもリモートにも無い）の数。ブランチを消すと失われる
     pub unpushed: usize,
+    /// ワークツリーのサブモジュールにしか無いコミット（HEAD・ブランチ・stash・タグから辿れて、リモートのブランチと shallow で取った境目からは辿れない。取ってきただけのタグも、手元で打ったものと見分けられないので含む）の数。
+    /// サブモジュールの git dir ごと消えるので、ワークツリーを消すと失われる
+    #[serde(default)]
+    pub submodule_unpushed: usize,
+    /// そのコミットがあるかを数えられなかったサブモジュール（の一覧）の数
+    #[serde(default)]
+    pub submodule_unknown: usize,
     pub worktree_exists: bool,
     pub branch_exists: bool,
     /// その場所のワークツリーが今いるブランチ（detached HEAD・ワークツリーが無いときは None）。
@@ -74,10 +81,21 @@ pub trait Git: Send + Sync {
     fn add_worktree(&self, root: &Path, path: &Path, branch: &str, base: &str) -> Result<Base, String>;
     /// `path` が None なら、コミットしていない変更は数えない（ブランチだけを見る）
     fn status(&self, root: &Path, path: Option<&Path>, branch: &str) -> Result<WorktreeStatus, String>;
-    /// `git worktree remove`（force はコミットしていない変更があっても消す）
-    fn remove_worktree(&self, root: &Path, path: &Path, force: bool) -> Result<(), String>;
+    /// `git worktree remove`（force はコミットしていない変更があっても消す。サブモジュールにしか無いコミットがある・数えられない
+    /// ときは、`drop_submodule_commits` でなければ force でも消さない）
+    fn remove_worktree(
+        &self,
+        root: &Path,
+        path: &Path,
+        force: bool,
+        drop_submodule_commits: bool,
+    ) -> Result<(), String>;
     /// `git branch -d`（force なら `-D`）
     fn delete_branch(&self, root: &Path, branch: &str, force: bool) -> Result<(), String>;
     /// 作った直後の準備（コピー・リンク・コマンド）
     fn setup(&self, root: &Path, path: &Path, setup: &Setup) -> SetupReport;
+    /// 2 つのパスが同じ場所か（実体のパスで比べる: /tmp と /private/tmp、末尾の /、`..` を含む書き方。まだ無い・もう無い場所も比べる）
+    fn same_place(&self, a: &Path, b: &Path) -> bool;
+    /// `path` が `root` のリポジトリのワークツリー（本体を含む）として今あるか。消えた・別のリポジトリが同じ場所に置いたものは false
+    fn is_worktree_of(&self, root: &Path, path: &Path) -> bool;
 }

@@ -11,7 +11,7 @@ use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
 use crate::{
-    git::{Change, ChangeKind, DiffOptions, EMPTY_TREE, ScmGit},
+    git::{Change, ChangeKind, DiffOptions, EMPTY_TREE, Operation, ScmGit},
     parse,
 };
 
@@ -68,6 +68,9 @@ struct CommitArgs {
     /// 直前のコミットを修正する（メッセージが空なら直前のメッセージのまま）
     #[serde(default)]
     amend: bool,
+    /// 呼び出し元が見ていたステージ済みの印（`scm.status` の stagedId）。指定すると、今のステージ済み（パス・中身・名前の変更）と違うときはコミットしません
+    #[serde(default)]
+    staged_id: Option<String>,
 }
 
 /// `scm.stage`・`scm.unstage` の引数。
@@ -98,6 +101,9 @@ struct PushArgs {
     path: String,
     #[serde(default = "origin")]
     remote: String,
+    /// 表示していたブランチ。今のブランチと違えば断る（ターミナルで git switch したあと、表示と違うブランチを push しない）
+    #[serde(default)]
+    branch: Option<String>,
 }
 
 fn yes() -> bool {
@@ -151,30 +157,22 @@ pub fn run(git: &dyn ScmGit, id: &str, args: Value) -> Result<Value, CommandErro
         "scm.status" => {
             let a: TreeArgs = parse_args(args)?;
             let dir = absolute(&a.path)?;
-            let from = from(git, &dir, a.base.as_deref())?;
-            // ベースが見つかるときだけ、ベースとの前後を数える
-            let base = a.base.filter(|b| git.merge_base(&dir, b).ok().flatten().is_some());
-            let (ahead, behind) = match &base {
-                Some(b) => git.ahead_behind(&dir, b).map_err(failed)?,
-                None => (0, 0),
-            };
-            let commits = git.log(&dir, (from != EMPTY_TREE).then_some(from.as_str())).map_err(failed)?;
-            // 直前のコミットを直せるか: ベースがあれば、このブランチで足したコミットがあるとき（分岐元のコミットは直させない）。
-            // ベースが無い（リポジトリ本体）なら、HEAD があるとき（HEAD..HEAD の一覧は空なので、一覧では決めない）
-            let amendable = if base.is_some() { !commits.is_empty() } else { from != EMPTY_TREE };
-            let raw = git.status(&dir).map_err(failed)?;
-            Ok(json!({
-                "amendable": amendable,
-                "branch": git.branch(&dir).map_err(failed)?,
-                "base": base,
-                "ahead": ahead,
-                "behind": behind,
-                "changes": parse::status(&raw),
-                "conflicts": parse::conflicts(&raw),
-                // 衝突で止まっている merge・rebase など（stash の取り出しの衝突など、途中の操作が無いこともある）
-                "operation": git.operation(&dir).map_err(failed)?,
-                "commits": commits,
-            }))
+            // 読む前後でステージ済みの印（HEAD・ブランチも入る）を比べ、読んでいる間にステージ・コミットされたら全部を読み直す。
+            // 古い一覧・コミットの一覧に新しい印を付けると、表示に無いファイルの全部コミットや、表示に無いコミットの amend が照合を通る
+            for _ in 0..3 {
+                let before = staged_id(git, &dir)?;
+                let mut out = read_status(git, &dir, a.base.as_deref())?;
+                // 途中の操作の印も比べる（読んでいる間にターミナルで操作を終えた・始めたら、古い印を返さない）
+                if staged_id(git, &dir)? == before && json!(operation_id(git, &dir)?) == out["operationId"] {
+                    // ステージ済みの中身の印（scm.commit に渡すと、読んだあとに変わっていれば断る）
+                    out["stagedId"] = json!(before);
+                    return Ok(out);
+                }
+            }
+            Err(CommandError::new(
+                ErrorCode::Failed,
+                "ステージ済みのファイルが変わり続けているため、状態を読めません。少し待ってから読み直してください",
+            ))
         }
         "scm.commit" => {
             let a: CommitArgs = parse_args(args)?;
@@ -182,8 +180,18 @@ pub fn run(git: &dyn ScmGit, id: &str, args: Value) -> Result<Value, CommandErro
                 return Err(CommandError::new(ErrorCode::InvalidArgs, "コミットのメッセージが空です"));
             }
             let dir = absolute(&a.path)?;
+            let raw = git.status(&dir).map_err(failed)?;
+            // 画面を読んだあとにターミナルで git add・git reset・git rm されると、表示にないファイル・中身・削除までコミットに入る
+            if let Some(seen) = a.staged_id
+                && seen != staged_id(git, &dir)?
+            {
+                return Err(CommandError::new(
+                    ErrorCode::Failed,
+                    "ステージ済みのファイルが表示と異なります。最新の状態を確認してから、もう一度コミットしてください",
+                ));
+            }
             // 全部コミット（add -A）は、衝突の印（<<<<<<<）ごとファイルを解決済みにしてしまう
-            if a.all && !parse::conflicts(&git.status(&dir).map_err(failed)?).is_empty() {
+            if a.all && !parse::conflicts(&raw).is_empty() {
                 return Err(CommandError::new(
                     ErrorCode::InvalidArgs,
                     "競合しているファイルがあります。先に解決してください",
@@ -229,7 +237,19 @@ pub fn run(git: &dyn ScmGit, id: &str, args: Value) -> Result<Value, CommandErro
                     format!("リモート名に使えません: {:?}", a.remote),
                 ));
             }
-            git.push(&absolute(&a.path)?, &a.remote).map_err(failed)?;
+            let dir = absolute(&a.path)?;
+            if let Some(want) = &a.branch {
+                // ブランチに居なければ確かめない（git の push が断る）
+                if let Some(now) = git.branch(&dir).map_err(failed)?.filter(|now| now != want) {
+                    return Err(CommandError::new(
+                        ErrorCode::Failed,
+                        format!(
+                            "今のブランチ（{now}）が表示（{want}）と異なります。最新の状態を確認してから、もう一度 push してください"
+                        ),
+                    ));
+                }
+            }
+            git.push(&dir, &a.remote).map_err(failed)?;
             Ok(Value::Null)
         }
         "scm.search" => {
@@ -261,6 +281,76 @@ fn from(git: &dyn ScmGit, dir: &Path, base: Option<&str>) -> Result<String, Comm
         return Ok(c);
     }
     Ok(git.merge_base(dir, "HEAD").map_err(failed)?.unwrap_or_else(|| EMPTY_TREE.into()))
+}
+
+/// ステージ済みの中身（HEAD からの差の、パス・モード・blob）と HEAD を縮めた印。比べるだけなので、同じ core の中で同じ値になれば足りる。
+/// HEAD も入れるのは、差が空のままターミナルでコミットされたときの amend を断るため。場所とブランチも入れるのは、
+/// 画面が読んだあとにタスクの場所が別のワークツリーに替わった・ブランチを切り替えたとき、同じ HEAD・同じステージでも断るため
+fn staged_id(git: &dyn ScmGit, dir: &Path) -> Result<String, CommandError> {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut h = DefaultHasher::new();
+    dir.hash(&mut h);
+    git.branch(dir).map_err(failed)?.hash(&mut h);
+    git.merge_base(dir, "HEAD").map_err(failed)?.hash(&mut h);
+    h.write(&git.staged_raw(dir).map_err(failed)?);
+    Ok(format!("{:016x}", h.finish()))
+}
+
+/// 途中の操作・競合の印（scm.status が返し、scm.resolve・scm.abort・scm.continue に渡すと、読んだあとに変わっていれば断る）。
+/// 途中の操作も競合も無ければ None（stash の取り出しの競合は、操作なしで印がある）。
+/// 種類と対象（operation_target）、ブランチと HEAD、競合しているファイルの各段の blob を縮める。確認を出したあとに、ターミナルで
+/// 中止して別の操作（種類が違う・別のブランチで同じものをマージ）を始めた・rebase で次のコミットに進んで同じファイルがまた競合した
+/// なら、その操作を中止・上書きしない
+pub(crate) fn operation_id(git: &dyn ScmGit, dir: &Path) -> Result<Option<String>, CommandError> {
+    operation_id_of(git, dir, git.operation(dir).map_err(failed)?)
+}
+
+/// 読んだ途中の操作 `op` の印（scm.status は、返す種類と同じ読み取りから作る）
+fn operation_id_of(git: &dyn ScmGit, dir: &Path, op: Option<Operation>) -> Result<Option<String>, CommandError> {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let unmerged = git.unmerged(dir).map_err(failed)?;
+    if op.is_none() && unmerged.is_empty() {
+        return Ok(None);
+    }
+    let mut h = DefaultHasher::new();
+    op.hash(&mut h);
+    if let Some(op) = op {
+        git.operation_target(dir, op).map_err(failed)?.hash(&mut h);
+    }
+    git.branch(dir).map_err(failed)?.hash(&mut h);
+    git.merge_base(dir, "HEAD").map_err(failed)?.hash(&mut h);
+    h.write(&unmerged);
+    Ok(Some(format!("{:016x}", h.finish())))
+}
+
+/// 状態（scm.status の stagedId 以外）。
+fn read_status(git: &dyn ScmGit, dir: &Path, base: Option<&str>) -> Result<Value, CommandError> {
+    let op = git.operation(dir).map_err(failed)?;
+    let from = from(git, dir, base)?;
+    // ベースが見つかるときだけ、ベースとの前後を数える
+    let base = base.filter(|b| git.merge_base(dir, b).ok().flatten().is_some());
+    let (ahead, behind) = match base {
+        Some(b) => git.ahead_behind(dir, b).map_err(failed)?,
+        None => (0, 0),
+    };
+    let commits = git.log(dir, (from != EMPTY_TREE).then_some(from.as_str())).map_err(failed)?;
+    // 直前のコミットを直せるか: ベースがあれば、このブランチで足したコミットがあるとき（分岐元のコミットは直させない）。
+    // ベースが無い（リポジトリ本体）なら、HEAD があるとき（HEAD..HEAD の一覧は空なので、一覧では決めない）
+    let amendable = if base.is_some() { !commits.is_empty() } else { from != EMPTY_TREE };
+    let raw = git.status(dir).map_err(failed)?;
+    Ok(json!({
+        "amendable": amendable,
+        "branch": git.branch(dir).map_err(failed)?,
+        "base": base,
+        "ahead": ahead,
+        "behind": behind,
+        "changes": parse::status(&raw),
+        "conflicts": parse::conflicts(&raw),
+        // 衝突で止まっている merge・rebase など（stash の取り出しの衝突など、途中の操作が無いこともある）
+        "operation": op,
+        "operationId": operation_id_of(git, dir, op)?,
+        "commits": commits,
+    }))
 }
 
 /// ベースからの変更と、まだ追加していないファイル（エージェントが作ったばかりのものは、ここにしか出ない）。
@@ -309,7 +399,7 @@ mod tests {
     use std::sync::Mutex;
 
     use super::*;
-    use crate::git::{Commit, Operation, Side};
+    use crate::git::{Commit, Side};
 
     /// 決まった出力を返し、呼ばれた操作を覚える git。`bases` にある ref だけが見つかる。
     #[derive(Default)]
@@ -320,6 +410,8 @@ mod tests {
         /// status に衝突したファイル（c.ts。あちらでは消えた）を足す
         conflicted: bool,
         op: Option<Operation>,
+        /// staged_raw が順に返す中身（空になったら決まった中身）。読んでいる間にステージされたことを模す
+        staged_seq: Mutex<Vec<&'static [u8]>>,
     }
 
     impl ScmGit for FakeGit {
@@ -360,6 +452,13 @@ mod tests {
         fn status(&self, _: &Path) -> Result<Vec<u8>, String> {
             Ok(if self.conflicted { b"M  a.ts\0UD c.ts\0".to_vec() } else { b"M  a.ts\0".to_vec() })
         }
+        fn staged_raw(&self, _: &Path) -> Result<Vec<u8>, String> {
+            let mut seq = self.staged_seq.lock().unwrap();
+            if !seq.is_empty() {
+                return Ok(seq.remove(0).to_vec());
+            }
+            Ok(b":100644 100644 1111 2222 M\0a.ts\0".to_vec())
+        }
         fn log(&self, _: &Path, from: Option<&str>) -> Result<Vec<Commit>, String> {
             self.calls.lock().unwrap().push(format!("log {from:?}"));
             Ok(vec![])
@@ -382,6 +481,12 @@ mod tests {
         }
         fn operation(&self, _: &Path) -> Result<Option<Operation>, String> {
             Ok(self.op)
+        }
+        fn operation_target(&self, _: &Path, _: Operation) -> Result<String, String> {
+            Ok("abc123".into())
+        }
+        fn unmerged(&self, _: &Path) -> Result<Vec<u8>, String> {
+            Ok(if self.conflicted { b"100644 abc 2\tc.ts\0".to_vec() } else { Vec::new() })
         }
         fn take_side(&self, _: &Path, file: &str, side: Side) -> Result<(), String> {
             self.calls.lock().unwrap().push(format!("take {file} {side:?}"));
@@ -460,7 +565,11 @@ mod tests {
         assert!(resolve("../c.ts", "ours").is_err());
         assert!(resolve("c.ts", "both").is_err());
         crate::conflicts::run(&g, "scm.continue", json!({ "path": "/w" })).unwrap();
-        crate::conflicts::run(&g, "scm.abort", json!({ "path": "/w" })).unwrap();
+        let id = operation_id(&g, Path::new("/w")).unwrap().unwrap();
+        crate::conflicts::run(&g, "scm.abort", json!({ "path": "/w", "operationId": id })).unwrap();
+        // 確認を出したあとに、ターミナルで中止して別の操作を始めていた
+        let stale = crate::conflicts::run(&g, "scm.abort", json!({ "path": "/w", "operationId": "0000" }));
+        assert_eq!(stale.unwrap_err().code, ErrorCode::Failed);
         assert_eq!(
             calls(&g),
             ["take c.ts Theirs", "stage [\"c.ts\"] true", "finish Rebase false", "finish Rebase true"]
@@ -562,6 +671,9 @@ mod tests {
             ErrorCode::InvalidArgs
         );
         run(&g, "scm.push", json!({ "path": "/w" })).unwrap();
+        run(&g, "scm.push", json!({ "path": "/w", "branch": "asterism/fix" })).unwrap();
+        // ターミナルで別のブランチに移ったあとの、古い表示からの push
+        assert_eq!(run(&g, "scm.push", json!({ "path": "/w", "branch": "main" })).unwrap_err().code, ErrorCode::Failed);
         assert_eq!(
             run(&g, "scm.push", json!({ "path": "/w", "remote": "--force" })).unwrap_err().code,
             ErrorCode::InvalidArgs
@@ -580,11 +692,43 @@ mod tests {
             [
                 "commit fix true false",
                 "push origin",
+                "push origin",
                 "commit  false true",
                 "stage [\"a.rs\", \"-n\"] true",
                 "stage [\"a.rs\"] false"
             ]
         );
+    }
+
+    #[test]
+    fn commit_refuses_when_the_staged_files_differ_from_what_the_caller_saw() {
+        let g = FakeGit::default();
+        let err = run(&g, "scm.commit", json!({ "path": "/w", "message": "x", "stagedId": "old" })).unwrap_err();
+        assert_eq!(err.code, ErrorCode::Failed);
+        assert!(calls(&g).is_empty(), "コミットしない");
+        let id = run(&g, "scm.status", json!({ "path": "/w" })).unwrap()["stagedId"].clone();
+        calls(&g);
+        run(&g, "scm.commit", json!({ "path": "/w", "message": "x", "all": false, "stagedId": id })).unwrap();
+        assert_eq!(calls(&g), ["commit x false false"]);
+    }
+
+    #[test]
+    fn status_rereads_when_the_stage_changes_while_reading_and_the_id_depends_on_the_place() {
+        // 1 回目は読む前が空・後が a.ts（読んでいる間に git add）→ 読み直し、2 回目は前後とも a.ts
+        let g = FakeGit { staged_seq: Mutex::new(vec![b"", b"x", b"x", b"x"]), ..Default::default() };
+        let id = run(&g, "scm.status", json!({ "path": "/w" })).unwrap()["stagedId"].clone();
+        assert_eq!(calls(&g).iter().filter(|c| c.starts_with("log")).count(), 2, "コミットの一覧も読み直す");
+        let steady = FakeGit { staged_seq: Mutex::new(vec![b"x", b"x", b"x"]), ..Default::default() };
+        assert_eq!(id, run(&steady, "scm.status", json!({ "path": "/w" })).unwrap()["stagedId"], "後の印を付ける");
+        // 変わり続けるなら断る
+        let busy =
+            FakeGit { staged_seq: Mutex::new(vec![b"1", b"2", b"3", b"4", b"5", b"6", b"7"]), ..Default::default() };
+        assert_eq!(run(&busy, "scm.status", json!({ "path": "/w" })).unwrap_err().code, ErrorCode::Failed);
+        // 同じ HEAD・同じステージでも、別の場所の印では断る
+        let g = FakeGit::default();
+        let other = run(&g, "scm.status", json!({ "path": "/other" })).unwrap()["stagedId"].clone();
+        let err = run(&g, "scm.commit", json!({ "path": "/w", "message": "x", "stagedId": other })).unwrap_err();
+        assert_eq!(err.code, ErrorCode::Failed);
     }
 
     #[test]

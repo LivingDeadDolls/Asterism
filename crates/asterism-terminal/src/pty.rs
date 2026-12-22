@@ -51,6 +51,14 @@ pub trait PtyProcess: Send {
     fn resize(&mut self, cols: u16, rows: u16) -> Result<(), String>;
     /// 前面で動いているコマンドの名前。シェル自身が前面（何も動いていない）なら None
     fn foreground(&self) -> Option<String>;
+    /// 前面のプロセスグループの番号。シェル自身が前面のとき・分からないときは None
+    fn foreground_group(&self) -> Option<u32> {
+        None
+    }
+    /// 今の画面に見えている文字（行ごとに改行で区切る）。読めなければ None
+    fn screen(&self) -> Option<String> {
+        None
+    }
     /// プロセスグループに SIGHUP を送る（回収は adapter が別のスレッドで行い、終わったら ExitFn を呼ぶ）
     fn hangup(&mut self);
 }

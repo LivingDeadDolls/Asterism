@@ -5,6 +5,7 @@
 
 use std::{
     collections::BTreeMap,
+    path::PathBuf,
     sync::{
         Arc, Mutex, Weak,
         atomic::{AtomicU64, Ordering},
@@ -82,6 +83,8 @@ pub struct ConversationInfo {
 struct Conversation {
     handle: Box<dyn AgentHandle>,
     context: Value,
+    /// 起動した作業フォルダ（タスクを別のワークツリーに関連付け直したら、次の送信で起動し直す）
+    cwd: PathBuf,
     agent_session: Option<String>,
     running: bool,
     exited: bool,
@@ -187,6 +190,16 @@ impl Conversations {
         self.next.fetch_add(1, Ordering::SeqCst)
     }
 
+    /// 今のエージェントのセッション（最後の acp の行から後）で、同じ知らせをもう記録に書いたか
+    fn noticed(&self, session: &str, message: &str) -> bool {
+        let log = self.log.lock().unwrap_or_else(|e| e.into_inner());
+        let since = log.read(session, Some("acp"), 1).ok().and_then(|r| r.last().map(|r| r.seq)).unwrap_or(0);
+        log.read(session, Some("notice"), i64::MAX as usize)
+            .unwrap_or_default()
+            .iter()
+            .any(|r| r.seq > since && r.entry.get("message").and_then(Value::as_str) == Some(message))
+    }
+
     fn write(&self, session: &str, kind: &str, entry: Value) {
         // 受け口に配り終えるまで記録のロックを持つ（別のスレッドの書き込みと、受け口に届く順が seq と入れ替わらないように）
         let mut log = self.log.lock().unwrap_or_else(|e| e.into_inner());
@@ -266,9 +279,20 @@ impl Conversations {
     }
 
     /// 会話を始める。動いていれば何もしない（false）。前に記録したエージェントのセッションがあれば、それを戻す（`session/load`）。
+    /// 動いていても作業フォルダが違えば（CLI の worktree.attach で関連付け直した）、止めて新しい場所で戻し直す（ターンの途中なら断る）。
     pub fn start(&self, session: &str, spec: &AgentSpec, context: Value) -> Result<bool, String> {
-        if self.items().get(session).is_some_and(|c| !c.exited) {
-            return Ok(false);
+        let moved = match self.items().get(session) {
+            Some(c) if !c.exited && c.cwd == spec.cwd => return Ok(false),
+            Some(c) if !c.exited && c.running => {
+                return Err(
+                    "タスクの作業場所が変わりました。応答が終わってから（または止めてから）送り直してください".into()
+                );
+            }
+            Some(c) => !c.exited,
+            None => false,
+        };
+        if moved {
+            self.stop(session)?;
         }
         let load = {
             let log = self.log.lock().unwrap_or_else(|e| e.into_inner());
@@ -298,6 +322,7 @@ impl Conversations {
             Conversation {
                 handle,
                 context,
+                cwd: spec.cwd.clone(),
                 replaying: load.is_some(),
                 agent_session: load,
                 running: false,
@@ -352,8 +377,13 @@ impl Conversations {
         let mut c = self.items().remove(session).ok_or_else(|| not_running(session))?;
         self.stopped.lock().unwrap_or_else(|e| e.into_inner()).insert(session.into(), c.generation);
         c.handle.stop();
-        // 答えを待っていた権限は取り消す
-        self.drop_pending(session, None);
+        // 答えを待っていた権限は取り消し、resolve の行も書く（画面の承認待ちを消す）
+        self.drop_pending(session, Some(("user", "停止したため取り消し")));
+        // ターンの途中なら、ここで終わりにする（外した会話のターンの終わりは捨てるので、画面が「実行中」のまま残る）
+        if c.running {
+            self.write(session, "turn", json!({ "stopReason": "cancelled" }));
+            self.notify(&ConvMessage::Status { session, running: false, exited: true });
+        }
         Ok(())
     }
 
@@ -478,6 +508,16 @@ impl Conversations {
                 }
                 self.error(session, message, None);
                 self.notify_status(session);
+            }
+            AgentEvent::Notice(message) => {
+                self.flush_text(session);
+                // 戻したセッションでは、エージェントは同じ知らせを開き直すたびに送るので、そのセッションに書いたもの
+                // （最後の acp の行より後）と同じなら書かない
+                if self.noticed(session, &message) {
+                    return;
+                }
+                // error の行にすると、画面がタスクを「エラー」にする（ターンは続いている）
+                self.write(session, "notice", json!({ "message": message }));
             }
             AgentEvent::Exit => {
                 self.flush_text(session);

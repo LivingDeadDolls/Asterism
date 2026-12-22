@@ -31,6 +31,7 @@ asterism-agent-history = { path = "crates/asterism-agent-history" }
 asterism-adapter-agent-history = { path = "crates/asterism-adapter-agent-history" }
 asterism-adapter-gh = { path = "crates/asterism-adapter-gh" }
 asterism-adapter-hooks = { path = "crates/asterism-adapter-hooks" }
+asterism-adapter-codex = { path = "crates/asterism-adapter-codex" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 schemars = "1.2"

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { Task } from '../../domain/task.ts';
+import type { Task, TaskLaunch } from '../../domain/task.ts';
 import type { CorePort } from '../../ports/CorePort.ts';
 import { FakeCoreAdapter } from '../fake/FakeCoreAdapter.ts';
 import { CoreConversationAdapter } from './CoreConversationAdapter.ts';
@@ -20,9 +20,19 @@ test('始めるときは、タスクのワークツリーと承認の文脈を c
   assert.equal(seen[0].program, '/bin/fake');
   assert.deepEqual(seen[0].mcpServers, [{ name: 'web', command: 'npx', args: [], env: {} }], 'MCP サーバーも渡す');
   assert.deepEqual(seen[0].context, { repoRoot: '/repos/web', repoName: 'web', task: 'fix', agent: 'claude' });
+  assert.deepEqual([seen[0].model, seen[0].effort], [null, null], '選んでいなければエージェントの既定');
   await c.send('web/fix', 'やって');
   assert.deepEqual(await c.pending(), []);
   await assert.rejects(c.answer(9, true), /9/);
+});
+
+test('タスクを作るときに選んだモデルと推論の強さを agent.start に渡す', async () => {
+  const fake = new FakeCoreAdapter();
+  const seen: Record<string, unknown>[] = [];
+  const core: CorePort = { ...fake, run: (id, args) => (id === 'agent.start' && seen.push(args as Record<string, unknown>), fake.run(id, args)) } as CorePort;
+  const launch: TaskLaunch = { branch: '', worktreeName: '', location: '', model: 'opus', effort: 'high', permission: 'normal', prompt: '', issue: null, mode: 'chat' };
+  await new CoreConversationAdapter(core, async () => '/wt/fix', noAttach).start({ ...task, launch }, spec);
+  assert.deepEqual([seen[0].model, seen[0].effort], ['opus', 'high']);
 });
 
 test('作業フォルダが決まらないタスクは、エージェントを起こさない', async () => {

@@ -1,15 +1,13 @@
 <script lang="ts">
   import { SvelteSet } from 'svelte/reactivity';
   import Icon from '../../components/icons/Icon.svelte';
-  import Menu from '../../components/Menu.svelte';
   import type { Layer } from '../../domain/config/snapshot';
-  import type { RepoRef } from '../../domain/task';
   import { CATEGORY_GROUPS, CATEGORY_ICONS, UI_CATEGORIES } from './category-groups';
   import { titleOf, type Schema } from './schema';
   import { categoryHasMatch, parseSettingsQuery } from './settings-query';
 
   /**
-   * 設定の左列。検索欄、グループごとに開閉できる分類の一覧、いちばん下にプロジェクトの設定。
+   * 設定の左列。検索欄と、グループごとに開閉できる分類の一覧（編集する対象のグローバル・プロジェクトは、右上で選ぶ）。
    * 検索は項目の名前・説明のほか、`@modified`（既定から変えたもの）と `@layer:global|repo|task`（その階層で決めたもの）で絞れる。
    * `/` を押すと検索欄へ移る（入力欄の中では効かない）。プロジェクトの設定を開いているときは、そこに並ぶ項目のある分類だけを出す
    */
@@ -20,8 +18,6 @@
     provenance,
     ready,
     project,
-    projects,
-    onPickProject,
   }: {
     category: string;
     query?: string;
@@ -29,11 +25,8 @@
     provenance: Record<string, Layer>;
     /** provenance が今の画面（グローバル・プロジェクト）のものか。違う間は分類を付け替えない */
     ready: boolean;
-    /** 開いているプロジェクトの設定（グローバルの画面なら null） */
-    project: RepoRef | null;
-    /** 設定を開けるプロジェクト */
-    projects: RepoRef[];
-    onPickProject: (repo: RepoRef) => void;
+    /** プロジェクトの設定を開いているか（グローバルの画面なら false） */
+    project: boolean;
   } = $props();
   const parsed = $derived(parseSettingsQuery(query));
   const closed = new SvelteSet<string>();
@@ -99,14 +92,5 @@
     {:else}
       <div class="px-2 text-xs text-muted">一致する設定はありません</div>
     {/each}
-  </div>
-  <div class="border-t border-line p-2">
-    <Menu label="プロジェクトの設定" placement="right-start" items={projects.length ? projects.map((r) => ({ label: r.name, checked: r.name === project?.name, run: () => onPickProject(r) })) : [{ label: 'プロジェクトがありません', disabled: true }]}
-      class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] {project ? 'bg-raised text-fg' : 'text-muted hover:bg-raised/50 hover:text-fg'}">
-      {#snippet button()}
-        <Icon name="folder" size={15} /><span class="min-w-0 flex-1 truncate">{project ? `プロジェクトの設定: ${project.name}` : 'プロジェクトの設定'}</span>
-        <span class="text-[11px] text-muted tabular-nums">{projects.length}</span>
-      {/snippet}
-    </Menu>
   </div>
 </nav>

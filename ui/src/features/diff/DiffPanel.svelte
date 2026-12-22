@@ -17,15 +17,25 @@
   let box: HTMLDivElement;
   /** file.open で頼まれたが、差分のないファイル（中身を読むだけで出す） */
   let missing = $state<{ path: string; line?: number } | null>(null);
+  /** 関連付け直した回数（CLI の worktree.attach でも）。変わったら一覧も各ファイルの差分も読み直す（同じパスでも前の場所の差分を残さない） */
+  const epoch = $derived(tasks.worktreeEpochs[taskId] ?? 0);
+  let listed = untrack(() => epoch);
   $effect(() => {
     const task = tasks.byId(taskId);
     void round;
     if (!task) return;
     error = null;
+    // 前の場所の一覧で各ファイルを読まない（未追跡かどうかが場所で違うと、新しい場所の中身を誤った種類で読む）
+    if (epoch !== listed) {
+      files = null;
+      listed = epoch;
+    }
+    let stale = false;
     ports.diff.files(task).then(
-      (f) => (files = f),
-      (e) => (error = e instanceof Error ? e.message : String(e)),
+      (f) => !stale && (files = f),
+      (e) => !stale && (error = e instanceof Error ? e.message : String(e)),
     );
+    return () => void (stale = true);
   });
   const opts = $derived(config.snapshot?.config.diff);
 
@@ -82,14 +92,22 @@
     {#if noteCount}
       <div class="sticky top-0 z-10 mb-2 flex items-center gap-2 rounded-md border border-warn/40 bg-raised px-2.5 py-1.5 text-xs">
         <span class="flex-1">メモ {noteCount} 件</span>
-        <button class="rounded bg-accent px-2 py-0.5 font-semibold text-bg" onclick={() => commands.run('review.sendNotes', { task: taskId })}>エージェントに送信</button>
-        <button class="rounded border border-line px-2 py-0.5" onclick={() => void reviewNotes.set(taskId, [])}>すべて削除</button>
+        <!-- 送り先はボタンの下に出すメニューで選ぶ -->
+        <button
+          class="rounded bg-accent px-2 py-0.5 font-semibold text-bg"
+          aria-haspopup="menu"
+          onclick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            commands.run('review.sendNotes', { task: taskId, at: { x: r.left, y: r.bottom + 4 } });
+          }}>エージェントに送信…</button
+        >
+        <button class="rounded border border-line px-2 py-0.5" onclick={() => void reviewNotes.remove(taskId, reviewNotes.list(taskId))}>すべて削除</button>
       </div>
     {/if}
     {#if files.length === 0}
       <div class="text-muted">ベースとの差分はありません</div>
     {/if}
-    {#each files as f (f.path)}
+    {#each files as f (`${epoch}:${f.path}`)}
       <FileDiffView {taskId} file={f} load={() => load(f)} {round} split={opts?.style === 'split'} wrap={opts?.wrap ?? false} external={opts?.external_tool ?? null} />
     {/each}
   {/if}

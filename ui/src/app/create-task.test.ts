@@ -23,7 +23,7 @@ function fakeApp(over: { add?: () => Promise<Task>; set?: () => Promise<void>; r
         create: async () => (calls.push('create'), created),
         pathOf: async () => '/wt/w',
         attach: async () => void calls.push('attach'),
-        status: async () => ({ uncommitted: 0, unpushed: 0, worktreeExists: over.exists ?? true, branchExists: over.branch ?? false }),
+        status: async () => ({ uncommitted: 0, unpushed: 0, submoduleUnpushed: 0, submoduleUnknown: 0, worktreeExists: over.exists ?? true, branchExists: over.branch ?? false }),
         removeWorktree: async () => void calls.push('removeWorktree'),
         deleteBranch: async () => void calls.push('deleteBranch'),
       },
@@ -44,6 +44,22 @@ test('タスクを足せなかったら、作ったワークツリーとブラ�
   const { app, calls } = fakeApp({ add: async () => Promise.reject(new Error('足せない')) });
   await assert.rejects(createTask(app, repo, 'A', 'claude', launch, 'a'), /^Error: 足せない$/);
   assert.deepEqual(calls, ['create', 'removeWorktree', 'deleteBranch']);
+});
+
+test('ワークツリー名に / や .. があれば、ワークツリーもタスクも作らない（ダイアログを通らない定期実行・後から作成でも）', async () => {
+  const { app, calls } = fakeApp();
+  await assert.rejects(createTask(app, repo, 'A', 'claude', { ...launch, worktreeName: '../x' }, 'a'), /ワークツリー名に \/ は使えません/);
+  const task = { id: 'web-app/a', repo, slug: 'a', title: 'A', agent: 'claude', launch: { ...launch, deferred: true } } as Task;
+  await assert.rejects(createWorktreeLater(app, task, { branch: 'b', worktreeName: '..', location: '/wt' }), /ワークツリー名に \. や \.\. は使えません/);
+  assert.deepEqual(calls, []);
+});
+
+test('定期実行で雛形を展開した名前が空なら（{issue} だけの雛形）、ワークツリーもタスクも作らない', async () => {
+  const { app, calls } = fakeApp();
+  for (const blank of [{ worktreeName: '' }, { worktreeName: ' ' }, { branch: '' }, { location: '' }]) {
+    await assert.rejects(createTask(app, repo, 'A', 'claude', { ...launch, ...blank }, 'a'), /空にできません/);
+  }
+  assert.deepEqual(calls, []);
 });
 
 test('調査のルールを書けなくても、タスクはできているので「作りました」と伝える', async () => {

@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 pub struct AgentSession {
     /// コマンド名（`claude`・`codex`）
     pub agent: String,
-    /// エージェントのセッション ID（Claude Code はフックの `session_id`。分からなければ無し）
+    /// エージェントのセッション ID（Claude Code・Codex はフックの `session_id`。分からなければ無し）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
 }

@@ -3,7 +3,7 @@ import { chatTranscript, handoffPrompt, isReadOnlyRule, READ_ONLY_RULES, withRes
 import { configContextOf, type Task, type TaskLaunch } from '../domain/task.ts';
 import { LAUNCHED_PANEL_PREFIX } from '../domain/terminal-saved.ts';
 import { baseOf } from '../domain/worktree-status.ts';
-import { worktreePath } from '../domain/worktree-target.ts';
+import { worktreeNameError, worktreePath } from '../domain/worktree-target.ts';
 import { launchAgent } from './agent-launch.ts';
 import type { AppContext } from './context';
 
@@ -22,6 +22,8 @@ export async function createWorktreeLater(app: App, task: Task, where: Pick<Task
   const { ports, tasks } = app;
   const before = task.launch;
   if (!before?.deferred) throw new Error(`タスク ${task.title} は、ブランチとワークツリーを後から作成するタスクではありません`);
+  const badName = worktreeNameError(where.worktreeName);
+  if (badName) throw new Error(badName);
   // 会話は先に取る（ワークツリーに移すと、タスクの作業フォルダが変わるため）
   const research = await researchOf(app, task);
   const launch: TaskLaunch = { ...before, ...where, deferred: false };
@@ -104,8 +106,9 @@ export async function createWorktreeLater(app: App, task: Task, where: Pick<Task
 /**
  * 調査の会話。ターミナルの Claude Code ならそのセッション ID（分岐して続きから始める）、
  * チャットならその会話の文字、ほかのターミナルのエージェント（Codex）はセッションの記録の文字
+ * （Codex は別のフォルダへの fork を断る: Cannot verify saved permissions when forking into another directory。codex-cli 0.178.0）
  */
-async function researchOf(app: App, task: Task): Promise<{ claudeSession?: string; transcript: string | null }> {
+export async function researchOf(app: App, task: Task): Promise<{ claudeSession?: string; transcript: string | null }> {
   if (task.launch?.mode === 'chat') {
     const events = app.sessions.get(task.id)?.events ?? [];
     return { transcript: events.length ? chatTranscript(events) : null };
@@ -115,7 +118,29 @@ async function researchOf(app: App, task: Task): Promise<{ claudeSession?: strin
   const agent = commandName(terminalCommandOf(profile, task.agent));
   // shortcut: 調査のエージェントを閉じていたら会話は取れない。タスクの付帯情報にセッションを残すようにすれば閉じた後でも取れる
   const s = terminals.filter((t) => t.task === task.id && t.agentSession?.agent === agent && t.agentSession.id).at(-1)?.agentSession;
-  if (!s?.id || !task.repo.root) return { transcript: null };
-  if (s.agent === 'claude') return { claudeSession: s.id, transcript: null };
-  return { transcript: (await app.ports.core.run('agentHistory.transcript', { cwd: task.repo.root, agent: s.agent, id: s.id })) as string | null };
+  const cwd = task.repo.root;
+  if (!cwd) return { transcript: null };
+  if (s?.id && s.agent === 'claude') return { claudeSession: s.id, transcript: null };
+  // Codex のセッション ID は、起動の引数で渡したフック（SessionStart）がターミナルに記録する。
+  // 記録が無いとき（Codex が古い・フックを切っている・信頼の印の数え方が変わった・再開した後にまだ送っていない）だけ、
+  // リポジトリのフォルダの履歴から、調査の最初の指示で始めたものが 1 つだけなら引く
+  // shortcut: 予備は、指示なしで起動した・同じ指示の調査が複数あると引けず、同じ指示の古いセッションだけが残っていればそれを引く
+  const id = s?.id ?? (agent === 'codex' ? codexSessionOf((await app.ports.core.run('agentHistory.list', { cwd })) as HistorySession[], task.launch?.prompt ?? '') : undefined);
+  if (!id) return { transcript: null };
+  return { transcript: (await app.ports.core.run('agentHistory.transcript', { cwd, agent: s?.agent ?? agent, id })) as string | null };
+}
+
+type HistorySession = { agent: string; id: string; title: string };
+
+/** 一覧の名前の上限（文字。asterism-adapter-agent-history の TITLE_MAX） */
+const TITLE_MAX = 120;
+
+/**
+ * 最初の指示が `prompt` の Codex のセッション（一覧の名前は最初の発言の空白を詰めて 120 文字で切ったもの）。
+ * 1 つに決まらなければ undefined（別の調査の会話を引き継がないように）
+ */
+export function codexSessionOf(sessions: HistorySession[], prompt: string): string | undefined {
+  const title = Array.from(prompt.split(/\s+/).filter(Boolean).join(' ')).slice(0, TITLE_MAX).join('');
+  const hits = title ? sessions.filter((x) => x.agent === 'codex' && x.title === title) : [];
+  return hits.length === 1 ? hits[0].id : undefined;
 }

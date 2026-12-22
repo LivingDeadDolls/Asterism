@@ -35,7 +35,8 @@
   $effect(() => onTitle?.((t) => (current = t)));
   const { tasks, config, commands, ui } = useApp();
   const launched = $derived(launcher ? config.snapshot?.config.layout.menus.launchers.find((l) => l.id === launcher) : undefined);
-  const name = $derived(launched?.label || (kind === 'terminal' && current) || PANEL_TITLES[kind]);
+  // 起動項目のタブも、タブ名（起動項目の名前。重なれば番号付き）を出す。名前が無い古い配置は起動項目の名前
+  const name = $derived((kind === 'terminal' && current) || launched?.label || PANEL_TITLES[kind]);
   // × は今までどおり確認せずに閉じる（確認はタブ一覧・キー・パレットから閉じるとき）
   // 動いている途中のもの（シェルで何かが動いている・エージェントが応答中）は、閉じる前に確かめる（tab.close）
   const close = () => commands.run('tab.close', { panel: panelId });
@@ -78,7 +79,11 @@
     <span>{name}</span>
   {/if}
   <!-- タブのドラッグや切り替えが反応しないよう、押下はここで止める -->
-  <button
+  <!-- <button> にしない: WebKit はタブ（role=tab）を AXPress で押すと中の native の button を探して click を送るので、タブを押すと閉じる -->
+  <!-- Chat タブ（ロゴと × だけ）でも AXPress が当たりを調べるタブの中心が × に乗らないよう、× の左（余白・ロゴ・間）を右（×・余白）より広く保つ -->
+  <span
+    role="button"
+    tabindex="0"
     class="grid size-4 place-items-center rounded text-muted opacity-60 hover:bg-raised hover:text-fg hover:opacity-100"
     aria-label="{name} を閉じる"
     onpointerdown={(e) => e.stopPropagation()}
@@ -86,8 +91,14 @@
       e.stopPropagation();
       close();
     }}
+    onkeydown={(e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+    }}
   >
     <svg viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
-  </button>
+  </span>
 </div>
 {#if menu}<ContextMenu items={menu.items} at={menu} onClose={() => (menu = null)} />{/if}

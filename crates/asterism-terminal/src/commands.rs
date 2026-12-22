@@ -38,6 +38,9 @@ struct OpenArgs {
     /// 設定の文脈（リポジトリ・タスク・エージェント）。エージェントの状態の通知に載せ、フックには `ASTERISM_CONTEXT` で渡します
     #[serde(default)]
     context: Option<Value>,
+    /// エージェントとして起動するときの、前面に出るコマンド名（例: `claude`）。agent.prompt は、前面がこれか claude・codex のときだけ送ります
+    #[serde(default)]
+    agent: Option<String>,
 }
 
 /// `terminal.agentReport` の引数。ターミナルで動くエージェントのフックからの報告で、エージェントの状態を変えます。
@@ -144,6 +147,13 @@ struct AgentWaitArgs {
     timeout_ms: u64,
 }
 
+/// `agent.targets` の引数。そのタスクでエージェントを起動した・エージェントが動いているターミナルを、送れないならその理由（承認待ち・承認待ちかを確かめられない・前面がエージェントでない）を添えて返します。
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct TargetsArgs {
+    task: String,
+}
+
 /// ID だけの引数。再開したときや、不要として閉じたときに呼びます。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -191,6 +201,7 @@ pub fn specs() -> Vec<CommandSpec> {
         spec::<WaitArgs>("terminal.wait", "ターミナルの出力を待つ"),
         spec::<SendArgs>("agent.prompt", "エージェントに指示を送る"),
         spec::<AgentWaitArgs>("agent.wait", "エージェントを待つ"),
+        spec::<TargetsArgs>("agent.targets", "指示を送れるエージェントの一覧"),
         spec::<SavedArgs>("terminal.saved", "保存した出力を読む"),
         CommandSpec {
             id: "terminal.list".into(),
@@ -231,6 +242,9 @@ pub fn run(t: &Terminals, id: &str, args: Value) -> Result<Value, CommandError> 
             let (id, created) = t.open(&a.task, &a.panel, &spec, a.run.as_deref()).map_err(failed)?;
             if let Some(context) = a.context {
                 t.set_context(&id, context).map_err(failed)?;
+            }
+            if let (true, Some(agent)) = (created, a.agent) {
+                t.set_launched_agent(&id, agent).map_err(failed)?;
             }
             // 前に動いていたエージェント（新しく起動したときに残した出力から。付け直しでも、閉じるまでは出す）
             Ok(json!({ "id": id, "created": created, "resumable": t.resumable(&id) }))
@@ -289,19 +303,22 @@ pub fn run(t: &Terminals, id: &str, args: Value) -> Result<Value, CommandError> 
         }
         "agent.prompt" => {
             let a: SendArgs = parse(args)?;
-            // エージェントが終わってシェルに戻っていたら送らない（指示の文がシェルのコマンドとして実行されるため）
-            if t.foreground(&a.terminal).map_err(failed)?.is_none() {
-                return Err(failed(format!(
-                    "ターミナル {} ではエージェントが動いていません（シェルに戻っています）。agent.launch で起動し直してください",
-                    a.terminal
-                )));
-            }
             let turn = t.turns(&a.terminal).map_err(failed)?;
-            // 貼り付けとして送ってから、少し置いて Enter（同じ書き込みに入れると、貼り付けの途中として扱うエージェントがある）
-            t.write(&a.terminal, format!("\x1b[200~{}\x1b[201~", a.text).as_bytes()).map_err(failed)?;
+            // 中の制御文字（貼り付けの終わりの合図など）は除く。残すと、その後ろが貼り付けではなく端末の入力になる
+            let text: String = a.text.chars().filter(|c| matches!(c, '\n' | '\t') || !c.is_control()).collect();
+            // 貼り付けとして送ってから、少し置いて Enter（同じ書き込みに入れると、貼り付けの途中として扱うエージェントがある）。
+            // どちらも、前面がエージェントのときだけ書く（終わってシェルに戻っていたら、指示の文がコマンドとして実行される）
+            t.write_to_agent(&a.terminal, format!("\x1b[200~{text}\x1b[201~").as_bytes(), true)
+                .map_err(|e| failed(format!("{e}。送信していません")))?;
             std::thread::sleep(Duration::from_millis(150));
-            t.write(&a.terminal, b"\r").map_err(failed)?;
+            // Enter の前は画面の文字を見ない（貼り付けた文が承認の画面の文を引用していると、自分の文で断るため）
+            t.write_to_agent(&a.terminal, b"\r", false)
+                .map_err(|e| failed(format!("{e}。文は貼り付けましたが、Enter は送っていません")))?;
             Ok(json!({ "turn": turn }))
+        }
+        "agent.targets" => {
+            let a: TargetsArgs = parse(args)?;
+            Ok(json!(t.prompt_targets(&a.task)))
         }
         "agent.wait" => {
             let a: AgentWaitArgs = parse(args)?;

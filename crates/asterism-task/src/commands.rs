@@ -72,6 +72,22 @@ struct SetMetaArgs {
     value: Value,
 }
 
+/// `task.editMetaList` の引数。付帯情報の配列を 1 件ずつ変えます（画面のレビューのメモ）。変えた後の配列を返します。
+/// 配列を読んでから `task.setMeta` で書くと、その間にほかのウィンドウが書いた分を消すため、core の側で当てます。
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct EditMetaListArgs {
+    task: TaskId,
+    /// 付帯情報のキー（例: `reviewNotes`）
+    key: String,
+    /// 足す要素（文字列の `id` を持つオブジェクト）。同じ `id` の要素があれば置き換えます
+    #[serde(default)]
+    put: Option<serde_json::Map<String, Value>>,
+    /// 消す要素。中身まで等しい要素だけを消します（読んだ後にほかで書き換えられた要素は残します）
+    #[serde(default)]
+    remove: Vec<Value>,
+}
+
 /// `task.seed` の引数。一覧に無いタスクだけを追加します。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -106,6 +122,9 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec { hidden: true, ..spec::<TaskArgs>("task.remove", "タスクを一覧から削除") },
         CommandSpec { hidden: true, ..spec::<SeedArgs>("task.seed", "タスクを取り込む") },
         CommandSpec { hidden: true, ..spec::<SetMetaArgs>("task.setMeta", "タスクの付帯情報を設定") },
+        CommandSpec {
+            hidden: true, ..spec::<EditMetaListArgs>("task.editMetaList", "タスクの付帯情報の一覧を変更")
+        },
     ]
     .into_iter()
     .chain(project_commands::specs())
@@ -167,6 +186,14 @@ pub fn run(state: &mut State, id: &str, args: Value) -> Result<(Value, Vec<Event
             board.set_meta(&a.task, &a.key, a.value).map_err(unknown)?;
             // ほかのウィンドウにも知らせる（ワークツリーに移した後の起動の条件を、古いまま使わないように）
             Ok((Value::Null, vec![Event::TaskMetaChanged { task: a.task }]))
+        }
+        "task.editMetaList" => {
+            let a: EditMetaListArgs = parse(args)?;
+            if a.put.as_ref().is_some_and(|p| !p.get("id").is_some_and(Value::is_string)) {
+                return Err(CommandError::new(ErrorCode::InvalidArgs, "put には文字列の id を付けてください"));
+            }
+            let list = board.edit_meta_list(&a.task, &a.key, a.put.map(Value::Object), &a.remove).map_err(unknown)?;
+            Ok((json!(list), vec![Event::TaskMetaChanged { task: a.task }]))
         }
         "task.seed" => {
             let a: SeedArgs = parse(args)?;
@@ -293,6 +320,33 @@ mod tests {
         let (list, _) = run(&mut b, "task.list", json!({})).unwrap();
         assert!(list[0].get("meta").is_none(), "空になったら付帯情報ごと消す");
         assert!(run(&mut b, "task.setMeta", json!({"task": "web/zzz", "key": "pr", "value": 1})).is_err());
+    }
+
+    #[test]
+    fn edit_meta_list_changes_one_item_and_keeps_what_others_wrote() {
+        let mut b = web();
+        run(&mut b, "task.add", json!({"project": "web", "title": "a", "meta": {"agent": "codex"}})).unwrap();
+        let edit = |b: &mut State, a: Value| run(b, "task.editMetaList", a).map(|(v, _)| v);
+        let n1 = json!({"id": "n1", "text": "直す"});
+        let n2 = json!({"id": "n2", "text": "消す"});
+        // 2 つのウィンドウが、それぞれ相手の分を知らずに 1 件ずつ足す
+        edit(&mut b, json!({"task": "web/a", "key": "notes", "put": n1})).unwrap();
+        let (_, events) =
+            run(&mut b, "task.editMetaList", json!({"task": "web/a", "key": "notes", "put": n2})).unwrap();
+        assert_eq!(events, [Event::TaskMetaChanged { task: TaskId("web/a".into()) }]);
+        let n1b = json!({"id": "n1", "text": "直す（追記）"});
+        assert_eq!(edit(&mut b, json!({"task": "web/a", "key": "notes", "put": n1b})).unwrap(), json!([n1b, n2]));
+        // 送った時点の n1 を消しても、その後に書き換えた n1 は残す
+        assert_eq!(edit(&mut b, json!({"task": "web/a", "key": "notes", "remove": [n1, n2]})).unwrap(), json!([n1b]));
+        edit(&mut b, json!({"task": "web/a", "key": "notes", "remove": [n1b]})).unwrap();
+        let (list, _) = run(&mut b, "task.list", json!({})).unwrap();
+        assert_eq!(list[0]["meta"], json!({"agent": "codex"}), "空になったらキーごと消す");
+        // 前の版が配列でない値を書いていても落ちない
+        run(&mut b, "task.setMeta", json!({"task": "web/a", "key": "notes", "value": "x"})).unwrap();
+        assert_eq!(edit(&mut b, json!({"task": "web/a", "key": "notes", "put": n2})).unwrap(), json!([n2]));
+        let err = edit(&mut b, json!({"task": "web/a", "key": "notes", "put": {"text": "id なし"}})).unwrap_err();
+        assert_eq!(err.code, ErrorCode::InvalidArgs);
+        assert!(edit(&mut b, json!({"task": "web/zzz", "key": "notes", "put": n2})).is_err());
     }
 
     #[test]

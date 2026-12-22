@@ -47,7 +47,15 @@ impl AgentRuntime for FakeRuntime {
 }
 
 fn spec() -> AgentSpec {
-    AgentSpec { program: "fake".into(), args: vec![], env: vec![], cwd: "/w".into(), mcp_servers: vec![] }
+    AgentSpec {
+        program: "fake".into(),
+        args: vec![],
+        env: vec![],
+        cwd: "/w".into(),
+        mcp_servers: vec![],
+        model: None,
+        effort: None,
+    }
 }
 
 fn ask(command: &str) -> PermissionAsk {
@@ -102,6 +110,24 @@ fn a_turn_is_recorded_once_with_the_agent_text_merged() {
 }
 
 #[test]
+fn a_new_worktree_restarts_an_idle_conversation_there_and_refuses_while_a_turn_runs() {
+    // CLI の worktree.attach で関連付け直したあとに送ると、前のワークツリーのエージェントに届かない
+    let (c, rt, _log) = setup();
+    assert!(c.start("web/a", &spec(), Value::Null).unwrap());
+    let sink = rt.sinks.lock().unwrap()[0].clone();
+    sink(AgentEvent::Ready { agent_session: "s-1".into(), loaded: false });
+    c.send("web/a", "hello").unwrap();
+    let moved = AgentSpec { cwd: "/other".into(), ..spec() };
+    assert!(c.start("web/a", &moved, Value::Null).is_err(), "ターンの途中は断る");
+    assert_eq!(*rt.stopped.lock().unwrap(), 0);
+    sink(AgentEvent::TurnEnd { stop_reason: "end_turn".into() });
+    assert!(c.start("web/a", &moved, Value::Null).unwrap(), "新しい場所で起動し直す");
+    assert_eq!(*rt.stopped.lock().unwrap(), 1);
+    assert_eq!(rt.loads.lock().unwrap().last().cloned().flatten().as_deref(), Some("s-1"), "会話は戻す");
+    assert!(!c.start("web/a", &moved, Value::Null).unwrap());
+}
+
+#[test]
 fn permissions_follow_the_decider_and_ask_waits_for_an_answer() {
     let (c, rt, log) = setup();
     c.set_decider(Arc::new(|ctx: &Value, a: &PermissionAsk| {
@@ -143,7 +169,7 @@ fn permissions_follow_the_decider_and_ask_waits_for_an_answer() {
 
 #[test]
 fn without_a_decider_everything_is_asked_and_stop_cancels_what_waits() {
-    let (c, rt, _) = setup();
+    let (c, rt, log) = setup();
     c.start("web/a", &spec(), Value::Null).unwrap();
     let sink = rt.sinks.lock().unwrap()[0].clone();
     let got = Arc::new(Mutex::new(vec![]));
@@ -152,6 +178,8 @@ fn without_a_decider_everything_is_asked_and_stop_cancels_what_waits() {
     assert!(got.lock().unwrap().is_empty(), "差し込まれるまでは全部人に聞く");
     c.stop("web/a").unwrap();
     assert_eq!(*got.lock().unwrap(), [None], "止めると、待っていた権限は取り消す");
+    let (kind, entry) = kinds(&log, "web/a").pop().unwrap();
+    assert_eq!((kind.as_str(), &entry["allow"]), ("resolve", &json!(false)), "画面の承認待ちも消す");
     assert_eq!(*rt.stopped.lock().unwrap(), 1);
     assert!(c.send("web/a", "x").is_err());
 }
@@ -253,6 +281,49 @@ fn a_turn_that_fails_ends_the_turn_so_the_next_send_is_accepted() {
     c.send("web/a", "do it").unwrap();
     sink(AgentEvent::Failed("API Error: 529 overloaded".into()));
     c.send("web/a", "again").unwrap();
+}
+
+#[test]
+fn a_notice_is_its_own_row_and_keeps_the_turn_going() {
+    let (c, rt, log) = setup();
+    c.start("web/a", &spec(), Value::Null).unwrap();
+    let sink = rt.sinks.lock().unwrap()[0].clone();
+    c.send("web/a", "do it").unwrap();
+    sink(AgentEvent::Notice("モデルを当てられませんでした".into()));
+    // 画面が error の行でタスクを「エラー」にしないよう、別の種類で書く
+    assert_eq!(
+        kinds(&log, "web/a").last().unwrap(),
+        &("notice".to_string(), json!({ "message": "モデルを当てられませんでした" }))
+    );
+    assert!(c.send("web/a", "again").unwrap_err().contains("応答の途中"), "ターンは続いている");
+}
+
+#[test]
+fn a_notice_already_recorded_for_the_resumed_agent_session_is_not_added_again() {
+    let (c, rt, log) = setup();
+    let notices = |log: &SharedLog| kinds(log, "web/a").into_iter().filter(|(k, _)| k == "notice").count();
+    let effort = || AgentEvent::Notice("このエージェントは推論の強さを選べません".into());
+    // 旧版で作った会話（acp の行だけがあり、知らせは書いていない）
+    c.start("web/a", &spec(), Value::Null).unwrap();
+    rt.sinks.lock().unwrap()[0](AgentEvent::Ready { agent_session: "s-1".into(), loaded: false });
+    c.stop("web/a").unwrap();
+    // 再開して、まだ記録に無ければ 1 回書く
+    c.start("web/a", &spec(), Value::Null).unwrap();
+    let sink = rt.sinks.lock().unwrap()[1].clone();
+    sink(AgentEvent::Ready { agent_session: "s-1".into(), loaded: true });
+    sink(effort());
+    assert_eq!(notices(&log), 1, "再開で未記録なら書く");
+    c.stop("web/a").unwrap();
+    // もう一度再開しても、同じセッションに書いた同じ知らせは増やさない
+    c.start("web/a", &spec(), Value::Null).unwrap();
+    let sink = rt.sinks.lock().unwrap()[2].clone();
+    sink(AgentEvent::Ready { agent_session: "s-1".into(), loaded: true });
+    sink(effort());
+    assert_eq!(notices(&log), 1, "再開で記録済みなら書かない");
+    // 新しいセッション（戻せなかったときなど）では、また 1 回書く
+    sink(AgentEvent::Ready { agent_session: "s-2".into(), loaded: false });
+    sink(effort());
+    assert_eq!(notices(&log), 2, "新しいセッションでは書く");
 }
 
 #[test]
@@ -435,4 +506,25 @@ fn a_late_exit_from_a_stopped_agent_does_not_end_the_restarted_one() {
     assert!(c.start("web/a", &spec(), Value::Null).unwrap());
     old(AgentEvent::Exit);
     assert!(!c.start("web/a", &spec(), Value::Null).unwrap(), "前のプロセスの終了で、起動し直した会話を終わりにしない");
+}
+
+#[test]
+fn stopping_in_the_middle_of_a_turn_ends_the_turn_for_the_screen() {
+    let (c, rt, log) = setup();
+    let heard = Arc::new(Mutex::new(vec![]));
+    let h = heard.clone();
+    c.attach(Arc::new(move |m: &ConvMessage| {
+        if let ConvMessage::Status { running, .. } = m {
+            h.lock().unwrap().push(*running);
+        }
+        true
+    }));
+    c.start("web/a", &spec(), Value::Null).unwrap();
+    c.send("web/a", "hello").unwrap();
+    c.stop("web/a").unwrap();
+    // 止めた後のイベント（ターンの終わり）は捨てるので、止めたときに画面の「実行中」を終わらせる
+    rt.sinks.lock().unwrap()[0](AgentEvent::TurnEnd { stop_reason: "cancelled".into() });
+    assert_eq!(heard.lock().unwrap().last(), Some(&false));
+    let turns: Vec<Value> = kinds(&log, "web/a").into_iter().filter(|(k, _)| k == "turn").map(|(_, e)| e).collect();
+    assert_eq!(turns, [json!({ "stopReason": "cancelled" })]);
 }

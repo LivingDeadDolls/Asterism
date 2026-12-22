@@ -7,6 +7,7 @@
   import { registerAppCommands } from './app/app-commands';
   import { registerCoreCommands } from './app/core-commands';
   import { installKeybindings } from './app/keyboard';
+  import { configPendingTask } from './app/config-pending';
   import { whenContext } from './app/when-context';
   import { ConfigStore } from './app/stores/config.svelte';
   import { PrStore } from './app/stores/prs.svelte';
@@ -21,6 +22,7 @@
   import { noticeNewCrashes } from './app/crash-notice';
   import { focusAgentTab } from './app/focus-agent';
   import { checkForUpdate } from './app/update-check';
+  import { loadCodexHookTrust } from './app/codex-hook-trust';
   import { ReviewNotesStore } from './app/stores/review-notes.svelte';
   import { programOf } from './domain/launcher-form';
   import { TaskStore } from './app/stores/tasks.svelte';
@@ -60,7 +62,7 @@
   // タスク専用の別ウィンドウなら、サイドバーを出さずにそのタスクだけを開く
   const windowTask = ports.windows.currentTask();
   ui.taskWindow = windowTask !== null;
-  if (windowTask) ui.leftOpen = false;
+  if (windowTask) ui.sidebarOpen = false;
   // 受信箱: ターミナルのエージェントの承認待ち・作業の完了を入れる（書くのはメインのウィンドウだけ）。
   // 開いて見ているタスクのもの（窓が前にあるとき）は入れない。タスクを開いたら、そのタスクの分は既読にする
   if (!windowTask)
@@ -74,6 +76,14 @@
   });
 
   let ready = $state(false);
+
+  let keys: ReturnType<typeof installKeybindings> | undefined;
+  // 開いているタスクの設定を読み終えたら、読んでいる間に押したキーを、そのタスクのキー割り当てで引き直して流す
+  $effect(() => {
+    if (configPendingTask(app)) return;
+    const id = tasks.activeId;
+    untrack(() => keys?.flush(id));
+  });
 
   onMount(() => {
     let unregisterCore = () => {};
@@ -98,13 +108,20 @@
     const unwatchTray = windowTask ? () => {} : ports.windows.onFocusRequest((r) => void focusAgentTab(app, r.task, r.panel));
     // 新しい版を確かめる（メインのウィンドウだけ。公開鍵を設定していない版では確かめない）
     if (!windowTask) void checkForUpdate(app, false);
+    // Codex に渡すフックの信頼の印を、Codex 自身に出させる（ウィンドウごとに持つ。2 つ目からは Rust が覚えたものを返す）
+    void loadCodexHookTrust(ports.codexHookTrust);
     // 前に知らせた後に増えたクラッシュを受信箱で知らせる（メインのウィンドウだけ）
     if (!windowTask) void noticeNewCrashes(ports.desktop, inbox, localStorage).catch((e) => console.error('クラッシュの一覧を読めません', e));
     commands.setContext(() => whenContext(app));
     const unregister = registerAppCommands(app);
-    const uninstall = installKeybindings(() => config.snapshot?.config.keybindings.bindings ?? [], commands);
+    keys = installKeybindings(
+      () => config.snapshot?.config.keybindings.bindings ?? [],
+      commands,
+      () => configPendingTask(app),
+      () => tasks.activeId,
+    );
     return () => {
-      uninstall();
+      keys?.uninstall();
       unregister();
       unregisterCore();
       tasks.dispose();
@@ -173,7 +190,7 @@
   // サイドバーの既定の幅（設定 layout.sidebar）。ドラッグで変えた幅はそのまま
   $effect(() => {
     const sidebar = config.snapshot?.config.layout.sidebar;
-    if (sidebar) ui.defaultLeftWidth = sidebar.width;
+    if (sidebar) ui.defaultSidebarWidth = sidebar.width;
   });
 
   // 一覧にあるタスクのチャットを始める（起動時のものも、CLI や別ウィンドウで後から足されたものも）。

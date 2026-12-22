@@ -4,6 +4,7 @@
 //! - `fs/*` と `terminal/*` の能力は宣言しない（DESIGN §2。ファイル操作とコマンドの実行はエージェント自身に任せる）
 
 use std::{
+    ffi::OsString,
     io::Read,
     os::unix::process::CommandExt,
     process::{Command, Stdio},
@@ -30,12 +31,26 @@ use asterism_session::agent::{
 };
 use futures::{StreamExt, channel::mpsc};
 
+mod config;
+
 /// 失敗の理由に添える stderr の末尾（バイト）。
 const STDERR_TAIL: usize = 4096;
 
 /// 本物のエージェントの起動。
 #[derive(Default)]
-pub struct AcpRuntime;
+pub struct AcpRuntime {
+    /// エージェントを探し、エージェントに渡す PATH（起動のたびに呼ぶ）。None なら Asterism の PATH のまま
+    path: Option<PathFn>,
+}
+
+type PathFn = Box<dyn Fn() -> Option<OsString> + Send + Sync>;
+
+impl AcpRuntime {
+    /// 探すフォルダを渡す（Finder から起動した .app の PATH には Homebrew の npx・node が無いため。組み立て側がターミナルと同じものを渡す）
+    pub fn with_path(path: impl Fn() -> Option<OsString> + Send + Sync + 'static) -> Self {
+        Self { path: Some(Box::new(path)) }
+    }
+}
 
 enum Cmd {
     Prompt(String),
@@ -119,7 +134,13 @@ impl AgentRuntime for AcpRuntime {
         if !spec.cwd.is_dir() {
             return Err(format!("{} はフォルダではありません", spec.cwd.display()));
         }
-        let mut child = Command::new(&spec.program)
+        let mut cmd = Command::new(&spec.program);
+        // 名前だけの program は子の PATH で探される。npx の中の node も、エージェントが起こす MCP サーバーも同じ PATH を使う
+        // （プロファイルの env に PATH があれば、そちらが勝つ）
+        if let Some(path) = self.path.as_ref().and_then(|f| f()) {
+            cmd.env("PATH", path);
+        }
+        let mut child = cmd
             .args(&spec.args)
             .current_dir(&spec.cwd)
             .envs(spec.env.iter().map(|(k, v)| (k, v)))
@@ -153,10 +174,18 @@ impl AgentRuntime for AcpRuntime {
         let (tx, rx) = mpsc::unbounded();
         let (cwd, load) = (spec.cwd.clone(), load.map(String::from));
         let mcp = mcp_servers(spec);
+        let wants = (spec.model.clone(), spec.effort.clone());
         let done = reaped.clone();
         std::thread::spawn(move || {
-            let result =
-                futures::executor::block_on(run(ByteStreams::new(stdin, stdout), cwd, mcp, load, rx, sink.clone()));
+            let result = futures::executor::block_on(run(
+                ByteStreams::new(stdin, stdout),
+                cwd,
+                mcp,
+                load,
+                wants,
+                rx,
+                sink.clone(),
+            ));
             // 失敗で抜けたら止める（stdin が閉じても終わらないエージェントだと、wait が戻らず失敗を知らせられない）
             if result.is_err() {
                 // SAFETY: killpg はシグナルを送るだけで、メモリには触らない。回収の前なので pid は使い回されていない
@@ -187,6 +216,7 @@ async fn run(
     cwd: std::path::PathBuf,
     mcp: Vec<McpServer>,
     load: Option<String>,
+    (model, effort): (Option<String>, Option<String>),
     mut rx: mpsc::UnboundedReceiver<Cmd>,
     sink: AgentSink,
 ) -> agent_client_protocol::Result<()> {
@@ -251,26 +281,26 @@ async fn run(
             // 前のセッションがあり、エージェントが session/load できれば戻す。できなければ新しいセッション
             let mut session = None;
             if let Some(id) = load.filter(|_| init.agent_capabilities.load_session)
-                && cx
+                && let Ok(r) = cx
                     .send_request(LoadSessionRequest::new(id.clone(), cwd.clone()).mcp_servers(mcp.clone()))
                     .block_task()
                     .await
-                    .is_ok()
             {
-                session = Some((id, true));
+                session = Some((id, true, r.config_options));
             }
-            let (id, loaded) = match session {
+            let (id, loaded, options) = match session {
                 Some(s) => s,
-                None => (
-                    cx.send_request(NewSessionRequest::new(cwd.clone()).mcp_servers(mcp.clone()))
+                None => {
+                    let r = cx
+                        .send_request(NewSessionRequest::new(cwd.clone()).mcp_servers(mcp.clone()))
                         .block_task()
-                        .await?
-                        .session_id
-                        .to_string(),
-                    false,
-                ),
+                        .await?;
+                    (r.session_id.to_string(), false, r.config_options)
+                }
             };
             sink(AgentEvent::Ready { agent_session: id.clone(), loaded });
+            // 最初の発言より先に当てる（届いた発言は rx にたまって待つ）。起動し直したときも当て直す
+            config::apply(&cx, &id, options.unwrap_or_default(), model.as_deref(), effort.as_deref(), &sink).await;
             while let Some(cmd) = rx.next().await {
                 match cmd {
                     Cmd::Prompt(text) => {

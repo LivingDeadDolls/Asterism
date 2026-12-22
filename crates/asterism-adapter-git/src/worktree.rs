@@ -12,6 +12,10 @@ impl Git for GitCli {
         if path.exists() {
             return Err(format!("{} はすでに存在します", path.display()));
         }
+        // git の英語の文（fatal: a branch named '…' already exists）をそのまま見せない
+        if self.has_commit(&root, &format!("refs/heads/{branch}")) {
+            return Err(format!("ブランチ {branch} はすでに存在します"));
+        }
         // フォルダを手で消したワークツリーの登録が残っていると、同じ場所に作れない（missing but already registered）
         self.forget_missing(&root, |p, _| same_place(p, path));
         let path_s = path.to_string_lossy();
@@ -46,19 +50,29 @@ impl Git for GitCli {
         // 中でブランチを切り替えても、このタスクのワークツリーのまま（同じ場所を別のタスクが使い直したかは、
         // core が記録と今いるブランチ（head）を照らして見分ける）
         // 別のリポジトリが同じ場所・同じブランチ名で置いたものも、このタスクのものとはみなさない（共有の .git の実体で比べる）
-        let common = |dir: &Path| {
-            self.run(dir, &["rev-parse", "--path-format=absolute", "--git-common-dir"])
-                .ok()
-                .and_then(|d| Path::new(&d).canonicalize().ok())
-        };
-        let root_common = common(&root);
-        let worktree = path.filter(|p| self.check_top(p).is_ok() && root_common.is_some() && common(p) == root_common);
+        let worktree = path.filter(|p| self.is_worktree_of(&root, p));
         // 今いるブランチ（--short は同じ名前のタグがあると heads/<名前> を返すので、完全な名前から外す）
         let current = worktree
             .and_then(|p| self.run(p, &["symbolic-ref", "-q", "HEAD"]).ok())
             .and_then(|r| r.strip_prefix("refs/heads/").map(String::from));
         let uncommitted = match worktree {
-            Some(p) => self.run(p, &["status", "--porcelain"])?.lines().filter(|l| !l.is_empty()).count(),
+            // 未追跡のファイルは、利用者の設定（status.showUntrackedFiles=no）に関わらず数える（消すと失われるため。
+            // -c はサブモジュールの中の status にも届く）。サブモジュールの中も、利用者の設定に関わらず見る（削除の側とそろえる）
+            Some(p) => self
+                .run(
+                    p,
+                    &[
+                        "-c",
+                        "status.showUntrackedFiles=all",
+                        "status",
+                        "--porcelain",
+                        "--untracked-files=all",
+                        "--ignore-submodules=none",
+                    ],
+                )?
+                .lines()
+                .filter(|l| !l.is_empty())
+                .count(),
             None => 0,
         };
         // このブランチにしかないコミット（ほかのローカルブランチにもリモートにも無いもの）。ブランチを消すと失われる数
@@ -71,9 +85,14 @@ impl Git for GitCli {
         } else {
             0
         };
+        // サブモジュールにしか無いコミットは、ワークツリーを消すと（git dir ごと消えるので）失われる。ブランチには残らないので別に数える。
+        // 数えられないものも別に数える（.gitmodules に無い gitlink などで状態ごと読めなくしない。削除の側で確かめて断る）
+        let (submodule_unpushed, submodule_unknown) = worktree.map_or((0, 0), |p| self.submodule_local_commits(p));
         Ok(WorktreeStatus {
             uncommitted,
             unpushed,
+            submodule_unpushed,
+            submodule_unknown,
             worktree_exists: worktree.is_some(),
             branch_exists,
             head: current,
@@ -81,7 +100,13 @@ impl Git for GitCli {
         })
     }
 
-    fn remove_worktree(&self, root: &Path, path: &Path, force: bool) -> Result<(), String> {
+    fn remove_worktree(
+        &self,
+        root: &Path,
+        path: &Path,
+        force: bool,
+        drop_submodule_commits: bool,
+    ) -> Result<(), String> {
         let root = self.check_top(root)?;
         // detached HEAD で作ったコミット（どのブランチにもリモートにも無いもの）は、ワークツリーを消すと辿れなくなるので、force でも消さない。
         // HEAD がまだ無い（コミットの無い空のブランチ）ときだけ 0 とみなす。それ以外で数えられなければ消さない
@@ -100,20 +125,54 @@ impl Git for GitCli {
             }
         }
         let path_s = path.to_string_lossy();
-        // force でなければ、変更が無いことを git と同じ見方（サブモジュールの中も見る）で先に確かめられたときだけ --force で消す
-        // （git はサブモジュールを初期化したワークツリーを、変更が無くても --force なしでは消さないため）。
+        // force でなければ、変更が無いことを git と同じ見方（サブモジュールの中も見る）で先に確かめる。未追跡のファイルは
+        // 利用者の設定（status.showUntrackedFiles=no）に関わらず見る。--force は、変更が無いと確かめたうえで、
+        // サブモジュールを初期化したワークツリーのときだけ付ける（git はそれを、変更が無くても --force なしでは消さないため）。
         // 確かめられない（ワークツリーの一番上として読めない）ときは --force を付けず、git 自身の確かめに任せる
         let mut force_arg = force;
-        if !force && self.check_top(path).is_ok() {
-            let changes = self.run(path, &["status", "--porcelain", "--ignore-submodules=none"])?;
+        let top = self.check_top(path).is_ok();
+        // サブモジュールの git dir は --force で消えるので、そこにしか無いコミットがあれば、失われると知らせた
+        // （drop_submodule_commits）とき以外は force でも消さない（数えられなくても消さない）
+        if top && !drop_submodule_commits {
+            let (local, unknown) = self.submodule_local_commits(path);
+            if unknown > 0 {
+                return Err("サブモジュールにしか無いコミットがあるかを確認できないため、ワークツリーを削除しません"
+                    .to_string());
+            }
+            if local > 0 {
+                return Err(format!(
+                    "サブモジュールの中に、リモートにあると確認できないコミットが {local} 件あるため、ワークツリーを削除しません。必要なコミットはサブモジュールで push し、不要な場合は失われることを確認してから削除してください"
+                ));
+            }
+        }
+        if !force && top {
+            let changes = self.run(
+                path,
+                &[
+                    "-c",
+                    "status.showUntrackedFiles=all",
+                    "status",
+                    "--porcelain",
+                    "--untracked-files=all",
+                    "--ignore-submodules=none",
+                ],
+            )?;
             if !changes.trim().is_empty() {
                 return Err(format!(
                     "{path_s} にコミットしていない変更・新しいファイルがあるため、ワークツリーを削除しません"
                 ));
             }
-            force_arg = true;
+            // git は、サブモジュールの git dir（modules/。deinit しても残る）があるか、初期化したサブモジュール（「-」で始まらない行）が
+            // あると --force なしでは消さない。読めなければ上げない（git が断る側に倒れる）。サブモジュールのコミットが失われると
+            // 知らせたとき（数えられない、.gitmodules に無い入れ子のリポジトリを含む）は上げる
+            force_arg = drop_submodule_commits
+                || self.git_dir(path).is_ok_and(|d| d.join("modules").exists())
+                || self
+                    .run(path, &["submodule", "status"])
+                    .is_ok_and(|out| out.lines().any(|l| !l.is_empty() && !l.starts_with('-')));
         }
-        let mut args = vec!["worktree", "remove"];
+        // git 自身の変更の確かめ（--force なしのとき）も、未追跡のファイルを見るようにする
+        let mut args = vec!["-c", "status.showUntrackedFiles=all", "worktree", "remove"];
         if force_arg {
             args.push("--force");
         }
@@ -131,6 +190,21 @@ impl Git for GitCli {
         // フォルダを手で消したワークツリーの登録が残っていると、そのブランチを消せない
         self.forget_missing(&root, |_, b| b == Some(branch));
         self.run(&root, &["branch", if force { "-D" } else { "-d" }, branch]).map(drop)
+    }
+
+    fn same_place(&self, a: &Path, b: &Path) -> bool {
+        same_place(a, b)
+    }
+
+    /// 共有の .git の実体で比べる（同じ場所・同じブランチ名でも、別のリポジトリが置いたものは違う）
+    fn is_worktree_of(&self, root: &Path, path: &Path) -> bool {
+        let common = |dir: &Path| {
+            self.run(dir, &["rev-parse", "--path-format=absolute", "--git-common-dir"])
+                .ok()
+                .and_then(|d| Path::new(&d).canonicalize().ok())
+        };
+        let root_common = common(root);
+        root_common.is_some() && self.check_top(path).is_ok() && common(path) == root_common
     }
 
     fn setup(&self, root: &Path, path: &Path, setup: &Setup) -> SetupReport {
@@ -170,6 +244,56 @@ impl Git for GitCli {
 }
 
 impl GitCli {
+    fn git_dir(&self, worktree: &Path) -> Result<std::path::PathBuf, String> {
+        self.run(worktree, &["rev-parse", "--absolute-git-dir"]).map(Into::into)
+    }
+
+    /// ワークツリーのサブモジュール（初期化したもの・deinit したもの、入れ子も）の、ワークツリーを消すと失われるコミットの数と、
+    /// 数えられなかった（一覧を取れなかったものを 1 と数える）数。
+    /// 見るのは、ワークツリーの git dir の `modules/` の下にある git dir と、初期化したサブモジュールの git dir
+    /// （手で clone して中に .git を持つものは modules/ の下に無い）。
+    /// 数えるのは、HEAD・ブランチ・stash・タグから辿れて、リモートのブランチからも shallow で取った境目のコミット（`shallow` に並ぶもの）からも辿れないもの。
+    /// タグは手元で打ったものと取ってきたものを見分けられない（reflog は期限切れで一部だけ消えるので根拠にならない）ので、どこから来たか分からないものとして全部数える。
+    /// 親が記録している版は根拠にしない（親のブランチを push しても、サブモジュールのコミットはこのワークツリーにしか無いことがある）
+    fn submodule_local_commits(&self, worktree: &Path) -> (usize, usize) {
+        let mut unknown = 0;
+        let mut dirs = std::collections::BTreeSet::new();
+        match self.git_dir(worktree) {
+            Ok(d) => collect_git_dirs(&d.join("modules"), &mut dirs),
+            Err(_) => unknown += 1,
+        }
+        match self
+            .run(worktree, &["submodule", "foreach", "--quiet", "--recursive", "git rev-parse --absolute-git-dir"])
+        {
+            Ok(out) => dirs.extend(out.lines().filter_map(|l| Path::new(l).canonicalize().ok())),
+            Err(_) => unknown += 1,
+        }
+        let mut total = 0;
+        for dir in dirs {
+            let git_dir = format!("--git-dir={}", dir.display());
+            // shallow の境目は、取ってきたコミット（ここで作ったものではない）
+            let shallow = std::fs::read_to_string(dir.join("shallow")).unwrap_or_default();
+            // `from` から辿れて、リモートのブランチと shallow の境目からは辿れないコミット
+            let local = |from: &[&str]| -> Option<std::collections::HashSet<String>> {
+                let mut args = vec![git_dir.as_str(), "rev-list"];
+                args.extend(from);
+                args.extend(["--not", "--remotes"]);
+                args.extend(shallow.split_whitespace());
+                args.push("--");
+                self.run(worktree, &args).ok().map(|out| out.lines().map(str::to_string).collect())
+            };
+            // [ を含めて、--glob の末尾に /* を足さない（refs/stash そのものに当てる）
+            let Some(commits) = local(&["HEAD", "--branches", "--glob=refs/sta[s]h", "--tags"]) else {
+                unknown += 1;
+                continue;
+            };
+            // shortcut: 上流のブランチの外にある取ってきただけのタグのコミットも数える（手元で打ったタグと見分けられないため）。
+            // 手つかずのサブモジュールでも知らせることがあるのが困るようになったら、手元で打ったタグを別に覚える
+            total += commits.len();
+        }
+        (total, unknown)
+    }
+
     /// フォルダが無くなったのに登録が残っているワークツリー（`git worktree list` の prunable）のうち、`want`（場所・ブランチ）に
     /// 当たるものだけ登録を外す。git worktree prune は使わない（外したドライブの上など、ほかのワークツリーの登録まで消すため）。
     /// 失敗しても続ける（呼ぶ側の git が理由を出す）
@@ -249,8 +373,44 @@ impl GitCli {
     }
 }
 
-/// 同じ場所か（まだ無い場所もあるので、親のフォルダの実体で比べる。/tmp と /private/tmp など）
+/// `dir` の下の git dir（HEAD と objects を持つフォルダ）を集める。名前に `/` を含むサブモジュールと、入れ子（`<git dir>/modules/`）もたどる
+fn collect_git_dirs(dir: &Path, out: &mut std::collections::BTreeSet<std::path::PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for e in entries.flatten() {
+        if !e.file_type().is_ok_and(|t| t.is_dir()) {
+            continue;
+        }
+        let p = e.path();
+        if p.join("HEAD").is_file() && p.join("objects").is_dir() {
+            collect_git_dirs(&p.join("modules"), out);
+            out.extend(p.canonicalize().ok());
+        } else {
+            collect_git_dirs(&p, out);
+        }
+    }
+}
+
+/// 同じ場所か（実体で比べる。/tmp と /private/tmp など）
 fn same_place(a: &Path, b: &Path) -> bool {
-    let real = |p: &Path| p.parent().and_then(|d| d.canonicalize().ok()).zip(p.file_name()).map(|(d, n)| d.join(n));
-    a == b || real(a).is_some_and(|x| real(b) == Some(x))
+    a == b || real_path(a) == real_path(b)
+}
+
+/// パスの実体。まだ無い・もう無い場所もあるので、在る一番深いところまでを実体にして、無い残りをつなぐ（残りの `..` は字面で戻る）
+fn real_path(p: &Path) -> std::path::PathBuf {
+    use std::path::Component;
+    let parts: Vec<Component> = p.components().collect();
+    for i in (1..=parts.len()).rev() {
+        let Ok(mut real) = parts[..i].iter().collect::<std::path::PathBuf>().canonicalize() else { continue };
+        for c in &parts[i..] {
+            match c {
+                Component::ParentDir => {
+                    real.pop();
+                }
+                Component::CurDir => {}
+                c => real.push(c),
+            }
+        }
+        return real;
+    }
+    p.to_path_buf()
 }

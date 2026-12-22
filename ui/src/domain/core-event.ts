@@ -21,4 +21,5 @@ export type CoreEvent =
   | { type: 'taskRemoved'; task: string }
   | { type: 'taskOrderChanged'; order: string[] }
   | { type: 'taskMetaChanged'; task: string }
-  | { type: 'projectsChanged' };
+  | { type: 'projectsChanged' }
+  | { type: 'worktreeChanged'; task: string };

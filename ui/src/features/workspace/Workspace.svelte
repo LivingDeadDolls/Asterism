@@ -4,19 +4,24 @@
   import { getAllContexts, onMount, untrack } from 'svelte';
   import { useApp } from '../../app/context';
   import type { PanelKind } from '../../domain/config/types.gen';
-  import { addExistingTerminal, applyPreset, hasPanels, openAnotherPanel, openPanel, retarget } from './layout-ops';
+  import { addExistingTerminal, hasPanels, openAnotherPanel, retarget, showInitial } from './layout-ops';
   import { LAUNCHED_PANEL_PREFIX } from '../../domain/terminal-saved';
   import type { PanelParams } from '../../domain/panel';
+  import { configContextOf } from '../../domain/task';
   import { inBulk, isBulk } from './bulk';
+  import { terminalAppears } from './launched-terminal';
+  import { layoutStep } from './layout-switch';
   import { DOCK_MESSAGES } from './dock-messages';
   import { registerLauncherCommands } from './launcher-commands';
   import { registerUserCommands } from './user-commands';
   import { registerWorkspaceCommands } from './workspace-commands';
+  import { LayoutGate } from './layout-gate';
   import { PANELS } from './panel-registry';
   import { keepActiveTabVisible } from './scroll-active-tab';
   import { SvelteHeaderActions } from './SvelteHeaderActions';
   import TabActions from './TabActions.svelte';
-  import TrafficLightSpacer from './TrafficLightSpacer.svelte';
+  import TabRowEnd from './TabRowEnd.svelte';
+  import TabRowStart from './TabRowStart.svelte';
   import { SveltePanelRenderer } from './SveltePanelRenderer';
   import { SvelteTabRenderer } from './SvelteTabRenderer';
   import { SvelteWatermark } from './SvelteWatermark';
@@ -27,7 +32,10 @@
 
   let host: HTMLDivElement;
   let api = $state<DockviewApi | null>(null);
-  let shownTask: string | null = null;
+  /** 配置を出しているタスク。タブを足す effect は、これが開いているタスクになるまで待つ（前のタスクの配置に足さない） */
+  let shownTask = $state<string | null>(null);
+  // タブを足すコマンドは、shownTask がそのタスクになるまで後回しにする（前のタスクの設定で開かない）
+  const gate = new LayoutGate();
 
   const layoutConfig = () => config.snapshot?.config.layout;
 
@@ -41,6 +49,7 @@
   function show(taskId: string) {
     if (!api) return;
     inBulk(() => showLayout(taskId));
+    gate.show(taskId);
   }
 
   function showLayout(taskId: string) {
@@ -54,16 +63,14 @@
     } catch {
       ports.layoutState.forget(taskId); // 壊れた保存は捨てて初期配置にする
     }
-    const preset = layoutConfig()?.default;
-    if (preset) applyPreset(api, preset, taskId);
-    // 初期配置を空にしていても、タブが 1 つも無い画面にはしない
-    if (!api.panels.length) openPanel(api, 'terminal', taskId);
+    showInitial(api, layoutConfig()?.default, taskId, tasks.byId(taskId)?.launch?.mode === 'chat');
   }
 
   function hide() {
     if (!api || !shownTask) return;
     if (layoutConfig()?.remember_per_task ?? true) save(api, shownTask);
     shownTask = null;
+    gate.show(null);
     inBulk(() => api!.clear());
   }
 
@@ -75,8 +82,9 @@
       disableTabsOverflowList: true,
       defaultTabComponent: 'asterism-tab',
       createTabComponent: () => new SvelteTabRenderer(contexts),
-      createRightHeaderActionComponent: (group) => new SvelteHeaderActions(group, contexts, TabActions, 'flex h-full items-center pr-1'),
-      createPrefixHeaderActionComponent: (group) => new SvelteHeaderActions(group, contexts, TrafficLightSpacer, 'h-full'),
+      createLeftHeaderActionComponent: (group) => new SvelteHeaderActions(group, contexts, TabActions, 'flex h-full items-center pl-1'),
+      createRightHeaderActionComponent: (group) => new SvelteHeaderActions(group, contexts, TabRowEnd, 'flex h-full items-center pr-1'),
+      createPrefixHeaderActionComponent: (group) => new SvelteHeaderActions(group, contexts, TabRowStart, 'h-full'),
       createWatermarkComponent: () => new SvelteWatermark(contexts),
       createComponent: ({ name }) => {
         const component = PANELS[name as PanelKind];
@@ -100,7 +108,7 @@
       const task = tasks.byId(params.taskId);
       if (task) void ports.terminal.close(task, panel.id);
     });
-    const offs = registerWorkspaceCommands(app, dock);
+    const offs = registerWorkspaceCommands(app, dock, gate);
     return () => {
       closed.dispose();
       saveSoon.dispose();
@@ -116,7 +124,7 @@
   $effect(() => {
     const defs = JSON.parse(userCommandsKey);
     const dock = api;
-    if (dock) return untrack(() => registerUserCommands(app, dock, defs));
+    if (dock) return untrack(() => registerUserCommands(app, dock, defs, gate));
   });
 
   // 起動項目（設定 layout.menus.launchers）。中身が変わったときだけ外して登録し直す
@@ -124,7 +132,7 @@
   $effect(() => {
     const defs = JSON.parse(launchersKey);
     const dock = api;
-    if (dock) return untrack(() => registerLauncherCommands(app, dock, defs));
+    if (dock) return untrack(() => registerLauncherCommands(app, dock, defs, gate));
   });
 
   // CLI から起動したエージェント（agent.launch）のターミナルを、そのタスクを開いているときにタブにする（開いていなければ次に開いたとき）
@@ -132,7 +140,7 @@
     const id = tasks.activeId;
     void ui.launchedPanels;
     const dock = api;
-    if (!id || !dock) return;
+    if (!id || !dock || shownTask !== id) return;
     let stale = false;
     void ports.core.run('terminal.list', {}).then((list) => {
       if (stale || tasks.activeId !== id) return;
@@ -142,19 +150,30 @@
     return () => (stale = true);
   });
 
-  // 設定の読み直しでは配置を作り直さない（ターミナルが消えるため）。タスクが変わったときだけ
+  // 別ウィンドウ: CLI の agent.launch を起動するのはメインのウィンドウ（両方で起動すると 2 つになる）。こちらは頼みを見て、core にターミナルができたらタブにする
+  $effect(() => {
+    if (!ui.taskWindow) return;
+    return ports.terminal.onLaunchRequest((r) => {
+      if (r.task !== tasks.activeId) return;
+      const list = () => ports.core.run('terminal.list', {}) as Promise<{ task: string; panel: string; exited: boolean }[]>;
+      void terminalAppears(list, r.task, r.panel).then((ok) => ok && ui.launchedPanels++);
+    });
+  });
+
+  // 設定の読み直しでは配置を作り直さない（ターミナルが消えるため）。タスクが変わったときだけ。
+  // 新しいタスクの配置は、そのタスクの文脈で設定を読み終えてから出す（前のタスクの設定で初期配置のターミナルを起動しない）
   $effect(() => {
     const id = tasks.activeId;
-    const ready = api && config.snapshot;
-    if (id && ready && id !== shownTask) untrack(() => show(id));
-    // タスクを選んでいない（別ウィンドウに出した直後など）ときは、前のタスクの表示を残さない
-    if (!id && api && shownTask) untrack(() => hide());
+    const step = api ? layoutStep(id, !!tasks.active, shownTask, config.isLoadedFor(configContextOf(tasks.active))) : null;
+    if (step === 'show') untrack(() => show(id!));
+    // 読み終えるまでと、タスクを選んでいない（別ウィンドウに出した直後など）ときは、前のタスクの表示を残さない
+    if (step === 'hide') untrack(() => hide());
   });
 
   // 「ターミナルで起動」で作ったタスク: そのタスクを開いたら、エージェントの CLI を動かすターミナルを足す
   $effect(() => {
     const pending = ui.pendingTerminal;
-    if (!api || !pending || tasks.activeId !== pending.taskId) return;
+    if (!api || !pending || tasks.activeId !== pending.taskId || shownTask !== pending.taskId) return;
     untrack(() => {
       ui.pendingTerminal = null;
       // 作ったばかりのタスクには初期配置の Terminal だけがある。エージェントのターミナルに置き換える（空のシェルを残さない）

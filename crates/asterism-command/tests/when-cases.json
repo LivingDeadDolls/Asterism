@@ -3,6 +3,10 @@
   "context": {
     "approvalPending": true,
     "terminalFocus": false,
+    "inputFocus": false,
+    "dialogOpen": true,
+    "approvalVisible": false,
+    "approvalChatFocus": true,
     "inDebugMode": false,
     "editorLangId": "typescript",
     "resourceFilename": "My New File.md",
@@ -39,6 +43,12 @@
 
     { "expr": "approvalPending && !terminalFocus", "expected": true },
     { "expr": "approvalPending && terminalFocus", "expected": false },
+    { "expr": "approvalPending && !inputFocus", "expected": true },
+    { "expr": "approvalPending && !inputFocus && !dialogOpen", "expected": false },
+    { "expr": "approvalPending && approvalVisible", "expected": false },
+    { "expr": "approvalPending && approvalChatFocus", "expected": true },
+    { "expr": "approvalPending && approvalChatFocus && !dialogOpen && (!inputFocus || approvalComposerFocus)", "expected": false },
+    { "expr": "approvalPending && approvalChatFocus && (!inputFocus || approvalComposerFocus)", "expected": true },
     { "expr": "terminalFocus || approvalPending", "expected": true },
     { "expr": "!approvalPending && terminalFocus || approvalPending", "expected": true },
     { "expr": "inDebugMode || approvalPending && terminalFocus", "expected": false },

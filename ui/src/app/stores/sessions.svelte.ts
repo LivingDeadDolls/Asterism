@@ -155,16 +155,15 @@ export class SessionStore {
     this.agents.get(taskId)?.respond(requestId, allow);
   }
 
-  /** いちばん古い承認待ちに答える（キーバインド approval.allow / deny）。 */
-  resolveOldest(taskId: string, allow: boolean) {
-    const ev = this.get(taskId)?.events.find((e) => e.type === 'permission' && !e.outcome);
-    if (ev) this.resolve(taskId, ev.id, allow);
-  }
-
   /** 今のターンを止められるか（本物のエージェントとの会話で、応答中か承認待ちのとき。偽のエージェントの台本は止めない） */
   canCancel(taskId: string): boolean {
     const status = this.get(taskId)?.status;
-    return !!this.backend?.has(taskId) && (status === 'running' || status === 'waiting');
+    return this.isReal(taskId) && (status === 'running' || status === 'waiting');
+  }
+
+  /** 本物のエージェントとの会話か（launch の無いタスクは偽のエージェントの台本で動き、送っても誰にも届かない） */
+  isReal(taskId: string): boolean {
+    return !!this.backend?.has(taskId);
   }
 
   /** 今のターンを止める（ACP の session/cancel。止まると、エージェントがターンの終わりを返す） */

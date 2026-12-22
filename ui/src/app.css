@@ -102,10 +102,25 @@ body {
   display: none;
 }
 
+/*
+ * dockview の区画（.dv-view）はスクロールさせない。中の配置は dockview が px で区画の大きさに合わせるので、はみ出すのは大きさが変わる途中だけ。
+ * overflow: auto のままだと、その途中に出たスクロールバーが区画の内側を狭め、px のままの配置がはみ出し続けてスクロールバーが消えない（別ウィンドウを開いたときに起きた）
+ */
+:root .dv-split-view-container .dv-view-container .dv-view {
+  overflow: hidden;
+}
+
 /* dockview のテーマを Asterism の色に合わせる */
-/* タブが増えても、右端の + と ⌄ は縮めず常に右端に置く（あふれたタブは横スクロール） */
+/*
+  + と ⌄（left actions）は最後のタブのすぐ右に置く。タブの並びは中身の幅だけ取り、残りは空き（void）が埋める。
+  タブが入りきらないときは、タブの並びだけが縮んで横スクロールになり、+ と ⌄ は列の右端に止まる
+*/
 .dockview-theme-asterism .dv-tabs-container {
+  flex: 0 1 auto;
   min-width: 0;
+}
+.dockview-theme-asterism .dv-left-actions-container {
+  flex-shrink: 0;
 }
 /* タブの幅はアイコンと文字に合わせる（dockview の既定は余白を埋めるまで伸びる） */
 .dockview-theme-asterism .dv-tabs-container .dv-tab {
@@ -147,7 +162,7 @@ body {
 /*
  * 半透明（appearance.translucency。data-translucent と --a-glass は app/theme.ts が当てる）。
  * --a-bg などの変数そのものは変えない（メニュー・ダイアログ・ポップアップも同じ変数で塗るので、それらは不透明のまま）。
- * 透けさせる面（サイドバー・タブの列・右パネル・ターミナル）だけを半透明の色で塗り、重なる面は透明にして濃さを二重にしない
+ * 透けさせる面（サイドバー・タブ列・右パネル・ターミナル）だけを半透明の色で塗り、重なる面は透明にして濃さを二重にしない
  */
 :root[data-translucent] {
   --a-glass-bg: color-mix(in srgb, var(--a-bg) var(--a-glass), transparent);
@@ -169,7 +184,7 @@ body {
 :root[data-translucent] .a-see-through .xterm-viewport {
   background-color: transparent;
 }
-/* dockview は group の背景の変数で、全体（.dv-dockview）と group（タブの列を含む）の両方を塗るので、中身の面だけを塗る */
+/* dockview は group の背景の変数で、全体（.dv-dockview）と group（タブ列を含む）の両方を塗るので、中身の面だけを塗る */
 :root[data-translucent] .dockview-theme-asterism .dv-content-container {
   background-color: var(--a-glass-panel);
 }

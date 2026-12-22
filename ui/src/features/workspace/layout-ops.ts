@@ -1,7 +1,7 @@
 import type { DockviewApi, DockviewGroupPanel } from 'dockview-core';
 import type { LayoutPreset, PanelKind } from '../../domain/config/types.gen';
 import type { Resolved } from '../../domain/config/resolved';
-import { PANEL_TITLES, panelTitle, type PanelParams } from '../../domain/panel';
+import { PANEL_TITLES, panelTitle, uniqueTitle, type PanelParams } from '../../domain/panel.ts';
 
 /** レイアウトはタスクごとに持つので、1 つ目のタブの ID は種類だけで一意になる。 */
 const panelId = (kind: PanelKind) => kind;
@@ -19,6 +19,8 @@ export interface AnotherPanelOptions {
   direction?: 'within' | 'right' | 'below';
   /** Terminal の起動するもの・コマンド */
   extra?: Pick<PanelParams, 'profile' | 'command' | 'launcher' | 'agent'>;
+  /** タブの名前（起動項目の名前など）。省くとテンプレートから付ける。どちらも、ほかのタブと重なれば番号を付ける */
+  title?: string;
   /** Terminal のタブ名のテンプレート（設定 terminal.tab_title） */
   titleTemplate?: string;
   /** パネルを足す前に、その ID を受け取る（足したときに中身がすぐマウントされるので、印はその前に付ける） */
@@ -37,7 +39,7 @@ export function openAnotherPanel(api: DockviewApi, kind: PanelKind, taskId: stri
   while (api.getPanel(n === 1 ? panelId(kind) : `${kind}-${n}`)) n++;
   const id = n === 1 ? panelId(kind) : `${kind}-${n}`;
   opts.beforeAdd?.(id);
-  addPanel(api, id, kind, taskId, opts.group, opts.direction, opts.extra, opts.titleTemplate);
+  addPanel(api, id, kind, taskId, opts.group, opts.direction, opts.extra, opts.titleTemplate, opts.title);
   return id;
 }
 
@@ -50,13 +52,15 @@ function addPanel(
   direction: 'within' | 'right' | 'below' = 'within',
   extra: Pick<PanelParams, 'profile' | 'command' | 'launcher'> = {},
   titleTemplate?: string,
+  title?: string,
 ) {
   const params: PanelParams = { kind, taskId, ...extra };
+  const taken = api.panels.map((p) => p.title ?? '');
   const ref = group ?? api.activeGroup;
   api.addPanel({
     id,
     component: kind,
-    title: panelTitle(params, api.panels.map((p) => p.title ?? ''), titleTemplate),
+    title: title ? uniqueTitle(title, taken) : panelTitle(params, taken, titleTemplate),
     params,
     ...(ref ? { position: { referenceGroup: ref, direction } } : {}),
   });
@@ -81,6 +85,17 @@ export function applyPreset(api: DockviewApi, preset: Resolved<LayoutPreset>, ta
     else side.group.api.setSize({ width: api.width * ratio });
   }
   main.api.setActive();
+}
+
+/**
+ * 保存した配置が無いタスクの最初の配置（設定 layout.default）。チャットで起動したタスクは、初期配置に無くても Chat タブを前に出す
+ * （既定の初期配置は Terminal だけなので、出さないと会話が見えない）
+ */
+export function showInitial(api: DockviewApi, preset: Resolved<LayoutPreset> | undefined, taskId: string, chat: boolean) {
+  if (preset) applyPreset(api, preset, taskId);
+  if (chat) openPanel(api, 'chat', taskId);
+  // 初期配置を空にしていても、タブが 1 つも無い画面にはしない
+  if (!api.panels.length) openPanel(api, 'terminal', taskId);
 }
 
 /** 保存したレイアウトにタブが 1 つでもあるか（空の配置は復元しない）。 */

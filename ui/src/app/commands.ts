@@ -1,5 +1,5 @@
-import { legacyCommand, type CommandArgs, type CommandInfo } from '../domain/command';
-import { evalWhen, type WhenContext } from '../domain/when';
+import { legacyCommand, type CommandArgs, type CommandInfo } from '../domain/command.ts';
+import { evalWhen, type WhenContext } from '../domain/when.ts';
 
 /** 登録するコマンド。説明（CommandInfo）と処理。 */
 export interface Command extends CommandInfo {

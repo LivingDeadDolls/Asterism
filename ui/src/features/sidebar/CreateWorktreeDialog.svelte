@@ -32,7 +32,9 @@
     date: dateStamp(),
     issue: issue ? String(issue.number) : '',
   });
-  const ready = $derived(!!worktreeConfig && !!branch.trim() && !!worktreeName.trim() && !!location.trim());
+  /** ワークツリー名で作成できない理由（WorktreeFields が決める） */
+  let fieldsProblem = $state<string | null>(null);
+  const ready = $derived(!!worktreeConfig && !!branch.trim() && !!worktreeName.trim() && !!location.trim() && !fieldsProblem);
 
   onMount(() => {
     dialog.showModal();
@@ -69,7 +71,7 @@
       <h2 id="create-worktree-title" class="text-sm font-semibold">ブランチとワークツリーを作成</h2>
       <p class="mt-1 text-xs text-muted">「{task.title}」の調査を引き継ぎ、作成したワークツリーでエージェントを新しく起動します。調査の会話は最初の指示として渡します。</p>
     </div>
-    <WorktreeFields {vars} {worktreeConfig} bind:branch bind:worktreeName bind:location />
+    <WorktreeFields {vars} {worktreeConfig} bind:branch bind:worktreeName bind:location bind:problem={fieldsProblem} />
     {#if error}<p class="text-xs text-err" role="alert">作成できませんでした: {error}</p>{/if}
     <div class="flex justify-end gap-2">
       <button type="button" class="rounded-md border border-line px-3 py-1.5 text-xs" onclick={() => dialog.close()}>キャンセル</button>

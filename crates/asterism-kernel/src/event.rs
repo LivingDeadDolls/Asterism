@@ -20,6 +20,8 @@ pub enum Event {
     TaskMetaChanged { task: TaskId },
     /// プロジェクトの一覧が変わった（足した・外した・戻した）。受け手は一覧を取り直す
     ProjectsChanged,
+    /// タスクに関連付けたワークツリーが変わった（`worktree.attach` で関連付けた・ほかのタスクに移って外れた）。受け手は場所を読み直す
+    WorktreeChanged { task: TaskId },
 }
 
 /// イベントの種類（対応表の見出しに使う）。
@@ -32,10 +34,11 @@ pub enum EventKind {
     TaskOrderChanged,
     TaskMetaChanged,
     ProjectsChanged,
+    WorktreeChanged,
 }
 
 impl EventKind {
-    pub const ALL: [EventKind; 7] = [
+    pub const ALL: [EventKind; 8] = [
         EventKind::TaskAdded,
         EventKind::TaskMarkedDone,
         EventKind::TaskReopened,
@@ -43,6 +46,7 @@ impl EventKind {
         EventKind::TaskOrderChanged,
         EventKind::TaskMetaChanged,
         EventKind::ProjectsChanged,
+        EventKind::WorktreeChanged,
     ];
 }
 
@@ -56,6 +60,7 @@ impl Event {
             Event::TaskOrderChanged { .. } => EventKind::TaskOrderChanged,
             Event::TaskMetaChanged { .. } => EventKind::TaskMetaChanged,
             Event::ProjectsChanged => EventKind::ProjectsChanged,
+            Event::WorktreeChanged { .. } => EventKind::WorktreeChanged,
         }
     }
 }

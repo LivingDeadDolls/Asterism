@@ -51,12 +51,7 @@ impl GhCli {
     /// `dir` で gh を実行し、標準出力を返す。失敗したら標準エラー（無ければ終了の様子）を返す。
     /// 入力を待たない（標準入力を閉じ、gh の対話を切る）。
     fn run(&self, dir: &Path, args: &[&str]) -> Result<String, String> {
-        if !dir.is_absolute() || !dir.is_dir() {
-            return Err(format!("{} はフォルダではありません", dir.display()));
-        }
-        // gh は親フォルダへ遡ってリポジトリを探すので、git の作業ツリーの一番上（`.git` がある。ワークツリーではファイル）でなければ断る
-        // （git でないプロジェクトから、外側の別のリポジトリの PR や Issue を読み書きしないように）
-        if !dir.join(".git").exists() {
+        if !repo_root(dir)? {
             return Err(format!("{} は git のリポジトリのルートではありません", dir.display()));
         }
         self.exec(Some(dir), args)
@@ -92,6 +87,15 @@ impl GhCli {
             })
         }
     }
+}
+
+/// `dir` が git の作業ツリーの一番上（`.git` がある。ワークツリーではファイル）か。フォルダでなければ誤り。
+/// gh も git も親フォルダへ遡ってリポジトリを探すので、git でないプロジェクトから外側の別のリポジトリを読み書きしないように見る
+fn repo_root(dir: &Path) -> Result<bool, String> {
+    if !dir.is_absolute() || !dir.is_dir() {
+        return Err(format!("{} はフォルダではありません", dir.display()));
+    }
+    Ok(dir.join(".git").exists())
 }
 
 /// PATH に無いときに gh を探す場所（Homebrew の Apple シリコン・Intel・Linux）
@@ -201,8 +205,8 @@ impl Forge for GhCli {
     }
 
     fn origin_url(&self, dir: &Path) -> Result<Option<String>, String> {
-        if !dir.is_absolute() || !dir.is_dir() {
-            return Err(format!("{} はフォルダではありません", dir.display()));
+        if !repo_root(dir)? {
+            return Ok(None);
         }
         let out = Command::new("git")
             .arg("-C")
@@ -212,6 +216,20 @@ impl Forge for GhCli {
             .map_err(|e| e.to_string())?;
         let url = String::from_utf8_lossy(&out.stdout).trim().to_string();
         Ok((out.status.success() && !url.is_empty()).then_some(url))
+    }
+
+    fn branch(&self, dir: &Path) -> Result<Option<String>, String> {
+        if !repo_root(dir)? {
+            return Err(format!("{} は git のリポジトリのルートではありません", dir.display()));
+        }
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(["symbolic-ref", "--short", "-q", "HEAD"])
+            .output()
+            .map_err(|e| e.to_string())?;
+        let name = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        Ok((out.status.success() && !name.is_empty()).then_some(name))
     }
 
     fn auth_status(&self) -> Result<AuthStatus, String> {

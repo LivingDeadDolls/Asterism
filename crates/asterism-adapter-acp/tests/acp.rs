@@ -43,9 +43,11 @@ fn a_fake_agent_talks_asks_for_permission_and_is_loaded_again_after_a_restart() 
         env: vec![],
         cwd: dir.path().to_path_buf(),
         mcp_servers: vec![],
+        model: None,
+        effort: None,
     };
     let log: Arc<Mutex<Box<dyn SessionLog>>> = Arc::new(Mutex::new(Box::new(MemorySessionLog::default())));
-    let c = Conversations::new(Arc::new(AcpRuntime), log.clone());
+    let c = Conversations::new(Arc::new(AcpRuntime::default()), log.clone());
     c.set_decider(Arc::new(|_: &Value, a: &PermissionAsk| {
         let cmd = a.raw_input.as_ref().and_then(|r| r["command"].as_str()).unwrap_or("");
         if cmd.starts_with("rm -rf") && a.title.as_deref().is_some_and(|t| t.contains("deny-me")) {
@@ -84,7 +86,7 @@ fn a_fake_agent_talks_asks_for_permission_and_is_loaded_again_after_a_restart() 
     // 止めて、同じ記録で始め直すと、前のエージェントのセッションを session/load で戻す
     let agent_session = rows(&log).into_iter().find(|(k, _)| k == "acp").unwrap().1["agentSession"].clone();
     c.stop("web/a").unwrap();
-    let again = Conversations::new(Arc::new(AcpRuntime), log.clone());
+    let again = Conversations::new(Arc::new(AcpRuntime::default()), log.clone());
     again.start("web/a", &spec, Value::Null).unwrap();
     eventually("戻した", || again.status().first().is_some_and(|s| s.agent_session.is_some()));
     again.send("web/a", "after restart").unwrap();
@@ -118,15 +120,124 @@ fn mcp_servers_are_handed_to_the_agent_when_the_session_is_made() {
         env: vec![],
         cwd: dir.path().to_path_buf(),
         mcp_servers: vec![server("playwright"), server("docs")],
+        model: None,
+        effort: None,
     };
     let log: Arc<Mutex<Box<dyn SessionLog>>> = Arc::new(Mutex::new(Box::new(MemorySessionLog::default())));
-    let c = Conversations::new(Arc::new(AcpRuntime), log.clone());
+    let c = Conversations::new(Arc::new(AcpRuntime::default()), log.clone());
     c.start("web/a", &spec, json!({})).unwrap();
     eventually("セッションができる", || rows(&log).iter().any(|(k, _)| k == "acp"));
     c.send("web/a", "mcp").unwrap();
     eventually("ターンが終わる", || rows(&log).iter().any(|(k, _)| k == "turn"));
     assert_eq!(agent_texts(&log), ["受け取りました: mcp / MCP: playwright,docs"]);
     c.stop("web/a").unwrap();
+}
+
+#[test]
+fn the_chosen_model_and_effort_are_set_and_values_the_agent_does_not_offer_are_reported() {
+    let dir = tempfile::tempdir().unwrap();
+    let run = |model: &str, effort: &str| {
+        let spec = AgentSpec {
+            program: fake_agent(),
+            args: vec![],
+            env: vec![],
+            cwd: dir.path().to_path_buf(),
+            mcp_servers: vec![],
+            model: Some(model.into()),
+            effort: Some(effort.into()),
+        };
+        let log: Arc<Mutex<Box<dyn SessionLog>>> = Arc::new(Mutex::new(Box::new(MemorySessionLog::default())));
+        let c = Conversations::new(Arc::new(AcpRuntime::default()), log.clone());
+        c.start("web/a", &spec, json!({})).unwrap();
+        eventually("セッションができる", || rows(&log).iter().any(|(k, _)| k == "acp"));
+        c.send("web/a", "config").unwrap();
+        eventually("ターンが終わる", || rows(&log).iter().any(|(k, _)| k == "turn"));
+        c.stop("web/a").unwrap();
+        // 起動し直して session/load で戻したら当て直す。知らせは増やさない
+        c.start("web/a", &spec, json!({})).unwrap();
+        c.send("web/a", "config").unwrap();
+        eventually("2 回目のターンが終わる", || rows(&log).iter().filter(|(k, _)| k == "turn").count() == 2);
+        c.stop("web/a").unwrap();
+        // 当てられなかった知らせは notice の行（error にすると画面がタスクを「エラー」にする）
+        let errors: Vec<String> =
+            rows(&log).into_iter().filter(|(k, _)| k == "notice").map(|(_, e)| e["message"].to_string()).collect();
+        (agent_texts(&log), errors)
+    };
+    let (texts, errors) = run("fake-large", "high");
+    assert_eq!(
+        texts, ["受け取りました: config / model=fake-large effort=high"; 2],
+        "最初の発言より先に当てる。起動し直しても"
+    );
+    assert!(errors.is_empty(), "{errors:?}");
+    let (texts, errors) = run("gpt-x", "xhigh");
+    assert_eq!(texts, ["受け取りました: config / model=fake-small effort=low"; 2], "選択肢に無い値は送らない");
+    assert_eq!(errors.len(), 2, "黙って既定で動かさない: {errors:?}");
+    assert!(errors[0].contains("gpt-x") && errors[1].contains("xhigh"), "{errors:?}");
+}
+
+#[test]
+fn the_effort_is_checked_against_the_options_of_the_model_just_set() {
+    // 推論の強さの選択肢はモデルで変わる（fake-small: low・high、fake-large: high・max）。当てたモデルの返事の一覧で判定する
+    let dir = tempfile::tempdir().unwrap();
+    let run = |model: &str, effort: &str| {
+        let spec = AgentSpec {
+            program: fake_agent(),
+            args: vec![],
+            env: vec![],
+            cwd: dir.path().to_path_buf(),
+            mcp_servers: vec![],
+            model: Some(model.into()),
+            effort: Some(effort.into()),
+        };
+        let log: Arc<Mutex<Box<dyn SessionLog>>> = Arc::new(Mutex::new(Box::new(MemorySessionLog::default())));
+        let c = Conversations::new(Arc::new(AcpRuntime::default()), log.clone());
+        c.start("web/a", &spec, json!({})).unwrap();
+        eventually("セッションができる", || rows(&log).iter().any(|(k, _)| k == "acp"));
+        c.send("web/a", "config").unwrap();
+        eventually("ターンが終わる", || rows(&log).iter().any(|(k, _)| k == "turn"));
+        c.stop("web/a").unwrap();
+        let notices: Vec<String> =
+            rows(&log).into_iter().filter(|(k, _)| k == "notice").map(|(_, e)| e["message"].to_string()).collect();
+        (agent_texts(&log), notices)
+    };
+    let (texts, notices) = run("fake-large", "max");
+    assert_eq!(texts, ["受け取りました: config / model=fake-large effort=max"], "既定のモデルに無い段階でも当てる");
+    assert!(notices.is_empty(), "{notices:?}");
+    let (texts, notices) = run("fake-large", "low");
+    assert_eq!(texts, ["受け取りました: config / model=fake-large effort=high"], "当てたモデルに無い段階は送らない");
+    assert_eq!(notices.len(), 1, "{notices:?}");
+    assert!(notices[0].contains("選べるもの: high, max"), "{notices:?}");
+}
+
+#[test]
+fn a_conversation_from_an_older_version_gets_the_effort_notice_once_when_resumed() {
+    // 旧版は戻した会話（session/load）で知らせなかったので、記録に知らせが無い会話がある（ここでは推論の強さなしで始めて作る）
+    let dir = tempfile::tempdir().unwrap();
+    let spec = |effort: Option<&str>| AgentSpec {
+        program: fake_agent(),
+        args: vec![],
+        env: vec![],
+        cwd: dir.path().to_path_buf(),
+        mcp_servers: vec![],
+        model: None,
+        effort: effort.map(String::from),
+    };
+    let log: Arc<Mutex<Box<dyn SessionLog>>> = Arc::new(Mutex::new(Box::new(MemorySessionLog::default())));
+    let c = Conversations::new(Arc::new(AcpRuntime::default()), log.clone());
+    let notices = || rows(&log).iter().filter(|(k, _)| k == "notice").count();
+    let turn = |effort: Option<&str>, n: usize| {
+        c.start("web/a", &spec(effort), json!({})).unwrap();
+        c.send("web/a", "config").unwrap();
+        eventually("ターンが終わる", || rows(&log).iter().filter(|(k, _)| k == "turn").count() == n);
+        c.stop("web/a").unwrap();
+    };
+    turn(None, 1);
+    assert_eq!(notices(), 0);
+    turn(Some("xhigh"), 2);
+    assert_eq!(notices(), 1, "再開で未記録なら知らせる");
+    turn(Some("xhigh"), 3);
+    assert_eq!(notices(), 1, "再開で記録済みなら増やさない");
+    assert_eq!(rows(&log).iter().filter(|(k, _)| k == "acp").count(), 1, "同じセッションを戻している");
 }
 
 #[test]
@@ -143,14 +254,45 @@ fn an_agent_that_fails_session_new_and_keeps_running_is_reported() {
         env: vec![],
         cwd: dir.path().to_path_buf(),
         mcp_servers: vec![],
+        model: None,
+        effort: None,
     };
     let log: Arc<Mutex<Box<dyn SessionLog>>> = Arc::new(Mutex::new(Box::new(MemorySessionLog::default())));
-    let c = Conversations::new(Arc::new(AcpRuntime), log.clone());
+    let c = Conversations::new(Arc::new(AcpRuntime::default()), log.clone());
     c.start("web/a", &spec, json!({})).unwrap();
     eventually("失敗が記録される", || {
         rows(&log).iter().any(|(k, e)| k == "error" && e.to_string().contains("no session"))
     });
     eventually("終わった", || c.status()[0].exited);
+}
+
+/// Finder から起動した .app の PATH には Homebrew の npx も node も無い。探すフォルダを渡せば、名前だけの program も、
+/// その中で名前で呼ぶもの（npx の `#!/usr/bin/env node`）も見つかる
+#[test]
+fn a_program_by_name_is_found_in_the_given_search_dirs_and_its_children_see_them_too() {
+    use std::os::unix::fs::PermissionsExt;
+    let bin = tempfile::tempdir().unwrap();
+    std::os::unix::fs::symlink(fake_agent(), bin.path().join("fake-node")).unwrap();
+    let npx = bin.path().join("fake-npx");
+    std::fs::write(&npx, "#!/bin/sh\nexec fake-node \"$@\"\n").unwrap();
+    std::fs::set_permissions(&npx, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let spec = AgentSpec {
+        program: "fake-npx".into(),
+        args: vec![],
+        env: vec![],
+        cwd: dir.path().to_path_buf(),
+        mcp_servers: vec![],
+        model: None,
+        effort: None,
+    };
+    let path = std::env::join_paths([bin.path().to_path_buf(), "/usr/bin".into(), "/bin".into()]).unwrap();
+    let runtime = AcpRuntime::with_path(move || Some(path.clone()));
+    let log: Arc<Mutex<Box<dyn SessionLog>>> = Arc::new(Mutex::new(Box::new(MemorySessionLog::default())));
+    let c = Conversations::new(Arc::new(runtime), log.clone());
+    c.start("web/a", &spec, json!({})).unwrap();
+    eventually("セッションができる", || rows(&log).iter().any(|(k, _)| k == "acp"));
+    c.stop("web/a").unwrap();
 }
 
 #[test]
@@ -162,9 +304,11 @@ fn cancel_stops_a_slow_turn() {
         env: vec![],
         cwd: dir.path().to_path_buf(),
         mcp_servers: vec![],
+        model: None,
+        effort: None,
     };
     let log: Arc<Mutex<Box<dyn SessionLog>>> = Arc::new(Mutex::new(Box::new(MemorySessionLog::default())));
-    let c = Conversations::new(Arc::new(AcpRuntime), log.clone());
+    let c = Conversations::new(Arc::new(AcpRuntime::default()), log.clone());
     c.start("web/a", &spec, json!({})).unwrap();
     eventually("セッションができる", || rows(&log).iter().any(|(k, _)| k == "acp"));
     c.send("web/a", "slow").unwrap();

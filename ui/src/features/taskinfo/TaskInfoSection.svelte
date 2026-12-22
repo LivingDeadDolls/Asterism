@@ -23,11 +23,13 @@
 
   async function load() {
     if (!task) return;
-    info = await ports.taskInfo.info(task);
+    // 場所を決められない（同じ場所をほかのタスクも関連付けている）ときは、前のタスクの情報を残さずに空にする
+    info = await ports.taskInfo.info(task).catch((e) => (console.error(e), null));
     status = cleanable ? await ports.worktrees.status(task) : null;
   }
   $effect(() => {
     void ui.worktreeEpoch; // 削除したら読み直す
+    void tasks.worktreeEpochs[taskId]; // 関連付け直したら（CLI の worktree.attach でも）読み直す
     void load();
   });
 

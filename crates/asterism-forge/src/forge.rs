@@ -134,6 +134,8 @@ pub trait Forge: Send + Sync {
     fn issue(&self, repo: &str, number: u64) -> Result<IssueDetail, String>;
     /// git の origin の URL（origin が無ければ None）
     fn origin_url(&self, dir: &Path) -> Result<Option<String>, String>;
+    /// 今のブランチ名（ブランチに居なければ None。scm の画面に出す名前と同じ `git symbolic-ref --short`）
+    fn branch(&self, dir: &Path) -> Result<Option<String>, String>;
     /// gh があるか・どのアカウントでログインしているか（リポジトリによらない）
     fn auth_status(&self) -> Result<AuthStatus, String>;
 }

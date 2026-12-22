@@ -5,6 +5,9 @@ import { moveItem } from '../../domain/reorder.ts';
 import { slugify, uniqueSlug } from '../../domain/slug.ts';
 import type { CorePort } from '../../ports/CorePort';
 
+/** 偽の作業ツリーのステージ済み（いつも空）の印 */
+const FAKE_STAGED_ID = 'empty';
+
 /**
  * ブラウザで開いたとき用の偽の core。Rust の asterism-task と同じ動きをする（並べ替えは moveItem、対応済みは集合）。
  * コマンドの説明は Rust が書き出した core-commands.json を使い、全 ID を実装していることをテストで確かめる。
@@ -103,6 +106,20 @@ export class FakeCoreAdapter implements CorePort {
         events.push({ type: 'taskMetaChanged', task: String(a.task) });
         return null;
       }
+      case 'task.editMetaList': {
+        // Rust と同じく、中身まで等しい要素を消し、put を同じ id の要素と置き換える（無ければ末尾）。配列でない値は空として扱う
+        this.find(a.task);
+        const put = a.put as Record<string, unknown> | undefined;
+        if (put !== undefined && typeof put?.id !== 'string') throw new Error('put には文字列の id を付けてください');
+        const current = this.meta.get(String(a.task))?.[String(a.key)];
+        const equal = (x: unknown, y: unknown) => JSON.stringify(sortKeys(x)) === JSON.stringify(sortKeys(y));
+        const list = (Array.isArray(current) ? current : []).filter((v) => !((a.remove as unknown[] | undefined) ?? []).some((r) => equal(r, v)));
+        const at = put ? list.findIndex((v) => (v as { id?: unknown })?.id === put.id) : -1;
+        if (put && at >= 0) list[at] = put;
+        else if (put) list.push(put);
+        this.exec('task.setMeta', { task: a.task, key: a.key, value: list.length ? list : null }, events);
+        return list;
+      }
       case 'task.markDone': {
         // 本物と同じく末尾へ移す（一覧の順が対応済みにした順になる）
         const task = this.find(a.task);
@@ -117,6 +134,7 @@ export class FakeCoreAdapter implements CorePort {
         this.tasks = this.tasks.filter((t) => t.id !== id);
         this.done.delete(id);
         this.meta.delete(id);
+        this.attached.delete(id); // Rust と同じく、タスクを消したら関連付けも忘れる
         events.push({ type: 'taskRemoved', task: id });
         return null;
       }
@@ -190,6 +208,7 @@ export class FakeCoreAdapter implements CorePort {
       // ワークツリー（Rust の asterism-worktree と同じ引数の検査。git は呼ばない）
       case 'worktree.create': {
         const [root, path, branch] = [abs(a.repoRoot), abs(a.path), branchName(a.branch)];
+        if (path.split('/').includes('..')) throw new Error(`ワークツリーの場所に .. は使えません: ${path}`);
         if (this.worktrees.has(path)) throw new Error(`${path} はすでに存在します`);
         if (this.branches.has(`${root}#${branch}`)) throw new Error(`ブランチ ${branch} はすでに存在します`);
         this.worktrees.set(path, { root, branch });
@@ -209,7 +228,7 @@ export class FakeCoreAdapter implements CorePort {
       }
       case 'scm.status':
         abs(a.path);
-        return { branch: null, base: null, ahead: 0, behind: 0, changes: [], conflicts: [], operation: null, commits: [] };
+        return { branch: null, base: null, ahead: 0, behind: 0, changes: [], conflicts: [], operation: null, commits: [], stagedId: FAKE_STAGED_ID };
       // 衝突の解決（Rust の asterism-scm の conflicts と同じ引数の検査）。変更の無い作業ツリーなので、衝突も途中の操作も無い
       case 'scm.resolve': {
         abs(a.path);
@@ -228,6 +247,9 @@ export class FakeCoreAdapter implements CorePort {
       case 'scm.commit':
         abs(a.path);
         if (!String(a.message ?? '').trim() && a.amend !== true) throw new Error('コミットのメッセージが空です');
+        // 偽の作業ツリーのステージ済みは変わらない（Rust と同じく、呼び出し元が見ていた印と違えば断る）
+        if (a.stagedId !== undefined && a.stagedId !== FAKE_STAGED_ID)
+          throw new Error('ステージ済みのファイルが表示と異なります。最新の状態を確認してから、もう一度コミットしてください');
         throw new Error('コミットする変更がありません');
       case 'scm.stage':
       case 'scm.unstage':
@@ -355,6 +377,10 @@ export class FakeCoreAdapter implements CorePort {
       case 'agent.prompt':
         this.terminal(a.terminal);
         return { turn: 0 };
+      // 偽のターミナルではエージェントが動かないので、送り先の候補も無い
+      case 'agent.targets':
+        if (typeof a.task !== 'string') throw new Error('task には文字列を指定してください');
+        return [];
       case 'agent.wait':
         this.terminal(a.terminal);
         if (typeof a.timeoutMs !== 'number') throw new Error('timeoutMs を指定してください');
@@ -375,15 +401,19 @@ export class FakeCoreAdapter implements CorePort {
         abs(a.repoRoot);
         abs(a.path);
         this.attached.set(String(a.task), { root: String(a.repoRoot), path: String(a.path), branch: branchName(a.branch), base: a.base === undefined ? undefined : String(a.base) });
+        events.push({ type: 'worktreeChanged', task: String(a.task) });
         return null;
       case 'worktree.get': {
         const r = this.attached.get(String(a.task));
-        return r ? { repoRoot: r.root, path: r.path, branch: r.branch, ...(r.base ? { base: r.base } : {}) } : null;
+        // Rust と同じく、同じ場所をほかのタスクも記録していたら渡さない（偽の core はパスの文字列で比べる）
+        if (r && [...this.attached].some(([t, o]) => t !== String(a.task) && o.path === r.path))
+          throw new Error(`${r.path} は別のタスクも関連付けているため、使用しません。どちらかのタスクを削除するか、使うタスクで worktree.attach をやり直して関連付けてください`);
+        return r ?{ repoRoot: r.root, path: r.path, branch: r.branch, ...(r.base ? { base: r.base } : {}) } : null;
       }
       case 'worktree.status': {
         const [root, branch] = [abs(a.repoRoot), branchName(a.branch)];
         const path = a.path === undefined ? null : abs(a.path);
-        return { uncommitted: 0, unpushed: 0, worktreeExists: !!path && this.worktrees.has(path), branchExists: this.branches.has(`${root}#${branch}`) };
+        return { uncommitted: 0, unpushed: 0, submoduleUnpushed: 0, submoduleUnknown: 0, worktreeExists: !!path && this.worktrees.has(path), branchExists: this.branches.has(`${root}#${branch}`) };
       }
       case 'worktree.teardown':
         if (!Array.isArray(a.commands)) throw new Error('commands には文字列の配列を指定してください');
@@ -418,4 +448,11 @@ function branchName(v: unknown): string {
   const s = String(v ?? '');
   if (!s || s.startsWith('-') || /\s/.test(s)) throw new Error(`ブランチ名にできません: ${s}`);
   return s;
+}
+
+/** キーの順をそろえた写し（Rust の serde_json の値の比較は、オブジェクトのキーの順を見ない） */
+function sortKeys(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(sortKeys);
+  if (v === null || typeof v !== 'object') return v;
+  return Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, sortKeys(x)]));
 }

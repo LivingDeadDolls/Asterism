@@ -6,7 +6,7 @@
   import Composer from './Composer.svelte';
   import Timeline from './Timeline.svelte';
 
-  let { taskId }: PanelParams = $props();
+  let { taskId, tab }: PanelParams = $props();
   const { sessions, tasks, ports } = useApp();
   let startError = $state<string | null>(null);
 
@@ -41,9 +41,10 @@
   const task = $derived(tasks.byId(taskId));
 </script>
 
-<div class="flex h-full flex-col bg-panel">
+<!-- tabindex: パネルの中の文字などをクリックしても、フォーカスをパネルの中に残す（body に落ちると ⌘⏎ の承認が効かない） -->
+<div class="flex h-full flex-col bg-panel outline-none" data-chat tabindex="-1">
   {#if session && task}
-    <Timeline {session} {taskId} />
+    <Timeline {session} {taskId} onVisible={tab?.onVisible} />
     <Composer {task} onSend={(text) => sessions.send(taskId, text)} onCancel={sessions.canCancel(taskId) ? () => sessions.cancel(taskId) : null} />
   {:else if task?.launch?.preparing}
     <!-- 作成の途中で権限を書けなかったタスク。確かめてから利用者が始める（自動では始めない） -->

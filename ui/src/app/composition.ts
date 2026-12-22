@@ -54,13 +54,14 @@ import { BrowserDesktopAdapter } from '../adapters/browser/BrowserDesktopAdapter
 import { TauriUpdateAdapter } from '../adapters/tauri/TauriUpdateAdapter';
 import { NoUpdateAdapter } from '../adapters/browser/NoUpdateAdapter';
 import { TauriWindowAdapter } from '../adapters/tauri/TauriWindowAdapter';
+import { TauriCodexHookTrustAdapter } from '../adapters/tauri/TauriCodexHookTrustAdapter';
 import { isTauri } from '../adapters/tauri/isTauri';
 import type { Ports } from '../ports';
 import type { RepoPort } from '../ports/RepoPort';
 
 /**
  * どの adapter を使うかを決める唯一の場所。
- * アプリ（Tauri）では設定・承認・ワークツリー・ターミナル・タスク作成で作ったタスクの会話と差分・ソース管理・ファイル一覧（ワークツリーを持つタスクとプロジェクトそのもの）が本物。見本のタスクの会話・差分などは偽物。
+ * アプリ（Tauri）では設定・承認・ワークツリー・ターミナル・タスク作成で作ったタスクの会話と差分・ソース管理・ファイル一覧（ワークツリーを持つタスクはワークツリー、それ以外はリポジトリ本体）が本物。見本はブラウザだけ。
  */
 export function createPorts(): Ports {
   const tauri = isTauri();
@@ -79,8 +80,8 @@ export function createPorts(): Ports {
     agent: new FakeAgentAdapter(),
     // アプリでは、タスク作成で作ったチャットのタスクを本物のエージェント（core → ACP）で動かす。作業フォルダはターミナルと同じ規則
     conversations: terminal ? new CoreConversationAdapter(core, (t) => terminal.cwd(t), attachConversations) : null,
-    // アプリでは、ワークツリーを持つタスクとプロジェクトそのもの（リポジトリ本体）の差分・ソース管理・ファイル一覧は本物（core → git）。見本のタスクは偽のまま
-    diff: worktrees ? new CoreDiffAdapter(core, worktrees, new FakeDiffAdapter()) : new FakeDiffAdapter(),
+    // アプリでは差分・ソース管理・ファイル一覧は本物（core → git）。見本にするかは偽の core（ブラウザ）かどうかで決め、タスクの付帯情報では決めない
+    diff: worktrees ? new CoreDiffAdapter(core, worktrees) : new FakeDiffAdapter(),
     terminal: terminal ?? new EchoTerminalAdapter(),
     preview: tauri ? new TauriPreviewAdapter() : new NoPreviewAdapter(),
     // アプリでは core に保存する（再起動しても残る）。ブラウザは今までどおり localStorage
@@ -88,8 +89,8 @@ export function createPorts(): Ports {
     repoIcon: tauri ? new TauriRepoIconAdapter() : new NoRepoIconAdapter(),
     themes: tauri ? new TauriThemeAdapter() : new SampleThemeAdapter(),
     translucency: tauri ? new TauriTranslucencyAdapter() : new NoTranslucencyAdapter(),
-    files: worktrees ? new CoreFileTreeAdapter(core, worktrees, new FakeFileTreeAdapter()) : new FakeFileTreeAdapter(),
-    scm: worktrees ? new CoreScmAdapter(core, worktrees, new FakeScmAdapter()) : new FakeScmAdapter(),
+    files: worktrees ? new CoreFileTreeAdapter(core, worktrees) : new FakeFileTreeAdapter(),
+    scm: worktrees ? new CoreScmAdapter(core, worktrees) : new FakeScmAdapter(),
     // アプリでは、タスクのターミナルで動く Claude Code のサブエージェント（core がフックで覚えたもの）。ブラウザは見本のまま
     subagents: tauri ? new CoreSubagentAdapter(core, listenTerminalSubagents) : new FakeSubagentAdapter(),
     taskInfo: worktrees ? new CoreTaskInfoAdapter(worktrees, repoGit) : new FakeTaskInfoAdapter(),
@@ -101,6 +102,7 @@ export function createPorts(): Ports {
     trash: tauri ? new TauriTrashAdapter() : new NoTrashAdapter(),
     desktop: tauri ? new TauriDesktopAdapter() : new BrowserDesktopAdapter(),
     updates: tauri ? new TauriUpdateAdapter() : new NoUpdateAdapter(),
+    codexHookTrust: tauri ? new TauriCodexHookTrustAdapter() : { trust: async () => null },
     repoGit,
     worktrees: worktrees ?? new FakeWorktreeAdapter(),
     windows: tauri ? new TauriWindowAdapter() : new BrowserWindowAdapter(),

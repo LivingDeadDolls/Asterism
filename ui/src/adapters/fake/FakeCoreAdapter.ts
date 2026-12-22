@@ -189,6 +189,9 @@ export class FakeCoreAdapter implements CorePort {
       case 'scm.push':
         abs(a.path);
         return null;
+      case 'scm.files':
+        abs(a.path);
+        return [];
       // PR と Issue（Rust の asterism-forge と同じ引数の検査。GitHub には触らず、PR も Issue も無いものとして答える）
       case 'forge.prStatus':
         abs(a.path);

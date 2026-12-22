@@ -157,6 +157,25 @@ fn without_a_decider_everything_is_asked_and_stop_cancels_what_waits() {
 }
 
 #[test]
+fn cancel_withdraws_what_waits_in_that_session_only() {
+    let (c, rt, log) = setup();
+    c.start("web/a", &spec(), Value::Null).unwrap();
+    c.start("web/b", &spec(), Value::Null).unwrap();
+    let sinks = rt.sinks.lock().unwrap().clone();
+    let got = Arc::new(Mutex::new(vec![]));
+    for sink in &sinks {
+        let g = got.clone();
+        sink(AgentEvent::Permission { ask: ask("npm test"), reply: Box::new(move |o| g.lock().unwrap().push(o)) });
+    }
+    c.cancel("web/a").unwrap();
+    assert_eq!(*got.lock().unwrap(), [None], "止めた会話の権限だけ取り消す");
+    assert_eq!(c.pending_list().iter().map(|p| p.session.as_str()).collect::<Vec<_>>(), ["web/b"]);
+    let (kind, entry) = kinds(&log, "web/a").pop().unwrap();
+    assert_eq!((kind.as_str(), &entry["allow"], &entry["by"]), ("resolve", &json!(false), &json!("user")));
+    assert_eq!(*rt.stopped.lock().unwrap(), 0, "止めるのはターンだけで、エージェントは止めない");
+}
+
+#[test]
 fn restarting_loads_the_recorded_agent_session() {
     let (c, rt, log) = setup();
     c.start("web/a", &spec(), Value::Null).unwrap();
@@ -271,4 +290,95 @@ fn permission_ids_do_not_repeat_within_a_conversation_after_a_restart() {
         .map(|(_, e)| e["id"].as_u64().unwrap())
         .collect();
     assert_eq!(ids, [1, 2, 3], "画面は番号で要求を見分けるので、同じ会話の中では重ねない");
+}
+
+#[test]
+fn the_observer_hears_asked_permissions_turn_ends_and_errors_with_the_context() {
+    use crate::conversations::Happening;
+    let (c, rt, _) = setup();
+    let heard = Arc::new(Mutex::new(vec![]));
+    let h = heard.clone();
+    c.set_observer(Arc::new(move |what, session, ctx, detail| {
+        h.lock().unwrap().push((what, session.to_string(), ctx["agent"].clone(), detail.clone()));
+    }));
+    c.set_decider(Arc::new(|_, a: &PermissionAsk| {
+        if a.title.as_deref() == Some("ls を実行") { Verdict::Allow("rule".into()) } else { Verdict::Ask }
+    }));
+    c.start("web/a", &spec(), json!({ "agent": "claude" })).unwrap();
+    let sink = rt.sinks.lock().unwrap()[0].clone();
+    sink(AgentEvent::Permission { ask: ask("ls"), reply: Box::new(|_| {}) });
+    sink(AgentEvent::Permission { ask: ask("npm test"), reply: Box::new(|_| {}) });
+    sink(AgentEvent::TurnEnd { stop_reason: "end_turn".into() });
+    sink(AgentEvent::Failed("落ちた".into()));
+    let got = heard.lock().unwrap().clone();
+    let kinds: Vec<Happening> = got.iter().map(|(w, ..)| *w).collect();
+    assert_eq!(
+        kinds,
+        [Happening::ApprovalRequested, Happening::TurnFinished, Happening::Error],
+        "ルールで決まったものは聞かない"
+    );
+    assert!(got.iter().all(|(_, s, agent, _)| s == "web/a" && agent == "claude"));
+    assert_eq!(got[0].3["request"]["title"], "npm test を実行");
+    assert_eq!(got[2].3["message"], "落ちた");
+}
+
+#[test]
+fn a_start_failure_is_an_error_for_hooks_and_notifications_too() {
+    use crate::conversations::Happening;
+    struct Broken;
+    impl AgentRuntime for Broken {
+        fn start(&self, _: &AgentSpec, _: Option<&str>, _: AgentSink) -> Result<Box<dyn AgentHandle>, String> {
+            Err("npx が見つかりません".into())
+        }
+    }
+    let log: SharedLog = Arc::new(Mutex::new(Box::new(MemorySessionLog::default())));
+    let c = Conversations::new(Arc::new(Broken), log.clone());
+    let heard = Arc::new(Mutex::new(vec![]));
+    let h = heard.clone();
+    c.set_observer(Arc::new(move |what, _, ctx, detail| {
+        h.lock().unwrap().push((what, ctx["agent"].clone(), detail.clone()))
+    }));
+    assert!(c.start("web/a", &spec(), json!({ "agent": "codex" })).is_err());
+    let got = heard.lock().unwrap().clone();
+    assert_eq!(got.len(), 1);
+    assert_eq!(
+        (got[0].0, got[0].1.clone()),
+        (Happening::Error, json!("codex")),
+        "まだ会話が無くても、始めたときの文脈が届く"
+    );
+    assert!(got[0].2["message"].as_str().unwrap().contains("npx"));
+    assert_eq!(kinds(&log, "web/a")[0].0, "error");
+}
+
+#[test]
+fn two_windows_see_the_same_rows_and_an_answer_from_one_reaches_both() {
+    let (c, rt, _) = setup();
+    c.start("web/a", &spec(), Value::Null).unwrap();
+    let sink = rt.sinks.lock().unwrap()[0].clone();
+    let window = |open: Arc<Mutex<bool>>| {
+        let got = Arc::new(Mutex::new(Vec::<String>::new()));
+        let g = got.clone();
+        let id = c.attach(Arc::new(move |m: &ConvMessage| {
+            if let ConvMessage::Row { kind, entry, .. } = m {
+                g.lock().unwrap().push(format!("{kind} {}", entry.get("by").and_then(Value::as_str).unwrap_or("")));
+            }
+            *open.lock().unwrap()
+        }));
+        (id, got)
+    };
+    let (a_open, b_open) = (Arc::new(Mutex::new(true)), Arc::new(Mutex::new(true)));
+    let (_, a) = window(a_open.clone());
+    let (_, b) = window(b_open.clone());
+    assert_eq!(c.status()[0].listeners, 2);
+    sink(AgentEvent::Permission { ask: ask("npm test"), reply: Box::new(|_| {}) });
+    // 片方のウィンドウ（a）で答える
+    let id = c.pending_list()[0].id;
+    c.answer(id, true).unwrap();
+    assert_eq!(*a.lock().unwrap(), ["permission ", "resolve user"]);
+    assert_eq!(*b.lock().unwrap(), *a.lock().unwrap(), "もう片方のウィンドウにも同じ行が届く");
+    // b のウィンドウを閉じた（送れなくなった）ら、その受け口は外れ、a には届き続ける
+    *b_open.lock().unwrap() = false;
+    sink(AgentEvent::TurnEnd { stop_reason: "end_turn".into() });
+    assert_eq!(c.status()[0].listeners, 1);
+    assert_eq!(a.lock().unwrap().last().unwrap(), "turn ");
 }

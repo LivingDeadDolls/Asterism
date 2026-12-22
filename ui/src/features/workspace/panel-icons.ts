@@ -5,4 +5,5 @@ export const PANEL_ICONS: Record<PanelKind, IconName> = {
   chat: 'chat',
   diff: 'diff',
   terminal: 'terminal',
+  preview: 'eye',
 };

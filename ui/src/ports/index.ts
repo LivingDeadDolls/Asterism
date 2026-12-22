@@ -4,6 +4,7 @@ import type { ConfigPort } from './ConfigPort';
 import type { ConversationPort } from './ConversationPort';
 import type { CorePort } from './CorePort';
 import type { DiffPort } from './DiffPort';
+import type { PreviewPort } from './PreviewPort';
 import type { FileTreePort } from './FileTreePort';
 import type { FolderPickerPort } from './FolderPickerPort';
 import type { IssuePort } from './IssuePort';
@@ -32,6 +33,8 @@ export interface Ports {
   conversations: ConversationPort | null;
   diff: DiffPort;
   terminal: TerminalPort;
+  /** Preview タブ（アプリでは子 WebView） */
+  preview: PreviewPort;
   layoutState: LayoutStatePort;
   repoIcon: RepoIconPort;
   themes: ThemePort;

@@ -1,12 +1,18 @@
-use asterism_approval::{decision::Decision, evaluate::evaluate, request::PermissionRequest, rule::ScopedRule};
 use serde::Serialize;
 
 use crate::{
-    agent_overrides::agent_layers, merge::merge, model::Config, provenance::Provenance, resolve::resolve,
-    rules::collect_rules, source::LayerSource, warning::ConfigWarning,
+    agent_overrides::agent_layers,
+    merge::merge,
+    model::Config,
+    provenance::Provenance,
+    resolve::resolve,
+    rules::{ScopedRule, collect_rules},
+    source::LayerSource,
+    warning::ConfigWarning,
 };
 
 /// ある文脈（グローバル / リポジトリ / タスク）で有効な設定の全体。
+/// 承認の判定は持たない（判定の型への詰め替えと判定は asterism-core の `approval`）。
 #[derive(Debug, Clone, Serialize)]
 pub struct ConfigSnapshot {
     /// 有効な値。`approval.rules` は空で、ルールは `rules` に階層つきで入る
@@ -37,9 +43,5 @@ impl ConfigSnapshot {
         warnings.extend(rule_warnings);
         warnings.extend(override_warnings);
         Self { config: resolved.config, provenance: resolved.provenance, rules, warnings }
-    }
-
-    pub fn decide(&self, req: &PermissionRequest) -> Decision {
-        evaluate(&self.rules, self.config.approval.mode, req)
     }
 }

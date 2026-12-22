@@ -29,6 +29,6 @@ fn workspace_follows_the_dependency_table() {
 fn exceptions_are_only_the_known_ones() {
     let exceptions: Vec<String> =
         table().crates.iter().flat_map(|(name, e)| e.exceptions.iter().map(move |x| format!("{name} → {x}"))).collect();
-    // 例外を増やすときは、理由を boundaries.toml に書き、ここも直す
-    assert_eq!(exceptions, ["asterism-config → asterism-approval"]);
+    // 例外は無い（K3 は案 A で消した）。増やすときは、理由を boundaries.toml に書き、ここも直す
+    assert_eq!(exceptions, Vec::<String>::new());
 }

@@ -35,6 +35,7 @@ function fakePort(rows: ConversationRow[], pending: number[] = []) {
     },
     answer: async (id, allow) => void calls.push(`answer ${id} ${allow}`),
     stop: async () => void calls.push('stop'),
+    cancel: async (s) => void calls.push(`cancel ${s}`),
   };
   return { port, calls, emit: (m: ConversationMessage) => emit(m) };
 }
@@ -123,4 +124,14 @@ test('起動するエージェントの設定は、送るタスクごとに読�
   const b = new BackendConversations(port, async (t) => (asked.push(t.id), spec));
   await b.open(task, fakeView().view, 'やって');
   assert.deepEqual(asked, ['web/a']);
+});
+
+test('止めるのは、このクラスで開いた会話だけ', async () => {
+  const { port, calls } = fakePort([{ seq: 1, kind: 'user', entry: { text: 'a' } }]);
+  const b = new BackendConversations(port, async () => spec);
+  assert.equal(b.cancel('web/a'), false, '開く前');
+  await b.open(task, fakeView().view, null);
+  assert.equal(b.cancel('web/a'), true);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(calls, ['cancel web/a']);
 });

@@ -52,10 +52,8 @@ uses = ["asterism-kernel"]
 
 [crates.asterism-config]
 role = "responsibility"
-uses = ["asterism-kernel", "asterism-approval"]
-# 例外（仮決め、docs/overnight-log.md の K3）: 設定のモデルが承認ルールの型（ApprovalRule・ApprovalMode）を
-# そのまま持ち、スキーマの生成にも使っている。消し方（型の複製か、スキーマの合成か）は未決。
-exceptions = ["asterism-approval"]
+uses = ["asterism-kernel"]
+# 承認ルールの型は設定の側にも同じ形で持ち、判定の型への詰め替えは asterism-core の approval（K3 の案 A）
 
 [crates.asterism-command]
 role = "responsibility"
@@ -85,6 +83,10 @@ uses = ["asterism-kernel"]
 role = "adapter"
 uses = ["asterism-forge"]
 
+[crates.asterism-adapter-hooks]
+role = "adapter"
+uses = ["asterism-config"]
+
 [crates.asterism-adapter-git]
 role = "adapter"
 uses = ["asterism-kernel", "asterism-worktree", "asterism-scm"]
@@ -103,7 +105,7 @@ uses = ["asterism-session"]
 
 [crates.asterism-core]
 role = "core"
-uses = ["asterism-kernel", "asterism-command", "asterism-task", "asterism-session", "asterism-worktree", "asterism-scm", "asterism-forge", "asterism-terminal", "asterism-adapter-sqlite", "asterism-adapter-git", "asterism-adapter-gh", "asterism-adapter-pty", "asterism-adapter-acp"]
+uses = ["asterism-kernel", "asterism-config", "asterism-approval", "asterism-command", "asterism-task", "asterism-session", "asterism-worktree", "asterism-scm", "asterism-forge", "asterism-terminal", "asterism-adapter-sqlite", "asterism-adapter-git", "asterism-adapter-gh", "asterism-adapter-pty", "asterism-adapter-acp"]
 
 [crates.asterism-protocol]
 role = "protocol"
@@ -126,7 +128,7 @@ role = "adapter"
 
 [crates.asterism-ade]
 role = "ade"
-uses = ["asterism-kernel", "asterism-approval", "asterism-config", "asterism-core", "asterism-protocol", "asterism-terminal", "asterism-session", "asterism-adapter-config-fs", "asterism-adapter-repo-fs"]
+uses = ["asterism-kernel", "asterism-approval", "asterism-config", "asterism-core", "asterism-protocol", "asterism-terminal", "asterism-session", "asterism-adapter-config-fs", "asterism-adapter-repo-fs", "asterism-adapter-hooks"]
 
 [crates.asterism-boundaries]
 role = "tool"

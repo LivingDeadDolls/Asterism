@@ -160,14 +160,27 @@ fn main() -> agent_client_protocol::Result<()> {
                             cx.send_notification(chunk(&session, &format!(" / 権限の答え: {said}")))?;
                         }
                         if text.contains("slow") {
-                            for _ in 0..30 {
-                                if cancelled.load(Ordering::SeqCst) {
-                                    return responder.respond(PromptResponse::new(StopReason::Cancelled));
+                            // 待つのは別のスレッドで（この中で寝ると、1 本の実行器が止まり cancel の通知を受け取れない）
+                            let (done, wait) = futures::channel::oneshot::channel();
+                            let flag = cancelled.clone();
+                            std::thread::spawn(move || {
+                                for _ in 0..30 {
+                                    if flag.load(Ordering::SeqCst) {
+                                        let _ = done.send(true);
+                                        return;
+                                    }
+                                    std::thread::sleep(Duration::from_millis(100));
                                 }
-                                std::thread::sleep(Duration::from_millis(100));
+                                let _ = done.send(false);
+                            });
+                            if wait.await.unwrap_or(false) {
+                                return responder.respond(PromptResponse::new(StopReason::Cancelled));
                             }
                         }
-                        responder.respond(PromptResponse::new(StopReason::EndTurn))
+                        // 権限を待つ間に cancel が来たときも、ACP のとおり cancelled で終える
+                        let reason =
+                            if cancelled.load(Ordering::SeqCst) { StopReason::Cancelled } else { StopReason::EndTurn };
+                        responder.respond(PromptResponse::new(reason))
                     })
                 },
                 agent_client_protocol::on_receive_request!(),

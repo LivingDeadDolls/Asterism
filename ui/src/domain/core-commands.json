@@ -537,6 +537,26 @@
     "hidden": true
   },
   {
+    "id": "scm.files",
+    "title": "作業ツリーのファイル（.gitignore のものを除く。名前順）",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "作業ツリーの一番上の絶対パス"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "title": "PathArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
     "id": "scm.push",
     "title": "今のブランチを push する（追跡するブランチにする）",
     "args": {

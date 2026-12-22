@@ -6,7 +6,7 @@
   import type { ChangeKind, ScmStatus } from '../../domain/scm';
 
   let { taskId }: { taskId: string } = $props();
-  const { ports, tasks, prs, sessions } = useApp();
+  const { ports, tasks, prs, sessions, ui } = useApp();
 
   // エージェントのターンが終わったら読み直す（書き換えた分が変更に出るように）
   const finished = $derived(sessions.get(taskId)?.finished ?? null);
@@ -59,6 +59,7 @@
     } finally {
       busy = null;
       round++;
+      ui.scmChanged++;
     }
   }
 

@@ -11,6 +11,8 @@ pub enum PanelKind {
     Chat,
     Diff,
     Terminal,
+    /// 手元の開発サーバーのページ（子 WebView）
+    Preview,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]

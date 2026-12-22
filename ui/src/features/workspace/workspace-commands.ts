@@ -28,6 +28,7 @@ export function registerWorkspaceCommands(app: AppContext, dock: DockviewApi): (
     commands.register({ id: 'panel.openChat', title: 'Chat タブを開く', args: objectArgs(groupArg), when: 'activeTask', run: open('chat') }),
     commands.register({ id: 'panel.openDiff', title: 'Diff タブを開く', args: objectArgs(groupArg), when: 'activeTask', run: open('diff') }),
     commands.register({ id: 'panel.openTerminal', title: 'Terminal タブを開く', args: objectArgs(groupArg), when: 'activeTask', run: open('terminal') }),
+    commands.register({ id: 'panel.openPreview', title: 'Preview タブを開く', args: objectArgs(groupArg), when: 'activeTask', run: open('preview') }),
     commands.register({
       id: 'terminal.new',
       title: '新しいターミナル',

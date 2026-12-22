@@ -57,7 +57,9 @@ export class FakeAgentAdapter implements AgentPort {
     };
 
     // 続きとして始めるときは、台本（最初の指示への返事）を流し直さない
-    if (!opts.resume) queue = queue.then(() => run(SCRIPTS[task.slug] ?? [{ say: '（このタスクの台本はありません）' }]));
+    const script = SCRIPTS[task.slug] ?? [{ say: '（このタスクの台本はありません）' }];
+    // 台本が空なら（サイドチャット）、送られるまで何もしない
+    if (!opts.resume && script.length) queue = queue.then(() => run(script));
 
     return {
       send(text: string) {

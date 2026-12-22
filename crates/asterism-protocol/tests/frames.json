@@ -1,26 +1,26 @@
 {
   "$comment": "線に乗る形の固定値。ここが変わるなら protocol の VERSION を上げ、CLI とアプリの互換を考える（AGENTS.md）。",
-  "hello": { "kind": "request", "v": 2, "id": 1, "request": { "op": "hello" } },
-  "commands": { "kind": "request", "v": 2, "id": 2, "request": { "op": "commands" } },
-  "run": { "kind": "request", "v": 2, "id": 3, "request": { "op": "run", "command": "task.markDone", "args": { "task": "web-app/fix-login" } } },
-  "helloResponse": { "kind": "response", "v": 2, "id": 1, "response": { "type": "hello", "app": "asterism", "protocol": 2 } },
+  "hello": { "kind": "request", "v": 3, "id": 1, "request": { "op": "hello" } },
+  "commands": { "kind": "request", "v": 3, "id": 2, "request": { "op": "commands" } },
+  "run": { "kind": "request", "v": 3, "id": 3, "request": { "op": "run", "command": "task.markDone", "args": { "task": "web-app/fix-login" } } },
+  "helloResponse": { "kind": "response", "v": 3, "id": 1, "response": { "type": "hello", "app": "asterism", "protocol": 2 } },
   "commandsResponse": {
     "kind": "response",
-    "v": 2,
+    "v": 3,
     "id": 2,
     "response": {
       "type": "commands",
       "commands": [{ "id": "task.reopen", "title": "対応済みを取り消す", "args": { "type": "object" }, "when": "taskDone", "hidden": true }]
     }
   },
-  "ok": { "kind": "response", "v": 2, "id": 3, "response": { "type": "ok", "value": null } },
+  "ok": { "kind": "response", "v": 3, "id": 3, "response": { "type": "ok", "value": null } },
   "commandFailed": {
     "kind": "response",
-    "v": 2,
+    "v": 3,
     "id": 3,
     "response": { "type": "commandFailed", "error": { "code": "failed", "message": "タスク `web-app/x` がない" } }
   },
-  "protocolError": { "kind": "response", "v": 2, "id": 0, "response": { "type": "protocolError", "message": "JSON として読めない" } },
-  "event": { "kind": "event", "v": 2, "event": { "type": "taskMarkedDone", "task": "web-app/fix-login", "cleanup": "worktreeAndBranch" } },
-  "projectsChanged": { "kind": "event", "v": 2, "event": { "type": "projectsChanged" } }
+  "protocolError": { "kind": "response", "v": 3, "id": 0, "response": { "type": "protocolError", "message": "JSON として読めない" } },
+  "event": { "kind": "event", "v": 3, "event": { "type": "taskMarkedDone", "task": "web-app/fix-login", "cleanup": "worktreeAndBranch" } },
+  "projectsChanged": { "kind": "event", "v": 3, "event": { "type": "projectsChanged" } }
 }

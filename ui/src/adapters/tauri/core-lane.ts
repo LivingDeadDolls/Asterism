@@ -7,7 +7,8 @@
 export type CoreLane = 'slow' | 'terminal' | 'main';
 
 export function laneOf(id: string): CoreLane {
-  if (['worktree.', 'scm.', 'forge.'].some((p) => id.startsWith(p))) return 'slow';
+  // terminal.which はログインシェルを起こす（シェルの設定が重いと数秒）ので、ターミナルの列に並べない
+  if (['worktree.', 'scm.', 'forge.'].some((p) => id.startsWith(p)) || id === 'terminal.which') return 'slow';
   if (id.startsWith('terminal.')) return 'terminal';
   return 'main';
 }

@@ -1,7 +1,7 @@
 // node --test で実行する（Node の型除去で TS のまま動かす）
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { eventToKey, isModifierOnly, keyOverlaps, resolveKey } from './keybinding.ts';
+import { bindingFileIndex, eventToKey, isModifierOnly, keyOverlaps, resolveKey } from './keybinding.ts';
 
 const ev = (key: string, mods: Partial<Record<'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey', boolean>> = {}) => ({
   key,
@@ -82,4 +82,11 @@ test('keyOverlaps: 同じキーと when は後が勝ち、when が違えば知�
   assert.deepEqual(o[4], { sameKey: [], prefixOf: [] });
   assert.deepEqual(o[5], { shadowedBy: 6, sameKey: [], prefixOf: [] });
   assert.deepEqual(o[6], { sameKey: [], prefixOf: [] });
+});
+
+test('bindingFileIndex: その階層のファイルの中の位置を数える（ほかの階層の行は数えない）', () => {
+  const bindings = [{ key: 'cmd+a', command: 'x' }, { key: 'cmd+b', command: 'user.claude', args: { a: 1 } }, { key: 'cmd+c', command: 'user.claude' }];
+  const provenance = { 'keybindings.bindings[1]': 'global', 'keybindings.bindings[2]': 'global' };
+  assert.equal(bindingFileIndex(bindings, provenance, 'global', 'user.claude'), 1);
+  assert.equal(bindingFileIndex(bindings, provenance, 'global', 'x'), null, '既定の階層の行は書き換えられない');
 });

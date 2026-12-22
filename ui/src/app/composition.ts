@@ -34,7 +34,6 @@ import { LocalStorageProjectAdapter } from '../adapters/local/LocalStorageProjec
 import { TauriApprovalAdapter } from '../adapters/tauri/TauriApprovalAdapter';
 import { TauriConfigAdapter } from '../adapters/tauri/TauriConfigAdapter';
 import { TauriCoreAdapter } from '../adapters/tauri/TauriCoreAdapter';
-import { TauriDemoRepoAdapter } from '../adapters/tauri/TauriDemoRepoAdapter';
 import { TauriFolderPickerAdapter } from '../adapters/tauri/TauriFolderPickerAdapter';
 import { TauriPreviewAdapter } from '../adapters/tauri/TauriPreviewAdapter';
 import { TauriRepoGitAdapter } from '../adapters/tauri/TauriRepoGitAdapter';
@@ -45,9 +44,12 @@ import { attachConversations } from '../adapters/tauri/agent-attach';
 import { attachTerminal } from '../adapters/tauri/terminal-attach';
 import { listenTerminalAgents } from '../adapters/tauri/terminal-agents-listen';
 import { TauriTrashAdapter } from '../adapters/tauri/TauriTrashAdapter';
+import { TauriDesktopAdapter } from '../adapters/tauri/TauriDesktopAdapter';
+import { BrowserDesktopAdapter } from '../adapters/browser/BrowserDesktopAdapter';
 import { TauriWindowAdapter } from '../adapters/tauri/TauriWindowAdapter';
 import { isTauri } from '../adapters/tauri/isTauri';
 import type { Ports } from '../ports';
+import type { RepoPort } from '../ports/RepoPort';
 
 /**
  * どの adapter を使うかを決める唯一の場所。
@@ -55,7 +57,9 @@ import type { Ports } from '../ports';
  */
 export function createPorts(): Ports {
   const tauri = isTauri();
-  const repos = tauri ? new TauriDemoRepoAdapter() : new StaticRepoAdapter();
+  // 最初から入っている見本のプロジェクトとタスクは、ブラウザ（画面の確認用）だけ。アプリでは自分で足したプロジェクトだけを出す
+  const repos: RepoPort = tauri ? { list: async () => [] } : new StaticRepoAdapter();
+  const repoGit = tauri ? new TauriRepoGitAdapter() : new UnknownRepoGitAdapter();
   const core = tauri ? new TauriCoreAdapter() : new FakeCoreAdapter();
   // ワークツリーはアプリでは本物（core → git）。ブラウザは偽物（消したことを覚えるだけ）
   const worktrees = tauri ? new CoreWorktreeAdapter(core, resolvePath) : null;
@@ -79,14 +83,15 @@ export function createPorts(): Ports {
     files: worktrees ? new CoreFileTreeAdapter(core, worktrees, new FakeFileTreeAdapter()) : new FakeFileTreeAdapter(),
     scm: worktrees ? new CoreScmAdapter(core, worktrees, new FakeScmAdapter()) : new FakeScmAdapter(),
     subagents: new FakeSubagentAdapter(),
-    taskInfo: worktrees ? new CoreTaskInfoAdapter(worktrees) : new FakeTaskInfoAdapter(),
+    taskInfo: worktrees ? new CoreTaskInfoAdapter(worktrees, repoGit) : new FakeTaskInfoAdapter(),
     // アプリでは GitHub から読む（gh。利用者の gh auth login の認証）
     issues: tauri ? new CoreIssueAdapter(core) : new FakeIssueAdapter(),
     folderPicker: tauri ? new TauriFolderPickerAdapter() : new NoFolderPickerAdapter(),
     // アプリでは core に持たせる（再起動しても残る）。ブラウザは偽の core がメモリなので、今までどおり localStorage
     projects: tauri ? new CoreProjectAdapter(core, repos, localStorage) : new LocalStorageProjectAdapter(repos),
     trash: tauri ? new TauriTrashAdapter() : new NoTrashAdapter(),
-    repoGit: tauri ? new TauriRepoGitAdapter() : new UnknownRepoGitAdapter(),
+    desktop: tauri ? new TauriDesktopAdapter() : new BrowserDesktopAdapter(),
+    repoGit,
     worktrees: worktrees ?? new FakeWorktreeAdapter(),
     windows: tauri ? new TauriWindowAdapter() : new BrowserWindowAdapter(),
   };

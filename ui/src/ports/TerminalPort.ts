@@ -29,6 +29,8 @@ export interface TerminalOpen {
   args: string[];
   /** 新しく起動したときだけ流すコマンド。付け直しでは流さない */
   run?: string;
+  /** 足す環境変数（ユーザーコマンドの env）。`ASTERISM_` で始まるものは Asterism が決めるので上書きされない */
+  env?: Record<string, string>;
   cols: number;
   rows: number;
 }

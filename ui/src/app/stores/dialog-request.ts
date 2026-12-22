@@ -11,4 +11,5 @@ export type DialogRequest =
   | { kind: 'notGit'; root: string }
   | { kind: 'markDone'; task: string; status: WorktreeStatus; preselect: boolean }
   | { kind: 'cleanup'; task: string; target: 'worktree' | 'branch'; info: TaskInfo; status: WorktreeStatus }
-  | { kind: 'closeTab'; title: string; reason: string; confirm: () => void };
+  | { kind: 'closeTab'; title: string; reason: string; confirm: () => void }
+  | { kind: 'launchers' };

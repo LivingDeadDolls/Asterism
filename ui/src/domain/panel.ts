@@ -12,6 +12,8 @@ export interface PanelParams {
   taskId: string;
   /** Terminal: terminal.profiles のキー */
   profile?: string;
+  /** Terminal: 起動項目（layout.menus.launchers）から開いたときの、その id（タブにそのロゴと名前を出し、環境変数を足す） */
+  launcher?: string;
   /** Terminal: 起動直後に実行するコマンド */
   command?: string;
   /** Preview: 開いている URL（配置と一緒に保存する） */
@@ -30,6 +32,8 @@ export interface PanelTab {
   setTitle(title: string): void;
   /** 引数を足して覚える（配置と一緒に保存される） */
   remember(params: Partial<PanelParams>): void;
+  /** タブが見えるようになったら呼ぶ（切り替えて前に出たときなど）。戻り値で外す */
+  onVisible(listener: () => void): () => void;
 }
 
 /** ターミナルのタブ名: 前面でコマンドが動いていれば設定 terminal.tab_title の `{command}` にその名前を入れ、無ければ元の名前。 */

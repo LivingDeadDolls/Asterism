@@ -1,11 +1,11 @@
 //! 組み立て（composition root）。ロジックは crates/ 側に置く。
 
 mod agent_hook;
+mod agent_skill;
 mod approval_decider;
 mod claude_settings;
 mod commands;
 mod core_events;
-mod demo;
 mod hooks_observer;
 mod notify_observer;
 mod socket;
@@ -24,8 +24,11 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .setup(move |app| {
-            demo::seed(&paths)?;
+            // グローバル設定のファイルを、なければ作る
+            asterism_adapter_config_fs::seed::seed_if_missing(&paths.global(), false)?;
             let state = state::AppState::new(paths.clone());
+            // 前の版が入れていたデモのプロジェクトを一覧から外す
+            asterism_core::legacy_demo::remove_from_projects(&paths.home, &state.core);
             core_events::forward(app.handle().clone(), &state.core);
             terminal_status::start(state.core.terminals());
             state.core.conversations().set_decider(approval_decider::decider(paths.clone()));
@@ -51,6 +54,10 @@ pub fn run() {
             if let Err(e) = claude_settings::write(&paths.home) {
                 eprintln!("asterism: Claude Code のフックの設定を書けません: {e}");
             }
+            // エージェントが Asterism を操作するためのスキル（~/.claude/skills などに。確認用のホームでは書かない）
+            if let Some(home) = std::env::var_os("HOME") {
+                agent_skill::install(std::path::Path::new(&home), std::env::var_os("ASTERISM_HOME").is_some());
+            }
             state.keep_socket(socket::start(&paths.home, state.core.clone()));
             let w = watcher::start(app.handle().clone(), &state)?;
             state.keep_watcher(w);
@@ -65,6 +72,8 @@ pub fn run() {
             commands::config_profile_export::config_profile_export,
             commands::config_schema::config_schema,
             commands::path_resolve::path_resolve,
+            commands::open_url::open_url,
+            commands::paste_image_save::paste_image_save,
             commands::custom_css_read::custom_css_read,
             commands::themes_list::themes_list,
             commands::config_set::config_set,
@@ -73,7 +82,6 @@ pub fn run() {
             commands::core_run::core_run,
             commands::core_run::core_run_slow,
             commands::approval_decide::approval_decide,
-            commands::demo_repos::demo_repos,
             commands::project_trash::project_trash,
             commands::repo_icon::repo_icon,
             commands::repo_is_git::repo_is_git,

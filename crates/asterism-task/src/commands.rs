@@ -108,6 +108,10 @@ pub fn specs() -> Vec<CommandSpec> {
         },
         spec::<MoveArgs>("task.move", "タスクを並べ替える"),
         CommandSpec {
+            hidden: true,
+            ..spec::<TaskArgs>("task.remove", "タスクを一覧から消す（ワークツリーとブランチは残す）")
+        },
+        CommandSpec {
             hidden: true, ..spec::<SeedArgs>("task.seed", "タスクを一覧に載せる（知らないものだけ）")
         },
         CommandSpec {
@@ -154,6 +158,10 @@ pub fn run(state: &mut State, id: &str, args: Value) -> Result<(Value, Vec<Event
         "task.markDone" => {
             let a: MarkDoneArgs = parse(args)?;
             Ok((Value::Null, vec![board.mark_done(&a.task, a.cleanup).map_err(unknown)?]))
+        }
+        "task.remove" => {
+            let a: TaskArgs = parse(args)?;
+            Ok((Value::Null, vec![board.remove(&a.task).map_err(unknown)?]))
         }
         "task.reopen" => {
             let a: TaskArgs = parse(args)?;
@@ -225,6 +233,25 @@ mod tests {
         for bad in ["a/b", "@repo", "API", ""] {
             assert_eq!(add(&mut b, bad).unwrap_err().code, ErrorCode::InvalidArgs, "{bad}");
         }
+    }
+
+    #[test]
+    fn remove_drops_the_task_its_done_mark_and_meta() {
+        let mut b = State::default();
+        run(&mut b, "task.add", json!({"project": "web", "title": "a", "meta": {"agent": "codex"}})).unwrap();
+        run(&mut b, "task.add", json!({"project": "web", "title": "b"})).unwrap();
+        run(&mut b, "task.markDone", json!({"task": "web/a"})).unwrap();
+        let (_, events) = run(&mut b, "task.remove", json!({"task": "web/a"})).unwrap();
+        assert_eq!(events, [Event::TaskRemoved { task: TaskId("web/a".into()) }]);
+        let (list, _) = run(&mut b, "task.list", json!({})).unwrap();
+        assert_eq!(list.as_array().unwrap().iter().map(|t| t["id"].as_str().unwrap()).collect::<Vec<_>>(), ["web/b"]);
+        run(&mut b, "task.add", json!({"project": "web", "title": "a"})).unwrap();
+        let (list, _) = run(&mut b, "task.list", json!({})).unwrap();
+        assert!(
+            list[1].get("meta").is_none() && list[1]["done"] == false,
+            "同じ ID で足し直しても前の付帯情報と対応済みは残らない"
+        );
+        assert!(run(&mut b, "task.remove", json!({"task": "web/zzz"})).is_err());
     }
 
     #[test]

@@ -6,7 +6,7 @@ import type { AgentSession } from '../../ports/AgentPort';
 import type { AgentLaunchSpec } from '../../ports/ConversationPort';
 import { BackendConversations } from '../backend-conversations';
 import { type LogRow, SessionRecorder } from '../session-recorder';
-import { replay } from '../session-replay';
+import { fromFirstUser, replay } from '../session-replay';
 import { Session } from './session.svelte';
 
 export const sideKey = (taskId: string) => `side:${taskId}`;
@@ -87,7 +87,8 @@ export class SessionStore {
     void this.ports.core
       .run('session.events', { session: key })
       .then((rows) => {
-        const log = rows as LogRow[];
+        // サイドチャットは、送った発言からを出す（前の版が記録した説明文を出さない）
+        const log = key.startsWith('side:') ? fromFirstUser(rows as LogRow[]) : (rows as LogRow[]);
         if (log.length) {
           this.restore(session, log);
           this.begin(key, session, task, agentTask, null, true);

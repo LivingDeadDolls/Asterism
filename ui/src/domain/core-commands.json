@@ -838,6 +838,33 @@
     }
   },
   {
+    "id": "task.remove",
+    "title": "タスクを一覧から消す（ワークツリーとブランチは残す）",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "task": {
+          "$ref": "#/$defs/TaskId",
+          "description": "タスクの ID（`<プロジェクト>/<slug>`）"
+        }
+      },
+      "required": [
+        "task"
+      ],
+      "description": "対象のタスクを 1 つ取るコマンドの引数（画面から呼ぶときは省くと今開いているタスク）。",
+      "title": "TaskArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$defs": {
+        "TaskId": {
+          "type": "string",
+          "description": "タスクの ID（`<プロジェクト名>/<slug>`）。"
+        }
+      }
+    },
+    "hidden": true
+  },
+  {
     "id": "task.reopen",
     "title": "対応済みを取り消す",
     "args": {
@@ -1185,6 +1212,30 @@
     "hidden": true
   },
   {
+    "id": "terminal.which",
+    "title": "ターミナルから起動できるコマンド（PATH にあるもの）だけを返す",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "commands": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "調べるコマンドの名前（例: `[\"claude\", \"codex\"]`）。`/` を含むものはそのパスを見る"
+        }
+      },
+      "required": [
+        "commands"
+      ],
+      "description": "`terminal.which` の引数。",
+      "title": "WhichArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
     "id": "terminal.write",
     "title": "ターミナルに書く",
     "args": {
@@ -1437,6 +1488,38 @@
       ],
       "description": "`worktree.status` の引数。",
       "title": "StatusArgs",
+      "$schema": "https://json-schema.org/draft/2020-12/schema"
+    },
+    "hidden": true
+  },
+  {
+    "id": "worktree.teardown",
+    "title": "ワークツリーを消す前の後片付け（worktree.teardown）を、ワークツリーの中で流す",
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repoRoot": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "commands": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "ワークツリーの中で順に実行するコマンド（設定 `worktree.teardown.commands`）。失敗したらそこで止める"
+        }
+      },
+      "required": [
+        "repoRoot",
+        "path",
+        "commands"
+      ],
+      "description": "`worktree.teardown` の引数。",
+      "title": "TeardownArgs",
       "$schema": "https://json-schema.org/draft/2020-12/schema"
     },
     "hidden": true

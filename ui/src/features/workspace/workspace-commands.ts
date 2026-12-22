@@ -67,6 +67,27 @@ export function registerWorkspaceCommands(app: AppContext, dock: DockviewApi): (
       },
     }),
     commands.register({
+      id: 'launchers.customize',
+      title: '起動項目のカスタマイズ（タブ列の ⌄ の一番上の列）',
+      run: () => (ui.dialog = { kind: 'launchers' }),
+    }),
+    commands.register({
+      id: 'tab.closeOthers',
+      title: 'ほかのタブをすべて閉じる',
+      args: objectArgs({ ...panelArg, force: { type: 'boolean', description: '動いている途中のタブがあっても確認せずに閉じる' } }),
+      when: 'activeTask',
+      run: (a) => {
+        const p = panel(a);
+        if (!p) return;
+        // 同じタブ列の、ほかのタブ（VS Code の「その他を閉じる」と同じ範囲）
+        const others = p.group.panels.filter((o) => o.id !== p.id);
+        const reason = a.force ? null : (others.map((o) => busyReason(app, o)).find((r) => r) ?? null);
+        const closeAll = () => others.forEach((o) => o.api.close());
+        if (reason) ui.dialog = { kind: 'closeTab', title: `ほかのタブ ${others.length} 個`, reason, confirm: closeAll };
+        else closeAll();
+      },
+    }),
+    commands.register({
       id: 'tab.focus',
       title: 'タブに切り替える',
       argChoices: { panel: () => dock.panels.map((p) => ({ value: p.id, title: p.title ?? p.id })) },

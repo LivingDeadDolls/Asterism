@@ -21,3 +21,12 @@ export function replay(rows: LogRow[], target: ReplayTarget) {
       target.resolved(e.requestId, e.allow === true, e.by === 'auto' ? 'auto' : 'user');
   }
 }
+
+/**
+ * 最初の発言より前の記録を落とす。サイドチャットは前の版で、送る前に説明文を出していた（記録に残っている）。
+ * 説明文を出さなくなったので、当て直すときも出さない（記録そのものは消さない）。
+ */
+export function fromFirstUser(rows: LogRow[]): LogRow[] {
+  const i = rows.findIndex((r) => r.kind === 'user');
+  return i === -1 ? [] : rows.slice(i);
+}

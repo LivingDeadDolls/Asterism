@@ -173,6 +173,7 @@ impl Terminals {
         let (out, exit) = (shared.clone(), shared.clone());
         // エージェントのフックが、どのターミナルからの報告かを書けるように
         let mut spec = spec.clone();
+        spec.env.push(("ASTERISM".into(), "1".into()));
         spec.env.push(("ASTERISM_TERMINAL".into(), id.clone()));
         let mut proc = self.pty.spawn(
             &spec,
@@ -230,6 +231,11 @@ impl Terminals {
             sessions.get(id).ok_or_else(|| unknown(id))?.shared.tail.lock().unwrap_or_else(|e| e.into_inner()).clone();
         let bytes: Vec<u8> = tail.iter().skip(tail.len().saturating_sub(max)).copied().collect();
         Ok(decode_tail(&bytes))
+    }
+
+    /// 名前のうち、ターミナルから起動できるコマンド（調べ方は PTY の adapter が持つ）
+    pub fn which(&self, names: &[String]) -> Vec<String> {
+        self.pty.which(names)
     }
 
     pub fn list(&self) -> Vec<TerminalInfo> {

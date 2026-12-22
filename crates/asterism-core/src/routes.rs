@@ -23,6 +23,8 @@ pub fn receivers(kind: EventKind) -> &'static [Receiver] {
         }
         EventKind::TaskAdded => &[Receiver::Subscribers],
         EventKind::TaskReopened => &[Receiver::Subscribers],
+        // 消したタスクのシェルとエージェントは止める（ワークツリーは消さない）
+        EventKind::TaskRemoved => &[Receiver::TerminalClose, Receiver::AgentStop, Receiver::Subscribers],
         EventKind::TaskOrderChanged => &[Receiver::Subscribers],
         EventKind::ProjectsChanged => &[Receiver::Subscribers],
     }
@@ -42,6 +44,7 @@ mod tests {
                 "TaskAdded → [Subscribers]",
                 "TaskMarkedDone → [TerminalClose, AgentStop, WorktreeCleanup, Subscribers]",
                 "TaskReopened → [Subscribers]",
+                "TaskRemoved → [TerminalClose, AgentStop, Subscribers]",
                 "TaskOrderChanged → [Subscribers]",
                 "ProjectsChanged → [Subscribers]",
             ]

@@ -12,6 +12,8 @@
   import { PrStore } from './app/stores/prs.svelte';
   import { SessionStore } from './app/stores/sessions.svelte';
   import { TerminalAgentStore } from './app/stores/terminal-agents.svelte';
+  import { InstalledCliStore } from './app/stores/installed-cli.svelte';
+  import { programOf } from './domain/launcher-form';
   import { TaskStore } from './app/stores/tasks.svelte';
   import { UiStore } from './app/stores/ui.svelte';
   import { WindowStore } from './app/stores/windows.svelte';
@@ -37,7 +39,8 @@
   // PR はタスクの付帯情報にも保存する（起動し直してもカードに出す。K63）
   const prs = new PrStore((task, pr) => void ports.core.run('task.setMeta', { task, key: 'pr', value: pr }).catch((e) => console.error('PR を保存できません', e)));
   const agents = new TerminalAgentStore(ports.terminal);
-  const app = { ports, config, tasks, sessions, commands, files, ui, windows, prs, agents };
+  const installed = new InstalledCliStore(ports.core);
+  const app = { ports, config, tasks, sessions, commands, files, ui, windows, prs, agents, installed };
   provideApp(app);
 
   // タスク専用の別ウィンドウなら、サイドバーを出さずにそのタスクだけを開く
@@ -97,6 +100,12 @@
     const css = appearance.custom_css;
     void (css ? ports.themes.customCss(css) : Promise.resolve(null)).then((text) => !stale && applyCustomCss(text));
     return () => (stale = true);
+  });
+
+  // 起動項目のコマンドが、この PC のターミナルから起動できるかを調べる（カスタマイズの画面で「この PC にありません」と出す）
+  $effect(() => {
+    const defs = config.snapshot?.config.layout.menus.launchers;
+    if (defs) installed.check(defs.filter((d) => d.kind === 'command').map((d) => programOf(d.command ?? '')));
   });
 
   // サイドバーの既定（設定 layout.sidebar）。ドラッグで変えた幅と、開け閉めした「対応済み」はそのまま

@@ -107,3 +107,15 @@ test('何も動いていないシェルに付け直しても、タブ名を戻�
   await t.open(demo, opts(), sink);
   assert.deepEqual(titles, [null]);
 });
+
+test('ユーザーコマンドの環境変数を足す。ASTERISM_ で始まるものは Asterism の値が勝つ', async () => {
+  const core = new FakeCoreAdapter();
+  const sent: Record<string, unknown>[] = [];
+  const run = core.run.bind(core);
+  core.run = async (id: string, args: Record<string, unknown> = {}) => (id === 'terminal.open' && sent.push(args), run(id, args));
+  const t = new CoreTerminalAdapter(core, new CoreWorktreeAdapter(core, resolve), fakeAttach().attach);
+  await t.open(demo, { ...opts(), env: { CLAUDE_CONFIG_DIR: '/c', ASTERISM_TASK: 'x' } }, collect().sink);
+  const env = sent[0].env as Record<string, string>;
+  assert.equal(env.CLAUDE_CONFIG_DIR, '/c');
+  assert.equal(env.ASTERISM_TASK, 'web/demo');
+});

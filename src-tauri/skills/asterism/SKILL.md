@@ -1,0 +1,80 @@
+---
+name: asterism
+description: Asterism（エージェントの開発環境のアプリ）のタスク・プロジェクト・ターミナルを、同梱の CLI で操作する。「Asterism のタスクに追加して」「Asterism のタスクを一覧して」「このタスクを対応済みにして」「Asterism のタスクを消して」と言われたとき、または環境変数 ASTERISM=1 のターミナル（Asterism の中）で、今のタスクやプロジェクトを調べたり変えたりするときに使う。
+---
+<!-- asterism-skill: Asterism が起動時に書き直すファイル。この行を消すと、以後は書き直さない -->
+
+# Asterism を CLI で操作する
+
+## CLI の場所
+
+```
+{{CLI}}
+```
+
+PATH には入っていないので、いつもこの絶対パスで呼ぶ（以下では `asterism` と書く）。`status`・`commands`・`run` は、起動している Asterism のアプリにつなぐ（アプリが起動していなければ終了コード 3）。
+
+## Asterism のターミナルの中なら
+
+Asterism のターミナルには、次の環境変数が入っている。今のタスクを聞かれたら、まずこれを見る。
+
+| 変数 | 中身 |
+|---|---|
+| `ASTERISM` | `1`（Asterism のターミナルの中） |
+| `ASTERISM_PROJECT` | プロジェクトの名前（例 `web-app`） |
+| `ASTERISM_TASK` | タスクの ID（`<プロジェクト>/<slug>`。例 `web-app/fix-login`） |
+| `ASTERISM_WORKTREE` | 作業フォルダ（ワークツリーかリポジトリ本体） |
+
+## 呼び方
+
+```
+asterism status                          # 起動しているか
+asterism commands                        # コマンドの一覧
+asterism commands --json                 # 引数の JSON Schema まで
+asterism run <コマンド ID> key=value ...  # 値は JSON として読めればその型、読めなければ文字列
+asterism run <コマンド ID> '{"key": "value"}'  # JSON のオブジェクト 1 つでもよい
+```
+
+終了コード: 0 成功 / 1 コマンドの失敗 / 2 使い方の誤り / 3 アプリが起動していない。結果は JSON で標準出力に出る。
+
+## よく使うコマンド
+
+| ID | 引数 | すること |
+|---|---|---|
+| `task.list` | なし | タスクの一覧（`id`・`project`・`title`・`done`） |
+| `task.add` | `project`、`title`、`slug`（省略可。英小文字・数字・`-`） | タスクを足す。ID は `<project>/<slug>`（重なれば番号が付く） |
+| `task.markDone` | `task`、`cleanup`（省略可: `none` / `worktree` / `worktreeAndBranch`） | 対応済みにする（片付けを選べる） |
+| `task.reopen` | `task` | 対応済みを取り消す |
+| `task.remove` | `task` | 一覧から消す（ワークツリーとブランチは残る） |
+| `task.move` | `task`、`to` | 並べ替える（`to` の位置へ） |
+| `project.list` | なし | プロジェクトの一覧（`name`・`root`） |
+| `project.add` | `root`（絶対パス） | プロジェクトを足す |
+| `terminal.list` | なし | 開いているターミナル（タスク・前面のコマンド・エージェントの状態） |
+| `worktree.get` | `task` | タスクのワークツリーの場所・ブランチ |
+| `scm.status` | `path`（作業フォルダの絶対パス） | ブランチ・変更・コミット |
+
+ほかのコマンドと引数は `asterism commands --json` で確かめる。
+
+## 例
+
+```sh
+# 今のプロジェクトにタスクを足す（Asterism のターミナルの中）
+asterism run task.add project="$ASTERISM_PROJECT" title="ログイン画面の文言を直す"
+
+# プロジェクトを指定して足す（slug も決める）
+asterism run task.add project=web-app title="CSV の出力を速くする" slug=faster-csv
+
+# 一覧から、まだ対応済みでないものを見る
+asterism run task.list | jq '.[] | select(.done | not) | .id'
+
+# 今のタスクを対応済みにする（ワークツリーとブランチも片付ける）
+asterism run task.markDone task="$ASTERISM_TASK" cleanup=worktreeAndBranch
+
+# タスクを消す
+asterism run task.remove task=web-app/faster-csv
+```
+
+## 注意
+
+- `task.add` で足したタスクは、サイドバーにすぐ出る。ワークツリーは作らない（作るのは画面のタスク作成）。
+- 消す・片付ける操作（`task.remove`、`task.markDone` の `cleanup`）は、頼まれたときだけ使う。

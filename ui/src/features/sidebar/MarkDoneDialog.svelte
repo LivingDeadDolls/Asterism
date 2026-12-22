@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { useApp } from '../../app/context';
+  import { teardownWorktree } from '../../app/worktree-teardown';
   import Icon from '../../components/icons/Icon.svelte';
   import type { Task } from '../../domain/task';
   import { lossWarnings, type WorktreeStatus } from '../../domain/worktree-status';
@@ -46,6 +47,7 @@
     try {
       // 知らせた上で押されたので、失われる変更があっても消す
       // ワークツリーの中で動いているシェルとエージェントを先に止める
+      if (worktree && status.worktreeExists) await teardownWorktree(ports, task);
       if (worktree && status.worktreeExists) await ports.terminal.closeTask(task);
       if (worktree && status.worktreeExists) await ports.conversations?.stop(task.id);
       if (worktree && status.worktreeExists) await ports.worktrees.removeWorktree(task, true);

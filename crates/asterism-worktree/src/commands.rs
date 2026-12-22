@@ -54,6 +54,16 @@ struct RemoveArgs {
     force: bool,
 }
 
+/// `worktree.teardown` の引数。
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct TeardownArgs {
+    repo_root: String,
+    path: String,
+    /// ワークツリーの中で順に実行するコマンド（設定 `worktree.teardown.commands`）。失敗したらそこで止める
+    commands: Vec<String>,
+}
+
 /// `worktree.deleteBranch` の引数。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -82,6 +92,10 @@ pub fn specs() -> Vec<CommandSpec> {
         spec::<CreateArgs>("worktree.create", "ワークツリーとブランチを作り、準備（worktree.setup）を流す"),
         spec::<StatusArgs>("worktree.status", "ワークツリーとブランチの、失われるかもしれない変更を数える"),
         spec::<RemoveArgs>("worktree.remove", "ワークツリーを消す（git worktree remove）"),
+        spec::<TeardownArgs>(
+            "worktree.teardown",
+            "ワークツリーを消す前の後片付け（worktree.teardown）を、ワークツリーの中で流す",
+        ),
         spec::<DeleteBranchArgs>("worktree.deleteBranch", "ローカルブランチを消す（git branch -d）"),
         spec::<crate::service::AttachArgs>(
             "worktree.attach",
@@ -111,6 +125,16 @@ pub fn run(git: &dyn Git, id: &str, args: Value) -> Result<Value, CommandError> 
             let a: RemoveArgs = parse(args)?;
             git.remove_worktree(&absolute(&a.repo_root)?, &absolute(&a.path)?, a.force).map_err(failed)?;
             Ok(Value::Null)
+        }
+        "worktree.teardown" => {
+            let a: TeardownArgs = parse(args)?;
+            let (root, path) = (absolute(&a.repo_root)?, absolute(&a.path)?);
+            if !path.is_dir() {
+                return Ok(json!(crate::git::SetupReport::default()));
+            }
+            // 準備（setup）と同じ流し方で、コマンドだけを流す
+            let only = Setup { copy: vec![], symlink: vec![], commands: a.commands };
+            Ok(json!(git.setup(&root, &path, &only)))
         }
         "worktree.deleteBranch" => {
             let a: DeleteBranchArgs = parse(args)?;
@@ -191,6 +215,16 @@ mod tests {
             self.calls.lock().unwrap().push(format!("setup {:?}", s.commands));
             SetupReport::default()
         }
+    }
+
+    #[test]
+    fn teardown_runs_only_commands_and_skips_missing_worktrees() {
+        let git = FakeGit::default();
+        let dir = std::env::temp_dir();
+        let args = |path: &str| json!({ "repoRoot": "/r", "path": path, "commands": ["make stop"] });
+        run(&git, "worktree.teardown", args(dir.to_str().unwrap())).unwrap();
+        run(&git, "worktree.teardown", args("/no/such/worktree")).unwrap();
+        assert_eq!(*git.calls.lock().unwrap(), ["setup [\"make stop\"]"], "無いワークツリーでは流さない");
     }
 
     #[test]

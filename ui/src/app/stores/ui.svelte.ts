@@ -1,5 +1,7 @@
+import { SvelteMap } from 'svelte/reactivity';
 import type { ThemeFile } from '../../domain/theme';
 import type { RightView } from '../../domain/config/types.gen';
+import type { RepoRef } from '../../domain/task';
 import { moveItem } from '../../domain/reorder';
 import type { DialogRequest } from './dialog-request';
 
@@ -30,6 +32,8 @@ export class UiStore {
   palette = $state<'commands' | 'tasks' | null>(null);
   /** 設定を開いたときに最初に出すカテゴリ（null なら前回のまま） */
   settingsCategory = $state<string | null>(null);
+  /** プロジェクトの「⋯」から開いたとき、そのプロジェクト（設定の文脈と書き込む階層をそのリポジトリにする） */
+  settingsProject = $state<RepoRef | null>(null);
   pendingTerminal = $state<PendingTerminal | null>(null);
   /**
    * 明示の操作（ターミナルで起動・ユーザーコマンド）で作ったばかりのターミナルのパネル（`<タスク>\n<パネル>`）。
@@ -38,6 +42,8 @@ export class UiStore {
   readonly freshTerminals = new Set<string>();
   /** 開いているターミナルのタブ（パネル ID）ごとの「何かが動いている途中か」。タブを閉じる前の確認に使う */
   readonly terminalBusy = new Map<string, () => boolean>();
+  /** ターミナルのタブ（パネルの ID）ごとの前面のコマンド（タブのアイコンをエージェントのロゴにする） */
+  readonly terminalForeground = new SvelteMap<string, string | null>();
   /** サイドバーでのプロジェクトの並び（リポジトリ名）。ここにないものは後ろに付く */
   repoOrder = $state<string[]>([]);
 
@@ -59,7 +65,8 @@ export class UiStore {
     return Math.round(Math.min(480, Math.max(180, px)));
   }
 
-  openSettings(category: string | null = null) {
+  openSettings(category: string | null = null, project: RepoRef | null = null) {
+    this.settingsProject = project;
     this.settingsCategory = category;
     this.settingsOpen = true;
   }

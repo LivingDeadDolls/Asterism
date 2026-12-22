@@ -3,6 +3,7 @@
 pub mod approval;
 pub mod core;
 mod dispatch;
+pub mod legacy_demo;
 mod routes;
 
 pub use dispatch::Subscriber;

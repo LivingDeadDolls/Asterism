@@ -12,6 +12,8 @@ pub enum Event {
     TaskMarkedDone { task: TaskId, cleanup: Cleanup },
     /// 対応済みを取り消した
     TaskReopened { task: TaskId },
+    /// タスクを一覧から消した（ワークツリーとブランチは消さない）
+    TaskRemoved { task: TaskId },
     /// タスクの並び順が変わった（全体の新しい順）
     TaskOrderChanged { order: Vec<TaskId> },
     /// プロジェクトの一覧が変わった（足した・外した・戻した）。受け手は一覧を取り直す
@@ -24,15 +26,17 @@ pub enum EventKind {
     TaskAdded,
     TaskMarkedDone,
     TaskReopened,
+    TaskRemoved,
     TaskOrderChanged,
     ProjectsChanged,
 }
 
 impl EventKind {
-    pub const ALL: [EventKind; 5] = [
+    pub const ALL: [EventKind; 6] = [
         EventKind::TaskAdded,
         EventKind::TaskMarkedDone,
         EventKind::TaskReopened,
+        EventKind::TaskRemoved,
         EventKind::TaskOrderChanged,
         EventKind::ProjectsChanged,
     ];
@@ -44,6 +48,7 @@ impl Event {
             Event::TaskAdded { .. } => EventKind::TaskAdded,
             Event::TaskMarkedDone { .. } => EventKind::TaskMarkedDone,
             Event::TaskReopened { .. } => EventKind::TaskReopened,
+            Event::TaskRemoved { .. } => EventKind::TaskRemoved,
             Event::TaskOrderChanged { .. } => EventKind::TaskOrderChanged,
             Event::ProjectsChanged => EventKind::ProjectsChanged,
         }

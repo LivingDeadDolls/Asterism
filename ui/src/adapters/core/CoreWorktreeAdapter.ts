@@ -68,6 +68,18 @@ export class CoreWorktreeAdapter implements WorktreePort {
     }
   }
 
+  async teardown(task: Task, commands: string[]): Promise<void> {
+    const l = worktreeLaunch(task);
+    if (!l || !commands.length) return;
+    const { repoRoot, path } = await this.where(task.repo, l);
+    try {
+      const report = (await this.core.run('worktree.teardown', { repoRoot, path, commands })) as { error?: string | null };
+      if (report.error) console.warn(`タスク ${task.id} の後片付け（worktree.teardown）が途中で止まりました`, report.error);
+    } catch (e) {
+      console.warn(`タスク ${task.id} の後片付け（worktree.teardown）を流せません`, e);
+    }
+  }
+
   async removeWorktree(task: Task, force: boolean): Promise<void> {
     const l = worktreeLaunch(task);
     if (!l) return;

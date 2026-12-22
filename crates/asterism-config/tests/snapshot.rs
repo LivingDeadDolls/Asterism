@@ -128,7 +128,8 @@ fn menus_and_view_lists_replace_whole_and_drop_bad_elements() {
     let commands: Vec<_> = snap.config.layout.menus.task_context.iter().map(|e| e.command.as_str()).collect();
     assert_eq!(commands, ["task.openInNewWindow", "-"], "壊れた行だけ捨てる");
     assert_eq!(snap.config.appearance.task_card_meta, [CardMeta::Approval], "知らない項目だけ捨てる");
-    assert_eq!(snap.config.layout.menus.tab_new.len(), 7, "書かなかったメニューは既定のまま");
+    let defaults = asterism_config::model::menu::Menus::default();
+    assert_eq!(snap.config.layout.menus.tab_new, defaults.tab_new, "書かなかったメニューは既定のまま");
     assert_eq!(snap.config.layout.sidebar.width, 260);
 }
 

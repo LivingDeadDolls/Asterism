@@ -26,12 +26,16 @@
     /** マウスを乗せたときの説明（押せないときは理由。行の下にも小さく出す） */
     title?: string;
     submenu?: MenuItem[];
+    /** submenu を横に開かず、名前を小さい灰色の見出しにして、その下に並べる */
+    inline?: boolean;
+    /** 右端に薄く出す補足（例: 既定） */
+    detail?: string;
     /** 今選ばれているもの。右端にチェックマークを出し、行を少し明るくする */
     checked?: boolean;
     /** 選ばれているときに右端に出すアイコン（既定はチェックマーク） */
     checkedIcon?: IconName;
-    /** 行の右端の操作（マウスを乗せた行だけに出る）。押してもメニューは閉じない。refresh で項目を作り直す */
-    trailing?: { label: string; icon: IconName; run: (refresh: () => void) => void };
+    /** 行の右端の操作（既定はマウスを乗せた行だけ、always ならいつも出す）。押してもメニューは閉じない。refresh で項目を作り直す */
+    trailing?: { label: string; icon: IconName; always?: boolean; run: (refresh: () => void) => void };
   }
 </script>
 

@@ -37,7 +37,7 @@ pub fn terminal_attach(state: State<'_, AppState>, id: String, channel: Channel)
         out.send(body).is_ok()
     });
     // 付ける前までの出力の末尾は、attach が受け口に最初に渡す（新しい出力より先に届く）
-    let a = state.core.terminals().attach(&id, listener).ok_or(format!("ターミナル {id} はありません"))?;
+    let a = state.core.terminals().attach(&id, listener).ok_or(format!("ターミナル {id} が見つかりません"))?;
     Ok(Attached { listener: a.listener, foreground: a.foreground })
 }
 

@@ -38,7 +38,7 @@
     dialog.showModal();
     void app.ports.config.snapshot(configContextOf(task)).then(
       (s) => (worktreeConfig = s.config.worktree),
-      (e) => (error = `このタスクの設定を読めません: ${e instanceof Error ? e.message : String(e)}`),
+      (e) => (error = `このタスクの設定を読み込めません: ${e instanceof Error ? e.message : String(e)}`),
     );
   });
 
@@ -66,15 +66,15 @@
 >
   <form class="flex flex-col gap-4 p-5" onsubmit={(e) => (e.preventDefault(), void create())}>
     <div>
-      <h2 id="create-worktree-title" class="text-sm font-semibold">ブランチとワークツリーを作る</h2>
-      <p class="mt-1 text-xs text-muted">「{task.title}」の調査を引き継いで、作ったワークツリーでエージェントを新しく起動します（調査の会話を最初の指示として渡します）。</p>
+      <h2 id="create-worktree-title" class="text-sm font-semibold">ブランチとワークツリーを作成</h2>
+      <p class="mt-1 text-xs text-muted">「{task.title}」の調査を引き継ぎ、作成したワークツリーでエージェントを新しく起動します。調査の会話は最初の指示として渡します。</p>
     </div>
     <WorktreeFields {vars} {worktreeConfig} bind:branch bind:worktreeName bind:location />
-    {#if error}<p class="text-xs text-err" role="alert">作れませんでした: {error}</p>{/if}
+    {#if error}<p class="text-xs text-err" role="alert">作成できませんでした: {error}</p>{/if}
     <div class="flex justify-end gap-2">
       <button type="button" class="rounded-md border border-line px-3 py-1.5 text-xs" onclick={() => dialog.close()}>キャンセル</button>
       <button type="submit" class="rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-bg disabled:opacity-50" disabled={!ready || busy}>
-        {busy ? '作っています…' : '作ってエージェントを起動'}
+        {busy ? '作成しています…' : '作成して起動'}
       </button>
     </div>
   </form>

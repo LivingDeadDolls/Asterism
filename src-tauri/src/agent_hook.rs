@@ -21,7 +21,7 @@ use serde_json::{Value, json};
 pub fn register(core: &Arc<Core>, paths: ConfigPaths) {
     let spec = CommandSpec {
         id: "agent.hook".into(),
-        title: "ターミナルで動くエージェントの TUI のフックを受ける（asterism hook から）".into(),
+        title: "エージェントのフックを受け取る".into(),
         args: json!({ "type": "object" }),
         when: None,
         hidden: true,
@@ -150,7 +150,7 @@ fn decide(
 
 /// 承認待ちの見出し（通知とカードに出す）: `Bash: npm test`・`Edit src/a.ts` など。
 fn ask_title(input: &Value) -> String {
-    let tool = input["tool_name"].as_str().unwrap_or("権限");
+    let tool = input["tool_name"].as_str().unwrap_or("ツール");
     let t = &input["tool_input"];
     let what = t["command"].as_str().or_else(|| t["file_path"].as_str()).or_else(|| t["url"].as_str()).unwrap_or("");
     // 文字列の前方一致だと、隣のフォルダ（/w/app と /w/app-old）まで相対に見える

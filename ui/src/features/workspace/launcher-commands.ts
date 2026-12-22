@@ -23,7 +23,7 @@ export function registerLauncherCommands(app: AppContext, dock: DockviewApi, lau
         id: `launch.${l.id}`,
         title: `起動: ${l.label}`,
         when: 'activeTask',
-        args: objectArgs({ group: { type: 'string', description: 'タブを開くグループの ID。省略すると今のグループ' } }),
+        args: objectArgs({ group: { type: 'string', description: 'タブを開くグループの ID。省略すると現在のグループ' } }),
         run: async (a) => {
           const taskId = tasks.activeId;
           if (!taskId) return;
@@ -33,7 +33,7 @@ export function registerLauncherCommands(app: AppContext, dock: DockviewApi, lau
           const deferred = !!tasks.byId(taskId)?.launch?.deferred;
           // 調査中（リポジトリ本体）は、読み取りだけで起動できないエージェントを起動しない
           if (deferred && l.kind === 'command' && !canStartReadOnly(l.command!)) {
-            ui.notice = `調査中のタスクでは ${l.label} を起動できません（ファイルの書き換えを止められないため）`;
+            ui.notice = `調査中のタスクでは、ファイルの書き換えを禁止できないため ${l.label} を起動できません`;
             return;
           }
           let command: string | undefined;
@@ -43,7 +43,7 @@ export function registerLauncherCommands(app: AppContext, dock: DockviewApi, lau
               const { mode, mcp } = await config.terminalLaunchOf({ ...configContextOf(tasks.byId(taskId)), agent: profileKeyOfCommand(l.command!, cfg?.agents.profiles) });
               command = agentLaunchLine(l.command!, mode, deferred, mcp);
             } catch (e) {
-              ui.notice = `設定を読めないので ${l.label} を起動しません: ${e instanceof Error ? e.message : String(e)}`;
+              ui.notice = `設定を読み込めないため ${l.label} を起動しません: ${e instanceof Error ? e.message : String(e)}`;
               return;
             }
           }

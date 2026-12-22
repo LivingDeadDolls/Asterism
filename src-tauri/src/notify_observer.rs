@@ -71,11 +71,11 @@ pub fn observer(
 fn message(what: Happening, session: &str, detail: &Value) -> String {
     match what {
         Happening::ApprovalRequested => {
-            let title = detail["request"]["title"].as_str().unwrap_or("権限の要求");
+            let title = detail["request"]["title"].as_str().unwrap_or("操作の承認");
             format!("{session} が承認を待っています: {title}")
         }
-        Happening::TurnFinished => format!("{session} のターンが終わりました"),
-        Happening::Error => format!("{session} でエラー: {}", detail["message"].as_str().unwrap_or("")),
+        Happening::TurnFinished => format!("{session} の応答が完了しました"),
+        Happening::Error => format!("{session} でエラーが発生しました: {}", detail["message"].as_str().unwrap_or("")),
     }
 }
 

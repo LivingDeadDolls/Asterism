@@ -27,13 +27,13 @@
         if (JSON.stringify(rules) !== JSON.stringify(own)) {
           // 丸ごと書き直すと、無視されているルール（不正な値）の原文が消えるので書かない
           if (snap.warnings.some((w) => w.layer === 'task' && w.path.startsWith('approval.rules')))
-            throw new Error('このタスクの設定に無視されている承認ルールがあります。設定で直してから始めてください');
+            throw new Error('このタスクの設定に無視された承認ルールがあります。設定で修正してから開始してください');
           await ports.config.set('task', ctx, ['approval', 'rules'], rules, snap.versions?.task);
         }
       }
       await tasks.setLaunch(taskId, ready);
     } catch (e) {
-      startError = `始められませんでした: ${e instanceof Error ? e.message : String(e)}`;
+      startError = `開始できませんでした: ${e instanceof Error ? e.message : String(e)}`;
     }
   }
 
@@ -48,8 +48,8 @@
   {:else if task?.launch?.preparing}
     <!-- 作成の途中で権限を書けなかったタスク。確かめてから利用者が始める（自動では始めない） -->
     <div class="flex flex-col items-start gap-2 p-4 text-xs text-muted">
-      <p>権限の設定が済んでいないので、このチャットはまだ始めていません。タスクの設定で承認モードを確かめてから始めてください。</p>
-      <button class="rounded border border-line px-2 py-0.5 text-fg" onclick={() => void startPreparing()}>始める</button>
+      <p>承認の設定が完了していないため、このチャットはまだ開始していません。設定の「承認の方法」を確認してから開始してください。</p>
+      <button class="rounded border border-line px-2 py-0.5 text-fg" onclick={() => void startPreparing()}>開始</button>
       {#if startError}<p class="text-warn">{startError}</p>{/if}
     </div>
   {:else}

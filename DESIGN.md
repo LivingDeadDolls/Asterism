@@ -27,7 +27,7 @@
 | 承認 | サイドバーのバッジと macOS の通知で知らせる（チャットではタイムライン内の承認カードも）。既定のモードは Supervised。TUI では、起動時に差し込んだフックが Asterism の承認ルール（§5）で allow / deny を返し、決まらないものはエージェント自身の確認に任せる。エージェントの権限のモードは、Asterism の承認モードに合わせて起動時に渡す。`allow_always` を覚えるのはエージェント側 |
 | Diff | レビュー画面は worktree のベースに対する `git diff`。ツールカードは ACP の `diff` を使う。ターン単位の差分は作らない |
 | Diff の色 | 自前の描画に highlight.js（必要な言語だけ、遅延読み込み）で色を付ける。hunk ごとに変更前・変更後の側をまとめて色を付けて行に割り戻す。4000 行・1 行 1000 文字を超えるものは色なし |
-| ソース管理 | コミットのメッセージは、設定 `scm.commit_message.command`（既定 `claude -p --model haiku --tools "" --strict-mcp-config --no-session-persistence`）に、指示と縮めた差分を標準入力で渡して作る（コミットはしない。秘密を含みやすいファイルと、承認ルールの deny のパスの中身は渡さない）。衝突は `scm.status` の `conflicts`・`operation` に出し、`scm.resolve`・`scm.abort`・`scm.continue` で解決する。片方を捨てる操作と中止は確かめてから行い、衝突が残っている間の全部コミットは断る |
+| ソース管理 | コミットのメッセージは、設定 `scm.commit_message.command`（既定 `claude -p --model haiku --tools "" --strict-mcp-config --no-session-persistence`）に、指示と縮めた差分を標準入力で渡して作る（コミットはしない。秘密を含みやすいファイルと、承認ルールの deny のパスの中身は渡さない）。競合は `scm.status` の `conflicts`・`operation` に出し、`scm.resolve`・`scm.abort`・`scm.continue` で解決する。片方を捨てる操作と中止は確認してから行い、競合が残っている間の全部コミットは断る |
 | エディタ | エクスプローラーの右クリック（設定 `layout.menus.explorer_context`）から外部のエディタで開く。設定 `editor.command`（`{path}` は絶対パス、書かなければ末尾に足す）があればタスクのターミナルの新しいタブで動かし、無ければ macOS の既定のアプリで開く。新しいファイル・フォルダ・名前の変更は `scm.create`・`scm.rename`（作業ツリーの外と `.git` を断り、上書きしない）、削除はゴミ箱へ |
 | サブエージェント | ターミナルで動く Claude Code のフック（SubagentStart・SubagentStop、Agent / Task ツールの PreToolUse・PostToolUse、SessionEnd）から、ターミナルごとに一覧（種類・説明・始まりと終わり・状態・最後の発言・記録の場所。上限 50、セッションが変わったら空）を持ち、`terminal.list` の各行で返す。変わったら `terminal-subagents` を配る。記録は `agentHistory.subagentTranscript` で `subagents/agent-*.jsonl` だけを読む。知らせの無いエージェントは空 |
 | エージェントの一覧 | サイドバーの上（受信箱の隣）とコマンド `agents.open`。全タスクのターミナルのエージェントを、承認待ち → 作業中 → 入力待ちの順に、タスク・エージェント・状態・経過時間で出し、押すとそのタブへ移る |
@@ -38,7 +38,7 @@
 | 半透明と背景画像 | 設定 `appearance.translucency`（`enabled`・`opacity`・`image`・`image_opacity`・`image_blur`）。ウィンドウはいつも透明で作り、オンのときだけ macOS のすりガラス（effects の sidebar）を付ける。色の変数は変えず、透けさせる面（サイドバー・タブの列・右パネル・ターミナル・空のワークスペース）だけを `color-mix` で半透明にし、メニュー・ダイアログ・ポップアップは不透明のまま。半透明のターミナルは DOM で描く（addon-webgl の薄い文字の問題が直るまで）。背景画像は Asterism のホームの `backgrounds/` に中身から決めた名前でコピーし、設定にはファイル名だけを書く（古い画像は消さない） |
 | 永続化 | SQLite に、プロジェクト・worktree・セッション・`session/update` イベント（追記のみ）・承認履歴を保存する |
 | worktree | 置き場所は `~/.asterism/worktrees/<repo>/<task>`、ブランチ名は `asterism/<slug>`。セットアップは `.asterism.toml` に書く。削除は確認を取ってから行い、未 push のコミットがあれば止める |
-| 画面 | タブと分割で組む型（Orca 寄り）。タブの種類は Terminal（エージェントの TUI もここ）/ Diff / Preview（Chat は後でプラグイン）。左にタスクのサイドバー、右にエクスプローラー・ソース管理・サイドチャット・サブエージェントを切り替えるパネル。設定はポップアップ（後ろをぼかして暗くする） |
+| 画面 | タブと分割で組む型（Orca 寄り）。タブの種類は Terminal（エージェントの TUI もここ）/ Diff / Preview（Chat は後でプラグイン）。左にタスクのサイドバー、右にエクスプローラー・ソース管理・サイドチャット・サブエージェントを切り替えるパネル。設定はポップアップ（後ろをぼかして暗くする）。設定画面はグローバルの値だけを読み書きし（左に分類、右に日本語の名前と説明の行。細かい項目は「今の値 ＞」で下の画面へ）、リポジトリごとの値はプロジェクトの「⋯」から開く「プロジェクトの設定」で変える。そこにはスキーマで `x-project` の印を付けた項目と、そのリポジトリで値を決めている項目だけを並べる（「プロジェクト」の分類はここにだけ出す）。タスクの階層は画面から書かない |
 | ブラウザ（エージェント用） | Asterism には入れない。Playwright / Chrome DevTools / Cua などの MCP サーバーを、ACP のセッションを作るとき（チャット）と、ターミナルで起動するとき（Claude Code は `--mcp-config` の JSON、Codex は `-c mcp_servers.<名前>`）にエージェントへ渡す。設定は `mcp.servers`（起動コマンド・引数・環境変数、`agents` でエージェントごとの有効化、`enabled`） |
 | ブラウザ（人が見るプレビュー） | v0.1 に入れる。「Preview」タブとして、Tauri の子 WebView（OS 標準の WKWebView）で開発中のアプリ（localhost）を表示する。ブラウザは同梱しない。子 WebView の API（`Window::add_child`）は Tauri の `unstable` feature が必要。まだ作っていない |
 | 別ウィンドウ | タスクのカードを右クリックして「新しいウィンドウで開く」を選ぶと、そのタスクの作業画面（タブ一式と右パネル）だけを、サイドバーのない別ウィンドウに出す（VS Code の「エディターを新しいウィンドウに移動」に近い）。ウィンドウはタスクごとに 1 つ。別ウィンドウにあるタスクはメインでは開かず、カードを押しても ⌘1〜⌘9 でも、そのウィンドウを前に出す。カードには別ウィンドウの印を出し、ウィンドウを閉じたら消す |
@@ -49,7 +49,7 @@
 | リポジトリの設定 | 他人のリポジトリの `.asterism.toml` も信頼する。制限モード（VS Code の Workspace Trust）は作らない。clone してきたリポジトリに書かれた allow ルール・セットアップ・フックも、そのまま効く |
 | 作る順番 | MCP サーバーの設定を先に作り、Preview タブはその後 |
 | git init | Asterism から git init したら、続けて空の最初のコミット（`Initial commit`）を作る。設定 `project.initial_commit` で切れる。git なしのプロジェクトでは、タスク作成の「場所」欄を出さない |
-| 対応済みにする | タスクのカードのチェックで対応済みにする。そのとき「片付けない / ワークツリーだけ削除 / ワークツリーとローカルブランチを削除」から選べる（ブランチはワークツリーで使っている間は消せないため、この 3 つ）。設定 `worktree.cleanup` が ask なら「片付けない」、auto なら「両方削除」を初めから選び、never なら聞かずに対応済みにする |
+| 対応済みにする | タスクのカードのチェックで対応済みにする。そのとき「同時に削除するもの」を「削除しない / ワークツリーのみ削除 / ワークツリーとローカルブランチを削除」から選べる（ブランチはワークツリーで使っている間は消せないため、この 3 つ）。設定 `worktree.cleanup` が ask なら「削除しない」、auto なら「ワークツリーとローカルブランチを削除」を初めから選び、never なら聞かずに対応済みにする |
 | タブの名前 | Terminal は起動したコマンド名（claude など）かプロファイル名（zsh など）。同じ名前が重なったら「zsh 2」のように番号を付ける。PTY ができたら、前面で動いているコマンド名に追従させる |
 | 作文ツール（Writing Tools） | チャットの入力欄だけ残し、ほかでは切りたい。ただし今は手段がない（§9） |
 | バージョン | リリースまでは v0.1。この文書に書いた機能は、すべてリリース前に作る範囲 |
@@ -162,7 +162,7 @@ ui/src/
   | タスク | `~/.asterism/tasks/<repo>/<task>.toml` |
 
   タスク階層の置き場所は仮決め（§9 の未決事項 1）。配色テーマは `~/.asterism/themes/<名前>.toml`。
-- 合成は TOML のテーブルのまま行い、キーごとに「どの階層の値か」を記録する。設定画面ではその記録を表示する。
+- 合成は TOML のテーブルのまま行い、キーごとに「どの階層の値か」を記録する。設定画面では、その記録から「値を変えた項目」（行の ↻ で戻せる）と、グローバルの画面で「リポジトリで上書きしている項目」（<プロジェクト> で上書き中の札。押すとそのプロジェクトの設定へ）を出す。項目の日本語の名前はスキーマの title（Rust の `#[schemars(title)]`）に持たせる。
 - 配列は後の階層が丸ごと置き換える。例外は `approval.rules` と `keybindings.bindings` で、全階層の分を連結する。
 - 検証では、壊れた値と不明なキーだけを捨てて警告に出し、残りは使う。
 - 設定画面とファイル編集は同じ TOML ファイルを読み書きする。書き戻しは `toml_edit` を使い、コメントと書式を残す。書き込みは一時ファイルを作ってから rename する。
@@ -218,7 +218,7 @@ locked  = false        # true にできるのはグローバルの deny だけ
 | 10 | 設定と状態が混ざっている | 設定は TOML だけ。状態は SQLite（モックでは localStorage） | 実装済み |
 | — | キーバインド | `keybindings.bindings`（`when` 式あり、階層ごとに連結） | 実装済み |
 | — | テーマ | `appearance`（CSS 変数とユーザー CSS）、`appearance.color_theme`・`theme_overrides`・`file_icons`（`themes/<名前>.toml`） | 実装済み |
-| — | 画面の部品 | `layout.menus`（`tab_new`・`task_context`・`project_context`・`toolbar`）、`layout.sidebar`（`width`・`done_collapsed`）、`layout.right_panel.views`、`appearance.task_card_meta`、`terminal.tab_title` | 実装済み |
+| — | 画面の部品 | `layout.menus`（`tab_new`・`task_context`・`project_context`・`toolbar`）、`layout.sidebar`（`width`）、`layout.right_panel.views`、`appearance.task_card_meta`、`terminal.tab_title` | 実装済み |
 | — | ユーザーコマンド | `terminal.commands`（新しいターミナルのタブで流す） | 実装済み |
 | — | エージェント別の上書き | `agents.profiles.<名前>.overrides`（4 階層の後ろに同じ順で重ねる） | 実装済み |
 

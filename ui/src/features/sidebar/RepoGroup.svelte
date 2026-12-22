@@ -5,7 +5,7 @@
   import RepoAvatar from '../../components/RepoAvatar.svelte';
   import Icon from '../../components/icons/Icon.svelte';
   import { repoWorkspaceId, type RepoRef, type Task } from '../../domain/task';
-  import DoneTasks from './DoneTasks.svelte';
+  import { doneTasksMenu } from './done-tasks-menu';
   import TaskRow from './TaskRow.svelte';
 
   let {
@@ -40,13 +40,23 @@
   const active = $derived(tasks.activeId === repoWorkspaceId(repo));
 
   // ⋯ を押すたびに、設定 layout.menus.project_context から作る。when の文脈に、このプロジェクトの状態を足す
-  const menu = (): MenuItem[] =>
-    configMenu(
+  // 先頭の「対応済み (件数)」は設定に依らず必ず出す（件数と右端の操作は設定のメニューの行では書けないため）
+  const menu = (): MenuItem[] => [
+    doneTasksMenu(
+      tasks.list.filter((t) => t.repo.name === repo.name && tasks.isDone(t.id)),
+      (task) => void commands.run('task.focus', { task }),
+      // 一覧を取り直してから、メニューを作り直す（件数と行を戻した後のものにする）。折りたたんでいたら展開して、戻った行を見せる
+      (task) => tasks.setDone(task, false).then(() => (commands.run('project.toggleTasks', { ...project, open: true }), tasks.refresh())),
+      tasks.activeId,
+    ),
+    'separator',
+    ...configMenu(
       commands,
       config.snapshot?.config.layout.menus.project_context ?? [],
       { ...commands.currentContext(), projectTasksOpen: open, projectHasRoot: !!repo.root, projectIsGit: repo.git !== false, gitAvailable: tasks.gitAvailable },
       project,
-    );
+    ),
+  ];
   const iconBtn = 'rounded p-0.5 text-muted hover:bg-raised hover:text-fg';
 </script>
 
@@ -79,14 +89,14 @@
   <button
     class="flex min-w-0 items-center gap-2 py-0.5 text-left text-xs font-semibold {active ? 'text-fg' : 'text-muted hover:text-fg'}"
     aria-current={active ? 'page' : undefined}
-    title="{repo.name} のフォルダそのもので作業する"
+    title="{repo.name} のフォルダを開く"
     onclick={() => commands.run('project.openWorkspace', project)}
   >
     <RepoAvatar src={icon} name={label} />
     <span class="truncate">{label}</span>
     <!-- git ではないプロジェクトにだけ出す（git のプロジェクトと、分からないときは何も出さない） -->
     {#if repo.git === false}
-      <span class="shrink-0 rounded border border-line px-1 text-[9px] font-normal text-muted" title="git で管理されていません。ブランチとワークツリーは使えません（⋯ から git で管理を始められます）">git なし</span>
+      <span class="shrink-0 rounded border border-line px-1 text-[9px] font-normal text-muted" title="Git で管理されていないため、ブランチとワークツリーを使用できません。⋯ から Git リポジトリを初期化できます。">Git なし</span>
     {/if}
   </button>
   <span class="min-w-0 flex-1"></span>
@@ -94,7 +104,7 @@
   <button
     class="{iconBtn} shrink-0"
     aria-expanded={open}
-    aria-label={open ? `${repo.name} のタスク一覧を閉じる` : `${repo.name} のタスク一覧を開く`}
+    aria-label={open ? `${repo.name} のタスク一覧を折りたたむ` : `${repo.name} のタスク一覧を展開`}
     onclick={() => commands.run('project.toggleTasks', project)}
   >
     <span class="block transition-transform {open ? 'rotate-90' : ''}"><Icon name="chevron-right" size={14} /></span>
@@ -102,7 +112,7 @@
   <Menu label="{repo.name} のメニュー" items={menu} class={iconBtn}>
     {#snippet button()}<Icon name="more" size={14} />{/snippet}
   </Menu>
-  <button class={iconBtn} aria-label="{repo.name} にタスクを追加" title="タスクを追加" onclick={() => commands.run('task.new', project)}>
+  <button class={iconBtn} aria-label="{repo.name} の新しいタスク" title="新しいタスク…" onclick={() => commands.run('task.new', project)}>
     <Icon name="plus" size={14} />
   </button>
 </div>
@@ -119,5 +129,4 @@
       }}
     />
   {/each}
-  <DoneTasks project={repo.name} tasks={list.filter((t) => tasks.isDone(t.id))} {forceOpen} />
 {/if}

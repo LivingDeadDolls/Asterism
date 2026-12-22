@@ -18,7 +18,7 @@ const MAX_READ: usize = 5000;
 struct Row {
     /// 種類（例: `emit` はエージェントの出力、`user` は利用者の発言、`resolve` は承認への答え）
     kind: String,
-    /// 中身（JSON。core は見ない）
+    /// 中身（JSON。core は見ません）
     entry: Value,
 }
 
@@ -39,7 +39,7 @@ struct EventsArgs {
     /// この種類だけ（例: `resolve` で承認の履歴）
     #[serde(default)]
     kind: Option<String>,
-    /// 新しいほうから何行か（省略すると上限まで）
+    /// 新しいほうから読む行数（省略すると上限まで）
     #[serde(default)]
     limit: Option<usize>,
 }
@@ -55,11 +55,11 @@ fn spec<A: JsonSchema>(id: &str, title: &str) -> CommandSpec {
 /// この crate のコマンド（画面と CLI が使う。パレットには出さない）。各ウィンドウが自分のセッションを持つので、イベントは出さない。
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        spec::<AppendArgs>("session.append", "会話の記録に足す（追記だけ）"),
-        spec::<EventsArgs>("session.events", "会話の記録を読む"),
+        spec::<AppendArgs>("session.append", "会話の履歴に追記"),
+        spec::<EventsArgs>("session.events", "会話の履歴を読む"),
         CommandSpec {
             id: "session.list".into(),
-            title: "記録のあるセッションの一覧".into(),
+            title: "履歴のあるセッションの一覧".into(),
             args: json!({ "type": "object", "additionalProperties": false }),
             when: None,
             hidden: true,
@@ -69,7 +69,7 @@ pub fn specs() -> Vec<CommandSpec> {
 
 pub fn run(log: &mut dyn SessionLog, id: &str, args: Value) -> Result<Value, CommandError> {
     let failed =
-        |e: crate::log::LogError| CommandError::new(ErrorCode::Failed, format!("会話の記録を読み書きできない: {e}"));
+        |e: crate::log::LogError| CommandError::new(ErrorCode::Failed, format!("会話の履歴を読み書きできません: {e}"));
     match id {
         "session.append" => {
             let a: AppendArgs = parse(args)?;
@@ -91,14 +91,14 @@ pub fn run(log: &mut dyn SessionLog, id: &str, args: Value) -> Result<Value, Com
                 .collect();
             Ok(json!(list))
         }
-        _ => Err(CommandError::new(ErrorCode::NotFound, format!("asterism-session は `{id}` を持っていない"))),
+        _ => Err(CommandError::new(ErrorCode::NotFound, format!("{id} は asterism-session のコマンドではありません"))),
     }
 }
 
 fn parse<A: DeserializeOwned>(args: Value) -> Result<A, CommandError> {
     let args = if args.is_null() { json!({}) } else { args };
     serde_json::from_value(args)
-        .map_err(|e| CommandError::new(ErrorCode::InvalidArgs, format!("引数が正しくない: {e}")))
+        .map_err(|e| CommandError::new(ErrorCode::InvalidArgs, format!("引数が正しくありません: {e}")))
 }
 
 #[cfg(test)]

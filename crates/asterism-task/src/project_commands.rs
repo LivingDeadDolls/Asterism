@@ -12,7 +12,7 @@ use crate::{
     project::{Project, ProjectList},
 };
 
-/// `project.add` の引数。
+/// `project.add` の引数。フォルダを指定してプロジェクトを追加します。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct AddArgs {
@@ -20,7 +20,7 @@ struct AddArgs {
     root: String,
 }
 
-/// `project.remove` の引数。
+/// `project.remove` の引数。一覧から削除するだけで、フォルダには触りません。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct RemoveArgs {
@@ -28,7 +28,7 @@ struct RemoveArgs {
     project: String,
 }
 
-/// `project.seed` の引数。
+/// `project.seed` の引数。一覧に無い名前だけを追加します。一覧から削除したものは戻しません。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct SeedArgs {
@@ -50,10 +50,10 @@ pub(crate) fn specs() -> Vec<CommandSpec> {
             hidden: true,
         },
         // 画面からは、フォルダを選ぶ project.addFromFolder を使う
-        spec::<AddArgs>("project.add", "プロジェクトを足す（フォルダを指定）", true),
+        spec::<AddArgs>("project.add", "プロジェクトを追加", true),
         // 画面からは、確認を出す project.confirmRemove を使う
-        spec::<RemoveArgs>("project.remove", "プロジェクトを一覧から外す（フォルダには触らない）", true),
-        spec::<SeedArgs>("project.seed", "プロジェクトを一覧に載せる（知らない名前だけ。外したものは戻さない）", true),
+        spec::<RemoveArgs>("project.remove", "プロジェクトを一覧から削除", true),
+        spec::<SeedArgs>("project.seed", "プロジェクトを取り込む", true),
     ]
 }
 
@@ -77,14 +77,17 @@ fn run_inner(list: &mut ProjectList, id: &str, args: Value) -> Result<Value, Com
             // 末尾の / を落とす（/w/app と /w/app/ を別のプロジェクトにしない）。/ そのものはプロジェクトにしない
             let root = a.root.trim_end_matches('/');
             if !a.root.starts_with('/') || root.is_empty() {
-                return Err(invalid(format!("root は / 以外の絶対パスで書く: {}", a.root)));
+                return Err(invalid(format!("/ 以外の絶対パスで指定してください: {}", a.root)));
             }
             Ok(json!(list.add(root)))
         }
         "project.remove" => {
             let a: RemoveArgs = parse(args)?;
             if !list.remove(&a.project) {
-                return Err(CommandError::new(ErrorCode::Failed, format!("プロジェクト `{}` がない", a.project)));
+                return Err(CommandError::new(
+                    ErrorCode::Failed,
+                    format!("プロジェクト `{}` が見つかりません", a.project),
+                ));
             }
             Ok(Value::Null)
         }
@@ -92,11 +95,11 @@ fn run_inner(list: &mut ProjectList, id: &str, args: Value) -> Result<Value, Com
             let a: SeedArgs = parse(args)?;
             // 名前はタスクの ID の前半になるので、`/` を含めない
             if let Some(p) = a.projects.iter().find(|p| p.name.is_empty() || p.name.contains('/')) {
-                return Err(invalid(format!("プロジェクト名に使えない: `{}`", p.name)));
+                return Err(invalid(format!("プロジェクト名に使えません: `{}`", p.name)));
             }
             list.seed(a.projects);
             Ok(Value::Null)
         }
-        _ => Err(CommandError::new(ErrorCode::NotFound, format!("asterism-task は `{id}` を持っていない"))),
+        _ => Err(CommandError::new(ErrorCode::NotFound, format!("{id} は asterism-task のコマンドではありません"))),
     }
 }

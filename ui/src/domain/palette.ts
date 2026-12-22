@@ -21,7 +21,7 @@ function choices(schema: Record<string, unknown> | undefined): { value: unknown;
 }
 
 /** 引数の選べる値: 実行時に決まるもの（argChoices）があればそれ、なければスキーマの oneOf / enum。 */
-export function argChoices(c: CommandInfo, name: string): { value: unknown; title: string }[] | null {
+export function argChoices(c: CommandInfo, name: string): { value: unknown; title: string; detail?: string }[] | null {
   return c.argChoices?.[name]?.() ?? choices(c.args?.properties?.[name]);
 }
 

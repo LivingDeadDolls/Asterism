@@ -6,36 +6,45 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CursorStyle {
+    /// ブロック
     #[default]
     Block,
+    /// 縦線
     Bar,
+    /// 下線
     Underline,
 }
 
-/// 新しいターミナルで起動するもの（タブ列の ⌄ →「新しいターミナル」で選ぶ）
+/// 新しいターミナルで起動するシェルやコマンドです（タブ列の ⌄ で選択します）。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct TerminalProfile {
+    #[schemars(title = "コマンド")]
     pub command: String,
     #[serde(default)]
+    #[schemars(title = "コマンドの引数")]
     pub args: Vec<String>,
 }
 
-/// ユーザーコマンド（VS Code の tasks に当たる）。コマンド `user.<名前>` になり、パレット・キー割り当て・メニューから呼べる。
-/// 実行すると、開いているタスクのワークツリーで新しいターミナルのタブを開き、`command` を流す
+/// ユーザーコマンドです（VS Code のタスクに相当します）。コマンド `user.<名前>` として、パレット・キー割り当て・メニューから実行できます。
+/// 実行すると、開いているタスクのワークツリーで新しいターミナルのタブを開き、`command` を実行します。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct UserCommand {
-    /// ターミナルで流すコマンド行。例: `"pnpm test"`
+    /// ターミナルで実行するコマンドです。例: `"pnpm test"`
+    #[schemars(title = "コマンド")]
     pub command: String,
-    /// パレットに出す名前。省略するとキーの名前
+    /// パレットに表示する名前です。省略するとキーの名前を使います。
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(title = "名前")]
     pub title: Option<String>,
-    /// 使うプロファイル（profiles のキー）。省略すると default_profile
+    /// 使用するプロファイルです。空にすると既定のプロファイルを使います。
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(title = "プロファイル")]
     pub profile: Option<String>,
-    /// 実行できる条件（when 式。キー割り当てとパレットで見る）
+    /// 実行できる条件を when 式で指定します。キー割り当てとパレットで使います。
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(title = "条件")]
     pub when: Option<String>,
 }
 
@@ -43,24 +52,36 @@ pub struct UserCommand {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Terminal {
-    /// 起動するものの一覧。キーが表示名
+    /// ターミナルで起動するシェルやコマンドの一覧です。キーが表示名になります。
+    #[schemars(title = "プロファイル")]
     pub profiles: BTreeMap<String, TerminalProfile>,
-    /// + で開くターミナル（profiles のキー）
+    /// + で開くターミナルのプロファイルです。
+    #[schemars(title = "既定のプロファイル")]
     pub default_profile: String,
-    /// 省略すると appearance.font_mono
+    /// 空にすると、外観の「等幅フォント」を使います。
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(title = "フォント")]
     pub font_family: Option<String>,
+    #[schemars(title = "文字サイズ", extend("x-unit" = "px"))]
     pub font_size: u8,
+    #[schemars(title = "カーソルの形")]
     pub cursor_style: CursorStyle,
+    #[schemars(title = "カーソルを点滅")]
     pub cursor_blink: bool,
-    /// 保持する行数
+    /// 保持する行数です。
+    #[schemars(title = "スクロールバック")]
     pub scrollback: u32,
+    #[schemars(title = "選択時にコピー")]
     pub copy_on_select: bool,
-    /// エージェントの TUI（claude・codex）が入力待ちのまま、この分数だけ使われなければ止める（休止）。出力とセッションは残し、タブの「再開」で続きから始める。0 で止めない
+    /// エージェントの TUI（claude・codex）が入力待ちのまま、この時間（分）使われなければ休止します。出力とセッションは残り、タブから再開できます。0 にすると休止しません。
+    #[schemars(title = "休止までの時間")]
     pub hibernate_after_minutes: u32,
-    /// 新しく開くタブの名前。`{command}` は起動するコマンド名（無ければプロファイル名）、`{profile}` はプロファイル名
+    /// 新しいタブの名前です。`{command}` はコマンド名（無ければプロファイル名）、`{profile}` はプロファイル名になります。
+    #[schemars(title = "タブの名前")]
     pub tab_title: String,
-    /// ユーザーコマンド。キーが名前（コマンド ID は `user.<名前>`）。例: `[terminal.commands.test] command = "pnpm test"`
+    /// よく使うコマンドを登録します。パレットとメニューから実行できます。
+    /// 名前からコマンド ID `user.<名前>` を作り、キー割り当てにも使えます。例: `[terminal.commands.test] command = "pnpm test"`
+    #[schemars(title = "ユーザーコマンド", extend("x-project" = true))]
     pub commands: BTreeMap<String, UserCommand>,
 }
 

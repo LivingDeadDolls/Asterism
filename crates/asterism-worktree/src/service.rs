@@ -20,7 +20,7 @@ use crate::{
     records::{RecordStore, Records, WorktreeRecord},
 };
 
-/// `worktree.attach` の引数: タスクにワークツリーを結び付けて覚える（タスクを足した後に画面が呼ぶ）。
+/// `worktree.attach` の引数。タスクにワークツリーを関連付けて記録します（対応済みにしたときのクリーンアップに使います）。タスクを追加した後に画面が呼びます。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub(crate) struct AttachArgs {
@@ -28,12 +28,12 @@ pub(crate) struct AttachArgs {
     repo_root: String,
     path: String,
     branch: String,
-    /// 分岐元（`worktree.create` が返した ref の名前か HEAD のコミット）。差分を取るときのベース
+    /// ベースブランチ（`worktree.create` が返した ref の名前か HEAD のコミット）。差分を取るときのベースになります
     #[serde(default)]
     base: Option<String>,
 }
 
-/// `worktree.get` の引数。
+/// `worktree.get` の引数。タスクに関連付けたワークツリーを返します（無ければ null）。
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct GetArgs {
@@ -59,7 +59,7 @@ impl Worktrees {
                 let a: AttachArgs = serde_json::from_value(args).map_err(|e| invalid(e.to_string()))?;
                 for p in [&a.repo_root, &a.path] {
                     if !Path::new(p).is_absolute() {
-                        return Err(invalid(format!("{p} は絶対パスで書いてください")));
+                        return Err(invalid(format!("絶対パスで指定してください: {p}")));
                     }
                 }
                 let record = WorktreeRecord { repo_root: a.repo_root, path: a.path, branch: a.branch, base: a.base };
@@ -108,7 +108,7 @@ impl Worktrees {
                 if let (Some(path), Some(branch)) = (args["path"].as_str(), args["branch"].as_str())
                     && self.taken_by_other(path, branch)
                 {
-                    return Err(failed(format!("{path} は別のタスクのワークツリーになっているので触りません")));
+                    return Err(failed(format!("{path} は別のタスクのワークツリーになっているため、操作しません")));
                 }
                 commands::run(self.git.as_ref(), id, args)
             }
@@ -152,7 +152,7 @@ impl Worktrees {
         if cleanup == Cleanup::WorktreeAndBranch && status.branch_exists {
             if status.unpushed > 0 {
                 return Err(format!(
-                    "{} にしかないコミットが {} 件あるので、ブランチは消しません",
+                    "{} にしかないコミットが {} 件あるため、ブランチは削除しません",
                     rec.branch, status.unpushed
                 ));
             }

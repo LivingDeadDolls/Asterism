@@ -51,14 +51,14 @@ fn set_value_locked(
     // 版を添えた書き込みは、番号での書き込みでも配列ごとの書き戻しでも照らす（読んだ後のほかの変更を消さない）
     if expected.is_some_and(|v| v != version_of(&text)) {
         return Err(io::Error::other(
-            "設定ファイルが、画面に出している内容から変わっています。読み直してから、もう一度してください",
+            "設定ファイルが、画面に表示している内容から変更されています。読み込み直してから、やり直してください",
         ));
     }
     let mut doc: DocumentMut = text.parse().map_err(|e| io::Error::other(format!("TOML の構文エラー: {e}")))?;
-    let (last, parents) = key.split_last().ok_or_else(|| io::Error::other("キーが空"))?;
+    let (last, parents) = key.split_last().ok_or_else(|| io::Error::other("キーが空です"))?;
     // 数字は、今そこが配列のときだけ番号とみなす（`mcp.servers.123` のような数字だけの名前の表を消せるように）
     if last == "+" || (last.parse::<usize>().is_ok() && is_array(doc.as_item(), parents)) {
-        let (array_key, table_path) = parents.split_last().ok_or_else(|| io::Error::other("配列のキーがない"))?;
+        let (array_key, table_path) = parents.split_last().ok_or_else(|| io::Error::other("配列のキーがありません"))?;
         set_element(parent_table(doc.as_table_mut(), table_path)?, array_key, last, value)?;
     } else {
         let table = parent_table(doc.as_table_mut(), parents)?;
@@ -106,11 +106,11 @@ fn set_element(table: &mut Table, array_key: &str, at: &str, value: Option<&serd
         .entry(array_key)
         .or_insert_with(|| Item::ArrayOfTables(ArrayOfTables::new()))
         .as_array_of_tables_mut()
-        .ok_or_else(|| io::Error::other(format!("`{array_key}` が [[配列]] ではない")))?;
+        .ok_or_else(|| io::Error::other(format!("`{array_key}` が [[配列]] ではありません")))?;
     match (at.parse::<usize>().ok(), new_table) {
         (None, Some(t)) => array.push(t),
         (Some(i), Some(mut t)) => {
-            let old = array.get_mut(i).ok_or_else(|| io::Error::other(format!("{array_key}[{i}] がない")))?;
+            let old = array.get_mut(i).ok_or_else(|| io::Error::other(format!("{array_key}[{i}] がありません")))?;
             *t.decor_mut() = old.decor().clone(); // 要素の前のコメントを残す
             *old = t;
         }
@@ -121,7 +121,7 @@ fn set_element(table: &mut Table, array_key: &str, at: &str, value: Option<&serd
                 table.insert(array_key, Item::Value(toml_edit::Value::Array(toml_edit::Array::new())));
             }
         }
-        _ => return Err(io::Error::other(format!("{array_key} の {at} を書き換えられない"))),
+        _ => return Err(io::Error::other(format!("{array_key} の {at} を書き換えられません"))),
     }
     Ok(())
 }
@@ -145,7 +145,7 @@ fn parent_table<'a>(mut table: &'a mut Table, parents: &[String]) -> io::Result<
             }
             *item = Item::Table(t);
         }
-        table = item.as_table_mut().ok_or_else(|| io::Error::other(format!("`{seg}` がテーブルではない")))?;
+        table = item.as_table_mut().ok_or_else(|| io::Error::other(format!("`{seg}` がテーブルではありません")))?;
     }
     Ok(table)
 }

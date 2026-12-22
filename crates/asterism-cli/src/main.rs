@@ -57,7 +57,7 @@ fn run(argv: &[String]) -> i32 {
         _ => {}
     }
     let Some(paths) = ConfigPaths::from_env() else {
-        eprintln!("asterism: HOME か ASTERISM_HOME が要ります");
+        eprintln!("asterism: HOME か ASTERISM_HOME が必要です");
         return exit::USAGE;
     };
     match cli {

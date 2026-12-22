@@ -3,26 +3,34 @@ use std::collections::BTreeMap;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-/// MCP サーバー（エージェントとのセッションを作るときに、エージェントへ渡す。DESIGN §1 の「ブラウザ（エージェント用）」）
+/// エージェントとのセッションを開始するときに、エージェントへ渡す MCP サーバーです。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Mcp {
-    /// サーバーの名前 → 起動のしかた。例: `[mcp.servers.playwright] command = "npx"`
+    /// エージェントとのセッションを開始するときに渡す MCP サーバーです。
+    /// サーバーの名前ごとに起動方法を指定します。例: `[mcp.servers.playwright] command = "npx"`
+    #[schemars(title = "MCP サーバー", extend("x-project" = true))]
     pub servers: BTreeMap<String, McpServer>,
 }
 
-/// stdio で動く MCP サーバー 1 つ
+/// stdio で動く MCP サーバーです。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct McpServer {
-    /// 起動するコマンド
+    /// 起動するコマンドです。
+    #[schemars(title = "コマンド")]
     pub command: String,
+    #[schemars(title = "コマンドの引数")]
     pub args: Vec<String>,
-    /// 環境変数。値に `keychain:<名前>` と書くと、サーバーを起動するときにキーチェーン（サービス asterism・アカウント <名前>）から読む。書き込みは `asterism secret set <名前>`
+    /// 値に `keychain:<名前>` と書くと、サーバーの起動時にキーチェーンから読み込みます。
+    /// キーチェーンのサービスは asterism、アカウントは <名前> です。保存は `asterism secret set <名前>` で行います。
+    #[schemars(title = "環境変数")]
     pub env: BTreeMap<String, String>,
-    /// 渡すエージェント（`agents.profiles` のキー）。空ならすべてのエージェントに渡す
+    /// 渡す先のエージェントです。空にするとすべてのエージェントに渡します。
+    #[schemars(title = "対象のエージェント")]
     pub agents: Vec<String>,
-    /// false にすると、どのエージェントにも渡さない
+    /// オフにすると、どのエージェントにも渡しません。
+    #[schemars(title = "有効")]
     pub enabled: bool,
 }
 

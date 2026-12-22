@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  /** ドラッグでの並び替え。対応済みの一覧では渡さない（並び替えない） */
+  /** ドラッグでの並び替え。渡さなければ並び替えない */
   export interface TaskDrag {
     /** ほかのカードを持ち上げていて、ここに落とせる */
     over: boolean;
@@ -139,8 +139,8 @@
   </button>
   <button
     class="absolute top-1.5 right-1.5 grid size-5 place-items-center rounded text-muted opacity-0 group-hover/task:opacity-100 hover:bg-raised hover:text-fg focus-visible:opacity-100"
-    aria-label={done ? `${task.title} を元に戻す` : `${task.title} を対応済みにする`}
-    title={done ? '元に戻す' : '対応済みにする'}
+    aria-label={done ? `${task.title} を未対応に戻す` : `${task.title} を対応済みにする`}
+    title={done ? '未対応に戻す' : '対応済みにする'}
     onclick={toggleDone}
   >
     <Icon name={done ? 'undo' : 'check'} size={14} />

@@ -58,7 +58,7 @@
       onDone();
       dialog.close();
     } catch (e) {
-      error = String(e);
+      error = e instanceof Error ? e.message : String(e);
     } finally {
       busy = false;
     }
@@ -77,19 +77,19 @@
     <h2 id="cleanup-title" class="text-sm font-semibold">{isWorktree ? 'ワークツリーを削除しますか？' : 'ローカルブランチを削除しますか？'}</h2>
     <div id="cleanup-desc" class="flex flex-col gap-2 leading-relaxed">
       {#if isWorktree}
-        <p>次のワークツリーのフォルダを消します。ブランチは残ります。</p>
+        <p>次のワークツリーのフォルダを削除します。ブランチは残ります。</p>
         <code class="rounded-md border border-line bg-bg px-2.5 py-1.5 font-mono break-all">{info.location}</code>
       {:else}
-        <p>手元のブランチを消します。GitHub などリモートのブランチは消しません。</p>
+        <p>GitHub などのリモートのブランチは削除しません。</p>
         <code class="rounded-md border border-line bg-bg px-2.5 py-1.5 font-mono break-all">{info.branch}</code>
       {/if}
       {#each warnings as w (w)}
         <p class="flex items-start gap-1.5 rounded-md border border-warn/50 bg-warn/10 px-2.5 py-1.5 text-warn"><Icon name="warning" size={14} />{w}</p>
       {/each}
       {#if inUse}
-        <p class="text-muted">このブランチはワークツリーで使っているため、まだ消せません。先に「ワークツリーを削除」してください。</p>
+        <p class="text-muted">このブランチはワークツリーで使用中のため、まだ削除できません。先に「ワークツリーを削除」してください。</p>
       {:else if unpushedBlocked}
-        <p class="text-muted">このブランチにしかないコミットがあるので消せません（push するか、設定 worktree.block_if_unpushed を false にする）。</p>
+        <p class="text-muted">このブランチにしかないコミットがあるため削除できません。push するか、設定の「未 push なら削除しない」をオフにしてください。</p>
       {/if}
     </div>
     {#if error}<p class="text-err" role="alert">{error}</p>{/if}
@@ -97,7 +97,7 @@
       <!-- svelte-ignore a11y_autofocus -->
       <button class="rounded-md border border-line px-3 py-1.5" onclick={() => dialog.close()} disabled={busy} autofocus>キャンセル</button>
       <button class="rounded-md bg-err px-3 py-1.5 font-semibold text-white disabled:opacity-50" onclick={run} disabled={busy || blocked}>
-        {warnings.length ? 'それでも削除' : '削除'}
+        {warnings.length && !blocked ? 'それでも削除' : '削除'}
       </button>
     </div>
   </div>

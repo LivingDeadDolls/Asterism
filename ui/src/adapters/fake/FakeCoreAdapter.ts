@@ -49,19 +49,19 @@ export class FakeCoreAdapter implements CorePort {
 
   private conversation(session: unknown): { sent: string[] } {
     const c = this.conversations.get(String(session));
-    if (!c) throw new Error(`会話 ${String(session)} は始まっていません`);
+    if (!c) throw new Error(`会話 ${String(session)} は開始されていません`);
     return c;
   }
 
   private terminal(id: unknown): { task: string; panel: string; out: string } {
     const t = this.terminals.get(String(id));
-    if (!t) throw new Error(`ターミナル ${String(id)} はありません`);
+    if (!t) throw new Error(`ターミナル ${String(id)} が見つかりません`);
     return t;
   }
 
   private find(id: unknown): TaskSummary {
     const t = this.tasks.find((x) => x.id === id);
-    if (!t) throw new Error(`タスク \`${String(id)}\` がない`);
+    if (!t) throw new Error(`タスク \`${String(id)}\` が見つかりません`);
     return t;
   }
 
@@ -78,15 +78,15 @@ export class FakeCoreAdapter implements CorePort {
         return null;
       case 'task.add': {
         // Rust（asterism-task）と同じ検査: slug は英小文字・数字・- だけ
-        if (a.slug !== undefined && !/^[a-z0-9-]+$/.test(String(a.slug))) throw new Error(`slug \`${String(a.slug)}\` には英小文字・数字・- だけを使う`);
+        if (a.slug !== undefined && !/^[a-z0-9-]+$/.test(String(a.slug))) throw new Error(`slug \`${String(a.slug)}\` には英小文字・数字・- だけを使ってください`);
         const project = String(a.project);
         // Rust と同じく、無い（外した）プロジェクトには作らない。ブラウザ版はプロジェクトを localStorage に持ち、偽の core に
         // 載せない（一覧が空のまま）ので、一覧を持っているときだけ確かめる
-        if (this.projects.length && !this.projects.some((p) => p.name === project && !p.removed)) throw new Error(`プロジェクト \`${project}\` がない`);
+        if (this.projects.length && !this.projects.some((p) => p.name === project && !p.removed)) throw new Error(`プロジェクト \`${project}\` が見つかりません`);
         const taken = this.tasks.filter((t) => t.id.startsWith(`${project}/`)).map((t) => t.id.slice(project.length + 1));
         // Rust の slugify は NFKC をかけないので、小文字にした後の ASCII でない文字（全角英数字を含む）は区切りにする
         const base = (a.slug as string | undefined) || slugify(String(a.title).toLowerCase().replace(/[^\x00-\x7f]/g, '-')) || 'task';
-        if (a.meta !== undefined && (typeof a.meta !== 'object' || a.meta === null || Array.isArray(a.meta))) throw new Error('meta はオブジェクトで渡す');
+        if (a.meta !== undefined && (typeof a.meta !== 'object' || a.meta === null || Array.isArray(a.meta))) throw new Error('meta にはオブジェクトを指定してください');
         const task = { id: `${project}/${uniqueSlug(base, taken)}`, project, title: String(a.title) };
         if (a.meta) this.meta.set(task.id, a.meta as Record<string, unknown>);
         this.tasks.push(task);
@@ -103,11 +103,14 @@ export class FakeCoreAdapter implements CorePort {
         events.push({ type: 'taskMetaChanged', task: String(a.task) });
         return null;
       }
-      case 'task.markDone':
-        this.find(a.task);
-        this.done.add(String(a.task));
-        events.push({ type: 'taskMarkedDone', task: String(a.task), cleanup: (a.cleanup as Cleanup) ?? 'none' });
+      case 'task.markDone': {
+        // 本物と同じく末尾へ移す（一覧の順が対応済みにした順になる）
+        const task = this.find(a.task);
+        this.tasks = [...this.tasks.filter((t) => t !== task), task];
+        this.done.add(task.id);
+        events.push({ type: 'taskMarkedDone', task: task.id, cleanup: (a.cleanup as Cleanup) ?? 'none' });
         return null;
+      }
       case 'task.remove': {
         this.find(a.task);
         const id = String(a.task);
@@ -147,7 +150,7 @@ export class FakeCoreAdapter implements CorePort {
       case 'layout.list':
         return Object.fromEntries(this.layouts);
       case 'layout.save':
-        if (!a.layout || typeof a.layout !== 'object' || Array.isArray(a.layout)) throw new Error('layout はオブジェクトで渡す');
+        if (!a.layout || typeof a.layout !== 'object' || Array.isArray(a.layout)) throw new Error('layout にはオブジェクトを指定してください');
         this.layouts.set(String(a.key), a.layout);
         return null;
       case 'layout.forget':
@@ -159,8 +162,8 @@ export class FakeCoreAdapter implements CorePort {
       case 'project.add': {
         // Rust と同じく、末尾の / を落として比べ、/ そのものは断る
         const root = String(a.root).replace(/\/+$/, '');
-        if (!String(a.root).startsWith('/')) throw new Error(`root は絶対パスで書く: ${String(a.root)}`);
-        if (!root) throw new Error('root に / そのものは使えない');
+        if (!String(a.root).startsWith('/')) throw new Error(`/ 以外の絶対パスで指定してください: ${String(a.root)}`);
+        if (!root) throw new Error(`/ 以外の絶対パスで指定してください: ${String(a.root)}`);
         const found = this.projects.find((p) => p.root === root);
         if (found) {
           found.removed = false;
@@ -173,22 +176,22 @@ export class FakeCoreAdapter implements CorePort {
       }
       case 'project.remove': {
         const p = this.projects.find((x) => x.name === a.project && !x.removed);
-        if (!p) throw new Error(`プロジェクト \`${String(a.project)}\` がない`);
+        if (!p) throw new Error(`プロジェクト \`${String(a.project)}\` が見つかりません`);
         p.removed = true;
         return null;
       }
       case 'project.seed': {
         const list = a.projects as { name: string; root: string }[];
         const bad = list.find((p) => !p.name || p.name.includes('/'));
-        if (bad) throw new Error(`プロジェクト名に使えない: \`${bad.name}\``);
+        if (bad) throw new Error(`プロジェクト名に使えません: \`${bad.name}\``);
         for (const p of list) if (!this.projects.some((x) => x.name === p.name)) this.projects.push({ ...p, removed: false });
         return null;
       }
       // ワークツリー（Rust の asterism-worktree と同じ引数の検査。git は呼ばない）
       case 'worktree.create': {
         const [root, path, branch] = [abs(a.repoRoot), abs(a.path), branchName(a.branch)];
-        if (this.worktrees.has(path)) throw new Error(`${path} はもうあります`);
-        if (this.branches.has(`${root}#${branch}`)) throw new Error(`ブランチ ${branch} はもうあります`);
+        if (this.worktrees.has(path)) throw new Error(`${path} はすでに存在します`);
+        if (this.branches.has(`${root}#${branch}`)) throw new Error(`ブランチ ${branch} はすでに存在します`);
         this.worktrees.set(path, { root, branch });
         this.branches.add(`${root}#${branch}`);
         return { base: { kind: 'head', commit: '0000000' }, setup: { copied: [], linked: [], ran: [], error: null } };
@@ -201,7 +204,7 @@ export class FakeCoreAdapter implements CorePort {
         abs(a.path);
         const file = String(a.file ?? '');
         if (!file || file.startsWith('-') || file.startsWith('/') || file.split('/').some((p) => p === '..' || p === '.' || p === ''))
-          throw new Error(`作業ツリーの中の相対パスで書いてください: ${file}`);
+          throw new Error(`ワークツリーの中の相対パスを指定してください: ${file}`);
         return { path: file, binary: false, hunks: [] };
       }
       case 'scm.status':
@@ -210,14 +213,14 @@ export class FakeCoreAdapter implements CorePort {
       // 衝突の解決（Rust の asterism-scm の conflicts と同じ引数の検査）。変更の無い作業ツリーなので、衝突も途中の操作も無い
       case 'scm.resolve': {
         abs(a.path);
-        if (!['ours', 'theirs', 'mark'].includes(String(a.take))) throw new Error('take は ours・theirs・mark のどれか');
-        throw new Error(`${String(a.file ?? '')} は衝突していません`);
+        if (!['ours', 'theirs', 'mark'].includes(String(a.take))) throw new Error('take には ours・theirs・mark のどれかを指定してください');
+        throw new Error(`${String(a.file ?? '')} は競合していません`);
       }
       // コミットのメッセージ（Rust の asterism-scm の commit_message と同じ引数の検査）。変更が無いので作れない
       case 'scm.commitMessage':
         abs(a.path);
-        if (!String(a.command ?? '').trim()) throw new Error('メッセージを作るコマンドが空です');
-        throw new Error('メッセージを作る変更がありません');
+        if (!String(a.command ?? '').trim()) throw new Error('メッセージを生成するコマンドが空です');
+        throw new Error('メッセージを生成する変更がありません');
       case 'scm.abort':
       case 'scm.continue':
         abs(a.path);
@@ -230,13 +233,13 @@ export class FakeCoreAdapter implements CorePort {
       case 'scm.unstage':
         abs(a.path);
         if (!Array.isArray(a.files) || a.files.some((f) => typeof f !== 'string' || !f || f.startsWith('/') || f.split('/').includes('..')))
-          throw new Error('files は作業ツリーからの相対パスの配列');
+          throw new Error('files にはワークツリーからの相対パスの配列を指定してください');
         return null;
       case 'forge.issue':
         abs(a.path);
-        if (!String(a.ref ?? '').trim()) throw new Error('Issue の URL か番号を入れてください');
+        if (!String(a.ref ?? '').trim()) throw new Error('Issue の URL か番号を入力してください');
         // GitHub に触らず、番号だけを返す見本
-        return { number: 1, title: '見本の Issue', body: '', state: 'open', url: 'https://example.invalid/issues/1', repo: 'example/repo', projectRepo: 'example/repo' };
+        return { number: 1, title: 'サンプルの Issue', body: '', state: 'open', url: 'https://example.invalid/issues/1', repo: 'example/repo', projectRepo: 'example/repo' };
       // 偽の core には gh が無い
       case 'forge.authStatus':
         return { installed: false, path: null, version: null, accounts: [] };
@@ -248,7 +251,7 @@ export class FakeCoreAdapter implements CorePort {
         return null;
       case 'scm.search':
         abs(a.path);
-        if (!String(a.query ?? '').trim()) throw new Error('探す文字列が空です');
+        if (!String(a.query ?? '').trim()) throw new Error('検索する文字列が空です');
         return { matches: [], truncated: false };
       case 'scm.files':
         abs(a.path);
@@ -260,7 +263,7 @@ export class FakeCoreAdapter implements CorePort {
         for (const f of id === 'scm.create' ? [a.file] : [a.from, a.to]) {
           const s = String(f ?? '');
           if (!s || s === '-' || s.startsWith('/') || s.split('/').some((p) => p === '..' || p === '.' || p === '' || p.toLowerCase() === '.git'))
-            throw new Error(`作業ツリーの中の相対パスで書いてください: ${s}`);
+            throw new Error(`ワークツリーの中の相対パスを指定してください: ${s}`);
         }
         return null;
       }
@@ -274,7 +277,7 @@ export class FakeCoreAdapter implements CorePort {
       case 'forge.prCreate':
         abs(a.path);
         if (!String(a.title ?? '').trim()) throw new Error('PR のタイトルが空です');
-        throw new Error('偽の core には GitHub がないので、PR を作れません');
+        throw new Error('偽の core には GitHub が無いため、PR を作成できません');
       case 'agent.start': {
         abs(a.cwd);
         const started = !this.conversations.has(String(a.session));
@@ -294,7 +297,7 @@ export class FakeCoreAdapter implements CorePort {
       case 'agent.pending':
         return [];
       case 'agent.answer':
-        throw new Error(`答えを待っている権限 ${String(a.id)} はありません`);
+        throw new Error(`承認待ち ${String(a.id)} が見つかりません`);
       case 'agent.status':
         return [...this.conversations.keys()].map((session) => ({ session, agentSession: null, running: false, exited: false, listeners: 0 }));
       case 'terminal.open': {
@@ -327,44 +330,44 @@ export class FakeCoreAdapter implements CorePort {
       // エージェントのフックからの報告（偽の core はエージェントの状態を持たない。Rust と同じ引数の検査だけ）
       case 'terminal.agentReport':
         this.terminal(a.id);
-        if (!['prompt', 'permission', 'stop', 'end'].includes(String(a.event))) throw new Error(`知らない報告: ${String(a.event)}`);
+        if (!['prompt', 'permission', 'stop', 'end'].includes(String(a.event))) throw new Error(`不明な報告です: ${String(a.event)}`);
         return null;
       // ブラウザでは、聞かれたコマンドは全部あることにする（列の見た目を確かめられるように）
       // 偽の core は出力を残さない
       // 偽の core はエージェントのセッションのファイルを読まない
       // 偽の core はエージェントのセッションのファイルを読まない
       case 'agentHistory.transcript':
-        if (typeof a.cwd !== 'string' || !a.cwd.startsWith('/')) throw new Error('cwd は絶対パス');
+        if (typeof a.cwd !== 'string' || !a.cwd.startsWith('/')) throw new Error(`絶対パスで指定してください: ${String(a.cwd)}`);
         return null;
       case 'agentHistory.subagentTranscript':
-        if (typeof a.path !== 'string' || !a.path.startsWith('/')) throw new Error('path は絶対パス');
+        if (typeof a.path !== 'string' || !a.path.startsWith('/')) throw new Error(`絶対パスで指定してください: ${String(a.path)}`);
         return null;
       case 'agentHistory.list':
-        if (typeof a.cwd !== 'string' || !a.cwd.startsWith('/')) throw new Error('cwd は絶対パス');
+        if (typeof a.cwd !== 'string' || !a.cwd.startsWith('/')) throw new Error(`絶対パスで指定してください: ${String(a.cwd)}`);
         return [];
       case 'terminal.saved':
         return null;
       // 偽の core は出力もエージェントも動かないので、待つものはすぐ時間切れとして返す
       case 'terminal.wait':
         this.terminal(a.id);
-        if (typeof a.timeoutMs !== 'number') throw new Error('timeoutMs が要る');
+        if (typeof a.timeoutMs !== 'number') throw new Error('timeoutMs を指定してください');
         return { reason: 'timeout', output: '' };
       case 'agent.prompt':
         this.terminal(a.terminal);
         return { turn: 0 };
       case 'agent.wait':
         this.terminal(a.terminal);
-        if (typeof a.timeoutMs !== 'number') throw new Error('timeoutMs が要る');
+        if (typeof a.timeoutMs !== 'number') throw new Error('timeoutMs を指定してください');
         return { outcome: 'timeout', turn: 0 };
       case 'terminal.clearResumable':
         this.terminal(a.id);
         return null;
       case 'terminal.which':
-        if (!Array.isArray(a.commands)) throw new Error('commands は文字列の配列');
+        if (!Array.isArray(a.commands)) throw new Error('commands には文字列の配列を指定してください');
         return a.commands;
       // 偽のターミナルはプロセスを持たないので、待ち受けているポートも無い
       case 'terminal.ports':
-        if (typeof a.task !== 'string') throw new Error('task は文字列');
+        if (typeof a.task !== 'string') throw new Error('task には文字列を指定してください');
         return [];
       case 'terminal.list':
         return [...this.terminals].map(([id, t]) => ({ id, task: t.task, panel: t.panel, pid: null, foreground: null, busy: false, exited: false }));
@@ -383,7 +386,7 @@ export class FakeCoreAdapter implements CorePort {
         return { uncommitted: 0, unpushed: 0, worktreeExists: !!path && this.worktrees.has(path), branchExists: this.branches.has(`${root}#${branch}`) };
       }
       case 'worktree.teardown':
-        if (!Array.isArray(a.commands)) throw new Error('commands は文字列の配列');
+        if (!Array.isArray(a.commands)) throw new Error('commands には文字列の配列を指定してください');
         abs(a.path);
         return { copied: [], linked: [], ran: [], error: null };
       case 'worktree.remove': {
@@ -393,12 +396,12 @@ export class FakeCoreAdapter implements CorePort {
       }
       case 'worktree.deleteBranch': {
         const key = `${abs(a.repoRoot)}#${branchName(a.branch)}`;
-        if ([...this.worktrees.values()].some((w) => `${w.root}#${w.branch}` === key)) throw new Error('ワークツリーで使っているブランチは消せません');
-        if (!this.branches.delete(key)) throw new Error(`ブランチ ${String(a.branch)} はありません`);
+        if ([...this.worktrees.values()].some((w) => `${w.root}#${w.branch}` === key)) throw new Error('ワークツリーで使っているブランチは削除できません');
+        if (!this.branches.delete(key)) throw new Error(`ブランチ ${String(a.branch)} が見つかりません`);
         return null;
       }
       default:
-        throw new Error(`コマンド \`${id}\` は登録されていない`);
+        throw new Error(`コマンド \`${id}\` は登録されていません`);
     }
   }
 }
@@ -406,7 +409,7 @@ export class FakeCoreAdapter implements CorePort {
 /** 絶対パスだけを受け付ける（Rust と同じ）。 */
 function abs(v: unknown): string {
   const s = String(v ?? '');
-  if (!s.startsWith('/')) throw new Error(`${s} は絶対パスで書いてください`);
+  if (!s.startsWith('/')) throw new Error(`絶対パスで指定してください: ${s}`);
   return s;
 }
 

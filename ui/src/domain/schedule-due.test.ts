@@ -38,7 +38,7 @@ test('黙って動かない理由: 時刻も間隔も無い・プロジェクト
   const s = { ...base, time: '09:30' };
   assert.equal(scheduleProblem(s, ['p'], ['s']), null);
   assert.match(scheduleProblem(base, ['p'], ['s']) ?? '', /interval_minutes/);
-  assert.match(scheduleProblem(s, ['web-app'], ['s']) ?? '', /プロジェクト「p」がありません（フォルダの名前: web-app）/);
+  assert.match(scheduleProblem(s, ['web-app'], ['s']) ?? '', /プロジェクト「p」が見つかりません（フォルダ名: web-app）/);
   assert.match(scheduleProblem(s, ['p'], ['s', 's']) ?? '', /重複/);
   assert.equal(scheduleProblem({ ...base, interval_minutes: 30 }, ['p'], ['s']), null);
   assert.match(scheduleProblem({ ...base, interval_minutes: 1 }, ['p'], ['s']) ?? '', /5 分以上/);

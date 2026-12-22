@@ -15,7 +15,7 @@ export class TauriTranslucencyAdapter implements TranslucencyPort {
   }
 
   async pickImage(): Promise<string | null> {
-    const path = await open({ multiple: false, directory: false, title: '背景画像を選ぶ', filters: [{ name: '画像', extensions: [...BACKGROUND_EXTENSIONS] }] });
+    const path = await open({ multiple: false, directory: false, title: '背景画像を選択', filters: [{ name: '画像', extensions: [...BACKGROUND_EXTENSIONS] }] });
     return typeof path === 'string' ? invoke<string>('background_import', { path }) : null;
   }
 
